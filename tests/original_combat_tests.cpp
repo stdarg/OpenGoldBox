@@ -4441,6 +4441,115 @@ void treasures_ai_casts_its_weightiest_spell(GoldBoxGame game)
           "The sorceress casts Lightning Bolt first: " + first_spell());
 }
 
+// How many spells a Dark Queen sorceress (magic-user 5, Magic Missile only,
+// 5 squares from a lone hero) casts or uses in 10 rounds, the hero and her
+// own record adjusted first.
+int native_sorceress_casts(std::uint64_t seed,
+                           const std::function<void(original::Combatant &)> &adjust_hero,
+                           const std::function<void(original::Combatant &)> &adjust_sorceress)
+{
+    using original::ClassSlot;
+    auto hero = victim(500);
+    hero.attacks = {};
+    hero.movement = 0;
+    adjust_hero(hero);
+    auto sorceress = caster(ClassSlot::magic_user, 5, {15});
+    sorceress.morale = 0x80 + 50;
+    sorceress.movement = 0;
+    adjust_sorceress(sorceress);
+    auto fight = arrange({{"Hero", rules::Side::party, {0, 3}, hero},
+                          {"Sorceress", rules::Side::opposition, {5, 3}, sorceress}},
+                         seed, {}, 100, GoldBoxGame::dark_queen_of_krynn);
+    auto &session = *fight.session;
+    all_quick(
+        session,
+        []
+        {
+            return false;
+        },
+        10);
+    return logged(session, "{name} casts {spell}.") + logged(session, "{name} uses an item.");
+}
+
+// Dark Queen's computer weighs its spells as the 256-color engine's does
+// (aiturn.c, try_spell and spell_pick; cbaction.c, rank_target): the
+// weightiest with a target first; never above four times its knight,
+// fighter, paladin and ranger levels on 1d100; no spell at a target a globe
+// keeps it off or of magic resistance above 130, and never an item.
+void native_ai_weighs_its_spells()
+{
+    const auto none = [](original::Combatant &)
+    {
+    };
+    int plain = 0, knight = 0, globed = 0, resisting = 0, resisting_less = 0, wand = 0;
+    for (std::uint64_t seed = 1; seed <= 6; ++seed)
+    {
+        plain += native_sorceress_casts(seed, none, none);
+        knight += native_sorceress_casts(
+            seed, none,
+            [](original::Combatant &c)
+            {
+                c.class_levels[static_cast<std::size_t>(original::ClassSlot::monk)] = 25;
+            });
+        globed += native_sorceress_casts(
+            seed,
+            [](original::Combatant &c)
+            {
+                c.effects.push_back(
+                    {original::canonical_effect(63, GoldBoxGame::dark_queen_of_krynn), 0, 255,
+                     false});
+            },
+            none);
+        resisting += native_sorceress_casts(
+            seed,
+            [](original::Combatant &c)
+            {
+                c.magic_resistance = 131;
+            },
+            none);
+        resisting_less += native_sorceress_casts(
+            seed,
+            [](original::Combatant &c)
+            {
+                c.magic_resistance = 60;
+            },
+            none);
+        wand +=
+            native_sorceress_casts(seed, none,
+                                   [](original::Combatant &c)
+                                   {
+                                       c.spells.clear();
+                                       c.items = {{0, true, false, 14, true, {47, 0, 0}, 30, 0}};
+                                   });
+    }
+    check(plain > 0, "A native sorceress casts Magic Missile at the hero");
+    check(knight == 0, "One with 25 knight levels never passes her 1d100 above 100");
+    check(globed == 0, "She casts no first-level spell at a hero under a Minor Globe");
+    check(resisting == 0, "Nor at one whose magic resistance is above 130");
+    check(resisting_less > 0, "Magic resistance of 60 only lowers her rating of him");
+    check(wand == 0, "She never uses an item");
+    const auto fireball = [](original::Combatant &c)
+    {
+        c.spells = {47};
+    };
+    int burst = 0, burst_globed = 0;
+    for (std::uint64_t seed = 1; seed <= 6; ++seed)
+    {
+        burst += native_sorceress_casts(seed, none, fireball);
+        burst_globed += native_sorceress_casts(
+            seed,
+            [](original::Combatant &c)
+            {
+                c.effects.push_back(
+                    {original::canonical_effect(57, GoldBoxGame::dark_queen_of_krynn), 0, 255,
+                     false});
+            },
+            fireball);
+    }
+    check(burst > 0, "She aims a Fireball at the hero");
+    check(burst_globed == 0, "But no Fireball where a Globe of Invulnerability is all it takes");
+}
+
 // A creature an outlook reaches.
 const rules::CreatureOutlook &outlook_for(const rules::AreaOutlook &outlook, rules::EntityId id)
 {
@@ -8970,6 +9079,8 @@ int main()
         a_monster_bolts_through_its_own();
         treasures_ai_casts_its_weightiest_spell(GoldBoxGame::treasures_of_the_savage_frontier);
         treasures_ai_casts_its_weightiest_spell(GoldBoxGame::pools_of_darkness);
+        treasures_ai_casts_its_weightiest_spell(GoldBoxGame::dark_queen_of_krynn);
+        native_ai_weighs_its_spells();
         quick_magic_lets_the_party_cast();
         the_ai_never_shares_a_square();
         the_ai_walks_around_walls();
