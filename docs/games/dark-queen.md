@@ -864,3 +864,18 @@ These follow `fx_saving_throw` (fxcore.c):
   a penalty rather than the tabletop bonus. For dwarves and kender it
   cancels the Constitution bonus their effect 94 adds to the roll against
   this save. The item special 6 that also applies it is not read.
+- The bonuses on the roll are those of trigger group 0Ch, checked one by
+  one against the shared ones:
+  - Protection from Evil and from Good (8, 9, 45, 46), the resistances to
+    cold and fire (10, 20), Shield (17), blindness (33) and the curse (36)
+    already matched.
+  - So did Prayer's aura (49), the fire shields (50, 54) and the fire ring
+    (61).
+  - So did the Constitution bonuses (94 on poison, wands and spells; 97 on
+    wands and spells), immunity to poison and holds (143), the mask's save
+    (126) and fire resistance (205).
+  - Barkskin (13) now gives +1 against what is not magic.
+  - The magic stone (78), which shares Secret's luckstone number, no longer
+    gives +1, since it is not in the group.
+  - Two small differences remain. The fire ring's +4 does not check that
+    damage is pending. The mask sets the bonus in place of the total.
