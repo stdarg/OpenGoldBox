@@ -795,3 +795,28 @@ the reconstructed source. The full-strength party loses in rounds 4 to 6. All
 20 event reloads lost with the default tactics, and tactic 4, which avoids
 shielded targets, won none of 1518 scored tries. The authored ending is not
 reached yet.
+
+## Earned ending (2026-11-24)
+
+The route now reaches the authored ending. Past Raistlin's cell, the party
+escapes the Abyss through the portal, slays the five-headed dragon's heads,
+and descends the tower. It declines the stair at its foot and rides the fire
+platform down (ECL65 8F1A). It meets the mirror, then waits through both
+optional Iron Flower waves (ECL65 9E27, ECL64 912B) to the windship's last
+one. It returns to the Gnome palace, where victory is shown.
+
+- **Raistlin's torturers:** fought with tactic 5 after the party rests and
+  wards in the Abyss. Fighters keep 3 squares from the enchanted Sivaks,
+  whose dying meteors land 2 squares round, and leave Fire-Shielded Bozaks
+  for last. A Sivak is killed only where its meteors fall on its own side.
+  Scored from the rested, warded party, 30 of 1108 tries won; without the
+  wards no tactic won any.
+- **Five-headed dragon:** its body cannot be harmed and never acts, so only
+  its heads count as the boss.
+- **At victory:** before Continue, the route writes the party as it stood
+  (OPENGOLD_ROUTE_WINNING_PARTY). The save is decoded with freshly loaded
+  rules, checked member by member and re-encoded byte for byte. The route
+  also banks the winners for the series' next step (OPENGOLD_WINNERS_SAVE).
+- **Test:** `opengold_dark_queen_earned_ending` plays the whole campaign
+  from the winners Death Knights' earned ending banks (the
+  `death_knights_earned_winners` fixture) on Easy.
