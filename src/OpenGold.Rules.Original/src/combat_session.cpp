@@ -13299,6 +13299,17 @@ bool Session::saves_with(const Fighter &f, int natural, int save, int modifier,
     {
         modifier += 2;
     }
+    // Dark Queen's mage of a robe saves 1 worse in its moon's phase 0 and 1
+    // better in phase 2 (fxcore.c, fx_saving_throw), the phases that also
+    // move its caster level.
+    if (game_of(identity_) == GoldBoxGame::dark_queen_of_krynn)
+    {
+        if (const auto *moon = f.find_effect(dkk_effect::casting_moon))
+        {
+            const int phase = moon->strength % 4;
+            modifier += phase == 0 ? -1 : phase == 2 ? 1 : 0;
+        }
+    }
     const int total = natural + f.numbers.save_bonus + modifier;
     return total >= 0 && total >= f.numbers.saving_throws[static_cast<std::size_t>(save)];
 }

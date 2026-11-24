@@ -848,3 +848,10 @@ seven random passes and could use items.
 
 Treasures' and Pools of Darkness's computer is unchanged. Dark Queen's
 shares its spell sort and target picking.
+
+## Native saving throws (2026-11-24)
+
+These follow `fx_saving_throw` (fxcore.c):
+
+- A mage of a robe saves 1 worse in its moon's phase 0 and 1 better in
+  phase 2. Those are the phases that also lower or raise its caster level.
