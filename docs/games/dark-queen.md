@@ -855,3 +855,12 @@ These follow `fx_saving_throw` (fxcore.c):
 
 - A mage of a robe saves 1 worse in its moon's phase 0 and 1 better in
   phase 2. Those are the phases that also lower or raise its caster level.
+- The save against paralysis, poison and death follows `recalc_saves`
+  (herostat.c). After each class's table, in the original's class order, a
+  dwarf's or kender's Constitution raises the number needed: 1 at 4, 2 at
+  7, 3 at 11, 4 at 14 and 5 at 18. Constitution above 18 raises anyone's:
+  1 at 19, 2 at 21, 3 at 23 and 4 at 25. The shipped code raises the
+  number needed, which the reconstruction proves byte for byte, so this is
+  a penalty rather than the tabletop bonus. For dwarves and kender it
+  cancels the Constitution bonus their effect 94 adds to the roll against
+  this save. The item special 6 that also applies it is not read.

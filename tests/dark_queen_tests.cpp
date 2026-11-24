@@ -56,6 +56,48 @@ Bytes packed(std::span<const std::uint8_t> raw)
     return bytes;
 }
 
+// The save against paralysis, poison and death (herostat.c, recalc_saves):
+// after each class's table, a dwarf's or kender's Constitution raises the
+// number needed by its step (4 at 16, 5 at 18), and Constitution above 18
+// raises anyone's (1 at 19, 4 at 25). The shipped code raises it, so these
+// make the save worse; a dwarf's and kender's own Constitution bonus on the
+// roll (effect 94) cancels theirs against this save.
+void native_constitution_raises_the_death_save()
+{
+    using opengold::original::ClassSlot;
+    using opengold::original::dark_queen_saving_throws;
+    using opengold::original::Race;
+    const auto only = [](ClassSlot slot)
+    {
+        opengold::original::ClassLevels levels{};
+        levels[static_cast<std::size_t>(slot)] = 5;
+        return levels;
+    };
+    const auto fighter = only(ClassSlot::fighter);
+    const auto table = dark_queen_saving_throws(fighter, Race::krynn_human, 16);
+    const auto raised = [&](Race race, int constitution)
+    {
+        const auto saves = dark_queen_saving_throws(fighter, race, constitution);
+        check(std::equal(saves.begin() + 1, saves.end(), table.begin() + 1),
+              "Constitution moves only the save against paralysis, poison and death");
+        return saves[0] - table[0];
+    };
+    check(raised(Race::hill_dwarf, 16) == 4 && raised(Race::mountain_dwarf, 7) == 2 &&
+              raised(Race::kender, 18) == 5,
+          "A dwarf's or kender's Constitution raises the number it needs");
+    check(raised(Race::krynn_human, 18) == 0 && raised(Race::krynn_human, 19) == 1 &&
+              raised(Race::krynn_human, 25) == 4,
+          "Anyone's Constitution above 18 raises it");
+    // A cleric/fighter dwarf: the cleric's table plus 4, then the lower of
+    // that and the fighter's, plus 4 again.
+    auto both = fighter;
+    both[static_cast<std::size_t>(ClassSlot::cleric)] = 5;
+    const int cleric = dark_queen_saving_throws(only(ClassSlot::cleric), Race::krynn_human, 16)[0];
+    check(dark_queen_saving_throws(both, Race::hill_dwarf, 16)[0] ==
+              std::min(cleric + 4, table[0]) + 4,
+          "Each of a dwarf's classes adds it after that class's table");
+}
+
 void native_progression_and_spells_use_dark_queen_rules()
 {
     using namespace opengold;
@@ -2412,6 +2454,7 @@ int main()
                   static_cast<unsigned>(opengold::GoldBoxGame::death_knights_of_krynn) == 8,
               "Append Dark Queen without renumbering released game identities");
         native_progression_and_spells_use_dark_queen_rules();
+        native_constitution_raises_the_death_save();
         every_native_creation_choice_produces_a_live_profile();
         native_knight_petitions_apply_every_required_level_loss();
         native_training_does_not_become_a_later_level_drain();
