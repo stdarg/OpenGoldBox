@@ -21014,6 +21014,33 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
                 std::cout << "\n";
             }
         }
+        // OPENGOLD_ECL_DUMP=N prints script N's reachable instructions, with
+        // their operands and texts, to read an area's events by.
+        if (const char *dump = std::getenv("OPENGOLD_ECL_DUMP"))
+        {
+            const auto resources = session.resources();
+            const auto program =
+                resources->programs.find(static_cast<unsigned>(std::strtoul(dump, nullptr, 10)));
+            if (program != resources->programs.end())
+            {
+                for (const auto &instruction :
+                     opengold::por::walk_reachable(*program->second).instructions)
+                {
+                    std::cout << "ecl " << std::hex << instruction.address << std::dec << " "
+                              << opengold::por::ecl_opcode(instruction.opcode, game).name;
+                    for (const auto &operand : instruction.operands)
+                    {
+                        std::cout << " " << static_cast<int>(operand.tag) << ":" << std::hex
+                                  << operand.value << std::dec;
+                        if (!operand.text.empty())
+                        {
+                            std::cout << " \"" << operand.text << "\"";
+                        }
+                    }
+                    std::cout << "\n";
+                }
+            }
+        }
         // OPENGOLD_WALLS prints each square's walls, doors and event on the
         // map the route ended on, or on map N with OPENGOLD_WALLS=N (N > 1),
         // to plan a route by.

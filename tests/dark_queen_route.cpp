@@ -2046,9 +2046,6 @@ std::vector<RouteBeat> dark_queen_earned_route(DarkQueenProgress progress)
         {"protection_from_evil_10_radius", "protection_from_evil_10_radius",
          "protection_from_evil_10_radius", "protection_from_evil_10_radius"});
     beats.push_back(egg_rest);
-    beats.push_back(rescue_wards);
-    beats.push_back(rescue_mind);
-    beats.push_back(audience_preparation);
     auto egg_approach = ending_walk(62, 5, 25, D::south);
     egg_approach.dialogue_answers = {{"INVESTIGATE THE TRIPOD", "YES"},
                                      {"CLIMB UP ONE OF ITS LEGS", "YES"},
@@ -2071,23 +2068,33 @@ std::vector<RouteBeat> dark_queen_earned_route(DarkQueenProgress progress)
     descending_stair.arrive_only = false;
     descending_stair.expect_cell = std::pair<std::uint16_t, std::uint16_t>{0x19B, 3};
     beats.push_back(descending_stair);
-    auto lower_stair = ending_walk(62, 19, 1, D::south, {"YES"});
-    lower_stair.step = true;
-    lower_stair.arrive_only = false;
-    lower_stair.expect_cell = std::pair<std::uint16_t, std::uint16_t>{0x19B, 2};
-    beats.push_back(lower_stair);
+    // The stair's foot opens south onto the Font's floor: decline climbing
+    // back up and step through. The fire platform the party rode up carries
+    // it down again when it steps on heading east (ECL65 8F1A).
+    RouteBeat stair_foot{62, 21, 2, D::south, {"NO"}};
+    stair_foot.step = true;
+    stair_foot.searching = false;
+    beats.push_back(stair_foot);
+    auto lower_platform = ending_walk(62, 22, 6, D::east, {"YES"});
+    lower_platform.arrive_only = false;
+    lower_platform.step = true;
+    lower_platform.expect_cell = std::pair<std::uint16_t, std::uint16_t>{0x19B, 2};
+    beats.push_back(lower_platform);
     auto queen_mirror = ending_walk(62, 8, 6, D::south, {"DEFEND", "LEAVE"});
     beats.push_back(queen_mirror);
     RouteBeat flower_recovery = upper_court_recovery;
-    flower_recovery.x = 4;
-    flower_recovery.y = 8;
+    flower_recovery.x = 8;
+    flower_recovery.y = 6;
     beats.push_back(flower_recovery);
     beats.push_back(tower_fire);
     beats.push_back(rescue_mind);
     beats.push_back(rescue_wards);
     // Pursue the Greystone through the actual Iron Flower guards and both
     // final waves. The last throw cuts Hrumbishnog's grapple before boarding.
-    auto iron_flower = ending_walk(62, 4, 4, D::north, {"ATTACK", "ATTACK", "knight 1", "YES"});
+    // Both earlier waves are optional: waiting lets the gnomes hold them
+    // (ECL65 9E27, ECL64 912B), and only the last, as Hrumbishnog's
+    // windship rises, must be fought.
+    auto iron_flower = ending_walk(62, 4, 4, D::north, {"WAIT", "WAIT", "knight 1", "YES"});
     iron_flower.expect_cell = std::pair<std::uint16_t, std::uint16_t>{0x104, 1};
     beats.push_back(iron_flower);
     auto celebration_lift = workshop_lift;
