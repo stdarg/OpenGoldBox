@@ -21544,6 +21544,32 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
                 }
             }
         }
+        // OPENGOLD_ECL_BYTES=N:ADDRESS:COUNT (hexadecimal address) prints that
+        // many bytes of script N's record from that address, to read its tables.
+        if (const char *bytes = std::getenv("OPENGOLD_ECL_BYTES"))
+        {
+            std::stringstream fields(bytes);
+            std::string script, address, count;
+            std::getline(fields, script, ':');
+            std::getline(fields, address, ':');
+            std::getline(fields, count, ':');
+            const auto resources = session.resources();
+            const auto program =
+                resources->programs.find(static_cast<unsigned>(std::stoul(script)));
+            if (program != resources->programs.end())
+            {
+                const auto memory = program->second->memory();
+                const auto start =
+                    std::stoul(address, nullptr, 16) - memory.origin + memory.record_header_size;
+                std::cout << "ecl bytes " << address << ":";
+                for (std::size_t at = start;
+                     at < start + std::stoul(count) && at < program->second->raw().size(); ++at)
+                {
+                    std::cout << " " << static_cast<int>(program->second->raw()[at]);
+                }
+                std::cout << "\n";
+            }
+        }
         // OPENGOLD_WALLS prints each square's walls, doors and event on the
         // map the route ended on, or on map N with OPENGOLD_WALLS=N (N > 1),
         // to plan a route by.
