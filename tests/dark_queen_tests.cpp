@@ -1774,6 +1774,34 @@ void installed_records_decode()
                       party->member(hero).experience == before.roster.front().experience,
                   "Native nonlethal battles recover living unconscious members without XP or loot");
             party->restore(before);
+            // A party that gets away leaves its lent allies on the field
+            // (the Font's gnomes, ECL64 9FE8); they are not members to lose.
+            combat.campaign_party(party);
+            for (unsigned screen = 0; screen < 20 && !combat.pending_encounter(); ++screen)
+            {
+                combat.advance(1);
+                if (combat.snapshot().phase == opengold::por::TourPhase::awaiting_continue)
+                {
+                    check(combat.choose(combat.snapshot().continue_ticket, 0),
+                          "Dismiss the flight fixture's monster close-up");
+                }
+            }
+            check(combat.pending_encounter().has_value(), "Restage the native flight fixture");
+            outcome.outcome = opengold::rules::Outcome::fled;
+            outcome.combatants.front().fled = true;
+            outcome.combatants.front().hit_points = party->member(hero).vitals.hit_points;
+            outcome.combatants.front().persistent = party->member(hero).vitals;
+            opengold::rules::CombatantView gnome;
+            gnome.id = opengold::first_ally_id;
+            gnome.side = opengold::rules::Side::party;
+            gnome.hit_points = 10;
+            outcome.combatants.push_back(gnome);
+            check(combat.resolve_combat(outcome), "Resolve the native flight fixture");
+            combat.advance(1);
+            check(combat.snapshot().diagnostic.empty() && !party->member(hero).vitals.dead &&
+                      party->state().slots.front() == hero,
+                  "Getting away keeps every member and leaves the lent ally behind");
+            party->restore(before);
         }
     }
     // The vault is a real host service. Only this isolated request is

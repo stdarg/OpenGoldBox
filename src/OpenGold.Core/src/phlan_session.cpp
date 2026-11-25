@@ -2135,11 +2135,20 @@ bool RolfTourSession::resolve_combat(const rules::Snapshot &result)
             snapshot_.dialogue = "Your party flees the battle.";
             for (const auto &unit : result.combatants)
             {
-                if (unit.side == rules::Side::party && !unit.fled)
+                // Allies and monsters that fought for the party are not its
+                // members: what the script lent leaves with the field (Dark
+                // Queen's Font gnomes, ECL64 9FE8).
+                if (unit.side == rules::Side::party && !unit.fled &&
+                    expected_party.contains(unit.id))
                 {
                     campaign_->lose(unit.id);
                     snapshot_.dialogue += "\n" + unit.name + " is left behind and lost.";
                 }
+            }
+            // The script's chosen member is one still in the party.
+            if (!campaign_->state().slots.at(selected_character_.index))
+            {
+                selected_character_ = campaign_->state().selected_slot;
             }
             unsigned experience = 0;
             for (const auto &unit : result.combatants)
