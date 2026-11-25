@@ -840,10 +840,14 @@ seven random passes and could use items.
 - An area spell goes where the ratings of the creatures in its burst add
   up highest. A tie takes the later square one time in four. Each creature
   counts at its own square, regardless of walls. When range and burst
-  together pass 18 squares, it searches round the creature it fights.
+  together pass 18 squares, it searches round the creature it fights. The
+  burst is the one the spell goes off with: an Ice Storm's 3 squares under
+  water, and a Fireball's or Delayed Blast Fireball's 1 square less out of
+  doors (cbaction.c 2075-2082).
 - Charm and hold spells read the native immunity bit 2, which creation
-  gives every hero. It is kept as a trait in the existing traits field, so
-  no format changes.
+  gives every hero (create.c 1394). A monster takes it from its record and
+  a hero from its profile. It is kept as a trait in the existing traits
+  field, so no format changes.
 - The computer never uses an item.
 
 Treasures' and Pools of Darkness's computer is unchanged. Dark Queen's

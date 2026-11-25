@@ -9730,10 +9730,17 @@ int Session::native_rank_target(const Fighter &caster, const Fighter &target, in
 // square only.
 std::optional<Cell> Session::native_area_aim(const Fighter &f, int number)
 {
-    constexpr int stinking_cloud = 34, blade_barrier = 301;
+    constexpr int stinking_cloud = 34, fireball = 47, ice_storm = 187, blade_barrier = 301,
+                  delayed_blast_fireball = 315;
     const auto &known = *game_spell(number);
     const int range = spell_range(known, caster_level(f, known, game_of(identity_)));
-    const int radius = known.area & 7;
+    // The bursts as the spells go off: Ice Storm's 3 under water, and a
+    // fireball's 1 less out of doors (cbaction.c, 2075-2082).
+    int radius = number == ice_storm && underwater_ ? 3 : known.area & 7;
+    if ((number == fireball || number == delayed_blast_fireball) && outdoors_)
+    {
+        --radius;
+    }
     const bool one_way = number == stinking_cloud || number == blade_barrier;
     const auto *fought = range + radius > 18 ? find(f.lock) : nullptr;
     const Cell base = fought ? fought->cell : f.cell;

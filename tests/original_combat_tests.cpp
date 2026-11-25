@@ -4471,6 +4471,67 @@ int native_sorceress_casts(std::uint64_t seed,
     return logged(session, "{name} casts {spell}.") + logged(session, "{name} uses an item.");
 }
 
+// How many times a Dark Queen sorceress casts her one area spell in 5 rounds
+// down a corridor at a hero with her own friends 3 squares either side of
+// him, out of doors or under water.
+int native_corridor_casts(std::uint64_t seed, int spell, bool outdoors, bool underwater)
+{
+    using original::ClassSlot;
+    const auto still = [](original::Combatant c)
+    {
+        c.attacks = {};
+        c.movement = 0;
+        return c;
+    };
+    auto sorceress = caster(ClassSlot::magic_user, 9, {spell});
+    sorceress.morale = 0x80 + 50;
+    auto fight =
+        arrange({{"Sorceress", rules::Side::opposition, {0, 1}, still(sorceress)},
+                 {"Left", rules::Side::opposition, {3, 1}, still(victim(500))},
+                 {"Hero", rules::Side::party, {6, 1}, still(victim(500))},
+                 {"Right", rules::Side::opposition, {9, 1}, still(victim(500))}},
+                seed, {}, 100, GoldBoxGame::dark_queen_of_krynn, outdoors, false,
+                [underwater](rules::Encounter &encounter)
+                {
+                    encounter.underwater = underwater;
+                    std::vector<rules::Terrain> ground(12 * 3, rules::Terrain::obstacle);
+                    std::fill(ground.begin() + 12, ground.begin() + 24, rules::Terrain::open);
+                    encounter.battlefield = {12, 3, ground};
+                });
+    auto &session = *fight.session;
+    all_quick(
+        session,
+        []
+        {
+            return false;
+        },
+        5);
+    return logged(session, "{name} casts {spell}.");
+}
+
+// Dark Queen's area aim takes each burst as the spell then goes off
+// (cbaction.c, area_aim, 2075-2082): a Fireball's 1 square less out of doors,
+// an Ice Storm's 3 squares under water. Indoors every square a Fireball's
+// burst of 3 takes the hero from reaches one of her friends, out of doors
+// one does not; an Ice Storm's burst of 2 finds such a square, under water
+// it does not.
+void native_area_aim_takes_bursts_as_they_go_off()
+{
+    constexpr int fireball = 47, ice_storm = 187;
+    int indoors = 0, outside = 0, dry = 0, underwater = 0;
+    for (std::uint64_t seed = 1; seed <= 4; ++seed)
+    {
+        indoors += native_corridor_casts(seed, fireball, false, false);
+        outside += native_corridor_casts(seed, fireball, true, false);
+        dry += native_corridor_casts(seed, ice_storm, false, false);
+        underwater += native_corridor_casts(seed, ice_storm, false, true);
+    }
+    check(indoors == 0, "Indoors she keeps her Fireball off her friends");
+    check(outside > 0, "Out of doors she finds the square that takes the hero alone");
+    check(dry > 0, "Her Ice Storm finds the square that takes the hero alone");
+    check(underwater == 0, "Under water its wider burst would take her friends");
+}
+
 // Dark Queen's computer weighs its spells as the 256-color engine's does
 // (aiturn.c, try_spell and spell_pick; cbaction.c, rank_target): the
 // weightiest with a target first; never above four times its knight,
@@ -9151,6 +9212,7 @@ int main()
         treasures_ai_casts_its_weightiest_spell(GoldBoxGame::pools_of_darkness);
         treasures_ai_casts_its_weightiest_spell(GoldBoxGame::dark_queen_of_krynn);
         native_ai_weighs_its_spells();
+        native_area_aim_takes_bursts_as_they_go_off();
         native_robed_mages_save_by_their_moon();
         native_save_bonuses_follow_their_trigger_group();
         quick_magic_lets_the_party_cast();
