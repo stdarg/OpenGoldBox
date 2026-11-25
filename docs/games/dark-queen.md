@@ -883,3 +883,58 @@ These follow `fx_saving_throw` (fxcore.c):
     gives +1, since it is not in the group.
   - Two small differences remain. The fire ring's +4 does not check that
     damage is pending. The mask sets the bonus in place of the total.
+
+## The Font: getting away (2026-11-25)
+
+Winning the Font of the Dark Queen is not the quest's gate. The installed
+scripts show it:
+
+- ECL62 ACCC enters the Font only while cell B6 is at most 2. ACD4 then sets
+  B6 to 3, and ACDA sets bit 10h of cell A8, before AD02 sets 19E to 30 and
+  ECL64 9FA6 starts the fight.
+- After the fight, ECL64 9FA7-9FE8 records a fight not won in cell 1A0. When
+  the party got away it prints "YOU FLEE, AND LEAVE THE GNOMES BEHIND."
+  (9FEE) and dismisses the lent gnomes. Nothing clears A8's bit. ECL62's
+  index 30 returns to AD57, CLEAR AND EXIT.
+- The way up, at ECL62 8C60, needs only A8 to be 31.
+
+So a party that survives the Font goes on, whether it won, got away, or
+the fight ended quietly. A defeat ends the game, as anywhere. Members left
+on the field when the party flees are lost for good (postcmbt.c,
+hero_drop).
+
+**The route's choice.** No play of the fight was won in about 9,100 scored
+tries with the faithful AI. The route's Font beat
+(`RouteBeat::retreat_below_percent`) therefore makes for the field's edge
+from the start, using only offered move and flee commands. The source's
+flee rule (cbaction.c 403, combat_flee) matches OpenGoldBox's. A member
+gets away unseen, or when faster than every enemy; a tie is decided on 1d2.
+The Font's draconians move 15 and its Sivaks 24, and the party moves 12, or
+24 under the Potion of Speed. So only the hasted members can expect to get
+away.
+
+Scored from the fresh beat-332 save, each retreat threshold gave this best
+result:
+
+| Retreat when the party keeps less than | Tries | Best result |
+|---|---|---|
+| 50% of its Hit Points | 677 | 3 members lost |
+| 75% | 1150 | 3 members lost |
+| 90% | 1248 | 3 members lost |
+| at once | 1380 | 1 member lost; also two quiet victories |
+
+In a quiet victory, no one attacks for 15 rounds (combat.c 525), the fight
+ends with a member standing, and those who got away rejoin (postcmbt.c
+220-235).
+
+The route keeps a play only when no member is lost, and reloads the event
+otherwise, as for any fight. The run from 332 reloaded the Font event 20
+times and kept a quiet victory on the 21st play. The two clerics who fell
+were raised later in the route.
+
+The engine fixes this needed:
+- Getting away no longer tries to lose the lent gnomes as members.
+- The script's chosen member moves to one still in the party.
+
+Before the celebration, the route also rests and cures. The last
+windship wave can leave the clerics down, and the dragons attack at once.

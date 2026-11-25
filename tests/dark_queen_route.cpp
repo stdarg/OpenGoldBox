@@ -1907,6 +1907,11 @@ std::vector<RouteBeat> dark_queen_earned_route(DarkQueenProgress progress)
     temple_font.cure_to_full = true;
     temple_font.reload_event = true;
     temple_font.reloads_until_won = 240;
+    // Winning the Font is not the quest's gate: ECL62 ACDA sets bit 10h of
+    // cell A8 before the fight (ECL64 9FA6), and nothing after it clears
+    // the bit. No play of the fight was won in thousands of tries, so the
+    // party makes for the field's edge at once (docs/games/dark-queen.md).
+    temple_font.retreat_below_percent = 101;
     temple_font.drink_names = royal_mages.drink_names;
     temple_font.ready_types = {
         {69, "knight 1"}, {28, "knight 2"}, {69, "knight 3"}, {1, "Grunschka"}, {29, "cleric 4"}};
@@ -2100,6 +2105,12 @@ std::vector<RouteBeat> dark_queen_earned_route(DarkQueenProgress progress)
     beats.push_back(iron_flower);
     auto celebration_lift = workshop_lift;
     celebration_lift.answers = {"PALACE"};
+    // The last wave can leave members down; the party rests and cures before
+    // the celebration, whose dragons attack at once.
+    celebration_lift.rest_first = true;
+    celebration_lift.rest_for_spells = true;
+    celebration_lift.cure_first = true;
+    celebration_lift.cure_to_full = true;
     beats.push_back(celebration_lift);
     auto celebration = ending_walk(58, 18, 11, D::south);
     celebration.arrive_only = false;

@@ -15841,6 +15841,9 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
     std::optional<unsigned> wanted_exit;
     // The beat being played flees what it meets (RouteBeat::fleeing).
     bool fleeing = false;
+    // The share of their Hit Points below which the beat being played
+    // retreats from a fight (RouteBeat::retreat_below_percent).
+    std::optional<int> retreat_below_percent;
     // Whether the command begins a spell a player would not cast at iron
     // golems: fire (Fireball, Flame Strike, Meteor Swarm and the like) while
     // one stands on the other side, for fire heals it (EffIronGolem); and,
@@ -16805,6 +16808,32 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
         // than the smaller encounters before its real combat outcome.
         const int command_limit =
             earned_treasure && session.snapshot().area_id == 30 ? 12'000 : 3'000;
+        // Whether the fight has turned and the party is getting away
+        // (RouteBeat::retreat_below_percent). OPENGOLD_RETREAT_PERCENT=N
+        // plays the beat's retreat at N% instead, to plan by.
+        bool retreating = false;
+        const bool retreat_when_losing = retreat_below_percent.has_value();
+        const int retreat_percent = std::getenv("OPENGOLD_RETREAT_PERCENT")
+                                        ? std::atoi(std::getenv("OPENGOLD_RETREAT_PERCENT"))
+                                        : retreat_below_percent.value_or(0);
+        const auto fight_turned = [retreat_percent](const opengold::rules::Snapshot &state)
+        {
+            int left = 0, whole = 0;
+            for (const auto &unit : state.combatants)
+            {
+                if (unit.side != opengold::rules::Side::party || opengold::is_ally(unit.id))
+                {
+                    continue;
+                }
+                if (unit.dead || unit.hit_points <= 0)
+                {
+                    return true;
+                }
+                left += unit.hit_points;
+                whole += unit.max_hit_points;
+            }
+            return left * 100 < whole * retreat_percent;
+        };
         for (int command = 0;
              !running && command < command_limit &&
              combat.combat().snapshot().outcome == opengold::rules::Outcome::ongoing;
@@ -16849,8 +16878,33 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
                                                       command.item == spell;
                                            });
             };
+            retreating = retreating || (retreat_when_losing && fight_turned(state));
+            std::optional<opengold::rules::Command> held;
+            if (member && retreating)
+            {
+                // Off the field where it stands on the edge, else a step
+                // nearer the edge: offered commands only.
+                const auto to_edge = edge_steps(state.battlefield, std::nullopt);
+                for (const auto &option : battle.legal_commands())
+                {
+                    if (option.verb == "flee")
+                    {
+                        held = option;
+                        break;
+                    }
+                    if (option.verb == "move" &&
+                        to_edge(option.destination) < to_edge(actor->cell) &&
+                        (!held || to_edge(option.destination) < to_edge(held->destination)))
+                    {
+                        held = option;
+                    }
+                }
+            }
             // Dispel Magic can free a held or charmed member in Secret too.
-            auto held = member && native_font ? native_refresh_wards(battle) : std::nullopt;
+            if (!held && member && native_font)
+            {
+                held = native_refresh_wards(battle);
+            }
             if (!held && member && tactic == 2 && native_font && !dispel_opening &&
                 state.round == 1 && opengold::is_ally(actor->id) && actor->player_controls_ally)
             {
@@ -17532,7 +17586,8 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
         {
             // A healthy retreat from an optional road band is preferable
             // to a victory that leaves the campaign party dead.
-            const bool escaped = earned_treasure && (fleeing || optional_treasure_patrol()) &&
+            const bool escaped = ((earned_treasure && (fleeing || optional_treasure_patrol())) ||
+                                  retreat_below_percent) &&
                                  result.outcome == opengold::rules::Outcome::fled;
             int lost = (result.outcome == opengold::rules::Outcome::victory &&
                         !boss_still_stands(result)) ||
@@ -17542,7 +17597,7 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
             for (const auto &unit : result.combatants)
             {
                 if (unit.side == opengold::rules::Side::party &&
-                    !(earned_treasure && opengold::is_ally(unit.id)))
+                    !((earned_treasure || retreat_below_percent) && opengold::is_ally(unit.id)))
                 {
                     // A member turned to stone is as lost as a dead one, and
                     // so is one left on the field the party fled.
@@ -20674,6 +20729,7 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
                     }
                     passing = beat.passing;
                     fleeing = beat.fleeing;
+                    retreat_below_percent = beat.retreat_below_percent;
                     avoiding = beat.avoiding;
                     if (beat.searching)
                     {

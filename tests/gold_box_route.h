@@ -67,6 +67,13 @@ struct RouteBeat
     // player crossing Gateway's wilds flees wandering monsters too strong
     // for it; it fights when it cannot get away.
     bool fleeing = false;
+    // The party fights to win, but once the fight turns against it (a member
+    // falls, or the members keep less than this share of their Hit Points,
+    // in percent; above 100 at once) each member walks to the field's edge
+    // and flees, as a player may. Dark Queen's Font goes on when the party
+    // gets away (its script's "YOU FLEE, AND LEAVE THE GNOMES BEHIND", ECL64
+    // 9FEE). Allies it leaves behind cost nothing.
+    std::optional<int> retreat_below_percent;
     // The minute of the day the party waits for before the beat, as a player
     // waits in camp for a ship's sailing: the test passes the time, for
     // OpenGoldBox's camp rests only a night.
