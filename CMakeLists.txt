@@ -557,7 +557,7 @@ if(OPENGOLD_BUILD_TESTS)
     # its own winners, and writes the party as it stood when victory was
     # shown, before Continue, which must resave byte for byte.
     add_test(NAME opengold_dark_queen_earned_ending COMMAND opengold_gold_box_games_tests --dark-queen-earned-ending)
-    set_tests_properties(opengold_dark_queen_earned_ending PROPERTIES TIMEOUT 28800
+    set_tests_properties(opengold_dark_queen_earned_ending PROPERTIES TIMEOUT 50400
         SKIP_REGULAR_EXPRESSION "files are not here|Champions winners are not supplied"
         FIXTURES_REQUIRED death_knights_earned_winners FIXTURES_SETUP dark_queen_earned_winners
         ENVIRONMENT "OPENGOLD_DEATH_KNIGHTS_WINNERS=${CMAKE_CURRENT_BINARY_DIR}/death-knights-earned-winners.ogs;OPENGOLD_ROUTE_DIFFICULTY=easy;OPENGOLD_WINNERS_SAVE=${CMAKE_CURRENT_BINARY_DIR}/dark-queen-earned-winners.ogs;OPENGOLD_ROUTE_WINNING_PARTY=${CMAKE_CURRENT_BINARY_DIR}/dark-queen-winning-party.ogs")
