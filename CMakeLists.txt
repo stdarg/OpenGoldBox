@@ -237,6 +237,7 @@ add_library(opengold_core STATIC
     src/OpenGold.Core/src/ua_treasure.cpp
     src/OpenGold.Core/src/ecl_address.cpp
     src/OpenGold.Core/src/area_loading.cpp
+    src/OpenGold.Core/src/archive_loader.cpp
     src/OpenGold.Core/src/campaign_session.cpp
     src/OpenGold.Core/src/dark_queen_campaign.cpp
     src/OpenGold.Core/src/game_vault.cpp
@@ -1159,6 +1160,10 @@ if(OPENGOLD_BUILD_TESTS)
     add_executable(opengold_creature_tests tests/creature_tests.cpp)
     target_link_libraries(opengold_creature_tests PRIVATE opengold_core)
     add_test(NAME opengold_creature_tests COMMAND opengold_creature_tests)
+    add_executable(opengold_archive_loader_tests tests/archive_loader_tests.cpp)
+    target_link_libraries(opengold_archive_loader_tests PRIVATE opengold_core)
+    target_include_directories(opengold_archive_loader_tests PRIVATE src/OpenGold.Core/src)
+    add_test(NAME opengold_archive_loader_tests COMMAND opengold_archive_loader_tests)
     add_executable(opengold_ecl_tests tests/ecl_tests.cpp)
     target_link_libraries(opengold_ecl_tests PRIVATE opengold_core)
     add_test(NAME opengold_ecl_tests COMMAND opengold_ecl_tests)
@@ -1331,6 +1336,18 @@ if(OPENGOLD_BUILD_TESTS)
     add_executable(opengold_game_traits_tests tests/game_traits_tests.cpp)
     target_link_libraries(opengold_game_traits_tests PRIVATE opengold_core)
     add_test(NAME opengold_game_traits_tests COMMAND opengold_game_traits_tests)
+
+    # Each story route keeps the winning try of its fights in a file under
+    # tests/fight-records/, so that a fresh build replays them instead of
+    # searching again. A run that has to search rewrites the file, to be
+    # committed. Delete a file to search its route afresh.
+    get_property(story_tests DIRECTORY PROPERTY TESTS)
+    list(FILTER story_tests INCLUDE REGEX
+        "^opengold_(curse|secret|darkness|gateway|treasure|champions|death_knights|dark_queen)_")
+    foreach(story_test IN LISTS story_tests)
+        set_property(TEST ${story_test} APPEND PROPERTY ENVIRONMENT
+            "OPENGOLD_FIGHT_RECORD=${PROJECT_SOURCE_DIR}/tests/fight-records/${story_test}.fights")
+    endforeach()
 endif()
 
 add_executable(opengold_creatures tools/creatures.cpp)

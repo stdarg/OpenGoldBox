@@ -46,10 +46,15 @@ EclCatalog EclCatalog::load(const std::filesystem::path &directory, GoldBoxGame 
         EclCatalog catalog;
         for (const auto &[name, path] : files)
         {
-            auto bytes =
-                detail::read_archive_bytes<EclError>(path, "Script archive too large: " + name,
+            const auto decoded =
+                detail::archive_loader().dax(path,
+                                             [&name](const std::filesystem::path &file)
+                                             {
+                                                 return detail::read_archive_bytes<EclError>(
+                                                     file, "Script archive too large: " + name,
                                                      "Cannot open " + name, "Cannot read " + name);
-            auto dax = decode_dax_archive(bytes);
+                                             });
+            const auto &dax = *decoded;
             if (!dax)
             {
                 throw EclError("Invalid DAX archive " + name);

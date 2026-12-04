@@ -1,6 +1,8 @@
 #ifndef OPENGOLD_ARCHIVE_IO_H
 #define OPENGOLD_ARCHIVE_IO_H
 
+#include "archive_loader.h"
+
 #include <cstdint>
 #include "opengold/path_text.h"
 #include <filesystem>
@@ -45,8 +47,12 @@ std::vector<std::uint8_t> read_archive_bytes(const std::filesystem::path &path,
     {
         throw Error(std::move(cannot_open));
     }
-    std::vector<std::uint8_t> bytes(std::istreambuf_iterator<char>(input), {});
-    if (input.bad() || bytes.size() != size)
+    // One read of the whole file: an iterator over the stream takes it a byte
+    // at a time.
+    std::vector<std::uint8_t> bytes(size);
+    input.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(size));
+    if (input.gcount() != static_cast<std::streamsize>(size) ||
+        input.peek() != std::ifstream::traits_type::eof())
     {
         throw Error(std::move(cannot_read));
     }
@@ -58,7 +64,9 @@ std::filesystem::path find_archive(const std::filesystem::path &directory, std::
                                    std::string ambiguous, std::string missing)
 {
     std::optional<std::filesystem::path> match;
-    for (const auto &file : std::filesystem::directory_iterator(directory))
+    const auto entries = archive_loader().entries(directory);
+
+    for (const auto &file : *entries)
     {
         if (upper_ascii(path_text(file.path().filename())) != name || !file.is_regular_file())
         {

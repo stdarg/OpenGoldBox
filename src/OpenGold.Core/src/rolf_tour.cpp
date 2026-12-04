@@ -320,8 +320,8 @@ RolfTourSession RolfTourSession::load(const std::filesystem::path &directory,
     }
     const auto archive = [&](const char *name)
     {
-        auto records = decode_dax_archive(read_archive(resolve_archive(directory, name)));
-        if (!records)
+        auto records = detail::archive_loader().dax(resolve_archive(directory, name), read_archive);
+        if (!*records)
         {
             throw EclError(std::string("Invalid wall archive ") + name);
         }
@@ -352,12 +352,12 @@ RolfTourSession RolfTourSession::load(const std::filesystem::path &directory,
         }
         tiles.insert(tiles.end(), decoded->begin(), decoded->end());
     };
-    append(find_record(shared, 203), 45);
+    append(find_record(*shared, 203), 45);
     for (unsigned id : {101, 102, 103})
     {
-        append(find_record(local, id), 70);
+        append(find_record(*local, id), 70);
     }
-    auto wall_art = decode_wall_art(find_record(definitions, 0), tiles);
+    auto wall_art = decode_wall_art(find_record(*definitions, 0), tiles);
     if (!wall_art || wall_art->appearances.size() != 15)
     {
         throw EclError("Invalid Phlan wall definitions");
@@ -430,7 +430,9 @@ RolfTourSession RolfTourSession::load(const std::filesystem::path &directory,
     town->sprite_archive = std::move(bytes);
     const auto pictures = [&](const char *name, auto &destination)
     {
-        for (const auto &record : archive(name).records)
+        // Held for the loop: a range-for would not keep the shared records.
+        const auto records = archive(name);
+        for (const auto &record : records->records)
         {
             auto image = decode_ega_picture(record.bytes);
             if (image)
@@ -486,7 +488,8 @@ RolfTourSession RolfTourSession::load(const std::filesystem::path &directory,
     pictures("BODY3.DAX", town->bodies);
     pictures("PIC3.DAX", town->pictures);
     // Scripts show these too, such as the harbor's boat (PIC3 41).
-    for (const auto &record : archive("PIC3.DAX").records)
+    const auto animated = archive("PIC3.DAX");
+    for (const auto &record : animated->records)
     {
         if (auto animation = decode_ega_animation(record.bytes))
         {

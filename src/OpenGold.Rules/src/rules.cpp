@@ -5,22 +5,6 @@
 
 namespace opengold::rules
 {
-bool Battlefield::contains(Cell p) const noexcept
-{
-    return p.x >= 0 && p.y >= 0 && p.x < width && p.y < height;
-}
-
-Terrain Battlefield::at(Cell p) const noexcept
-{
-    if (!contains(p))
-    {
-        return Terrain::obstacle;
-    }
-    const auto index = static_cast<std::size_t>(p.y) * static_cast<std::size_t>(width) +
-                       static_cast<std::size_t>(p.x);
-    return index < terrain.size() ? terrain[index] : Terrain::obstacle;
-}
-
 bool has_line_of_sight(const Battlefield &board, Cell from, Cell to)
 {
     if (board.at(from) == Terrain::obstacle || board.at(to) == Terrain::obstacle)

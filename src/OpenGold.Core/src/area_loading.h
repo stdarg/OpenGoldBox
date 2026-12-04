@@ -96,6 +96,9 @@ class AreaFiles
     }
 
     [[nodiscard]] const DaxDecodeResult &archive(const std::string &name) const;
+    // The same records, for what is kept after these files are gone.
+    [[nodiscard]] std::shared_ptr<const DaxDecodeResult>
+    shared_archive(const std::string &name) const;
     // A family's file for a disk ("SPRIT", 2 is SPRIT2.DAX): Secret of the
     // Silver Blades keeps one sprite and one combat icon file, numbered 1, for
     // every disk.
@@ -138,7 +141,8 @@ class AreaFiles
     std::vector<ItemTemplate> templates_;
     std::vector<std::string> item_words_;
     GoldBoxGame game_{GoldBoxGame::pool_of_radiance};
-    mutable std::map<std::string, DaxDecodeResult> archives_;
+    // Held so that the references archive() hands out stay good.
+    mutable std::map<std::string, std::shared_ptr<const DaxDecodeResult>> archives_;
 };
 
 // The walls LOAD PIECES loads into the view's three slots from the disk's

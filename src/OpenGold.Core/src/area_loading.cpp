@@ -2,6 +2,7 @@
 #include "opengold/death_knights_records.h"
 
 #include "archive_io.h"
+#include "memo.h"
 #include "opengold/creature_catalog.h"
 #include "opengold/gateway_formats.h"
 #include "opengold/magic_item_catalog.h"
@@ -10,6 +11,7 @@
 #include "opengold/vga_picture.h"
 
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 namespace opengold::por::detail
@@ -55,12 +57,17 @@ AreaFiles::AreaFiles(std::filesystem::path directory, std::vector<ItemTemplate> 
 
 const DaxDecodeResult &AreaFiles::archive(const std::string &name) const
 {
+    return *shared_archive(name);
+}
+
+std::shared_ptr<const DaxDecodeResult> AreaFiles::shared_archive(const std::string &name) const
+{
     if (const auto found = archives_.find(name); found != archives_.end())
     {
         return found->second;
     }
-    auto records = decode_dax_archive(read_archive(resolve_archive(directory_, name)));
-    if (!records)
+    auto records = archive_loader().dax(resolve_archive(directory_, name), read_archive);
+    if (!*records)
     {
         throw EclError("Invalid wall archive " + name);
     }
@@ -238,11 +245,21 @@ std::map<unsigned, Equipment> AreaFiles::item_definitions(const std::string &nam
     return definitions;
 }
 
-void AreaFiles::pictures(const std::string &name, std::map<unsigned, Image> &destination) const
+namespace
 {
-    for (const auto &record : archive(name).records)
+using Animations = std::map<unsigned, std::vector<AnimationFrame>>;
+
+// An archive's records, as one game reads them. Converting its pictures is
+// most of the time a load takes, so each archive's are converted once.
+using ConvertedFrom = std::pair<std::shared_ptr<const DaxDecodeResult>, GoldBoxGame>;
+
+std::map<unsigned, Image> decode_pictures(const DaxDecodeResult &records, GoldBoxGame game)
+{
+    std::map<unsigned, Image> destination;
+
+    for (const auto &record : records.records)
     {
-        if (vga_art(game_))
+        if (vga_art(game))
         {
             // A big picture is drawn whole, in the colors it sets.
             if (const auto picture = decode_vga_picture(record.bytes);
@@ -253,7 +270,7 @@ void AreaFiles::pictures(const std::string &name, std::map<unsigned, Image> &des
             }
             continue;
         }
-        if (game_ == GoldBoxGame::gateway_to_the_savage_frontier)
+        if (game == GoldBoxGame::gateway_to_the_savage_frontier)
         {
             // A record of colors alone has no frame to show.
             if (const auto picture = gateway::decode_picture(record.bytes);
@@ -269,14 +286,17 @@ void AreaFiles::pictures(const std::string &name, std::map<unsigned, Image> &des
             destination.emplace(record.id, std::move(image.image));
         }
     }
+
+    return destination;
 }
 
-void AreaFiles::animations(const std::string &name,
-                           std::map<unsigned, std::vector<AnimationFrame>> &destination) const
+Animations decode_animations(const DaxDecodeResult &records, GoldBoxGame game)
 {
-    for (const auto &record : archive(name).records)
+    Animations destination;
+
+    for (const auto &record : records.records)
     {
-        if (vga_art(game_))
+        if (vga_art(game))
         {
             if (const auto animation = decode_vga_animation(record.bytes))
             {
@@ -290,7 +310,7 @@ void AreaFiles::animations(const std::string &name,
             }
             continue;
         }
-        if (game_ == GoldBoxGame::gateway_to_the_savage_frontier)
+        if (game == GoldBoxGame::gateway_to_the_savage_frontier)
         {
             if (const auto animation = gateway::decode_animation(record.bytes))
             {
@@ -314,6 +334,38 @@ void AreaFiles::animations(const std::string &name,
             destination.emplace(record.id, std::move(animation.frames));
         }
     }
+
+    return destination;
+}
+
+} // namespace
+
+void AreaFiles::pictures(const std::string &name, std::map<unsigned, Image> &destination) const
+{
+    static Memo<ConvertedFrom, std::map<unsigned, Image>> converted;
+    const auto records = shared_archive(name);
+    const auto kept = converted.get({records, game_},
+                                    [&]
+                                    {
+                                        return decode_pictures(*records, game_);
+                                    });
+
+    // As emplace, this leaves a record already there as it is.
+    destination.insert(kept->begin(), kept->end());
+}
+
+void AreaFiles::animations(const std::string &name,
+                           std::map<unsigned, std::vector<AnimationFrame>> &destination) const
+{
+    static Memo<ConvertedFrom, Animations> converted;
+    const auto records = shared_archive(name);
+    const auto kept = converted.get({records, game_},
+                                    [&]
+                                    {
+                                        return decode_animations(*records, game_);
+                                    });
+
+    destination.insert(kept->begin(), kept->end());
 }
 
 namespace
@@ -348,6 +400,21 @@ WallTiles slot_tile_bank(const AreaFiles &files, unsigned disk, unsigned id, std
         throw EclError("Invalid wall tile bank " + std::to_string(tile_record));
     }
     return std::move(*tiles);
+}
+
+// decode_wall_art, done once for the same definitions and tiles. They are the
+// key themselves: the callers build both from several records.
+std::shared_ptr<const std::optional<WallArtSet>>
+converted_wall_art(const std::vector<std::uint8_t> &definitions, const WallTiles &tiles)
+{
+    static Memo<std::pair<std::vector<std::uint8_t>, WallTiles>, std::optional<WallArtSet>>
+        converted;
+
+    return converted.get({definitions, tiles},
+                         [&]
+                         {
+                             return decode_wall_art(definitions, tiles);
+                         });
 }
 
 // A bank LOAD PIECES loaded: its first slot and each block's tiles.
@@ -392,8 +459,9 @@ WallArtSet wall_bank(const AreaFiles &files, unsigned disk, const LoadedBank &ba
                 }
             }
         }
-        auto decoded =
-            decode_wall_art(block_definition, large_symbols.empty() ? symbols : large_symbols);
+        const auto converted =
+            converted_wall_art(block_definition, large_symbols.empty() ? symbols : large_symbols);
+        const auto &decoded = *converted;
         if (!decoded || decoded->appearances.size() != 5)
         {
             throw EclError("Invalid wall definition bank " + std::to_string(bank.id));
@@ -428,7 +496,7 @@ WallArtSet load_wall_art(const AreaFiles &files, unsigned disk,
             const auto &bytes = files.record(archive, bank);
             const auto tiles = decode_wall_tiles(
                 files.record(files.disk_record_archive("8X8D", disk, bank), bank));
-            auto decoded = tiles ? decode_wall_art(bytes, *tiles) : std::nullopt;
+            auto decoded = tiles ? *converted_wall_art(bytes, *tiles) : std::nullopt;
             if (!decoded || decoded->appearances.size() + slot * 5 > 15)
             {
                 throw EclError("Invalid Death Knights wall bank " + std::to_string(bank));
@@ -526,7 +594,7 @@ namespace
 
 // One wall set of the 256-color engine: WALLDEF1 record `set` drawn from the
 // tiles of 8X8D1 record `set` in the colors they set, with its backdrops.
-WallArtSet vga_wall_set(const AreaFiles &files, unsigned set, unsigned disk)
+WallArtSet decode_vga_wall_set(const AreaFiles &files, unsigned set, unsigned disk)
 {
     // The original draws its tiles through color 13 (its Load8x8Set).
     constexpr std::uint8_t see_through = 13;
@@ -581,6 +649,30 @@ WallArtSet vga_wall_set(const AreaFiles &files, unsigned set, unsigned disk)
     return walls;
 }
 
+// The same, converted once for the archives it is drawn from.
+std::shared_ptr<const WallArtSet> vga_wall_set(const AreaFiles &files, unsigned set, unsigned disk)
+{
+    using Records = std::shared_ptr<const DaxDecodeResult>;
+    using Key = std::tuple<GoldBoxGame, unsigned, unsigned, std::array<Records, 4>>;
+    static Memo<Key, WallArtSet> converted;
+    const auto number = std::to_string(disk);
+    const auto records = [&files](const std::string &name)
+    {
+        return files.has_archive(name) ? files.shared_archive(name) : Records{};
+    };
+    const Key key{files.game(),
+                  set,
+                  disk,
+                  {records("8X8D" + number + ".DAX"), records("WALLDEF" + number + ".DAX"),
+                   records("BACK" + number + ".DAX"), records("SKYGRND.DAX")}};
+
+    return converted.get(key,
+                         [&]
+                         {
+                             return decode_vga_wall_set(files, set, disk);
+                         });
+}
+
 } // namespace
 
 WallArtSet load_vga_wall_art(const AreaFiles &files, const std::array<unsigned, 3> &slots,
@@ -599,7 +691,7 @@ WallArtSet load_vga_wall_art(const AreaFiles &files, const std::array<unsigned, 
         {
             continue;
         }
-        auto set = vga_wall_set(files, slots[slot], disk);
+        auto set = *vga_wall_set(files, slots[slot], disk);
         const auto first = slot * slot_appearances;
         if (walls.appearances.size() < first + set.appearances.size())
         {
