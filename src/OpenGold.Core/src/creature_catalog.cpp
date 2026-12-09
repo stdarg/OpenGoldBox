@@ -32,15 +32,16 @@ using Archive = std::map<std::uint8_t, std::vector<std::uint8_t>>;
 
 Archive read_archive(const std::filesystem::path &path)
 {
-    auto decoded = decode_dax_archive(read_file(path));
-    if (!decoded)
+    const auto decoded = detail::archive_loader().dax(path, read_file);
+    if (!*decoded)
     {
         throw CatalogError("Invalid DAX archive: " + path_text(path));
     }
+    // The catalog keeps its own copy: the loader's records are shared.
     Archive records;
-    for (auto &record : decoded.records)
+    for (const auto &record : decoded->records)
     {
-        records.emplace(record.id, std::move(record.bytes));
+        records.emplace(record.id, record.bytes);
     }
     return records;
 }

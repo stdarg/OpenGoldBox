@@ -314,6 +314,16 @@ void decoding()
     check(literal->instruction(0x9914).operands[0].text == "ABC", "Inline text operand");
 }
 
+void walk_reports_overlaps()
+{
+    // GOTO into its own last byte, which reads as an IF.
+    const auto walk = walk_reachable(EclProgram::decode(record({1, 1, 0x16, 0x99}), "overlap"));
+
+    check(walk.instructions.size() == 1 && walk.errors.size() == 1 &&
+              walk.errors.front().message == "Overlapping instructions",
+          "An instruction inside another is reported");
+}
+
 void arithmetic()
 {
     auto vm = machine({9, 2, 255, 255, 1, 0, 0x97, 4, 0, 1, 1, 0, 0x97, 1, 0, 0x97, 0});
@@ -897,6 +907,7 @@ int main()
         divide_leaves_remainder();
         host_random_and_string_copy();
         decoding();
+        walk_reports_overlaps();
         arithmetic();
         control();
         suspension();

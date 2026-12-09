@@ -146,20 +146,30 @@ func run_checks() -> void:
 	var modify: Button = screen.get_node("PartyPanel/ActionRow1/Modify")
 	require(modify.visible and modify.disabled, "A character with experience cannot be modified")
 
-	# The original Pool of Radiance saved six characters alone and three
-	# games (its saved game A's NPC left out): saved game A's Dramene comes
-	# as a Pool of Radiance save's characters do.
+	# The developer's own Pool of Radiance SAVE folder saved six characters
+	# alone and three games (its saved game A's NPC left out): saved game A's
+	# Dramene comes as a Pool of Radiance save's characters do. Another
+	# player's folder holds other characters, so there the first one comes.
 	await pick(saves, 1)
 	var pool_originals := rows(members)
-	require(pool_originals.size() == 24 and pool_originals[0] == "Dane Backrock / Fighter / Level 1"
-		and pool_originals[6] == "Dramene / Fighter / Level 6, saved game A",
-		"The original Pool of Radiance's characters show with their classes and levels: " + str(pool_originals))
-	await pick(members, 6)
+	require(not pool_originals.is_empty(), "The original Pool of Radiance's characters are listed")
+	var veteran := 0
+	var veteran_texts := [pool_originals[0].get_slice(" / ", 0)]
+	if pool_originals.size() == 24 and pool_originals.has("Dramene / Fighter / Level 6, saved game A"):
+		require(pool_originals[0] == "Dane Backrock / Fighter / Level 1"
+			and pool_originals[6] == "Dramene / Fighter / Level 6, saved game A",
+			"The original Pool of Radiance's characters show with their classes and levels: " + str(pool_originals))
+		veteran = 6
+		veteran_texts = ["Dramene", "Level 6", "XP 38512"]
+	else:
+		print("The player's Pool of Radiance saves are not the ones checked; bringing in the first.")
+	await pick(members, veteran)
 	await press(dialog, "Margin/Rows/Buttons/Add")
-	require(roster.item_count == 2 and status.text == "Brought into the party.", "Dramene joins the party: " + status.text)
+	require(roster.item_count == 2 and status.text == "Brought into the party.",
+		"The original Pool of Radiance's character joins the party: " + status.text)
 	sheet = screen.get_node("PartyPanel/Sheet").get_parsed_text()
-	for text in ["Dramene", "Level 6", "XP 38512"]:
-		require(sheet.contains(text), "Dramene's sheet shows " + text + ":\n" + sheet)
+	for text in veteran_texts:
+		require(sheet.contains(text), "The character's sheet shows " + text + ":\n" + sheet)
 
 	# The original Curse saved two games of six, whose first member, Mathew,
 	# joins as he was saved.
@@ -189,5 +199,5 @@ func run_checks() -> void:
 		"No one comes when the six PC positions are taken: " + status.text)
 	await press(dialog, "Margin/Rows/Buttons/Close")
 	require(not dialog.visible, "Close puts the dialog away")
-	print("Curse from Pool passed: the save's characters, their levels, the fighter brought in with its sword, the original games' Dramene and Mathew, and a full party.")
+	print("Curse from Pool passed: the save's characters, their levels, the fighter brought in with its sword, the original games' characters, and a full party.")
 	quit(0)
