@@ -233,6 +233,23 @@ As every scripted fight, each is sized to the party. After the watch's fight
 the city's temples and shops refuse the party all service, and the watch hunts
 it in the streets (`opengold_expedition_tests` `city_watch_fight`).
 
+The tavern's gambling brawl draws its brawlers from a table at the end of
+`ECL3.DAX` script 0 (records 40, 45, 54, 53, 41 and 51). Three of them are the
+watch's and Tempus's records above. The other three fight as they do in Kovel
+Mansion and the Zhentil outpost, which load the same `MON3CHA` and `MON6CHA`
+records:
+
+| Record | Original | Fights as |
+| ---: | --- | --- |
+| 45 | 1st level thief | `kovel-thief` |
+| 51 | 6th level thief | `kovel-master-thief` |
+| 54 | Corporal | `zhent-corporal` |
+
+City Hall's and the training hall's scripts run on this map, and City Hall
+loads record 54 as well. Without these three entries the brawl stopped with
+"Encounter needs an explicit supported creature conversion"
+(`encounter_data_tests` `shipped_conversions`).
+
 ## Validation and remaining work
 
 Native synthetic tests cover buying, insufficient funds, capacity, stale

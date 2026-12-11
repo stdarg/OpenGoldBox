@@ -92,7 +92,7 @@ void shipped_conversions()
     {
         records += area.creatures.size();
     }
-    check(data.areas.size() == 23 && records == 195,
+    check(data.areas.size() == 23 && records == 198,
           "Every area's conversions moved from the code to the file");
     for (const auto script : {3U, 4U, 5U, 7U})
     {
@@ -114,6 +114,22 @@ void shipped_conversions()
               slums->creatures.at(1).second.award_xp == 50,
           "The kobold leader is sized as a kobold and awards double");
     check(!data.area(19), "The dragon's cave converts no creatures of its own");
+
+    // The tavern's gambling brawl draws six records from a table at the end of
+    // its script (ECL3:0 at 0xB622), and City Hall's and the training hall's
+    // scripts share the map. A record left out stops the game when it loads.
+    const auto *new_phlan = data.area(0);
+    check(new_phlan && new_phlan->bank == 3, "New Phlan's own script has an entry");
+    for (const auto record : {40U, 41U, 45U, 51U, 53U, 54U, 83U, 84U, 85U, 94U})
+    {
+        const auto found = std::find_if(new_phlan->creatures.begin(), new_phlan->creatures.end(),
+                                        [record](const auto &creature)
+                                        {
+                                            return creature.first == record;
+                                        });
+        check(found != new_phlan->creatures.end(),
+              "New Phlan converts record " + std::to_string(record));
+    }
 }
 
 // Every stat line the file names is one combat.rules defines.
