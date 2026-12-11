@@ -48,7 +48,7 @@ does not become conscious merely by leveling. No XP is deducted.
 Each class takes the SRD's one subclass for it at level 3. Slots by level and
 casting from higher slots are in [spell slots](SPELL-SLOTS.md); each class's
 features by level are on its page, linked from the
-[README's current status](../README.md#current-status).
+[player overview's dated status](PLAYER-OVERVIEW.md#current-status).
 
 ## Multiclassing
 

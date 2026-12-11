@@ -928,7 +928,7 @@ Examples from the source chat:
 ## 16. Prototype Plan
 
 > **Historical plan.** This was the first technical milestone and has been
-> delivered; see the [README's current status](../README.md#current-status).
+> delivered; see the [player overview's dated status](PLAYER-OVERVIEW.md#current-status).
 
 The recommended first technical milestone is a rendering-first proof of concept:
 

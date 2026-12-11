@@ -111,7 +111,7 @@ The rules module evaluates the created scores and equipment; these characters
 do not select the old Vanguard/Adept/Healer fixture statistics. All twelve
 classes can enter combat using their derived HP, AC, equipment, movement and
 basic attacks. The classes with further features and the levels they reach are
-summarized in the [README's current status](../README.md#current-status); the
+summarized in the [player overview's dated status](PLAYER-OVERVIEW.md#current-status); the
 [SRD coverage ledger](SRD-COVERAGE.md) has the detail. The list below describes
 this party increment as first delivered, at levels 1–2; everything it calls
 unimplemented has since been built or decided.
