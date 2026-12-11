@@ -9,9 +9,11 @@ to learn how to work with LLMs.
 
 ## Games and current status
 
-The goal is every SSI Gold Box game under its original rules. The recorded earned routes reach the endings of the eleven fixed
+OpenGoldBox supports every SSI Gold Box game under its original rules.
+The recorded earned routes reach the endings of the eleven fixed
 campaigns; an *Unlimited Adventures* design made with the kit also reaches its
-designer’s ending. These routes do not certify every optional branch. *Pool of Radiance* also offers SRD 5.2.1 rules.
+designer’s ending. These routes do not certify every optional branch.
+*Pool of Radiance* also offers SRD 5.2.1 rules.
 See [supported games, dated status and limitations](docs/CAMPAIGN-GUIDE.md#docs-games),
 [the player overview](docs/PROJECT-REFERENCE.md#docs-player-overview) and
 [SRD feature coverage](docs/RECOVERY-GUIDE.md#docs-srd-coverage) for the detailed records.
