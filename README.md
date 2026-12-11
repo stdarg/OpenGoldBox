@@ -9,9 +9,9 @@ to learn how to work with LLMs.
 
 ## Games and current status
 
-The goal is every SSI Gold Box game under its original rules. Eleven of the
-twelve can be won, and *Unlimited Adventures* plays a design made with its kit
-to its ending. *Pool of Radiance* also offers SRD 5.2.1 rules.
+The goal is every SSI Gold Box game under its original rules. The recorded earned routes reach the endings of the eleven fixed
+campaigns; an *Unlimited Adventures* design made with the kit also reaches its
+designer’s ending. These routes do not certify every optional branch. *Pool of Radiance* also offers SRD 5.2.1 rules.
 See [supported games, dated status and limitations](docs/GAMES.md),
 [the player overview](docs/PLAYER-OVERVIEW.md) and
 [SRD feature coverage](docs/SRD-COVERAGE.md) for the detailed records.

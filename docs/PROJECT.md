@@ -9,7 +9,6 @@ Product goals, approved decisions, coverage and contributor workflow. Plans and 
 - [Product requirements and project goals](PRD.md) — living draft; later dated decisions may supersede early requirements.
 - [Multi-game scope and decisions](GAMES.md#decisions)
 - [Contributor guidance](../AGENTS.md)
-
 - [Levels 5–10 plan](LEVELS-5-10.md)
 
 ## SRD implementation and decision history

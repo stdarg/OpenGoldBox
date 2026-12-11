@@ -57,14 +57,18 @@ Start here: [installation](INSTALL.md), [builds](BUILD.md), [architecture](TECH.
 - [Portraits in the view window](PORTRAITS.md)
 - [Readme](../data/shops/README.md)
 - [README.txt](../src/OpenGoldBox/godot/endings/README.txt)
-- [Save schema v56](save-schema/v56.txt)
-- [Save schema v57](save-schema/v57.txt)
-- [Save schema v58](save-schema/v58.txt)
+- [Historical save schema v56](save-schema/v56.txt)
+- [Historical save schema v57](save-schema/v57.txt)
+- [Historical save schema v58](save-schema/v58.txt)
 - [Save schema v59](save-schema/v59.txt)
 - [Save schema v60](save-schema/v60.txt)
 - [Save schema v61](save-schema/v61.txt)
 - [Save schema v62](save-schema/v62.txt)
-- [Save schema v63](save-schema/v63.txt)
+- [Current writer schema v63](save-schema/v63.txt)
+
+The loader supports campaign formats 59–63; schemas 56–58 are historical
+references. See [migration policy](SAVES.md#save-versions-and-migration).
+
 - [Shop and temple portraits](../new-art-pack/portraits/shops/README.md)
 - [SRD 5.2.1 demonstration content](../data/rules/srd-5.2.1/README.md)
 - [Translation and language support](LOCALIZATION.md)

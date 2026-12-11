@@ -48,7 +48,7 @@ does not become conscious merely by leveling. No XP is deducted.
 Each class takes the SRD's one subclass for it at level 3. Slots by level and
 casting from higher slots are in [spell slots](SPELL-SLOTS.md); each class's
 features by level are on its page, linked from the
-[player overview's dated status](PLAYER-OVERVIEW.md#current-status).
+[player overview](PLAYER-OVERVIEW.md#current-status).
 
 ## Multiclassing
 
@@ -92,7 +92,7 @@ attribution applies; original game resources are loaded locally.
 
 Campaign saves record each confirmed choice and reconstruct the resulting
 sheet and Constitution history through the rules module; see
-[saves](SAVES.md#one-save-version). Spent resources and death-save counters
+[saves](SAVES.md#save-versions-and-migration). Spent resources and death-save counters
 persist. Profiles carry HP history and grants.
 Campaign saves explicitly store acquired grants with stable feature/feat IDs,
 source IDs, acquisition levels and named choices. Soldier's Savage Attacker is a

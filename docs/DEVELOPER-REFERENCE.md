@@ -2,7 +2,8 @@
 
 [Documentation index](OpenGoldBox-Guide.md)
 
-Build and tool details previously in the README. Start with [development installation](INSTALL.md) and [the build guide](BUILD.md).
+Build and tool reference reviewed against the repository on 2026-12-11
+(revision `8d12b8fe9`). Start with [development installation](INSTALL.md) and [the build guide](BUILD.md).
 
 ## Contents
 
@@ -93,8 +94,7 @@ godot --path demos/godot res://scenes/monster_art_review.tscn
 The review tool is organized around unique art groups rather than monster records.
 It groups identical decoded images (including dimensions, category and ordered
 poses), retains all archive references, and shows combat pose pairs and encounter
-distance variants together. The inspected installation has 214 unique groups
-from 302 source groups.
+distance variants together. Group counts depend on the installed data and selected categories.
 
 - Filter combat icons, encounter sprites, character components, projectiles,
   or combat effects/miscellaneous, or show every category; use Left / Right to
@@ -147,11 +147,11 @@ this new view. Original DAX files are unchanged.
 
 Script evidence is rebuilt from the selected game installation on startup and
 saved separately in `user://art-script-evidence.json`. For an offline research
-report, run `godot_console --headless --path demos/godot --script ../../tools/research_ecl_art.gd`.
+report, run `godot --headless --path demos/godot --script "$PWD/tools/research_ecl_art.gd"`.
 This writes the decoded ECL index, evidence JSON, and a report for the saved
 unresolved groups under ignored `user-data/`. See [NPC art findings](npc-art-identification.md)
-for the discoveries and remaining validation. Test with
-`godot_console --headless --path demos/godot --script ../../tests/ecl_art_tests.gd`.
+for the discoveries and remaining validation. Run these commands from the repository root in PowerShell or bash. Test with
+`godot --headless --path demos/godot --script "$PWD/tests/ecl_art_tests.gd"`.
 
 This review tool covers CPIC, SPRIT, CHEAD, CBODY and COMSPR. It does not
 categorize portraits, scene illustrations, walls/terrain or non-image assets.
@@ -218,6 +218,10 @@ clang-tidy. Enable the project's hooks (code style, and no Claude co-author
 lines in commit messages) once per checkout with
 `git config core.hooksPath tools/git-hooks`.
 
+On macOS and Linux, `./build.sh default --test` builds and tests the native
+core; `./build.sh --test-all` builds the game and runs its full suite.
+Plain `./build.sh` builds and exports without tests.
+
 Install the prerequisites listed in [docs/INSTALL.md](INSTALL.md), then
 configure and build from the repository root:
 
@@ -249,7 +253,12 @@ CMake commands in a configured developer terminal and the
 
 The game, the demos and the tests find the original game files as described in
 [TECH.md](TECH.md#finding-the-games-folders); when they are not found,
-about 80 of the checks report Skipped. The environment variable names a folder
+installed-data checks may report Skipped. A skipped check is not a pass.
+For the standard developer layout, set `OPENGOLD_GOLDBOX_DIR` to `~/GoldBox`
+(the expanded absolute path); the installed games are too deep for automatic
+search. In bash: `export OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"`; in PowerShell:
+`$env:OPENGOLD_GOLDBOX_DIR = "$HOME/GoldBox"`.
+The `OPENGOLD_GAME_DIR` environment variable names a folder
 to look in first, after the game's saved folder. Point it at the directory
 containing the DAX files:
 
@@ -269,7 +278,7 @@ above describe their additional checks and supported data profiles.
 
 ## Graphics comparison
 
-The default Godot scene compares nearest-neighbor, xBR level-2, and Maxim Stepin's HQx
+The reference demo project’s default scene compares nearest-neighbor, xBR level-2, and Maxim Stepin's HQx
 (HQ4x) side by side at 4x. The dropdown defaults to **Combat sprites** (`CPIC*.DAX`,
 `COMSPR.DAX`, `CHEAD.DAX`, and `CBODY.DAX`); **Encounter sprites** browses
 `SPRIT*.DAX`. Combat starts at `CPIC1.DAX` record 2 when available.

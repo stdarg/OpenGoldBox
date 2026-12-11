@@ -11,10 +11,15 @@ Start here: [playing OpenGoldBox](PLAYER-OVERVIEW.md), [first-run configuration]
 - [Playing OpenGoldBox](PLAYER-OVERVIEW.md)
 - [First-run setup and configuration](CONFIGURATION.md)
 - [Keyboard shortcuts](KEYBOARD.md)
+- [English, Spanish and French](LOCALIZATION.md)
+- [Campaign saves and DOS character transfers](SAVES.md)
 - [Rolf's tour in C++ and Godot](ROLF.md)
 - [Rolf's welcome](design/rolf-welcome.md)
 
 ## Characters, classes and advancement
+
+These feature pages describe SRD rules and may retain dated delivery notes.
+For original-rule characters and progression, start with [original rules](ORIGINAL-RULES.md).
 
 - [Character creation](CHARACTER-CREATION.md)
 - [Acolyte and Soldier fixed training](BACKGROUND-TRAINING.md)

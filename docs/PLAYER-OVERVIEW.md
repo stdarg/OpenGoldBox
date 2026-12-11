@@ -2,7 +2,10 @@
 
 [Documentation index](OpenGoldBox-Guide.md)
 
-This page preserves the detailed feature overview and dated status records previously in the README. For current campaign status, see [the games overview](GAMES.md).
+Player overview reviewed against source and project records on 2026-12-11
+(revision `8d12b8fe9`). This is a documentation review, not a new gameplay test run.
+See [campaign guides](CAMPAIGNS.md) for individual games and
+[verification records](VERIFICATION.md) for tested revisions.
 
 ## Contents
 
@@ -14,8 +17,10 @@ This page preserves the detailed feature overview and dated status records previ
 
 ## Current status
 
-As of 2026-11-05. Each linked document holds the detail and its own evidence;
-this section only summarizes.
+The original rules and SRD 5.2.1 have different character, combat and
+advancement systems. Pool of Radiance offers both. The feature descriptions
+below focus on Pool of Radiance with SRD rules; for original-rule campaigns,
+use [the original rules](ORIGINAL-RULES.md) and [the games overview](GAMES.md).
 
 ### Play the game
 
@@ -52,23 +57,15 @@ or an event).
   x86_64 distribution with glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8,
   SteamOS 3 and later; [which systems](BUILD.md#which-linux-systems-it-runs-on)).
 
-The Linux game suite was verified on 2026-11-17 with all installed games:
-all 337 checks passed, with no skips. Both DOS-probe checks and 21 Python
-tooling tests passed; see
-[the earned Original Rules campaign](TESTING.md#earned-original-rules-campaign-2026-11-17).
-
-The last full macOS test run of the game build was on 2026-12-07 (commit
-19805a286): all 461 checks passed. The native build's last full run was on
-2026-11-28 (commit 3ab7ac552, with every installed game): all 233 checks passed. The last full Windows run was on 2026-11-27 (at 425fe7e6 with
-the MSVC build fixes): 435 of the game build's 446 checks passed, and the
-other 11 passed run alone; see
-[Windows verification](TESTING.md#windows-verification-2026-11-23).
+Test results are recorded with their dates and revisions in
+[verification records](VERIFICATION.md). They describe those runs, not a fresh
+verification of this checkout.
 
 See [building the game and each demo](BUILD.md). The scenes under
 [`demos/`](../demos/README.md) are frozen references, described under
-[Reference demos](DEVELOPER-REFERENCE.md#reference-demos) below; they are not the game.
+[Reference demos](DEVELOPER-REFERENCE.md#reference-demos); they are not the game.
 
-### What you can do
+### What you can do with SRD rules
 
 - **Party:** create level-one characters (nine species with their lineage and
   ancestry choices, twelve classes, four backgrounds) with 972 portraits to
@@ -127,10 +124,10 @@ See [building the game and each demo](BUILD.md). The scenes under
   Tongue lights for 2d6 Fire; the cursed Broad Sword binds its wielder until
   Remove Curse. See [magic items](MAGIC_ITEMS.md#in-opengoldbox).
 - **Saves:** named campaign slots from the party roster and idle exploration;
-  not during combat or an unfinished event. Saves in an older format are
-  refused. See [saves](SAVES.md).
+  not during combat or an unfinished event. The current writer uses format 63 and loads formats 59–63, migrating supported
+  older saves. Unknown formats are refused. See [save versions and migration](SAVES.md#save-versions-and-migration).
 - Fog of war on the overhead map, timed status effects and saving throws, and
-  English or Spanish text.
+  English, Spanish or French text. See [language support](LOCALIZATION.md).
 
 | Class | Subclass | Detail |
 | --- | --- | --- |
@@ -147,7 +144,7 @@ See [building the game and each demo](BUILD.md). The scenes under
 | Warlock | Fiend Patron | [Warlock](WARLOCK.md) |
 | Wizard | Evoker | [Wizard](WIZARD.md) |
 
-All twelve classes reach level 15, the game's cap. Spells and features a CRPG
+All twelve SRD classes reach level 15, the SRD module's cap. Spells and features a CRPG
 cannot resolve are cut, as [SRD-DECISIONS](SRD-DECISIONS.md) records.
 Per-feature status is in the
 [SRD coverage ledger](SRD-COVERAGE.md), and every deliberate departure from
@@ -155,23 +152,23 @@ the original is in [DEVIATIONS](DEVIATIONS.md).
 
 ### Limits
 
-- One engine command is not implemented (opcode 0x1F, which the original
+- Pool of Radiance opcode 0x1F is intentionally unsupported (the original
   leaves undefined); an event that reaches it stops with an error and is
   undone. The whole-map run does not reach it. See
   [ECL coverage](ECL-COVERAGE.md#gaps).
-- No saving during combat, no importing original saves.
+- Campaign saves require idle exploration or the party roster; combat and
+  unfinished events cannot be saved.
+- DOS saves do not resume an original campaign in OpenGoldBox. Supported sequels
+  can import removed DOS characters or a DOS saved party through **Add from …**;
+  see [supported transfers](SAVES.md#bringing-dos-characters-into-a-sequel).
 
-### Tracked work
+### Status and tracked work
 
-Most tracked issues are closed, among them the campaign's script coverage
-([#4](https://github.com/stdarg/OpenGoldBox/issues/4)), advanced combat
-interactions ([#5](https://github.com/stdarg/OpenGoldBox/issues/5)), the Windows
-package on a clean machine ([#7](https://github.com/stdarg/OpenGoldBox/issues/7)),
-reward mappings ([#9](https://github.com/stdarg/OpenGoldBox/issues/9)), the SRD
-plan ([#186](https://github.com/stdarg/OpenGoldBox/issues/186)), magic items
-([#234](https://github.com/stdarg/OpenGoldBox/issues/234)) and the Combat Sprite
-Catalog's export into the game
-([#274](https://github.com/stdarg/OpenGoldBox/issues/274)).
+Use [SRD coverage](SRD-COVERAGE.md) for delivered SRD features,
+[game status and route evidence](GAMES.md#the-games) for campaigns, and
+[the issue tracker](https://github.com/stdarg/OpenGoldBox/issues) for ongoing work.
+An earned route verifies one path to an ending; it does not certify every
+optional quest, party or difficulty.
 
 ## Rolf's tour
 
@@ -193,7 +190,8 @@ See [build prerequisites, controls and current limits](ROLF.md).
 
 ## Turn-based combat
 
-The first replaceable C++ rules module uses **SRD 5.2.1** with a native Godot
+Campaign combat uses the selected rules module. The following standalone
+reference demo uses **SRD 5.2.1** with a native Godot
 combat scene and an offline curated rules pack. The standalone modes use fixed
 fixtures; fights in the game use your party. From PowerShell:
 
@@ -208,6 +206,10 @@ authored; original orc icons and dialogue load from your installed game.
 See [controls, library boundaries, supported rules, and remaining work](RULES.md).
 
 ## Character creation and shared party
+
+This section describes SRD creation. Original campaigns use their own races,
+classes, starting experience and advancement rules; see [original rules](ORIGINAL-RULES.md).
+Original Champions of Krynn also keeps each member’s personal wealth.
 
 Create level-one characters with nine species, twelve classes, four SRD
 backgrounds, 4d6-drop-lowest rolls, drag-and-drop ability assignment and score
@@ -249,6 +251,9 @@ summarized under [Current status](PLAYER-OVERVIEW.md#current-status); see
 [party scope and controls](PARTY.md).
 
 ## Recovery and advancement
+
+The following describes the SRD Pool of Radiance flow. Original campaigns
+resolve experience, training, rest and temple services under their own rules.
 
 A won fight gives each living party member a share of the defeated creatures'
 experience. Characters advance manually as listed under

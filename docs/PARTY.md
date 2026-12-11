@@ -111,7 +111,7 @@ The rules module evaluates the created scores and equipment; these characters
 do not select the old Vanguard/Adept/Healer fixture statistics. All twelve
 classes can enter combat using their derived HP, AC, equipment, movement and
 basic attacks. The classes with further features and the levels they reach are
-summarized in the [player overview's dated status](PLAYER-OVERVIEW.md#current-status); the
+summarized in the [player overview](PLAYER-OVERVIEW.md#current-status); the
 [SRD coverage ledger](SRD-COVERAGE.md) has the detail. The list below describes
 this party increment as first delivered, at levels 1–2; everything it calls
 unimplemented has since been built or decided.
@@ -196,7 +196,7 @@ class/equipment choices and retains the conversion of previously unsupported
 ordinary weapons with verified original provenance. Campaign saves and combat
 checkpoints retain feature/feat grant provenance, choices and training selections. See [advancement](ADVANCEMENT.md)
 and [training support](TRAINING.md). Combat checkpoints also retain [Temporary HP](TEMPORARY-HP.md), Hit Dice and [recovery clocks](RECOVERY-CLOCKS.md); see also [rest resources](REST-RESOURCES.md).
-Saves of another save version or rules module are rejected; see [saves](SAVES.md#one-save-version).
+Saves of another save version or rules module are rejected; see [saves](SAVES.md#save-versions-and-migration).
 
 Untrained use is allowed under [SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf):
 - Weapons omit the +2 level-one proficiency bonus on attacks.

@@ -131,7 +131,7 @@ acquired feature/feat grants with source IDs, acquisition levels and choices.
 It also stores training selections and source grants, completed Short Rest
 spending tickets and individual eligibility records.
 Other save versions are rejected, not migrated; see the
-[save version](SAVES.md#one-save-version). Core owns campaign clock advancement
+[save version](SAVES.md#save-versions-and-migration). Core owns campaign clock advancement
 and transactional commits; the rules module owns rest qualification, timing,
 completion benefits and resource arithmetic. A rest completes in one step or is
 interrupted and grants nothing
@@ -928,7 +928,7 @@ Examples from the source chat:
 ## 16. Prototype Plan
 
 > **Historical plan.** This was the first technical milestone and has been
-> delivered; see the [player overview's dated status](PLAYER-OVERVIEW.md#current-status).
+> delivered; see the [player overview](PLAYER-OVERVIEW.md#current-status).
 
 The recommended first technical milestone is a rendering-first proof of concept:
 
@@ -984,7 +984,7 @@ continues to describe complete reference poses and is never rewritten by the
 demo or compositor. Missing/deleted mappings visibly fall back to unarmed.
 
 The release notes below record the format numbers each release introduced. Only
-the current formats load; see the [format policy](SAVES.md#one-save-version).
+the current formats load; see the [format policy](SAVES.md#save-versions-and-migration).
 
 Rules 0.6.15 also persists Orc Adrenaline Rush uses and pending Temporary HP
 replacement in combat format 12 and SRD7; see [Temporary HP](TEMPORARY-HP.md).

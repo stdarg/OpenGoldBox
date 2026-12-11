@@ -1012,7 +1012,7 @@ value = decode_morale_modifier(data[offset + 17]);
 
 > **Historical plan.** Sections 25–26 record the plan the project started from.
 > They are not the current checklist; see the
-> [player overview's dated status](PLAYER-OVERVIEW.md#current-status) for what is playable now.
+> [player overview](PLAYER-OVERVIEW.md#current-status) for what is playable now.
 
 Do **not** begin by implementing the entire game.
 

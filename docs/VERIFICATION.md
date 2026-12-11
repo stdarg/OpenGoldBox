@@ -4,6 +4,10 @@
 
 Test procedures, compatibility evidence and campaign audits. **Spoilers:** routes and audits reveal encounters and endings. Dated results describe the revision tested, rather than guaranteeing the current state.
 
+The [testing guide](TESTING.md) records platform-specific runs, including the
+Linux run of 2026-12-03. Read each result with its revision, failures, reruns
+and skipped-test counts. A documentation review does not rerun these suites.
+
 ## Testing, audits and campaign evidence
 
 - [Native coverage and fuzz testing](TESTING.md)
@@ -72,3 +76,19 @@ Test procedures, compatibility evidence and campaign audits. **Spoilers:** route
 - [Wizard spell access — testing and evidence](SPELL-ACCESS.md)
 - [Wizard spell choices — frozen delivery batch — testing and evidence](WIZARD-SPELL-CHOICES.md)
 
+
+## Earlier platform results from the README
+
+These are historical records retained from the former README, not results of
+this documentation review:
+
+| Platform / build | Recorded revision and date | Result |
+| --- | --- | --- |
+| macOS game | `19805a286`, 2026-12-07 | 461 checks passed. |
+| macOS native | `3ab7ac552`, 2026-11-28 | 233 checks passed with installed games. |
+| Windows game | `425fe7e6` with MSVC build fixes, 2026-11-27 | 435 of 446 passed in the full run; the other 11 passed individually. |
+| Linux game | 2026-11-17 | 337 passed with no skips; both DOS-probe checks and 21 Python tooling tests passed. |
+
+The testing guide contains the [Windows record](TESTING.md#windows-verification-2026-11-23)
+and [November Linux route record](TESTING.md#earned-original-rules-campaign-2026-11-17),
+as well as the later [December Linux run](TESTING.md#linux-verification-2026-12-03).
