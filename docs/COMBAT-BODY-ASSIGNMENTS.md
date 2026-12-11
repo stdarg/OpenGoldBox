@@ -99,7 +99,7 @@ or Unequip. Combat uses the same compositor on entry, and equipment remains
 locked during combat; a character there also shows its carried bow as it shoots and
 its weapon without a shield it took off. All 47 reviewer weapon types now have equipment/rules
 conversions; the demo uses a temporary real campaign and the same equip/unequip
-operations. See [party equipment](PARTY.md) for the SRD equivalents and current
+operations. See [party equipment](CAMPAIGN-GUIDE.md#party) for the SRD equivalents and current
 combat limitations.
 
 Rebuild the game after editing to refresh its packaged catalogs. The reviewer

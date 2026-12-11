@@ -6,12 +6,20 @@ Installation, architecture, formats, assets, tools and art production. Each link
 
 Start here: [installation](INSTALL.md), [builds](BUILD.md), [architecture](TECH.md), and [tools and reference demos](DEVELOPER-REFERENCE.md).
 
+## Consolidated implementation references
+
+- [Campaign, party and encounter integration](CAMPAIGN-GUIDE.md)
+- [Spellcasting](SPELLCASTING-GUIDE.md)
+- [Recovery and combat resources](RECOVERY-GUIDE.md)
+- [Feats and class-feature integration](FEATS-GUIDE.md)
+- [Historical decisions and test evidence](DOCUMENTATION-HISTORY.md)
+
 ## Installation, builds and architecture
 
 - [Development installation](INSTALL.md)
 - [Building OpenGoldBox and the demos](BUILD.md)
 - [OpenGoldBox Technical Design Document](TECH.md)
-- [Alert feat delivery packet — engineering details](ALERT.md)
+- [Alert feat delivery packet — engineering details](FEATS-GUIDE.md#alert)
 - [Architecture review — 2026-11-25](ARCHITECTURE-REVIEW.md)
 - [C++ antipatterns](CPP_ANTIPATTERNS.md)
 - [C++ coding style](CODING_STYLE.md)
@@ -21,8 +29,8 @@ Start here: [installation](INSTALL.md), [builds](BUILD.md), [architecture](TECH.
 - [OpenGoldBox game source](../src/OpenGoldBox/README.md)
 - [Tools and reference demos](DEVELOPER-REFERENCE.md)
 - [OpenGoldBox UI themes](UI_GODOT_THEMES.md)
-- [Wizard Scholar — #100 frozen batch — engineering details](SCHOLAR.md)
-- [Wizard spell choices — frozen delivery batch — engineering details](WIZARD-SPELL-CHOICES.md)
+- [Wizard Scholar — #100 frozen batch — engineering details](FEATS-GUIDE.md#scholar)
+- [Wizard spell choices — frozen delivery batch — engineering details](SPELLCASTING-GUIDE.md#wizard-spell-choices)
 
 ## Data formats, assets and localization
 
@@ -75,7 +83,7 @@ references. See [migration policy](SAVES.md#save-versions-and-migration).
 
 ## Developer tools and art production
 
-- [Developer tools documentation](../dev_tools/docs/README.md)
+- [Developer tools documentation](DEVELOPERS.md#readme)
 - [action.txt](../dev_tools/combat_sprite_catalog/generation/action.txt)
 - [Additional combat heads](../art/heads/README.md)
 - [AI lab](../dev_tools/ai_lab/README.md)
@@ -84,20 +92,20 @@ references. See [migration policy](SAVES.md#save-versions-and-migration).
 - [Codex: combat sprite work](CODEX_COMBAT_SPRITE_WORK.md)
 - [Combat demo](COMBAT-DEMO.md)
 - [Combat Sprite Catalog (dev_tools/combat_sprite_catalog)](../dev_tools/combat_sprite_catalog/README.md)
-- [Combat Sprite Catalog (dev_tools/docs)](../dev_tools/docs/combat-sprite-catalog.md)
+- [Combat Sprite Catalog (dev_tools/docs)](../dev_tools/combat_sprite_catalog/README.md#combat-sprite-catalog)
 - [Combat sprite scale demo](SPRITE-DEMO.md)
 - [Combat tester](../dev_tools/combat_tester/README.md)
 - [Creature edits: from the editor to the game](../dev_tools/docs/creature-edits-import.md)
 - [Creature Stats Editor](../dev_tools/docs/creature-stats-editor.md)
 - [Creature Stats Editor: interface with the game](../dev_tools/docs/creature-stats-editor-interface.md)
 - [Creature Stats Editor: requirements](../dev_tools/docs/creature-stats-editor-requirements.md)
-- [DOS probe (dev_tools/docs)](../dev_tools/docs/dos-probe.md)
+- [DOS probe (dev_tools/docs)](../dev_tools/dos_probe/README.md#dos-probe)
 - [DOS probe (dev_tools/dos_probe)](../dev_tools/dos_probe/README.md)
 - [Full HD splash generation prompts](../art/OpenGoldBoxScreens.fullhd-prompts.md)
 - [HQ4x shader](../demos/godot/shaders/hqx/README.md)
 - [Humanoid combat sprite height audit](../dev_tools/docs/humanoid-height-audit.md)
 - [Level-up review app](LEVEL-UP-LAB.md)
-- [Measuring the computer's play](../dev_tools/docs/ai-lab.md)
+- [Measuring the computer's play](../dev_tools/ai_lab/README.md#ai-lab)
 - [MON4CHA.DAX:22/default both-arm reach candidate](../dev_tools/combat_sprite_catalog/review_candidates/mon4cha_dax_22/default/README.md)
 - [MON4CHA.DAX:23 female vampire natural-attack pair](../dev_tools/combat_sprite_catalog/art/mon4cha_dax_23/default/README.md)
 - [Monster combat sprite generation and review](../dev_tools/combat_sprite_catalog/generation/README.md)
@@ -110,15 +118,22 @@ references. See [migration policy](SAVES.md#save-versions-and-migration).
 - [ready.txt](../dev_tools/combat_sprite_catalog/generation/ready.txt)
 - [Reference demos](../demos/README.md)
 - [Reference-style splash lettering](../art/OpenGoldBoxScreens.lettering-prompts.md)
-- [Replacement Art Creator (dev_tools/docs)](../dev_tools/docs/replacement-art-creator.md)
+- [Replacement Art Creator (dev_tools/docs)](../dev_tools/replacement_art_creator/README.md#replacement-art-creator)
 - [Replacement Art Creator (dev_tools/replacement_art_creator)](../dev_tools/replacement_art_creator/README.md)
-- [Replacement Art Creator: user guide](REPLACEMENT-ART-CREATOR.md)
+- [Replacement Art Creator: user guide](../dev_tools/replacement_art_creator/README.md#replacement-art-creator)
 - [Replacement monster combat sprites](../dev_tools/combat_sprite_catalog/art/README.md)
 - [rules.txt](../dev_tools/combat_sprite_catalog/generation/rules.txt)
-- [Shop & Temple Manager (dev_tools/docs)](../dev_tools/docs/shop-manager.md)
+- [Shop & Temple Manager (dev_tools/docs)](../dev_tools/shop_manager/README.md#shop-manager)
 - [Shop & Temple Manager (dev_tools/shop_manager)](../dev_tools/shop_manager/README.md)
 - [Spanish splash lettering](../art/OpenGoldBoxScreens.spanish-prompts.md)
 - [Temple portrait generation prompts](../dev_tools/shop_manager/portraits/PROMPTS.md)
-- [Tile Art Viewer](../dev_tools/docs/tile-art-viewer.md)
+- [Tile Art Viewer](../dev_tools/tile_art_viewer/README.md#tile-art-viewer)
 - [Tile Art Viewer and Map Browser](../dev_tools/tile_art_viewer/README.md)
 
+
+<a id="readme"></a>
+## Standalone tools
+
+Tool instructions are maintained with each tool: [AI lab](../dev_tools/ai_lab/README.md), [Combat Sprite Catalog](../dev_tools/combat_sprite_catalog/README.md), [DOS probe](../dev_tools/dos_probe/README.md), [Replacement Art Creator](../dev_tools/replacement_art_creator/README.md), [Shop and Temple Manager](../dev_tools/shop_manager/README.md), and [Tile Art Viewer](../dev_tools/tile_art_viewer/README.md).
+
+[Historical decisions and verification](DOCUMENTATION-HISTORY.md#readme).

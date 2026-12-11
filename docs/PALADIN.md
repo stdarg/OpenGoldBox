@@ -7,9 +7,9 @@ SRD 5.2.1 pp. 52–56. This page grows with each Paladin increment.
 | Level | Feature | Status |
 | --- | --- | --- |
 | 1 | Spellcasting | Delivered (rules 0.6.65) |
-| 1 | Weapon Mastery | Delivered earlier ([Weapon Mastery](WEAPON-MASTERY.md)) |
+| 1 | Weapon Mastery | Delivered earlier ([Weapon Mastery](FEATS-GUIDE.md#weapon-mastery)) |
 | 1 | Lay On Hands | Delivered in combat (rules 0.6.66) and in camp (rules 0.6.74); curing Poisoned in combat (rules 0.6.163) and in camp (rules 0.6.168) |
-| 2 | Fighting Style | Delivered earlier ([Fighting Style routes](FIGHTING-STYLE-ROUTES.md)); Blessed Warrior delivered (rules 0.6.72) |
+| 2 | Fighting Style | Delivered earlier ([Fighting Style routes](FEATS-GUIDE.md#fighting-style-routes)); Blessed Warrior delivered (rules 0.6.72) |
 | 2 | Paladin's Smite | Delivered with Divine Smite and Searing Smite (rules 0.6.69) |
 | 3 | Channel Divinity, Oath of Devotion | Delivered (rules 0.6.73): Sacred Weapon and the oath spells; Divine Sense left out (CLASS-4) |
 | 4 | Ability Score Improvement | Delivered earlier |
@@ -257,7 +257,7 @@ OPENGOLD_GAME_DIR=/path/to/POOLRAD cmake -DGODOT=godot -DPROJECT=$PWD/src/OpenGo
   it, press **Use Bonus Action**, then click the ally. The automatic combat
   policy uses it, before any healing spell, on an ally below half Hit Points.
 - Outside combat it is used from the Camp dialog's **Cast / Use** row, like the
-  healing spells ([Camp actions](REST-RESOURCES.md#cast--use-in-camp)).
+  healing spells ([Camp actions](RECOVERY-GUIDE.md#rest-resources-cast--use-in-camp)).
 - **Lay On Hands: cure Poisoned (5)** is a second entry in the Bonus Action
   list: 5 points end Poisoned on the Paladin or an adjacent ally (rules
   0.6.163). The Camp dialog's **Cast / Use** row offers it too (rules 0.6.168)

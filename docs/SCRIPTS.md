@@ -4,8 +4,8 @@ Status: the native runtime now includes the PoR research corrections described
 below. It executes VM operations and exposes opt-in, resumable engine requests.
 The game's campaign host serves them through the whole campaign
 ([whole-map audit](audits/whole-map.md)). The map inspector does not execute cell events. The
-[C++/Godot Rolf demo](ROLF.md) runs the original welcome through farewell, then
-schedules the three [New Phlan programs](PHLAN.md), with branching dialogue,
+[C++/Godot Rolf demo](CAMPAIGN-GUIDE.md#rolf) runs the original welcome through farewell, then
+schedules the three [New Phlan programs](CAMPAIGN-GUIDE.md#phlan), with branching dialogue,
 building transitions, character selection and original-stock shop purchases.
 This bounded town host does not implement all campaign services; unsupported
 branches roll back the event and return the player to exploration.
@@ -225,16 +225,16 @@ The separate `opengold_rules_tests` suite now runs that same installed event
 through **actual SRD 5.2.1 combat**, preserving its two monster/count/icon groups,
 returning the real victory/defeat and defeated count, and checking the original
 flags and revisit behavior. The native Godot combat scene exposes this isolated
-adapter with a fixed party and approved authored arena. See [RULES.md](RULES.md)
+adapter with a fixed party and approved authored arena. See [Combat module and encounter fixtures](CAMPAIGN-GUIDE.md#rules)
 for exact mapping and limitations. The game has since added original
 battlefield geometry, loot and campaign saves for the Slums encounters; see
-[the expedition](EXPEDITION.md) and [saves](SAVES.md).
+[the expedition](CAMPAIGN-GUIDE.md#expedition) and [saves](SAVES.md).
 
 Static inspection still reports seven diagnostics in six programs. Each comes
 from a possible indexed-jump fallthrough into embedded table data; the audit
 lists their PCs. The inspector retains those paths until range analysis can
 prove them impossible. Campaign execution, saves and map-event scheduling now
-run for the supported areas ([the expedition](EXPEDITION.md), [saves](SAVES.md));
+run for the supported areas ([the expedition](CAMPAIGN-GUIDE.md#expedition), [saves](SAVES.md));
 original-DOS differential traces remain outstanding.
 
 ## Plan for closing execution gaps
@@ -274,7 +274,7 @@ loaders. Enable each host capability only after its service is implemented.
 | 4 | SETUP MONSTER, APPROACH, CLEAR MONSTERS, PARTY SURPRISE, SURPRISE, ENCOUNTER MENU | Reproduce encounter presentation, choices and surprise up to the combat decision, including noncombat outcomes. |
 | 5 | COMBAT, DAMAGE, TREASURE, ROB, duel CALL services, shop/temple routing, PROGRAM and PROTECTION | Complete encounters and special services with real results, inventory/HP changes and persistent consequences. |
 
-The [C++/Godot Rolf tour](ROLF.md) implements an isolated state adapter and minimal
+The [C++/Godot Rolf tour](CAMPAIGN-GUIDE.md#rolf) implements an isolated state adapter and minimal
 map/presentation host, extending the welcome through farewell. Its original
 script supplies all eight dialogue pauses and the route; both views use one
 native pose snapshot. Next, verify its entry conditions and revisit behavior in
@@ -290,7 +290,7 @@ combat inputs, the actual result and loot, then verify `0x4ACA` and `0x4ABB` and
 the second visit. The mock-combat pass remains a bytecode-flow milestone. A
 separate real-combat pass now verifies result-dependent continuation and in-memory
 revisit state. Loot, campaign persistence and original battlefield geometry are
-delivered in the game ([expedition](EXPEDITION.md)); this step's plan is kept as written.
+delivered in the game ([expedition](CAMPAIGN-GUIDE.md#expedition)); this step's plan is kept as written.
 
 ### 4. Resolve uncertain command behavior with isolated experiments
 

@@ -2,9 +2,9 @@
 
 The Rogue (Thief) as the game plays it from level 5 to 15, from SRD 5.2.1
 pp. 61–64. Levels 1–4 are in [Sneak Attack](SNEAK-ATTACK.md),
-[Cunning Action](CUNNING-ACTION.md), [Rogue attacks](ROGUE-ATTACKS.md) and
-[Hide](HIDE.md); the plan is [levels 5–10](LEVELS-5-10.md), and the facts for
-11–15 are in the [inventory](LEVELS-11-15-INVENTORY.md).
+[Cunning Action](CUNNING-ACTION.md), [Rogue attacks](FEATS-GUIDE.md#rogue-attacks) and
+[Hide](HIDE.md); the plan is [levels 5–10](PROJECT-REFERENCE.md#levels-5-10), and the facts for
+11–15 are in the [inventory](SRD-CONTENT-REFERENCE.md#levels-11-15-inventory).
 
 A Rogue reaches level 15, the game's cap and the Training Hall's limit for
 every class ([LEVELS-2](SRD-DECISIONS.md#levels-2-2026-10-15-level-cap-15)).

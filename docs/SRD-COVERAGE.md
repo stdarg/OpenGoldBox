@@ -1,20 +1,20 @@
 # SRD coverage ledger
 
 This ledger tracks the [audit](audits/srd-5.2.1-rules.md) against the
-[incremental plan](SRD-IMPLEMENTATION.md). The
+[incremental plan](PROJECT-REFERENCE.md#srd-implementation). The
 [GitHub issue index](https://github.com/stdarg/OpenGoldBox/issues/186) links every
 planned increment and recurring work queue. All use `SRD_improvements`.
 The all-twelve-class level-four milestone is
 [#8](https://github.com/stdarg/OpenGoldBox/issues/8).
 
-The [level-four spell inventory](SPELL-INVENTORY.md) records **90 required
+The [level-four spell inventory](SRD-CONTENT-REFERENCE.md#spell-inventory) records **90 required
 spells** (106 before [DM-3](SRD-DECISIONS.md#dm-3-2026-10-04-spells-a-crpg-cannot-use)
 removed 17, and 139 before [DM-1](SRD-DECISIONS.md#dm-1-2026-09-30-tools-languages-and-dm-adjudicated-spells)
 removed 33 DM-adjudicated spells; [GUIDE-1](SRD-DECISIONS.md#guide-1-2026-10-12-guidance-restored)
 restored Guidance), including source discrepancies between class tables and
 descriptions; all 90 are implemented. Spells of levels 3–8 for levels 5–15 are
-tracked in the [levels 5–10](LEVELS-5-10-INVENTORY.md) and
-[levels 11–15](LEVELS-11-15-INVENTORY.md) inventories; every spell kept there
+tracked in the [levels 5–10](SRD-CONTENT-REFERENCE.md#levels-5-10-inventory) and
+[levels 11–15](SRD-CONTENT-REFERENCE.md#levels-11-15-inventory) inventories; every spell kept there
 is implemented ([final reconciliation](#final-reconciliation-185)).
 
 Scope since the [2026-09-30 simplification](SRD-DECISIONS.md#2026-09-30-simplification):
@@ -345,10 +345,10 @@ Rules 0.6.161 aims Magic Missile's darts and Scorching Ray's rays one click at
 a time, at one foe or several
 ([SPLIT-1](SRD-DECISIONS.md#split-1-2026-10-13-aiming-darts-and-rays); checks
 in `opengold_wizard_spell_tests`).
-Rules 0.6.160 lets [Fire Bolt](FIRE-BOLT.md) target any creature, like the
+Rules 0.6.160 lets [Fire Bolt](SPELLCASTING-GUIDE.md#fire-bolt) target any creature, like the
 other attack cantrips, and fixes Quickened Spell, which could not quicken a
 spell aimed at any creature (Poison Spray, Ray of Frost, Shocking Grasp, Chill
-Touch). [Cure Wounds and Healing Word](HEALING-SPELLS.md) are checked for
+Touch). [Cure Wounds and Healing Word](SPELLCASTING-GUIDE.md#healing-spells) are checked for
 every class route.
 Rules 0.6.159 adds the [training halls'](TRAINING-HALL.md) skill lessons, a
 `training_hall` grant source, and stops Scholar offering Expertise held from
@@ -513,7 +513,7 @@ Rules 0.6.112 adds the Barbarian's Rage. See [Barbarian](BARBARIAN.md#rage-level
 
 Rules 0.6.111 records the Rogue's Thief subclass and Fast Hands at level
 three; Fast Hands waits for magic items, and Second-Story Work is cut. See
-[Rogue attacks](ROGUE-ATTACKS.md#thief-level-3).
+[Rogue attacks](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/ROGUE-ATTACKS.md#thief-level-3).
 
 ## Gust of Wind
 
@@ -706,7 +706,7 @@ Enemy's free Hunter's Marks, Hunter's Mark and Longstrider. See
 
 Rules 0.6.74 adds the Camp dialog's Cast / Use row: Lay On Hands and the
 prepared healing spells outside combat. See
-[Rest resources](REST-RESOURCES.md#cast--use-in-camp).
+[Rest resources](RECOVERY-GUIDE.md#rest-resources-cast--use-in-camp).
 
 ## Channel Divinity and the Oath of Devotion
 
@@ -779,7 +779,7 @@ Rest (4/5/6/7, implemented spells only, the rest pending); a required Divine
 Order (Protector training, Thaumaturge cantrip and Arcana/Religion bonus); and
 the level-four cantrip as a pending choice. Clerics no longer know Cure Wounds
 implicitly. Cantrip replacement on gaining a level: [Replacing choices](LEVEL-SWAPS.md).
-Evidence and limits: [Cleric preparation](CLERIC-PREPARATION.md).
+Evidence and limits: [Cleric preparation](SPELLCASTING-GUIDE.md#cleric-preparation).
 
 ## Wizard spell learning and preparation controls
 
@@ -791,7 +791,7 @@ plus one optional cantrip replacement after each completed Long Rest. Presets
 receive pre-generated selections. Existing knowledge/preparation, wounds, spent
 resources and equipment survive chronological replay.
 
-The [delivery packet](WIZARD-SPELL-CHOICES.md) records SRD source, frozen scope,
+The [delivery packet](SPELLCASTING-GUIDE.md#wizard-spell-choices) records SRD source, frozen scope,
 actual 0.6.50 writer fixtures, conditional campaign16/PC34 compatibility and
 reproduction commands. All 51 native/tool and 26 Godot checks pass on the final
 integrated tree. New creator/advancement/book/rest flows, keyboard/cancellation,
@@ -815,7 +815,7 @@ choose exactly one proficient skill from the six SRD candidates, gain sourced
 Expertise, and retain it through advancement, combat and persistence. SCHOLAR-1's
 level-two dropdown preserves prior selections, wounds and expenditure.
 
-The [delivery packet](SCHOLAR.md) records source/acceptance, actual 0.6.49 writer
+The [delivery packet](FEATS-GUIDE.md#scholar) records source/acceptance, actual 0.6.49 writer
 fixtures, conditional campaign15/PC33 compatibility, commands and limitations.
 51 native/tool checks and 26 Godot runtime checks pass; Scholar and existing
 Review Training UI flows pass, as do complete UI-save comparisons. Main EN/ES and
@@ -832,7 +832,7 @@ legal expended-slot allocations after Short Rest, one use per Long Rest, exact
 transactional expenditure and save continuation. AR-1's
 shared Rest dropdown/button is keyboard accessible and preserves camp/inn saves.
 
-The [delivery packet](ARCANE-RECOVERY.md) contains the source, fixed acceptance,
+The [delivery packet](SPELLCASTING-GUIDE.md#arcane-recovery) contains the source, fixed acceptance,
 prior-writer provenance, architecture and measured timing. Final verification:
 51 native/tool tests; 26 Godot runtime checks (43 entries with prerequisites);
 game EN/ES and demo EN renders at 1120×800 and 1920×1080; 902 translations valid.
@@ -861,7 +861,7 @@ located on the target square on hit/miss, and retrieved through pickup or approv
 safe recovery. The Q43/Q44 game/demo dropdown shows quantities and necessary
 stowing. Core preserves quantities, inventory identities and provenance; the
 static SRD library owns hand timing, rule outcomes and physical item locations.
-[Thrown packet](THROWN-WEAPONS.md) records acceptance, compatibility and evidence.
+[Thrown packet](FEATS-GUIDE.md#thrown-weapons) records acceptance, compatibility and evidence.
 
 All 49 native/tool tests and 26 Godot runtime checks pass (42 with prerequisites).
 The matrix covers 154 supported weapon/class/level routes, million-unit stacks,
@@ -879,7 +879,7 @@ Weapon and Unarmed Strike attacks critically hit on 19–20, Initiative and
 Strength/Athletics gain Advantage, and each critical permits immediate optional
 half-Speed movement without opportunity attacks or normal movement expenditure.
 The Q41/Q42 game/demo controls preserve spent actions and interrupted movement.
-[Champion packet](CHAMPION.md) records acceptance, compatibility, limitations,
+[Champion packet](FEATS-GUIDE.md#champion) records acceptance, compatibility, limitations,
 verification commands and timing. No future Athletics actions or spell-access
 sources were added to this batch.
 
@@ -905,7 +905,7 @@ currently supported levels can attempt DC 10 Wisdom (Medicine) stabilization;
 Fighters gain Tactical Mind at level 2 and use the existing Second Wind pool
 through level 4. Failed/declined checks spend the original Action, successful
 boosts alone spend Second Wind, and stabilization never heals or wakes.
-[Feature packet](MEDICINE-TACTICAL-MIND.md) records source/level coverage,
+[Feature packet](FEATS-GUIDE.md#medicine-tactical-mind) records source/level coverage,
 limitations, codecs, commands and the existing-check-path audit.
 
 The approved Q38/Q39 controls work in game/demo with mouse, keyboard targeting,
@@ -940,7 +940,7 @@ presentation gaps were corrected during verification; no repeated-fix escalation
 Rules 0.6.44 completes the bounded class-cantrip increment under #165/#35:
 Wizard levels 1–4 and level-one Sorcerer/Warlock choices and casting, melee
 Necrotic damage, sourced healing prevention through the end of the caster's next
-turn, and Q40's approved earned Stable recovery. [Mechanics, scope and evidence](CHILL-TOUCH.md)
+turn, and Q40's approved earned Stable recovery. [Mechanics, scope and evidence](SPELLCASTING-GUIDE.md#chill-touch)
 include the actual grant routes, damage/action/component checks, all HP recovery
 paths, death saves, overlapping effects, skipped caster turns, deterministic
 campaign/combat continuation and old saves. SRD mechanics remain in the STATIC
@@ -1000,52 +1000,52 @@ no compatibility reduction, no agents/new tasks/model changes; goal remains paus
 interrupted and grants nothing; there is no resumable activity, partial credit,
 natural sleep, Wake ally, dropped gear, Ground item/Pick up or safe recovery.
 A character resting when an encounter interrupts starts awake and Prone, and a
-won fight bandages its dying characters, who become Stable. [Rest resources](REST-RESOURCES.md#current-behavior-simplify-1-2026-09-30)
+won fight bandages its dying characters, who become Stable. [Rest resources](RECOVERY-GUIDE.md#rest-resources-current-behavior-simplify-1-2026-09-30)
 and [Recovery clocks](RECOVERY-CLOCKS.md) describe it. The history below
 records the #30/#193 delivery.
 
 #30/#193 are delivered with the reviewed #192 player rest controls. The existing campaign adapter's unverified high-chance
 profiles now reject rather than masquerading as guaranteed city-watch events.
 Independent regressions failed before the guard correction and pass afterward;
-[scope and evidence](REST-RESOURCES.md#rest-batch-b-verified-profile-boundary).
+[scope and evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/REST-RESOURCES.md#rest-batch-b-verified-profile-boundary).
 Native resumable activity now records sleep/light/exertion, interruptions and Q32
 fresh segments, rejects stale requests, and persists in campaign saves.
 Safe-camp/inn atomic callers consume the same engine.
-[Mechanics, compatibility and tests](REST-RESOURCES.md#resumable-activity-persistence-and-evidence).
+[Mechanics, compatibility and tests](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/REST-RESOURCES.md#resumable-activity-persistence-and-evidence).
 The complete combat-victory regression additionally preserves XP/loot across the
 interrupted rest, save/load and completion; unrelated edits remain locked.
 Original ECL damage and encounter requests now interrupt rests automatically;
 earned recovery choices finish before combat starts, and committed dice survive
-a rejected encounter. [Adapter scope and evidence](REST-RESOURCES.md#193-event-adapter-increment).
+a rejected encounter. [Adapter scope and evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/REST-RESOURCES.md#193-event-adapter-increment).
 Natural sleep, waking and persistent Prone are implemented. Combat equipment drops, pickup, inventory transfer and saved detached items are implemented; natural-sleep camp drops now survive waking and interruption into combat; Q37 safe standing/collection and verified city-watch scheduling now complete #193/#30.
-[Sleep/posture scope and evidence](REST-RESOURCES.md#natural-sleep-and-posture-increment-193-q3335).
-[Combat equipment scope and evidence](REST-RESOURCES.md#combat-held-equipment-increment-193-q35).
-[Camp equipment scope and evidence](REST-RESOURCES.md#natural-sleep-ground-equipment-at-camp-193-q35).
-[Final safe recovery, city-watch behavior and complete verification](REST-RESOURCES.md#safe-recovery-and-city-watch-completion-193-q37).
+[Sleep/posture scope and evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/REST-RESOURCES.md#natural-sleep-and-posture-increment-193-q3335).
+[Combat equipment scope and evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/REST-RESOURCES.md#combat-held-equipment-increment-193-q35).
+[Camp equipment scope and evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/REST-RESOURCES.md#natural-sleep-ground-equipment-at-camp-193-q35).
+[Final safe recovery, city-watch behavior and complete verification](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/REST-RESOURCES.md#safe-recovery-and-city-watch-completion-193-q37).
 Q29–35 and Q37 are approved; Q37 supersedes Q36. See the
 [register](SRD-DECISIONS.md).
 
 The shared game/demo Rest dialog now delivers Q29–31: Short/Long choice,
 per-member eligibility/resources, sequential committed dice, Finish/Escape,
 camp/inn saving, reload and retained-rest Resume/End (the last removed by SIMPLIFY-1). Original permissions and
-inn payment remain authoritative. [Controls and acceptance evidence](REST-RESOURCES.md#player-rest-controls-192).
+inn payment remain authoritative. [Controls and acceptance evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/REST-RESOURCES.md#player-rest-controls-192).
 `opengold_godot_rest` exercises actual controls and keyboard actions; campaign
 restart tests cover pending spending through the real save/load host.
 
 ## Delivered increments
 
 The Persistence column records save handling at delivery. Since the
-[pre-1.0 save cutoff](SAVES.md#one-save-version), older formats are rejected
+[pre-1.0 save cutoff](SAVES.md#save-versions-and-migration), older formats are rejected
 and no migration code remains.
 
 | Increment / feature | Authority and supported scope | Implementation and verification | Persistence |
 | --- | --- | --- | --- |
-| [#45](https://github.com/stdarg/OpenGoldBox/issues/45): creatures fill the squares their art fills | SRD 5.2.1 p. 13 (Creature Size and Space), adapted by [FOOT-1](SRD-DECISIONS.md#foot-1-2026-10-26-creatures-fill-the-squares-their-art-fills): footprints follow the original's art (1 by 2, 2 by 1, 2 by 2), for monsters, Wild Shape and Polymorph forms and summoned creatures. Movement, reach, Opportunity Attacks, occupancy, areas and saves, sight, pushes, teleports and placement use every square. | `opengold_footprint_tests` (the troll: placement, reach, occupancy and routes, its two squares moving together, Opportunity Attacks, Thunderwave over its lower square and its push, checkpoints, a Wild Shape Wolf finding room), `opengold_combat_grid_tests` (a tall footprint's steps, costs and stops), sprite draw order and drawing checks, and the DOS probe's twelve fights with two-square monsters ([dos-probe.md](../dev_tools/docs/dos-probe.md#findings)). | Rules 0.6.256, combat checkpoint 70 (each actor's footprint). |
-| [#29 / #189](https://github.com/stdarg/OpenGoldBox/issues/29): complete training grants and saved-choice review | All twelve starting class skill packages, supported background/tool/language grants, duplicate provenance and Expertise. Q28's Review Training dialog was later removed at the [pre-1.0 save cutoff](SAVES.md#one-save-version). | [Training scope and reproducible checks](TRAINING.md#verification). Shared game/demo dialog locks old choices, rejects advancement conflicts, supports keyboard/cancel and blocks combat. Native comparison proves only training changes. 44 native/tool tests, 20 registered Godot tests, game/demo review checks and all-class creator check pass; English/Spanish layouts inspected at both sizes. | Rules 0.6.40 / PC28, campaign 11 and combat 13–15 unchanged. Migrated prior-save wounds, resources, equipment, advancement and history retained. No new save controls or compatibility reduction. |
-| [#228](https://github.com/stdarg/OpenGoldBox/issues/228): Sorcerer starting cantrips | SRD pp.64–65,67; four explicit starting choices and Charisma casting through the implemented catalog. | [Scope/evidence](SORCERER-CANTRIPS.md); source/attack/effect/persistence cases and creator/combat checks. Complete catalog, leveled spells, Innate Sorcery and later levels remain #132. | Rules 0.6.40 / PC28; campaign 11, combat 13–15 and FX1–3 unchanged. Actual 0.6.39 prior writer retains exact continuation. |
-| [#227](https://github.com/stdarg/OpenGoldBox/issues/227): Warlock Poison Spray | SRD pp.75,153; explicit level-one Pact Magic source and Charisma casting. New presets fill both supported cantrips; old choices remain. | [Scope/evidence](WARLOCK-POISON-SPRAY.md), native source/attack/persistence and actual creator/dropdown casting. Later levels #160 and other sources #202 remain. | Rules 0.6.39 / PC27; campaign 11, combat 13–15 and FX1–3 unchanged. Actual 0.6.38 prior-writer continuation retained. |
-| [#226](https://github.com/stdarg/OpenGoldBox/issues/226): Wizard Shocking Grasp | SRD p.162; sourced Wizard levels 1–4, melee spell Lightning damage and target-turn Opportunity Attack suppression without spending/refunding Reactions. | [Scope and evidence](SHOCKING-GRASP.md); actual spell selection, combat controls, interrupted movement and campaign continuation. Parent #223 remains open for other sources. | Rules 0.6.38 / PC26 / FX3; campaign 11 and combat 13–15 unchanged; real 0.6.37 prior-writer fixtures. |
-| [#224](https://github.com/stdarg/OpenGoldBox/issues/224): level-one Warlock cantrip path | SRD pp. 71, 127; explicit Pact Magic cantrip selection and Charisma-based Eldritch Blast against creatures. | [Scope and evidence](ELDRITCH-BLAST.md); native rules/persistence, creator and combat controls. Objects #225, later levels #160 and parent #204 remain open. | Rules 0.6.37 / PC25; campaign 11 and combat 13–15 unchanged. Real 0.6.36 fixtures preserve old missing choices and continuation. |
+| [#45](https://github.com/stdarg/OpenGoldBox/issues/45): creatures fill the squares their art fills | SRD 5.2.1 p. 13 (Creature Size and Space), adapted by [FOOT-1](SRD-DECISIONS.md#foot-1-2026-10-26-creatures-fill-the-squares-their-art-fills): footprints follow the original's art (1 by 2, 2 by 1, 2 by 2), for monsters, Wild Shape and Polymorph forms and summoned creatures. Movement, reach, Opportunity Attacks, occupancy, areas and saves, sight, pushes, teleports and placement use every square. | `opengold_footprint_tests` (the troll: placement, reach, occupancy and routes, its two squares moving together, Opportunity Attacks, Thunderwave over its lower square and its push, checkpoints, a Wild Shape Wolf finding room), `opengold_combat_grid_tests` (a tall footprint's steps, costs and stops), sprite draw order and drawing checks, and the DOS probe's twelve fights with two-square monsters ([Usage and workflow](../dev_tools/dos_probe/README.md#dos-probe-findings)). | Rules 0.6.256, combat checkpoint 70 (each actor's footprint). |
+| [#29 / #189](https://github.com/stdarg/OpenGoldBox/issues/29): complete training grants and saved-choice review | All twelve starting class skill packages, supported background/tool/language grants, duplicate provenance and Expertise. Q28's Review Training dialog was later removed at the [pre-1.0 save cutoff](SAVES.md#save-versions-and-migration). | [Training scope and reproducible checks](TRAINING.md#verification). Shared game/demo dialog locks old choices, rejects advancement conflicts, supports keyboard/cancel and blocks combat. Native comparison proves only training changes. 44 native/tool tests, 20 registered Godot tests, game/demo review checks and all-class creator check pass; English/Spanish layouts inspected at both sizes. | Rules 0.6.40 / PC28, campaign 11 and combat 13–15 unchanged. Migrated prior-save wounds, resources, equipment, advancement and history retained. No new save controls or compatibility reduction. |
+| [#228](https://github.com/stdarg/OpenGoldBox/issues/228): Sorcerer starting cantrips | SRD pp.64–65,67; four explicit starting choices and Charisma casting through the implemented catalog. | [Scope/evidence](SPELLCASTING-GUIDE.md#sorcerer-cantrips); source/attack/effect/persistence cases and creator/combat checks. Complete catalog, leveled spells, Innate Sorcery and later levels remain #132. | Rules 0.6.40 / PC28; campaign 11, combat 13–15 and FX1–3 unchanged. Actual 0.6.39 prior writer retains exact continuation. |
+| [#227](https://github.com/stdarg/OpenGoldBox/issues/227): Warlock Poison Spray | SRD pp.75,153; explicit level-one Pact Magic source and Charisma casting. New presets fill both supported cantrips; old choices remain. | [Scope/evidence](SPELLCASTING-GUIDE.md#warlock-poison-spray), native source/attack/persistence and actual creator/dropdown casting. Later levels #160 and other sources #202 remain. | Rules 0.6.39 / PC27; campaign 11, combat 13–15 and FX1–3 unchanged. Actual 0.6.38 prior-writer continuation retained. |
+| [#226](https://github.com/stdarg/OpenGoldBox/issues/226): Wizard Shocking Grasp | SRD p.162; sourced Wizard levels 1–4, melee spell Lightning damage and target-turn Opportunity Attack suppression without spending/refunding Reactions. | [Scope and evidence](SPELLCASTING-GUIDE.md#shocking-grasp); actual spell selection, combat controls, interrupted movement and campaign continuation. Parent #223 remains open for other sources. | Rules 0.6.38 / PC26 / FX3; campaign 11 and combat 13–15 unchanged; real 0.6.37 prior-writer fixtures. |
+| [#224](https://github.com/stdarg/OpenGoldBox/issues/224): level-one Warlock cantrip path | SRD pp. 71, 127; explicit Pact Magic cantrip selection and Charisma-based Eldritch Blast against creatures. | [Scope and evidence](SPELLCASTING-GUIDE.md#eldritch-blast); native rules/persistence, creator and combat controls. Objects #225, later levels #160 and parent #204 remain open. | Rules 0.6.37 / PC25; campaign 11 and combat 13–15 unchanged. Real 0.6.36 fixtures preserve old missing choices and continuation. |
 | [I01 / E5](https://github.com/stdarg/OpenGoldBox/issues/20): starting-class weapon proficiency | SRD 5.2.1 pp. 49, 61, 91. Rogue gains martial Finesse or Light; Monk gains martial Light. Applies to the implemented catalog, including Shortsword/Scimitar. Other starting-class grants remain intact. | [weapons.h](../src/OpenGold.Rules.Srd5/src/weapons.h) records Light; [srd5.cpp](../src/OpenGold.Rules.Srd5/src/srd5.cpp) uses the same training query for profiles, equipment notes and combat. [party_tests.cpp](../tests/party_tests.cpp), `class_weapon_proficiency`, verifies all twelve classes, actual +5 attacks for Dexterity-16 Rogue/Monk, equipment explanations and deterministic campaign/combat reload. The regression failed before the fix. | Module 0.6.1; campaign schema unchanged. Existing 0.6.0 and earlier supported campaigns reconstruct the corrected bonuses without losing equipment or wounds. [save_tests.cpp](../tests/save_tests.cpp) verifies 0.6.0 campaign upgrade. Standalone combat checkpoints require exact module identity. |
 | [I02 / E2–E3](https://github.com/stdarg/OpenGoldBox/issues/21): death-save turn entry and stabilization | SRD 5.2.1 pp. 17–18. An unstable actor at 0 HP rolls once on turn entry, including the initial initiative slot. A natural 20 permits the recovered actor's turn. Stabilization clears both counters. | [srd5.cpp](../src/OpenGold.Rules.Srd5/src/srd5.cpp) shares one turn-entry path. [rules_tests.cpp](../tests/rules_tests.cpp), `death_save_turn_entry_tests`, covers initial/later entry, all four outcomes, stable/dead skipping and deterministic checkpoint continuation. The regression failed before the fix. [party_tests.cpp](../tests/party_tests.cpp), `stabilization_handoff`, verifies campaign handoff and reload with spent resources preserved. | Module 0.6.2; campaign schema unchanged. Supports 0.6.1 and earlier supported campaigns. Legacy stable counters normalize when rules hydrate vitals. [save_tests.cpp](../tests/save_tests.cpp) verifies 0.6.0/0.6.1 campaign upgrades. Checkpoint restoration performs no turn-entry roll; standalone combat checkpoints still require exact module identity. |
 | [I03 / E1](https://github.com/stdarg/OpenGoldBox/issues/22): Constitution and HP history | SRD 5.2.1 p. 23. Gain fixed HP with the previous modifier before applying the Constitution increase per attained level. Prior minimum-one gains persist; Dwarven Toughness remains additive. | [character_rules.cpp](../src/OpenGold.Rules.Srd5/src/character_rules.cpp) initializes modifier history; [srd5.cpp](../src/OpenGold.Rules.Srd5/src/srd5.cpp) replays and validates it for advancement and combat profiles. [advancement_tests.cpp](../tests/advancement_tests.cpp), `hp_history`, verifies the 9-HP Wizard, odd/even modifier boundaries, Dwarves, wounds, unconsciousness, resource expenditure and campaign/combat reconstruction. The regression failed before the fix. | Module 0.6.3 and PC4 combat profiles; campaign format remains 6. Existing saved choices reconstruct history. A rules-owned migration preserves living HP deficits and zero-HP/dead state. [save_tests.cpp](../tests/save_tests.cpp), `hp_migration`, uses a frozen 0.6.2 save to verify correction and reload without double application. Prior-module standalone combat saves still reject. |
@@ -1060,7 +1060,7 @@ and no migration code remains.
 
 | [F02b](https://github.com/stdarg/OpenGoldBox/issues/188): training creation controls | Uses the F02a choices and grants with the approved Training step after Class. Presets come with complete training. | Shared [training_control.h](../src/OpenGoldBox/training_control.h) serves the game/demo, with fixed grants, counts, keyboard access and sourced sheets. [training_tests.cpp](../tests/training_tests.cpp) verifies creator validation/pruning and all 48 presets with campaign round trips; [training_view_tests.gd](../tests/training_view_tests.gd) exercises real controls, focus/scrolling, dependencies and party handoff. Existing creator, party and Spanish localization checks cover the new step. | No module or save-format change. #189 remains open for Review Training; other class/background packages remain separate. Completion describes only the supported choices. [Scope](TRAINING.md). |
 
-| [F03a](https://github.com/stdarg/OpenGoldBox/issues/190): Hit Dice and rest resource rules | [SRD 5.2.1 pp. 47–48, 185, 187](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf). Starting die sizes for all twelve classes; one die per attained level; Constitution healing with a minimum of 1 before the HP cap; one Second Wind use per Short Rest; full supported resource/Hit Dice Long Rest recovery. | The SRD module supplies typed queries and single-die commits; the campaign spends them until full HP or out of dice ([AUTO-1](SRD-DECISIONS.md#auto-1-2026-09-30-automatic-choices-with-logging)). [rest_resource_tests.cpp](../tests/rest_resource_tests.cpp) covers golden rolls, Dwarven Toughness, negative Constitution, caps, rejection, advancement, training review, effects, healing and campaign/combat continuation. See [scope and caller obligations](REST-RESOURCES.md). | Module 0.6.10 / SRD4 / combat 9; campaign 9 and PC7 unchanged. Frozen 0.6.9 files preserve old state and the prior writer’s opportunity-attack result, adding unspent dice only. [Campaign flow #191](https://github.com/stdarg/OpenGoldBox/issues/191) is delivered below; [controls #192](https://github.com/stdarg/OpenGoldBox/issues/192) remain open, so F03 is not complete. |
+| [F03a](https://github.com/stdarg/OpenGoldBox/issues/190): Hit Dice and rest resource rules | [SRD 5.2.1 pp. 47–48, 185, 187](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf). Starting die sizes for all twelve classes; one die per attained level; Constitution healing with a minimum of 1 before the HP cap; one Second Wind use per Short Rest; full supported resource/Hit Dice Long Rest recovery. | The SRD module supplies typed queries and single-die commits; the campaign spends them until full HP or out of dice ([AUTO-1](SRD-DECISIONS.md#auto-1-2026-09-30-automatic-choices-with-logging)). [rest_resource_tests.cpp](../tests/rest_resource_tests.cpp) covers golden rolls, Dwarven Toughness, negative Constitution, caps, rejection, advancement, training review, effects, healing and campaign/combat continuation. See [scope and caller obligations](RECOVERY-GUIDE.md#rest-resources). | Module 0.6.10 / SRD4 / combat 9; campaign 9 and PC7 unchanged. Frozen 0.6.9 files preserve old state and the prior writer’s opportunity-attack result, adding unspent dice only. [Campaign flow #191](https://github.com/stdarg/OpenGoldBox/issues/191) is delivered below; [controls #192](https://github.com/stdarg/OpenGoldBox/issues/192) remain open, so F03 is not complete. |
 
 | [F03b](https://github.com/stdarg/OpenGoldBox/issues/191): campaign rest transactions | SRD 5.2.1 pp. 185, 187. Individual active-member eligibility, precise Long Rest cooldowns, a completed hour before Hit Dice spending, one Heal with Hit Dice action per member that spends dice until full HP or out of dice ([AUTO-1](SRD-DECISIONS.md#auto-1-2026-09-30-automatic-choices-with-logging), superseding a decision after each die), and zero-die completion. | [campaign_rest.cpp](../src/OpenGold.Core/src/campaign_rest.cpp) stages time/effects/resources atomically. [campaign_rest_tests.cpp](../tests/campaign_rest_tests.cpp) verifies mixed parties, reserves, effect/RNG timing, duplicate/expired requests, original camp restrictions, inn rollback and next combat. No UI layout changed. | Campaign 10 persists the completed spending window and revision ticket; old formats gain no pending entitlement. Resources remain module 0.6.10 / SRD4 / combat 9 / PC7. Save/load of the spending window and malformed continuation rejection are covered. [Rest controls #192](https://github.com/stdarg/OpenGoldBox/issues/192), [late interruptions/resumption #193](https://github.com/stdarg/OpenGoldBox/issues/193) remain outside this delivery. |
 
@@ -1070,9 +1070,9 @@ and no migration code remains.
 
 | [F05](https://github.com/stdarg/OpenGoldBox/issues/33): typed damage and defenses | SRD 5.2.1 pp. 16–17, 84, 91, 146. Typed damage; nonstacking resistance/vulnerability/immunity; type-specific rounding; Dwarf Poison resistance. | [damage.cpp](../src/OpenGold.Rules.Srd5/src/damage.cpp) resolves mixed damage and sourced defenses. [damage_tests.cpp](../tests/damage_tests.cpp) runs Poison attacks against Dwarves in all twelve classes, every supported weapon, Fire Bolt/Scorching Ray/Magic Missile, migration and malformed data. Existing Godot Modifiers/log presentation is reused. | Module 0.6.13 / PC8; campaign/combat 10 and SRD1–5 retained. Frozen 0.6.12 writer fixtures preserve resources, RNG, clocks and pending reactions; newly supported fixed resistance is sourced to the saved species. Temporary HP #34, remaining Dwarf traits #66 and full spell conformance remain separate. |
 
-| [F05b1](https://github.com/stdarg/OpenGoldBox/issues/196): Temporary HP native foundation | SRD 5.2.1 pp. 17–18. Separate sourced pool, explicit keep/replace, damage absorption after defenses, zero-HP consequences and individual Long Rest expiry. | [life_cycle.cpp](../src/OpenGold.Rules.Srd5/src/life_cycle.cpp) and [temporary_hp_tests.cpp](../tests/temporary_hp_tests.cpp) cover independent arithmetic, actual Poison combat, healing, training, advancement, PC/NPC/reserve rest, malformed state and prior-writer continuation. | Module 0.6.14 / combat 11 / SRD6; campaign 10 and PC8 retained. This is a native API foundation. [Orc Adrenaline Rush and reviewed controls #197](https://github.com/stdarg/OpenGoldBox/issues/197) are delivered below; parent #34 stays open. See [scope](TEMPORARY-HP.md). |
+| [F05b1](https://github.com/stdarg/OpenGoldBox/issues/196): Temporary HP native foundation | SRD 5.2.1 pp. 17–18. Separate sourced pool, explicit keep/replace, damage absorption after defenses, zero-HP consequences and individual Long Rest expiry. | [life_cycle.cpp](../src/OpenGold.Rules.Srd5/src/life_cycle.cpp) and [temporary_hp_tests.cpp](../tests/temporary_hp_tests.cpp) cover independent arithmetic, actual Poison combat, healing, training, advancement, PC/NPC/reserve rest, malformed state and prior-writer continuation. | Module 0.6.14 / combat 11 / SRD6; campaign 10 and PC8 retained. This is a native API foundation. [Orc Adrenaline Rush and reviewed controls #197](https://github.com/stdarg/OpenGoldBox/issues/197) are delivered below; parent #34 stays open. See [scope](RECOVERY-GUIDE.md#temporary-hp). |
 
-| [F05b2](https://github.com/stdarg/OpenGoldBox/issues/197): Orc Adrenaline Rush and replacement UI | SRD 5.2.1 pp. 17–18, 86. Bonus Action Dash, PB uses and Temporary HP, full Short/Long Rest recharge, explicit nonstacking replacement. | [adrenaline_tests.cpp](../tests/adrenaline_tests.cpp) covers all twelve Orc classes, costs, damage-buffer source choices, stale tickets, migration, movement reactions and campaign continuation. [Godot controls](../tests/adrenaline_view_tests.gd) cover the labeled feature, keyboard decision and HP presentation. | Module 0.6.15 / combat 12 / PC9 / SRD7; campaign 10 retained. Frozen 0.6.14 fixtures retain actual previous-writer state. Exploration activation remains unavailable; player saving is restricted to camp/inn, #34 stays open. [Details](TEMPORARY-HP.md). |
+| [F05b2](https://github.com/stdarg/OpenGoldBox/issues/197): Orc Adrenaline Rush and replacement UI | SRD 5.2.1 pp. 17–18, 86. Bonus Action Dash, PB uses and Temporary HP, full Short/Long Rest recharge, explicit nonstacking replacement. | [adrenaline_tests.cpp](../tests/adrenaline_tests.cpp) covers all twelve Orc classes, costs, damage-buffer source choices, stale tickets, migration, movement reactions and campaign continuation. [Godot controls](../tests/adrenaline_view_tests.gd) cover the labeled feature, keyboard decision and HP presentation. | Module 0.6.15 / combat 12 / PC9 / SRD7; campaign 10 retained. Frozen 0.6.14 fixtures retain actual previous-writer state. Exploration activation remains unavailable; player saving is restricted to camp/inn, #34 stays open. [Details](RECOVERY-GUIDE.md#temporary-hp). |
 
 
 | [EQ03](https://github.com/stdarg/OpenGoldBox/issues/55): Heavy weapon requirements | SRD 5.2.1 pp. 89, 91. Strength 13 for Heavy melee weapons, Dexterity 13 for Heavy ranged weapons; lower scores impose attack Disadvantage. Applies to all nine Heavy weapons across all twelve classes (the last four added in EQ02). | [heavy_weapon_tests.cpp](../tests/heavy_weapon_tests.cpp) checks independent attack/damage rolls, stacking/cancellation, Small species, spell/unarmed exceptions, opportunity attacks, equipment changes, ASI, rejected commands and saved continuation. Existing Modifiers text explains the source in English/Spanish. | Module 0.6.16; PC9/combat 12/campaign 10/SRD7 retained. Frozen 0.6.15 writer files preserve existing grants, HP, resources, clocks, RNG and pending movement; future affected attacks use the corrected rule. The complete catalog is delivered in #54. [Details](HEAVY-WEAPONS.md). |
@@ -1082,20 +1082,20 @@ and no migration code remains.
 
 | [EQ01](https://github.com/stdarg/OpenGoldBox/issues/53): armor catalog and training | SRD 5.2.1 p. 92 and all twelve core class tables. Twelve armor suits and Shield, AC/Dexterity rules, Strength/Stealth penalties and class training. | [armor_catalog_tests.cpp](../tests/armor_catalog_tests.cpp) checks the independent full table, all 156 class/equipment combat combinations, actual initiative/attack/spell restrictions, equipped ability checks, boundary values, shield/hands rejection and campaign/save continuation. Existing Modifiers text and names are localized. | Module 0.6.18; PC9/combat 12/campaign 10/SRD1–7 retained. Frozen 0.6.17 saves preserve existing state and prior-writer continuation. Don/doff timing and shield Utilize actions ([#198](https://github.com/stdarg/OpenGoldBox/issues/198)) are not pursued (SCOPE-1); optional class grants, starting packages and unsupported original conversions remain open. [Scope](ARMOR.md). |
 
-| [F07a](https://github.com/stdarg/OpenGoldBox/issues/199): Wizard spell knowledge and preparation | SRD 5.2.1 pp. 77–78. Sourced cantrip/book entries, first acquisition levels, independent preparation and pending entitlements through level 4 for existing spells. | [spell_access_tests.cpp](../tests/spell_access_tests.cpp) verifies knowledge retention, actual casting/slot use, invalid grants, atomic advancement, campaign replay and frozen-writer continuation. Existing Modifiers text is checked through the Godot creation flow in Spanish. | Module 0.6.19 / PC10; campaign 10/combat 12/SRD1–7 retained. Old campaigns recover only preset/history-backed selections; old combat retains its recorded access. Controls #37 are delivered above; copying #97 and free casts #200 remain open; parent #36 stays open. [Scope](SPELL-ACCESS.md). |
+| [F07a](https://github.com/stdarg/OpenGoldBox/issues/199): Wizard spell knowledge and preparation | SRD 5.2.1 pp. 77–78. Sourced cantrip/book entries, first acquisition levels, independent preparation and pending entitlements through level 4 for existing spells. | [spell_access_tests.cpp](../tests/spell_access_tests.cpp) verifies knowledge retention, actual casting/slot use, invalid grants, atomic advancement, campaign replay and frozen-writer continuation. Existing Modifiers text is checked through the Godot creation flow in Spanish. | Module 0.6.19 / PC10; campaign 10/combat 12/SRD1–7 retained. Old campaigns recover only preset/history-backed selections; old combat retains its recorded access. Controls #37 are delivered above; copying #97 and free casts #200 remain open; parent #36 stays open. [Scope](SPELLCASTING-GUIDE.md#spell-access). |
 
 | [FT03](https://github.com/stdarg/OpenGoldBox/issues/76): Savage Attacker | SRD 5.2.1 p. 87. Nonrepeatable sourced feat; once per turn weapon damage is rolled twice and the higher total kept automatically and logged ([AUTO-1](SRD-DECISIONS.md#auto-1-2026-09-30-automatic-choices-with-logging)), including opportunity hits. | [savage_attacker_tests.cpp](../tests/savage_attacker_tests.cpp) checks independent all-class rolls, the log line and RNG use, acquisition, exclusions, critical/Versatile dice, defenses and movement continuation. | No pending decision is saved. Human/starting-package choices remain their own issues. [Details](SAVAGE-ATTACKER.md). |
 
 | [F09a](https://github.com/stdarg/OpenGoldBox/issues/201): spell components and Somatic hands | SRD 5.2.1 pp. 90, 105 and the six existing spell descriptions. Explicit V/S requirements, weapon/wand plus shield blocking, verbal-only exceptions; a two-handed Versatile grip never blocks casting ([AUTO-1](SRD-DECISIONS.md#auto-1-2026-09-30-automatic-choices-with-logging)). | [spell_component_tests.cpp](../tests/spell_component_tests.cpp) covers real spell commands, slots, rejected-command atomicity, inventory/equipment and frozen migration; [spell_component_view_tests.gd](../tests/spell_component_view_tests.gd) covers game/demo action controls and game keyboard casting. Existing Modifiers explanations are localized. | Module 0.6.21; campaign 10/combat 13/PC10/resource formats retained. Actual 0.6.20 fixtures preserve state and verbal-cast continuation. Speech-blocking sources (#39), non-costly materials and focus hands are not pursued (SCOPE-1); costly or consumed materials remain #40. [Scope](SPELL-COMPONENTS.md). |
-| [S08a](https://github.com/stdarg/OpenGoldBox/issues/206): Poison Spray and explicit Wizard cantrip choices | SRD 5.2.1 pp. 77–78, 153, 187, 191. Sourced cantrip choices, level-1–4 Poison ranged attack, valid living targets, defenses and zero-HP attack modifiers. | [Native](../tests/poison_spray_tests.cpp), [creator UI](../tests/cantrip_view_tests.gd), [combat UI](../tests/poison_view_tests.gd); prior-writer campaign and Fire Bolt continuation. | Rules 0.6.22 / campaign 11 / PC11; combat 13 and SRD1–7 retained. Approved questions 12–14 add playable Wizard controls. Other sources, live speech blocking and full spell selection remain #202/#39/#37. [Scope](POISON-SPRAY.md). |
-| [S09](https://github.com/stdarg/OpenGoldBox/issues/203): Sacred Flame, partial Cleric path | SRD 5.2.1 pp. 36–37, 159, 191. Sourced cantrip choice, Dexterity save, Radiant damage, sight and zero-HP automatic physical-save failure. | [Native](../tests/sacred_flame_tests.cpp), [creator](../tests/cleric_cantrip_view_tests.gd), [combat UI](../tests/sacred_view_tests.gd), prior-writer campaign/Cure Wounds continuation. | Rules 0.6.23 / PC12; campaign 11/combat 13/SRD1–7 retained. Approved questions 15–16 add playable Cleric controls. Later rules removed spell components (CLASS-11) and partial cover (COVER-1), and Magic Initiate, Pact of the Tome, Thaumaturge and Blessed Warrior deliver the other routes, so #203 is complete. [Scope](SACRED-FLAME.md). |
+| [S08a](https://github.com/stdarg/OpenGoldBox/issues/206): Poison Spray and explicit Wizard cantrip choices | SRD 5.2.1 pp. 77–78, 153, 187, 191. Sourced cantrip choices, level-1–4 Poison ranged attack, valid living targets, defenses and zero-HP attack modifiers. | [Native](../tests/poison_spray_tests.cpp), [creator UI](../tests/cantrip_view_tests.gd), [combat UI](../tests/poison_view_tests.gd); prior-writer campaign and Fire Bolt continuation. | Rules 0.6.22 / campaign 11 / PC11; combat 13 and SRD1–7 retained. Approved questions 12–14 add playable Wizard controls. Other sources, live speech blocking and full spell selection remain #202/#39/#37. [Scope](SPELLCASTING-GUIDE.md#poison-spray). |
+| [S09](https://github.com/stdarg/OpenGoldBox/issues/203): Sacred Flame, partial Cleric path | SRD 5.2.1 pp. 36–37, 159, 191. Sourced cantrip choice, Dexterity save, Radiant damage, sight and zero-HP automatic physical-save failure. | [Native](../tests/sacred_flame_tests.cpp), [creator](../tests/cleric_cantrip_view_tests.gd), [combat UI](../tests/sacred_view_tests.gd), prior-writer campaign/Cure Wounds continuation. | Rules 0.6.23 / PC12; campaign 11/combat 13/SRD1–7 retained. Approved questions 15–16 add playable Cleric controls. Later rules removed spell components (CLASS-11) and partial cover (COVER-1), and Magic Initiate, Pact of the Tome, Thaumaturge and Blessed Warrior deliver the other routes, so #203 is complete. [Scope](SPELLCASTING-GUIDE.md#sacred-flame). |
 | [S11 control preparation](https://github.com/stdarg/OpenGoldBox/issues/205): shared known-cantrip selector | User-approved question 18; presentation consumes existing knowledge and legal commands. | Poison/Sacred/component Godot checks cover choice filtering, keyboard dropdown, Cast, ally targeting, A/Space and disabled states; English/Spanish at both sizes. | Rules and save formats unchanged. Replaces individual main-game cantrip buttons; does not implement Ray of Frost or close #205. [Scope](CANTRIP-CONTROLS.md). |
-| [S11 Ray of Frost](https://github.com/stdarg/OpenGoldBox/issues/205) | SRD 5.2.1 p. 157; sourced Wizard choice, ranged Cold attack and nonstacking caster-turn Speed reduction. | Independent level 1–4 damage/RNG, multiple casters, movement/Dash, effects, checkpoint/campaign/camp continuation; actual creation and Godot casting controls. | Partial: speech blockers #39 and additional grant integrations remain. PC14/FX2/combat 15; campaign 11. [Evidence and limits](RAY-OF-FROST.md). |
+| [S11 Ray of Frost](https://github.com/stdarg/OpenGoldBox/issues/205) | SRD 5.2.1 p. 157; sourced Wizard choice, ranged Cold attack and nonstacking caster-turn Speed reduction. | Independent level 1–4 damage/RNG, multiple casters, movement/Dash, effects, checkpoint/campaign/camp continuation; actual creation and Godot casting controls. | Partial: speech blockers #39 and additional grant integrations remain. PC14/FX2/combat 15; campaign 11. [Evidence and limits](SPELLCASTING-GUIDE.md#ray-of-frost). |
 | [F08a concentration transitions](https://github.com/stdarg/OpenGoldBox/issues/207) | SRD 5.2.1 p. 179; source replacement, damage saves, incapacity, release and expiry. | Independent state/RNG/DC/time-partition tests; existing effects and Ray regressions pass. | Foundation only: no live spell/save hooks yet. #208/#209 deliver combat/player and campaign integration; #38/#39 remain open. [Limits](CONCENTRATION.md). |
 | [Dwarven Toughness explanation #210](https://github.com/stdarg/OpenGoldBox/issues/210) | SRD 5.2.1 p. 84; current +1 per attained level in the existing racial section. | Independent HP/source checks: all 12 starting classes; Fighter/Cleric/Wizard through 4; Constitution increases and reloads. | Display correction only; arithmetic/formats unchanged. Dwarf #66 stays open. [Details](DAMAGE.md#dwarven-toughness-source-display). |
 | [Sage fixed training #211](https://github.com/stdarg/OpenGoldBox/issues/211) | SRD 5.2.1 p. 83: Arcana, History and Calligrapher's Supplies with background provenance. | All 12 starting classes, Rogue Expertise, tool/skill checks, ASI and actual 0.6.25 migration; existing Training display. | Rules 0.6.26 / PC15. No new choices, items or feat grant. Sage #63 remains open. [Evidence and limits](SAGE-TRAINING.md). |
 | [Acolyte/Soldier fixed training #212](https://github.com/stdarg/OpenGoldBox/issues/212) | SRD 5.2.1 p. 83: Acolyte Insight, Religion, Calligrapher's Supplies; Soldier Athletics, Intimidation. | All 12 starting classes, Rogue Expertise, ASI, actual 0.6.26 migration and existing translated Training display. | Rules 0.6.27 / PC16. #61/#64 remain open for remaining package choices. [Evidence and limits](BACKGROUND-TRAINING.md). |
-| [Archery #78](https://github.com/stdarg/OpenGoldBox/issues/78) | SRD 5.2.1 p. 87: +2 with Ranged weapons; prerequisite and nonrepeatability. | Actual Fighter/Paladin/Ranger grants, ordinary levels1–4, attack/category oracles, campaign/recruited/reload and main/demo controls. | Rules0.6.53 completes supported source routes. [Style-route evidence](FIGHTING-STYLE-ROUTES.md). |
+| [Archery #78](https://github.com/stdarg/OpenGoldBox/issues/78) | SRD 5.2.1 p. 87: +2 with Ranged weapons; prerequisite and nonrepeatability. | Actual Fighter/Paladin/Ranger grants, ordinary levels1–4, attack/category oracles, campaign/recruited/reload and main/demo controls. | Rules0.6.53 completes supported source routes. [Style-route evidence](FEATS-GUIDE.md#fighting-style-routes). |
 | [Fighter styles #85](https://github.com/stdarg/OpenGoldBox/issues/85) | Starting choice and replacement whenever gaining a Fighter level. | Training and separate advancement control; initial and independently acquired feats retain distinct provenance. | All four SRD styles and mastery through4 delivered; see the Weapon Mastery integration completion record below. [Scope](FIGHTER-STYLES.md). |
 | [Starting class skills #213](https://github.com/stdarg/OpenGoldBox/issues/213) | SRD 5.2.1 Core Traits tables for all twelve classes; exact skill lists and counts. | Shared Training controls, generated presets, sourced bonuses, all-class/background native oracles, actual prior-writer migration and keyboard checks. | Rules 0.6.30 / PC19. Missing old choices remain pending; full class packages remain in their trackers. [Evidence and limits](CLASS-SKILLS.md). |
 | [Bard instruments #214](https://github.com/stdarg/OpenGoldBox/issues/214) | SRD 5.2.1 pp. 31, 94: three of ten instrument proficiencies. | Normal Training, generated presets, sourced sheet/check bonuses, all 120 triples, prior-writer campaign/combat and translated keyboard/render checks. | Rules 0.6.31 / PC20. Old choices stay pending; equipment, Utilize actions and remaining Bard features stay separate. Removed 2026-09-30 by [DM-1](SRD-DECISIONS.md#dm-1-2026-09-30-tools-languages-and-dm-adjudicated-spells). |
@@ -1103,7 +1103,7 @@ and no migration code remains.
 | [Druid Herbalism Kit #216](https://github.com/stdarg/OpenGoldBox/issues/216) | SRD 5.2.1 pp. 41, 94: fixed class tool proficiency. | Ordinary creation/presets, sourced checks and fixed display, validated old-ledger migration with exactly the owed grant. | Rules 0.6.33 / PC22. Equipment, crafting/Utilize and other Druid features remain separate. Removed 2026-09-30 by [DM-1](SRD-DECISIONS.md#dm-1-2026-09-30-tools-languages-and-dm-adjudicated-spells). |
 | [Soldier Gaming Set #217](https://github.com/stdarg/OpenGoldBox/issues/217) | SRD 5.2.1 pp. 83–94: one of four Gaming Set variants. | Normal Training, presets, sourced checks, all 48 class/variant combinations, actual prior-save continuation and completion. | Rules 0.6.34 / PC23; old choices pending. Equipment/wealth and Utilize remain separate. Removed 2026-09-30 by [DM-1](SRD-DECISIONS.md#dm-1-2026-09-30-tools-languages-and-dm-adjudicated-spells). |
 | [Great Weapon Fighting #80](https://github.com/stdarg/OpenGoldBox/issues/80) | SRD 5.2.1 p. 88: eligible two-hand Melee damage dice1/2 count as3. | Independent actual dice/RNG oracles, critical/Savage/reaction/grip/thrown/Ranged exclusions and sourced acquisition through Fighter/Paladin/Ranger. | Rules0.6.53, STYLE-1 automatic benefit approved; PC36/campaign17 and retained historical fixtures. [Evidence](GREAT-WEAPON-FIGHTING.md). |
-| [FTR02](https://github.com/stdarg/OpenGoldBox/issues/86): Action Surge through level four | SRD 5.2.1 p. 48. Fixed Fighter level-two grant, one restricted extra action, one use per Short/Long Rest through level 4. | [Native](../tests/action_surge_tests.cpp), [combat controls](../tests/action_surge_view_tests.gd), actual 0.6.23 writer campaign/Dash fixtures. | Rules 0.6.24 / PC13 / combat 14 when a Surge-capable Fighter participates / spent resource SRD8; campaign 11 retained. Historical campaigns gain their justified fixed grant; old combat retains recorded access. Approved mouse/keyboard button, remaining uses and disabled states verified in English/Spanish; #86 complete. [Scope](ACTION-SURGE.md). |
+| [FTR02](https://github.com/stdarg/OpenGoldBox/issues/86): Action Surge through level four | SRD 5.2.1 p. 48. Fixed Fighter level-two grant, one restricted extra action, one use per Short/Long Rest through level 4. | [Native](../tests/action_surge_tests.cpp), [combat controls](../tests/action_surge_view_tests.gd), actual 0.6.23 writer campaign/Dash fixtures. | Rules 0.6.24 / PC13 / combat 14 when a Surge-capable Fighter participates / spent resource SRD8; campaign 11 retained. Historical campaigns gain their justified fixed grant; old combat retains recorded access. Approved mouse/keyboard button, remaining uses and disabled states verified in English/Spanish; #86 complete. [Scope](RECOVERY-GUIDE.md#action-surge). |
 
 Light extra attacks, Monk Martial Arts and optional feature-granted proficiency
 remain their own issues; multiclass-entry proficiency is deferred (SCOPE-1). EQ02 adds the complete
@@ -1146,9 +1146,9 @@ commit-specific findings as historical evidence.
 | G2: species/background grants | Complete: every species trait and background grant is implemented or decided (tools and languages DM-1, Darkvision LIGHT-1, Draconic Flight, Large Form, Stonecunning and the Gnome lineages SCOPE-2, Powerful Build CARRY-1, Drow DROW-1, starting packages START-1); the level-5 lineage spells, Dwarven Resilience against Poisoned and Breath Weapon with Extra Attack came with #185 | [Species #51](https://github.com/stdarg/OpenGoldBox/issues/51), [backgrounds #50](https://github.com/stdarg/OpenGoldBox/issues/50), [SPECIES](SPECIES.md) |
 | G3: feat entitlements/choices | Complete: Alert, Magic Initiate, Savage Attacker, Skilled, Ability Score Improvement and the four Fighting Style feats (#74–#82); Grappler removed by SCOPE-2; Epic Boons come at level 19, beyond the level-15 cap (SCOPE-1) | [Feats #49](https://github.com/stdarg/OpenGoldBox/issues/49) |
 | G4: spell access/learning/preparation | Delivered for every spellcasting class and grant route; spellbook copying not pursued ([SCOPE-1](SRD-DECISIONS.md#scope-1-2026-09-30-level-cap-deferrals-and-rare-situations)) | [F07 #36](https://github.com/stdarg/OpenGoldBox/issues/36) and class-specific integration |
-| G5: spells/shared casting mechanics | Every spell through character level 4 is implemented ([inventory](SPELL-INVENTORY.md)), and every higher-level spell kept, Teleport last ([TELEPORT-1](SRD-DECISIONS.md#teleport-1-2026-10-29-teleport-to-a-maps-central-spot)) | [Spell inventory #165](https://github.com/stdarg/OpenGoldBox/issues/165) and named spell/mechanic issues |
+| G5: spells/shared casting mechanics | Every spell through character level 4 is implemented ([inventory](SRD-CONTENT-REFERENCE.md#spell-inventory)), and every higher-level spell kept, Teleport last ([TELEPORT-1](SRD-DECISIONS.md#teleport-1-2026-10-29-teleport-to-a-maps-central-spot)) | [Spell inventory #165](https://github.com/stdarg/OpenGoldBox/issues/165) and named spell/mechanic issues |
 | G6: full progression/multiclassing | Every class reaches level 15 (the cap); multiclassing delivered ([MULTI-1](SRD-DECISIONS.md#multi-1-2026-11-05-multiclassing), [advancement](ADVANCEMENT.md#multiclassing)) | [Higher levels #176](https://github.com/stdarg/OpenGoldBox/issues/176); multiclassing [#179](https://github.com/stdarg/OpenGoldBox/issues/179) |
-| G7: rests/recharge | Complete: Short and Long Rests, the Hit Dice pool (spent automatically, AUTO-1), every class resource's Short or Long Rest recharge, Arcane Recovery and its kin (AR-1); Trance's shorter rest cut (SCOPE-2); interrupted rests simply end (SIMPLIFY-1); Relentless Rage's Short Rest reset came with #185 | [F03 #30](https://github.com/stdarg/OpenGoldBox/issues/30), [RECOVERY](RECOVERY.md) |
+| G7: rests/recharge | Complete: Short and Long Rests, the Hit Dice pool (spent automatically, AUTO-1), every class resource's Short or Long Rest recharge, Arcane Recovery and its kin (AR-1); Trance's shorter rest cut (SCOPE-2); interrupted rests simply end (SIMPLIFY-1); Relentless Rage's Short Rest reset came with #185 | [F03 #30](https://github.com/stdarg/OpenGoldBox/issues/30), [RECOVERY](RECOVERY-GUIDE.md#recovery) |
 | G8: death/recovery outside combat | Fixed, including Help/Medicine #32 | [F04 #31](https://github.com/stdarg/OpenGoldBox/issues/31) |
 | G9: equipment/properties | Complete: all 38 weapons and their properties, the eight masteries, all armor; melee is adjacent only (MELEE-1), ammunition unlimited (#57), mounted Lance and armor don/doff timing not pursued (SCOPE-1), starting packages START-1, components removed (CLASS-11); Loading's one shot per action came with #185 | [Equipment #48](https://github.com/stdarg/OpenGoldBox/issues/48), [Versatile I08 #27](https://github.com/stdarg/OpenGoldBox/issues/27) |
 | G10: conditions/effects/creature state | Every SRD condition is modeled except Exhaustion, which nothing in the game gives ([MONSTER-3](SRD-DECISIONS.md#monster-3-2026-10-28-the-last-monster-abilities)); Deafened is cut ([DEAF-1](SRD-DECISIONS.md#deaf-1-2026-10-13-blindnessdeafness-without-deafness)) | [Conditions #35](https://github.com/stdarg/OpenGoldBox/issues/35), [damage #33](https://github.com/stdarg/OpenGoldBox/issues/33), multi-square footprints delivered ([#45](https://github.com/stdarg/OpenGoldBox/issues/45), [FOOT-1](SRD-DECISIONS.md#foot-1-2026-10-26-creatures-fill-the-squares-their-art-fills)); grappling and size-difference transit not planned ([SCOPE-2](SRD-DECISIONS.md#scope-2-2026-09-30-exploration-halves-and-marginal-features)) |
@@ -1197,7 +1197,7 @@ The audit's other departures are recorded where the user asked for them: the
 starting class's 13 minimum and unlimited rerolls
 ([CHARACTER-CREATION](CHARACTER-CREATION.md)), Confirm to advance with fixed
 Hit Points ([ADVANCEMENT](ADVANCEMENT.md)), and a level-up that keeps spent
-resources and wakes no one ([RECOVERY](RECOVERY.md)).
+resources and wakes no one ([RECOVERY](RECOVERY-GUIDE.md#recovery)).
 
 The last open choices were settled by
 [CLOSE-1](SRD-DECISIONS.md#close-1-2026-10-29-the-last-srd-choices): Find
@@ -1238,7 +1238,7 @@ Verified integrated runtime: all78 checks (51native/tool,27Godot), main/demo
 asset-backed advancement and exact native-save comparison, both-size rendered
 combat/advancement checks,934-message localization validation. The full training
 suite passed again after the final recruited/malformed-save test additions.
-Commands and limits: [batch evidence](ROGUE-ATTACKS.md#verified-implementation-and-remaining-work).
+Commands and limits: [batch evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/ROGUE-ATTACKS.md#verified-implementation-and-remaining-work).
 Mechanics and durable tests: [Sneak Attack](SNEAK-ATTACK.md).
 
 ### Rogue Steady Aim (#114)
@@ -1255,7 +1255,7 @@ Disengage and Aim—match independent native saved results under keyboard use;
 spent budgets disable controls. Main EN/ES and demo EN render/input checks pass
 at1120×800 and1920×1080. Demo neighbor controls and layout checks pass. Ordinary
 advancement/rest/reload through4 and recruited routes use the same tested rules.
-See [batch evidence](ROGUE-ATTACKS.md#approved-demo-completion--2026-09-26).
+See [batch evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/ROGUE-ATTACKS.md#approved-demo-completion--2026-09-26).
 Rules runtime7f3ab30; final demo completion runtime8ee62fe.
 #116 remains open for full Rogue completion; Thief, Hide and mastery are not
 claimed complete.
@@ -1265,7 +1265,7 @@ claimed complete.
 Existing zero-HP Unconscious creatures can be crossed by either side, with the
 correct nonstacking Difficult Terrain cost and no occupied voluntary endpoints.
 Search/execution share the occupancy model. Interrupted enemy overlap preserves
-spent movement through recovery and reload. See [Unconscious transit](UNCONSCIOUS-TRANSIT.md).
+spent movement through recovery and reload. See [Unconscious transit](RECOVERY-GUIDE.md#unconscious-transit).
 Tiny/size differences, large footprints, other Incapacitated sources and the Prone
 consequence remain tracked by #44/#45/#35; this increment does not close them.
 
@@ -1277,7 +1277,7 @@ level-four feats. Defense is armor-only; shields alone do not grant its bonus.
 Fighter replacement history remains separate from starting Training and feat
 choices. Saves preserve source and acquisition level. Rules stay in the static SRD library.
 
-[Packet and verification](FIGHTING-STYLE-ROUTES.md) records the final runtime
+[Packet and verification](FEATS-GUIDE.md#fighting-style-routes) records the final runtime
 revision and commands. Main EN/ES and demo EN advancement controls pass at both
 sizes; saved results match independent native advancement. Training and Review
 Training exercise GWF; recruited routes, spent resources, wounds, rest and old
@@ -1288,7 +1288,7 @@ alternatives. Whole Paladin/Ranger classes and later levels remain incomplete.
 
 Runtime/test commit `69771eb`, rules0.6.55, delivers the three original
 requirements on `codex/srd-light-attacks`. All three issues are closed after push.
-The [fixed packet](LIGHT-ATTACKS.md#integrated-implementation--rules0655) records
+The [fixed packet](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/LIGHT-ATTACKS.md#integrated-implementation--rules0655) records
 mechanics, scope, commands, compatibility and timings. Actual two-hand equipment
 was delivered in`c539347`.
 
@@ -1315,7 +1315,7 @@ styles and remaining class/spell requirements stay open under their existing sco
 
 Reconciled by test/build commit`c3a88b4` on`codex/srd-asi-conformance`; #82 closed.
 The existing rules0.6.55 implementation was verified rather than duplicated.
-[Acceptance, limits and evidence](ASI-CONFORMANCE.md):252 allocation/class/ownership
+[Acceptance, limits and evidence](FEATS-GUIDE.md#asi-conformance):252 allocation/class/ownership
 cases, all-ability caps, all12 early-entitlement checks, exact provenance,
 modifiers/saves/skills/combat effects, Constitution HP, wounds/resources, rests
 and saved histories. Duplicate use of one entitlement is rejected; ASI remains
@@ -1332,7 +1332,7 @@ class integration or higher-level completion is claimed.
 ### Weapon Mastery acquisition checkpoint (batch incomplete)
 
 The feature-branch commit containing this entry implements the acquisition part
-of [Weapon Mastery](WEAPON-MASTERY.md): five starting class routes, all38 eligible
+of [Weapon Mastery](FEATS-GUIDE.md#weapon-mastery): five starting class routes, all38 eligible
 weapon kinds, Fighter4 additional selection, preset choices, pending historical
 training, chosen-grant validation and conditional PC39 recipes. Rules remain in
 `opengold_rules_srd5`; Core passes choice context and UI renders approved controls.
@@ -1358,7 +1358,7 @@ preserves vitals, inventory and advancement.
 Fresh native51/51 passes (4.03s). MainEN/ES and demoEN rest controls pass at both
 sizes, including keyboard/Cancel, sequential members, spell-before-training and
 pending-codec reload; the existing full rest-control suite also passes.976 messages
-validate. See [packet evidence](WEAPON-MASTERY.md#long-rest-implementation-evidence-wip).
+validate. See [packet evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/WEAPON-MASTERY.md#long-rest-implementation-evidence-wip).
 Combat masteries remain unfinished. Saving pending choices is verified in the
 codec, but an accessible Save button in the modal awaits MASTERY-7 approval.
 No issue closure or completed full mastery implementation is claimed.
@@ -1370,7 +1370,7 @@ conditional FX6 persistence. Native coverage includes all applicable weapons,
 PC/NPC physical/Light/thrown attacks, reactions, Surge, Sneak/Savage/Champion
 continuation, bounds and legacy rejection. **51/51 native PASS**, mainEN/ES and
 demoEN visible attack/log flows at both sizes pass;980 messages validate.
-See [packet](WEAPON-MASTERY.md#sap-and-vex-combat-checkpoint) and
+See [packet](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/WEAPON-MASTERY.md#sap-and-vex-combat-checkpoint) and
 [tests](../tests/mastery_combat_checks.h). Six combat properties and pending
 MASTERY-5/6/7 remain; #60/#85 are not closed. No added scope or new issues.
 
@@ -1382,7 +1382,7 @@ action timing, Surge, Two-Weapon Fighting, thrown items, Sneak/Savage/Vex/Champi
 and combat continuation have native evidence. **51/51
 native PASS**; mainEN/ES and demoEN Nick and neighboring Light UI/native checks
 pass at both sizes;988 messages validate. See
-[packet](WEAPON-MASTERY.md#nick-combat-checkpoint) and
+[packet](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/WEAPON-MASTERY.md#nick-combat-checkpoint) and
 [tests](../tests/nick_attack_checks.h). Three of eight properties are delivered;
 Cleave/Graze/Push/Slow/Topple and MASTERY-5/6/7 remain. #60/#85 stay open.
 
@@ -1390,7 +1390,7 @@ Cleave/Graze/Push/Slow/Topple and MASTERY-5/6/7 remain. #60/#85 stay open.
 Slow lifecycle checkpoint (commit containing this entry) supplies bounded sourced
 Slow effects, stacking/expiry and shared movement/persistence consumers in SRD
 rules0.6.58. **51/51 native PASS**,989 messages validate.
-[Evidence](WEAPON-MASTERY.md#slow-effect-lifecycle-checkpoint-combat-integration-incomplete).
+[Evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/WEAPON-MASTERY.md#slow-effect-lifecycle-checkpoint-combat-integration-incomplete).
 This is partial rules support: the weapon-hit decision is not integrated and
 Slow is not counted as a fourth playable property. No issue closure or new UI
 verification is claimed. MASTERY-5/6/7 remain pending.
@@ -1402,7 +1402,7 @@ the entitlement and original grants; Apply then resolves it. Newly loaded town
 views stay hidden while SaveSlots owns the exclusive window. MainEN/ES and
 demoEN controls pass at1120×800/1920×1080; native grants/rest/save checks3/3 and
 neighboring rest controls pass.989 localization messages validate.
-[Evidence and commands](WEAPON-MASTERY.md#pending-mastery-save-control). MASTERY-5/6
+[Evidence and commands](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/WEAPON-MASTERY.md#pending-mastery-save-control). MASTERY-5/6
 are now approved but their combat implementation remains. No issue closed.
 
 Graze checkpoint (commit containing this entry): both eligible weapons now offer
@@ -1410,7 +1410,7 @@ Use/Skip after a miss, retaining Action/Reaction costs and applying only the
 attack ability modifier with the approved reduction/cap policy. Main/demo actual
 controls and retained pending/reaction continuation work. All51 native checks,
 mainEN/ES + demoEN at both sizes, neighboring Savage/Champion controls and993
-localized messages pass. [Evidence](WEAPON-MASTERY.md#graze-playable-checkpoint)
+localized messages pass. [Evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/WEAPON-MASTERY.md#graze-playable-checkpoint)
 and [native tests](../tests/graze_checks.h). Four of eight mastery properties are
 playable. Slow/Topple choices, Cleave, Push and simultaneous ordering remain;
 #60/#85 are still open. No added issue or scope.
@@ -1418,12 +1418,12 @@ playable. Slow/Topple choices, Cleave, Push and simultaneous ordering remain;
 ### Weapon Mastery integration complete (#60/#85)
 
 The commit containing this record completes all eight mastery properties in the
-[approved batch](WEAPON-MASTERY.md#frozen-batch), including creation/review,
+[approved batch](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/WEAPON-MASTERY.md#frozen-batch), including creation/review,
 Fighter's fourth kind at4, Long Rest replacement and retained-save continuation.
 Slow/Topple/Cleave/Push now use actual hits and the approved optional controls;
 simultaneous Champion movement preserves separate entitlements and interrupted
 routes. All calculations and decisions stay in the static SRD library.
-[Mechanics, commands and evidence](WEAPON-MASTERY.md#optional-hit-mastery-integration).
+[Mechanics, commands and evidence](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/WEAPON-MASTERY.md#optional-hit-mastery-integration).
 
 51/51 native checks pass; mainEN/ES and demoEN rendered controls
 pass at1120×800/1920×1080;1005 localized messages validate. This completes #60 and
@@ -1446,7 +1446,7 @@ Mechanics remain in the static SRD library.
 51/51 native tests pass in9.06s after affected rebuilds. MainEN/ES and demoEN
 keyboard/mouse checks pass at1120×800/1920×1080; creation, Fighter advancement
 with native save comparison and adjacent Savage/Champion controls pass.1014
-localized messages validate. [Scope, mechanics, commands and timing](ALERT.md),
+localized messages validate. [Scope, mechanics, commands and timing](FEATS-GUIDE.md#alert),
 [native evidence](../tests/alert_checks.h), [rendered controls](../tests/alert_view_tests.gd).
 One original requirement closed in approximately26 minutes after approval;
 this excludes preflight and approval wait. No new issue or scope was added.
@@ -1491,7 +1491,7 @@ keyboard commitment through every page. `asi_view_tests.gd` passes for all six
 classes, so the page refactor broke no existing flow. 1026 localized messages
 validate; every touched file was already in the formatter's layout.
 
-[Scope, mechanics, commands and timing](SKILLED.md),
+[Scope, mechanics, commands and timing](FEATS-GUIDE.md#skilled),
 [native evidence](../tests/skilled_checks.h),
 [rendered controls](../tests/skilled_view_tests.gd).
 

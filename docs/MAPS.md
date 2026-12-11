@@ -5,9 +5,9 @@ interpreter, map-event dispatch, and gameplay integration.
 
 OpenGoldBox can load Pool of Radiance's exploration maps and wall artwork from the
 original game installation. GEO map decoding and a top-down inspection demo are
-implemented. The native [Rolf tour](ROLF.md) now assembles and displays the
+implemented. The native [Rolf tour](CAMPAIGN-GUIDE.md#rolf) now assembles and displays the
 original Phlan wall artwork, ordinary-door traversal and the bounded
-[New Phlan location scheduler](PHLAN.md). A
+[New Phlan location scheduler](CAMPAIGN-GUIDE.md#phlan). A
 standalone ECL interpreter is also available, and the original map scripts
 run every area of the campaign ([whole-map audit](audits/whole-map.md)).
 
@@ -299,7 +299,7 @@ GETTABLE; the inspector retains possible fallthroughs and identifies their sourc
 See the [audit](script-source-audit.md) for exact addresses and unresolved details.
 
 Map-event dispatch now runs the campaign's original events, revisits and
-persistent variables area by area (see [the expedition adapter](EXPEDITION.md)
+persistent variables area by area (see [the expedition adapter](CAMPAIGN-GUIDE.md#expedition)
 and the [area audits](audits/)); map transitions are described below. See
 [SCRIPTS.md](SCRIPTS.md) for architecture, ownership, save/resume contracts,
 implementation stages, and acceptance criteria.

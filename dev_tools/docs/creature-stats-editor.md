@@ -60,7 +60,7 @@ src/OpenGoldBox/godot/data/  what a game started afterwards reads
   so they survive closing the editor. Git ignores that folder. Publishing
   clears it.
 - **Monster gear** is shown, with what a fight uses each item for, but edited
-  only in the [Combat Sprite Catalog](combat-sprite-catalog.md), so there is one
+  only in the [Combat Sprite Catalog](../combat_sprite_catalog/README.md#combat-sprite-catalog), so there is one
   gear editor.
 
 ## The tabs
@@ -118,7 +118,7 @@ running keeps the data it read. The packaged app gets the edits with the next
 
 The changed files are ordinary repository changes. Run the full test suite and
 commit them (CLAUDE.md). After a `combat.rules` change, rebuild the AI lab's
-scenario packs ([AI lab](ai-lab.md)).
+scenario packs ([AI lab](../ai_lab/README.md#ai-lab)).
 
 ## Checks
 
@@ -134,7 +134,7 @@ scenario packs ([AI lab](ai-lab.md)).
 
 ## Not built yet
 
-- Replaying a changed fight in the [AI lab](ai-lab.md) before and after
+- Replaying a changed fight in the [AI lab](../ai_lab/README.md#ai-lab) before and after
   (requirements 20 and 27).
 - A fight's map square and the text that announces it (requirement 21).
 - Showing a creature's values with pending edits before they are published;

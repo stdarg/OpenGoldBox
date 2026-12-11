@@ -99,7 +99,7 @@ The Quick-play AI uses each boon at its first chance.
 
 A Goliath counts as one size larger for its carrying capacity: Strength times
 30 pounds instead of 15 ([CARRY-1](SRD-DECISIONS.md#carry-1-2026-11-05-carrying-capacity-by-weight);
-[carrying capacity](PARTY.md#carrying-capacity)). The character sheet lists it
+[carrying capacity](CAMPAIGN-GUIDE.md#party-carrying-capacity)). The character sheet lists it
 with the other species traits.
 
 ## Saves against conditions

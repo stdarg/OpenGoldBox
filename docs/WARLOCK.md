@@ -1,8 +1,8 @@
 # Warlock
 
 Levels 1–15 of the SRD 5.2.1 Warlock (pp. 70–76). Charisma is the spellcasting
-ability; the earlier cantrip work is in [Eldritch Blast](ELDRITCH-BLAST.md) and
-[Warlock Poison Spray](WARLOCK-POISON-SPRAY.md).
+ability; the earlier cantrip work is in [Eldritch Blast](SPELLCASTING-GUIDE.md#eldritch-blast) and
+[Warlock Poison Spray](SPELLCASTING-GUIDE.md#warlock-poison-spray).
 
 ## Pact Magic, Hex, Hellish Rebuke and Magical Cunning
 

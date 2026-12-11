@@ -10,7 +10,7 @@ build-opengoldbox.cmd
 demos\review-character.cmd
 ```
 
-The game build uses the existing [build prerequisites](ROLF.md). The
+The game build uses the existing [build prerequisites](CAMPAIGN-GUIDE.md#rolf). The
 launcher opens the game's `src/OpenGoldBox/godot/scenes/character_creation.tscn`.
 Art loads from the Pool of Radiance folder the game finds
 ([TECH.md](TECH.md#finding-the-games-folders)).
@@ -67,7 +67,7 @@ Art loads from the Pool of Radiance folder the game finds
    Back preserves selections; unfilled SRD choices remain explicitly pending.
    Class changes clear invalid choices and hide their controls. Presets receive
    their supported class cantrips. See
-   [Wizard spell choices](POISON-SPRAY.md) and [Cleric spell choices](SACRED-FLAME.md).
+   [Wizard spell choices](SPELLCASTING-GUIDE.md#poison-spray) and [Cleric spell choices](SPELLCASTING-GUIDE.md#sacred-flame).
    An Acolyte or a Sage of any class also chooses Magic Initiate's ability,
    two cantrips and a level-one spell here; a class without spells of its own
    gets this step for them. See [Magic Initiate](MAGIC-INITIATE.md).
@@ -136,7 +136,7 @@ screen.
 **Back** preserves selections and allows earlier edits. Derived scores and HP
 update from the current choices. **Start over** clears the single character.
 
-The [shared party preview](PARTY.md) now adds a roster, six PC/two NPC positions,
+The [shared party preview](CAMPAIGN-GUIDE.md#party) now adds a roster, six PC/two NPC positions,
 party sheets/inventories, town purchases/equipping and combat handoffs to this
 scene. Character creation itself retains the same choices. Supported combat
 profiles and remaining class/skill/spell/lineage limits are listed there.

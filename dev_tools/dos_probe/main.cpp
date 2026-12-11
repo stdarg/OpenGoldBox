@@ -1,6 +1,6 @@
 // Research-only: runs the user's own copy of the original DOS game headless
 // and records what it does, to compare with OpenGoldBox. See
-// dev_tools/docs/dos-probe.md. Nothing it runs or records ships with the game.
+// dev_tools/dos_probe/README.md. Nothing it runs or records ships with the game.
 #include "machine.h"
 #include "png.h"
 #include "script_trace.h"

@@ -8,9 +8,9 @@ SRD 5.2.1 pp. 57–60. This page grows with each Ranger increment.
 | --- | --- | --- |
 | 1 | Spellcasting | Delivered (rules 0.6.75) |
 | 1 | Favored Enemy | Delivered (rules 0.6.75) |
-| 1 | Weapon Mastery | Delivered earlier ([Weapon Mastery](WEAPON-MASTERY.md)) |
+| 1 | Weapon Mastery | Delivered earlier ([Weapon Mastery](FEATS-GUIDE.md#weapon-mastery)) |
 | 2 | Deft Explorer | Nothing to deliver in levels 1–4 ([2026-09-30 simplification](SRD-DECISIONS.md#2026-09-30-simplification)) |
-| 2 | Fighting Style | Delivered earlier ([Fighting Style routes](FIGHTING-STYLE-ROUTES.md)); Druidic Warrior delivered (rules 0.6.76) |
+| 2 | Fighting Style | Delivered earlier ([Fighting Style routes](FEATS-GUIDE.md#fighting-style-routes)); Druidic Warrior delivered (rules 0.6.76) |
 | 3 | Ranger Subclass (Hunter) | Delivered (rules 0.6.77); Hunter's Prey changes after a rest (rules 0.6.175) |
 | 4 | Ability Score Improvement | Delivered earlier |
 | 5 | Extra Attack, level-2 spells | Delivered (rules 0.6.210) |

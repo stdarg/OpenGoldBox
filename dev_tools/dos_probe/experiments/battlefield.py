@@ -32,7 +32,7 @@ SLUMS = ('GEO2.DAX', 20)
 ENTRY_MOVE, ENTRY_SEARCH, ENTRY_NEXT = 0x9914, 0x9975, 0x9A0E
 # Where the original keeps the combat occupancy map (50 by 25 bytes: 0, or a
 # combatant's number), found by moving a combatant square by square
-# (dev_tools/docs/dos-probe.md).
+# (dev_tools/dos_probe/README.md).
 OCCUPANCY = 0x1A99B
 FACINGS = 'NESW'
 

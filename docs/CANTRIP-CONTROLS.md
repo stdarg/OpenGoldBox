@@ -20,7 +20,7 @@ operate the dropdown; focused Enter/Space operates Cast without ending the turn.
 Selection survives unrelated refreshes, and changing actors/knowledge removes
 choices that no longer apply. Stable spell IDs are stored as item metadata;
 labels are localized. No SRD costs or eligibility rules are duplicated in UI.
-Rules 0.6.25 adds the sourced [Ray of Frost](RAY-OF-FROST.md) choice to this list.
+Rules 0.6.25 adds the sourced [Ray of Frost](SPELLCASTING-GUIDE.md#ray-of-frost) choice to this list.
 
 Rules, grants and save formats are unchanged. No combat saving controls are
 exposed. The demo's combat launcher opens the game's own combat screen. Ray of Frost's further source/component integrations were completed under #205.

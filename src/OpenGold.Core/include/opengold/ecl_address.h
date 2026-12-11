@@ -20,8 +20,8 @@ struct EclAddress
     auto operator<=>(const EclAddress &) const = default;
 };
 
-// The script cells the engine itself reads or writes. See docs/ROLF.md,
-// docs/RECOVERY.md and docs/PHLAN.md for how each was identified.
+// The script cells the engine itself reads or writes. See docs/CAMPAIGN-GUIDE.md,
+// docs/RECOVERY-GUIDE.md for how each was identified.
 
 // The party's map position and facing (0 north, 1 east, 2 south, 3 west), then
 // the wall on the facing side of its cell and that cell's raw event byte.

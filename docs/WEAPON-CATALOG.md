@@ -26,7 +26,7 @@ Catalog metadata does not grant unimplemented property actions. Loading (#56),
 Light extra attacks (#59) and mastery actions (#60) were delivered separately;
 there are no starting packages: characters buy their gear
 ([START-1](SRD-DECISIONS.md#start-1-2026-10-11-starting-gold-as-the-original-game-gave-it)). [Ammunition tracking (#57)](AMMUNITION.md) was explicitly
-declined: ranged ammunition is unlimited. [Thrown inventory (#58)](THROWN-WEAPONS.md)
+declined: ranged ammunition is unlimited. [Thrown inventory (#58)](FEATS-GUIDE.md#thrown-weapons)
 remains physical weapon inventory. Lance records its one-handed mounted exception;
 actors are unmounted and use two hands, and the mounted Lance rules are not
 pursued ([SCOPE-1](SRD-DECISIONS.md#scope-1-2026-09-30-level-cap-deferrals-and-rare-situations)). Missing

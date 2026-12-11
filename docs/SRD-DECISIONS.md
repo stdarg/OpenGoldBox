@@ -42,7 +42,7 @@ player outcomes and elapsed time at a 60-minute checkpoint (90-minute maximum).
 See [workflow](SRD-WORKFLOW.md) for the batch card and enforcement steps.
 Questions remain numbered, visible in conversation and preceded by sound.
 
-The [pre-1.0 save cutoff](SAVES.md#one-save-version) supersedes every
+The [pre-1.0 save cutoff](SAVES.md#save-versions-and-migration) supersedes every
 old-save clause below: older saves are rejected, not migrated. Old-save training
 choices (Q22 and the old-save entry), Q28's Review Training dialog, Q41's
 old-Fighter replay, SCHOLAR-1's Review Training completion and WIZCHOICE's
@@ -129,7 +129,7 @@ scrollable Info area. Selected eligible Wizard sees legal combinations after
 completed Short Rest. Use immediately commits recovered slots and spends the
 once-per-Long-Rest use; Finish/Escape without use preserves it. Keyboard support,
 existing camp/inn saves preserve committed state. Applies to shared main/demo
-rest dialog. User approved visible question 1 and instructed continuation on 2026-09-25 at 19:42 UTC. [Frozen packet](ARCANE-RECOVERY.md).
+rest dialog. User approved visible question 1 and instructed continuation on 2026-09-25 at 19:42 UTC. [Frozen packet](SPELLCASTING-GUIDE.md#arcane-recovery).
 
 **SCHOLAR-1 — APPROVED, #100, 2026-09-25, visible question 1:** reuse the disabled
 ability-points area at Wizard level-two advancement for a labeled Scholar
@@ -137,7 +137,7 @@ Expertise dropdown; require one eligible proficient skill before Confirm.
 Existing level-two through level-four Wizards retain missing choices pending
 in Review Training's existing checkbox groups. Earlier selections remain locked;
 Cancel discards edits; keyboard access, wounds/resources and window dimensions
-remain. User replied “1. Approved.” [Frozen scope](SCHOLAR.md).
+remain. User replied “1. Approved.” [Frozen scope](FEATS-GUIDE.md#scholar).
 
 ## Wizard spell choices
 
@@ -145,7 +145,7 @@ remain. User replied “1. Approved.” [Frozen scope](SCHOLAR.md).
 User replied “1. Approved. 2. Approved. 3. Approved.” Creation/advancement spell
 choice groups, Spellbook button/pending knowledge dialog, and completed Long Rest
 preparation/one-cantrip replacement are approved exactly as described in the
-[packet](WIZARD-SPELL-CHOICES.md#approved-layoutcontrol-behavior).
+[packet](SPELLCASTING-GUIDE.md#wizard-spell-choices-approved-layoutcontrol-behavior).
 The Spellbook button/pending knowledge dialog was removed by the 2026-09-30 save cutoff.
 
 
@@ -154,24 +154,24 @@ The Spellbook button/pending knowledge dialog was removed by the 2026-09-30 save
 **ROGUE-1/2/3 — APPROVED, #112/#114/#116, 2026-09-25, visible questions 1–3:**
 Sneak Attack hit dialog (replaces Q25 proposal), Steady Aim in the existing
 Bonus Action row, and ordinary Rogue3/4 advancement using the existing dialog.
-[Exact controls and preserved exclusions](ROGUE-ATTACKS.md#approved-controls).
+[Exact controls and preserved exclusions](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/ROGUE-ATTACKS.md#approved-controls).
 User answered the new Rogue questions “1. Approved. 2. Approved. 3. Approved.”
 This supersedes Q25; earlier Wizard approvals remain independently recorded.
 The ROGUE-1 Sneak Attack dialog is itself superseded by
 [AUTO-1](#auto-1-2026-09-30-automatic-choices-with-logging); ROGUE-2/3 stand.
 
 **ROGUE-DEMO-1 — APPROVED 2026-09-26:** User answered “1. yes.” New demo Bonus Action row below battlefield and above
-Wake/Stabilize, as specified in [the packet](ROGUE-ATTACKS.md#demo-placement-discovery--rogue-demo-1-approved).
+Wake/Stabilize, as specified in [the packet](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/ROGUE-ATTACKS.md#demo-placement-discovery--rogue-demo-1-approved).
 This separate approval authorizes the new placement and shared keyboard/disabled behavior.
 
 **STYLE-1/2 — APPROVED 2026-09-26:** User replied “1. Yes. 2. yes.”
-[Fighting Style routes](FIGHTING-STYLE-ROUTES.md#approved-decisions) records the
+[Fighting Style routes](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/FIGHTING-STYLE-ROUTES.md#approved-decisions) records the
 exact main/demo controls and source routes. STYLE-1 supersedes Q23 and selects
 automatic beneficial die replacement; STYLE-2 approves the Training/Review
 Training additions and the separate advancement dropdown.
 
 LIGHT-1/2/3 APPROVED2026-09-26: the user approved2/3 with “2. Yes. 3. Yes”
-and then1 with “1. Yes.” [Exact scope](LIGHT-ATTACKS.md#approved-controls)
+and then1 with “1. Yes.” [Exact scope](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/LIGHT-ATTACKS.md#approved-controls)
 covers the equipment hand-choice dialog, Weapon/Light combat controls, and
 TWF selectors/automatic benefit. Do not ask these again.
 
@@ -190,20 +190,20 @@ TWF selectors/automatic benefit. Do not ask these again.
 
 | Reference | Scope that may be reused | Limit / evidence |
 | --- | --- | --- |
-| Initial four decisions | Preserve remaining turn resources; SRD opportunity triggers without facing reactions; allied transit; Versatile grip/damage/shield behavior | [Implementation plan](SRD-IMPLEMENTATION.md); these do not settle unrelated campaign policies. |
-| Q1 / Grip | **Superseded by [AUTO-1](#auto-1-2026-09-30-automatic-choices-with-logging).** Labeled one/two-hand dropdown with actual dice, keyboard, immediate persistence; two hands unavailable with shield | [Implementation plan](SRD-IMPLEMENTATION.md). |
+| Initial four decisions | Preserve remaining turn resources; SRD opportunity triggers without facing reactions; allied transit; Versatile grip/damage/shield behavior | [Implementation plan](PROJECT-REFERENCE.md#srd-implementation); these do not settle unrelated campaign policies. |
+| Q1 / Grip | **Superseded by [AUTO-1](#auto-1-2026-09-30-automatic-choices-with-logging).** Labeled one/two-hand dropdown with actual dice, keyboard, immediate persistence; two hands unavailable with shield | [Implementation plan](PROJECT-REFERENCE.md#srd-implementation). |
 | Old-save training / Q9–10 | Keep missing choices pending; approved Training step after Class and before Name; Back keeps valid choices, invalid choices pruned; presets pre-generate their training | [Training](TRAINING.md). Q11 superseded by approved Q28. |
-| Q5–7 / HP, Adrenaline and saving | HP colors/source tooltips and separate Temporary HP; Adrenaline Rush beside Dash; **player saves only at camp/inn** (saving superseded by [SAVE-1](#save-1-2026-10-25-save-wherever-exploration-is-idle)) | [Temporary HP](TEMPORARY-HP.md). Internal combat checkpoint tests permitted; no player combat Save/Load controls. |
+| Q5–7 / HP, Adrenaline and saving | HP colors/source tooltips and separate Temporary HP; Adrenaline Rush beside Dash; **player saves only at camp/inn** (saving superseded by [SAVE-1](#save-1-2026-10-25-save-wherever-exploration-is-idle)) | [Temporary HP](RECOVERY-GUIDE.md#temporary-hp). Internal combat checkpoint tests permitted; no player combat Save/Load controls. |
 | Q8 | **Superseded by [AUTO-1](#auto-1-2026-09-30-automatic-choices-with-logging).** Two-stage Savage Attacker hit/damage-choice dialog, keyboard, action/reaction retained as spent | [Savage Attacker](SAVAGE-ATTACKER.md). Does not approve Sneak Attack's new decision order. |
-| Q12–16 | Wizard/Cleric Spell Choices; supported selections, counts, Back, pending catalog choices, preset choices; approved casting row | [Cantrip controls](CANTRIP-CONTROLS.md), [Sacred Flame](SACRED-FLAME.md). |
-| Q17 | Action Surge beside Adrenaline Rush, remaining uses, disabled when unavailable, keyboard | [Action Surge](ACTION-SURGE.md). |
+| Q12–16 | Wizard/Cleric Spell Choices; supported selections, counts, Back, pending catalog choices, preset choices; approved casting row | [Cantrip controls](CANTRIP-CONTROLS.md), [Sacred Flame](SPELLCASTING-GUIDE.md#sacred-flame). |
+| Q17 | Action Surge beside Adrenaline Rush, remaining uses, disabled when unavailable, keyboard | [Action Surge](RECOVERY-GUIDE.md#action-surge). |
 | Q18 | Shared labeled Spell dropdown and Cast in existing combat row; known cantrips, legal target preview, keyboard and A/Space cycle | [Cantrip controls](CANTRIP-CONTROLS.md). Replaces individual spell buttons; adding fixed data in this pattern needs no repeated layout question. |
 | Q22 | Fighter starting Fighting Style dropdown in Training, initially Archery/Defense; required selection, Back, keyboard, presets, old missing choice pending | [Fighter styles](FIGHTER-STYLES.md). Not blanket approval of future independent selectors. |
 | Q24 | Rogue level-two Cunning Action row below combat buttons: dropdown and Use Bonus Action; Dash/Disengage initially, keyboard, turn/budget restrictions | [Cunning Action](CUNNING-ACTION.md). Hide requires its actual rule/target behavior. |
-| Q26 | Warlock existing Spell Choices pattern and Spell/Cast; presets, retained old selections | [Eldritch Blast](ELDRITCH-BLAST.md), [Warlock Poison Spray](WARLOCK-POISON-SPRAY.md). |
+| Q26 | Warlock existing Spell Choices pattern and Spell/Cast; presets, retained old selections | [Eldritch Blast](SPELLCASTING-GUIDE.md#eldritch-blast), [Warlock Poison Spray](SPELLCASTING-GUIDE.md#warlock-poison-spray). |
 | Q32 | **Superseded by [SIMPLIFY-1](#simplify-1-2026-09-30-tabletop-time-and-body-simulation).** Repeated Long Rest interruptions grant Short Rest benefits only for a fresh uninterrupted segment of at least one hour; earlier credited time cannot qualify again. Each interruption adds one required hour. | Approved for #193; 70-minute/10-minute/60-minute example in user reply. |
 | Q28 | #29/#189 Review Training button beside Grip below inventory, visible for missing training; centered dialog reuses checkbox groups and Fighting Style dropdown, fixed grants, counts and keyboard; locks prior choices; Apply requires all supported choices; Cancel/Escape discards; combat blocks edits; preserve wounds/resources/equipment/advancement | Approved; supersedes pending Q11. The dialog was removed by the 2026-09-30 save cutoff. |
-| Q27 | Sorcerer existing Spell Choices and Spell/Cast with four supported cantrips, Charisma, presets, old selections pending | [Sorcerer cantrips](SORCERER-CANTRIPS.md). |
+| Q27 | Sorcerer existing Spell Choices and Spell/Cast with four supported cantrips, Charisma, presets, old selections pending | [Sorcerer cantrips](SPELLCASTING-GUIDE.md#sorcerer-cantrips). |
 | Workflow adoption | User authorized efficiency implementation after backlog review | Batch workflow adopted; later pause takes precedence. #192 is closed; #30/#193 remained open then and were later delivered. No authorization to discard save compatibility, create a fresh task or spawn agents. |
 
 Before a new question, check this register and the relevant feature doc. Ask a
@@ -216,7 +216,7 @@ User instruction 2026-09-25: restart visible question numbering at 1 for each ne
 STYLE-1/2 APPROVED2026-09-26: user replied “1. Yes. 2. yes.”
 Implementation continues in the frozen batch; no repeated approval needed.
 
-MASTERY-1–4 APPROVED2026-09-26: user replied “1. Yes. 2. Yes. 3. Yes. 4. Yes.” [exact proposed controls](WEAPON-MASTERY.md#approved-controls)
+MASTERY-1–4 APPROVED2026-09-26: user replied “1. Yes. 2. Yes. 3. Yes. 4. Yes.” [exact proposed controls](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/WEAPON-MASTERY.md#approved-controls)
 cover Training/fourth Fighter choice, completed Long Rest replacement, optional
 combat mastery decisions and Nick attack. All four proposals are explicitly approved.
 
@@ -225,8 +225,8 @@ MASTERY-5–7 APPROVED2026-09-26: user replied “1. Approved. 2. Approved.
 selector, separate Cleave critical movement entitlements, and enemy-turn ordering.
 MASTERY-6 approves Graze's ability-modifier cap after typed defenses, including
 Vulnerability. MASTERY-7 approves the rest-window Save game button and return to
-the same pending choice. See [combat proposals](WEAPON-MASTERY.md#additional-combat-decisions-approved)
-and [rest proposal](WEAPON-MASTERY.md#long-rest-implementation-evidence-wip).
+the same pending choice. See [combat proposals](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/WEAPON-MASTERY.md#additional-combat-decisions-approved)
+and [rest proposal](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/WEAPON-MASTERY.md#long-rest-implementation-evidence-wip).
 These decisions resolve the recorded approval blockers; do not ask again.
 
 ## ALERT-1 — approved2026-09-26
@@ -234,7 +234,7 @@ These decisions resolve the recorded approval blockers; do not ask again.
 User reply: “1. Approved”. Approves the centered640×360 pre-turn Alert dialog
 in main/demo, Ally and conditional Resolve next dropdowns, current totals,
 Swap initiative / Keep initiative, Escape decline, keyboard/mouse and action
-blocking. Enemy AI keeps rolls. See [frozen scope](ALERT.md). No other scope added.
+blocking. Enemy AI keeps rolls. See [frozen scope](FEATS-GUIDE.md#alert). No other scope added.
 
 ## DM-1 (2026-09-30): tools, languages and DM-adjudicated spells
 
@@ -249,7 +249,7 @@ which has no DM to adjudicate them. Skills and Expertise stay.
 - **Languages:** Common, the two chosen standard languages, the Rogue's Thieves'
   Cant and extra language, and Druidic.
 - **Spells:** the 33 narrative-only spells listed in
-  [Removed: needs a DM](SPELL-INVENTORY.md#removed-needs-a-dm) (Guidance was
+  [Removed: needs a DM](SRD-CONTENT-REFERENCE.md#spell-inventory-removed-needs-a-dm) (Guidance was
   later restored by [GUIDE-1](#guide-1-2026-10-12-guidance-restored)), plus ritual
   casting (Ritual Adept) and the features that exist only to cast removed spells:
   Mask of Many Faces, Misty Visions, Pact of the Chain, Wild Companion, the Forest
@@ -272,13 +272,13 @@ dialog, Q30's per-die Hit Die spending and Q1 / Grip.
 - **Hit Dice:** after a Short Rest, one **Heal with Hit Dice** action per
   character spends dice one at a time until the character is at full HP or out
   of dice; no die is spent at full HP. The rest dialog lists every roll and its
-  healing. See [Rest resources](REST-RESOURCES.md).
+  healing. See [Rest resources](RECOVERY-GUIDE.md#rest-resources).
 - **Versatile grip:** there is no grip control and no stored grip. A Versatile
   melee weapon is wielded two-handed when the other hand is empty (no shield or
   second weapon), otherwise one-handed. The damage line of a Versatile melee hit
   names the grip used. A two-handed Versatile grip frees the other hand between
   attacks, so it never blocks a Somatic component; a shield or second weapon
-  still does. See [Party](PARTY.md#versatile-grip) and
+  still does. See [Party](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/PARTY.md#versatile-grip) and
   [Spell components](SPELL-COMPONENTS.md).
 
 ## SIMPLIFY-1 (2026-09-30): tabletop time and body simulation
@@ -294,16 +294,16 @@ Prone, Q38/Q39 and the rest of Q43 stand.
   A character resting when an encounter interrupts the rest starts the combat
   awake and Prone, and the log says "{name} wakes up prone." Prone and Stand up
   (half Speed) are unchanged. Prone does not outlast combat: everyone stands
-  when a fight is won. See [Status effects](STATUS-EFFECTS.md).
+  when a fight is won. See [Status effects](RECOVERY-GUIDE.md#status-effects).
 - **Downed characters keep their gear:** falling to 0 HP drops nothing, and
   there is no ground item, Ground item dropdown, Pick up control or post-combat
   and camp recovery of dropped gear. Resting never unequips gear. See
-  [Unconscious transit](UNCONSCIOUS-TRANSIT.md).
+  [Unconscious transit](RECOVERY-GUIDE.md#unconscious-transit).
 - **Rest interruption:** an interrupted rest simply ends. It grants nothing,
   earns no partial Short Rest, adds no extra hour and leaves nothing to resume;
   the party rests again. The city watch's interruption says "The rest was
   interrupted. Rest again to recover." Camp and inn restrictions and the paid
-  inn Long Rest are unchanged. See [Rest resources](REST-RESOURCES.md).
+  inn Long Rest are unchanged. See [Rest resources](RECOVERY-GUIDE.md#rest-resources).
 - **Death saves outside combat:** when a fight is won, each character still
   dying is bandaged and becomes Stable, as in the original game, where anyone
   who survived a fight while dying was assumed bandaged afterward (the user,
@@ -315,7 +315,7 @@ Prone, Q38/Q39 and the rest of Q43 stand.
   weapon, which stays held or carried. There is no landing square, ground item,
   quantity spent, pickup or stowing. The Thrown weapon dropdown and Throw
   button remain so a carried Thrown weapon can still be thrown. See
-  [Thrown weapons](THROWN-WEAPONS.md) and [Ammunition](AMMUNITION.md).
+  [Thrown weapons](FEATS-GUIDE.md#thrown-weapons) and [Ammunition](AMMUNITION.md).
 
 ## SCOPE-1 (2026-09-30): level cap, deferrals and rare situations
 
@@ -324,12 +324,12 @@ The user approved on 2026-09-30 the following scope limits.
 - **Level cap 15:** level 15 is both the rules-library target and the campaign's
   playable cap. Levels 16–20, Epic Boons and the level 17–20 capstones are not
   planned. Progression then stopped at level 4; levels 5–10 and 11–15 were
-  delivered later (LEVELS-1, LEVELS-2). See [the plan](SRD-IMPLEMENTATION.md#higher-levels-and-multiclassing).
+  delivered later (LEVELS-1, LEVELS-2). See [the plan](PROJECT-REFERENCE.md#srd-implementation-higher-levels-and-multiclassing).
 - **Multiclassing deferred:** M01–M06 are not part of the current plan.
   Superseded on 2026-11-05 by [MULTI-1](#multi-1-2026-11-05-multiclassing).
 - **Pre-1.0 save compatibility:** a hard cutoff. Each save kind has one current
   format; older saves are rejected with a clear message and are not migrated.
-  See [Saves](SAVES.md#one-save-version).
+  See [Saves](SAVES.md#save-versions-and-migration).
 - **Rare-situation features not pursued:** Wizard spellbook copying and book
   loss (the copying part of #97; learning and preparation stay), the mounted
   Lance rules, armor don/doff timing (#198), non-costly material components and
@@ -509,7 +509,7 @@ Jump, Spider Climb, Pass without Trace, Levitate, Floating Disk, Light, Dancing
 Lights, Continual Flame, Darkvision, Animal Friendship, Calm Emotions, Find
 Traps and Alter Self. The Otherworldly Leap invocation, which only casts Jump,
 goes with them. They are not learnable, preparable or granted by any route; see
-the [spell inventory](SPELL-INVENTORY.md#removed-nothing-to-act-on-in-this-game).
+the [spell inventory](SRD-CONTENT-REFERENCE.md#spell-inventory-removed-nothing-to-act-on-in-this-game).
 
 ## CLASS-1 (2026-10-04): finishing levels 1–4 for all classes
 
@@ -804,7 +804,7 @@ code was copied.
   free square the party can reach. A party member with no room takes that
   nearest free square too.
 - Checked against the running original with the
-  [DOS probe](../dev_tools/docs/dos-probe.md#findings) (2026-10-24): the
+  [DOS probe](../dev_tools/dos_probe/README.md#dos-probe-findings) (2026-10-24): the
   squares match in sixteen Slums fights of 1 to 30 monsters.
 
 ## START-1 (2026-10-11): starting gold, as the original game gave it
@@ -1049,11 +1049,11 @@ See [Cleric](CLERIC.md#aid).
 
 ## LEVELS-1 (2026-10-14): levels 5–10
 
-The user approved the [levels 5–10 plan](LEVELS-5-10.md): shared progression,
+The user approved the [levels 5–10 plan](PROJECT-REFERENCE.md#levels-5-10): shared progression,
 then Extra Attack, then the classes one at a time (Fighter, Barbarian, Rogue,
 Monk, Paladin, Ranger, Cleric, Wizard, Sorcerer, Warlock, Bard, Druid). A
 class's cap rises to 10 only when its features work. Decisions on the
-[inventory](LEVELS-5-10-INVENTORY.md):
+[inventory](SRD-CONTENT-REFERENCE.md#levels-5-10-inventory):
 
 - **Spell triage:** the proposed KEEP and CUT lists stand, and all nine
   UNSURE spells are kept, working as below.
@@ -1123,7 +1123,7 @@ three limits with level 15 for every class.
 ## LEVELS-2 (2026-10-15): level cap 15
 
 The user raised the level cap to 15 for every class: each class is built to
-15 (the facts are in the [levels 11–15 inventory](LEVELS-11-15-INVENTORY.md)).
+15 (the facts are in the [levels 11–15 inventory](SRD-CONTENT-REFERENCE.md#levels-11-15-inventory)).
 The Training Hall trains every class to 15, the game's maximum, in place of
 [CAP-1](#cap-1-2026-10-14-the-original-training-halls-limits)'s three limits.
 At first the hall stopped at 10; the user then set the game's maximum at 15.
@@ -1223,7 +1223,7 @@ The user answered the questions left after every class reached level 15:
 
 ## LEVELS-3 (2026-10-15): the open decisions of levels 11–15
 
-The user answered the [levels 11–15 inventory](LEVELS-11-15-INVENTORY.md)'s
+The user answered the [levels 11–15 inventory](SRD-CONTENT-REFERENCE.md#levels-11-15-inventory)'s
 open decisions, with two questions the work on every class to 15 raised:
 
 - **Walls** (Wind Wall; later Wall of Fire, Wall of Force, Wall of Stone, Wall
@@ -2035,7 +2035,7 @@ dialog's Cast / Use list and the Cast menu. It takes no game time, spends a
 use and gives Temporary Hit Points equal to the Proficiency Bonus, which last
 until a Long Rest. An Orc who already has Temporary Hit Points chooses between
 keeping them and taking the new ones; keeping them still spends the use. See
-[Temporary HP](TEMPORARY-HP.md).
+[Temporary HP](RECOVERY-GUIDE.md#temporary-hp).
 
 ## COST-1 (2026-10-25): costly components stay free
 
@@ -2046,7 +2046,7 @@ the party purse ([LEVELS-1](#levels-1-2026-10-14-levels-510)).
 
 ## PLACE-2 (2026-10-25): wilderness fights face the step
 
-The DOS probe's wilderness experiment (dev_tools/docs/dos-probe.md) showed that
+The DOS probe's wilderness experiment (dev_tools/dos_probe/README.md) showed that
 the original faces a fight on the wilderness map the way the party stepped and
 stands the monsters as at distance 2, whatever SETUP MONSTER asked; in ten
 fights stepping north, east, south and west every combatant started where
@@ -2067,7 +2067,7 @@ unfinished event stays refused; combat checkpoints remain internal.
 
 ## FOOT-1 (2026-10-26): creatures fill the squares their art fills
 
-The DOS probe (dev_tools/docs/dos-probe.md) showed that the original fills
+The DOS probe (dev_tools/dos_probe/README.md) showed that the original fills
 combat squares by a creature's art: byte 108 of its MONnCHA record names the
 art's shape (1 one square, 2 two squares one above the other, 3 two side by
 side, 4 two by two) and its occupancy map holds the creature on all of them.

@@ -10,7 +10,7 @@ Hit Points to the SRD Knight's 52 by hand
 ([DEVIATIONS](../../docs/DEVIATIONS.md)).
 
 Decided (the user, 2026-11-03): it is a Godot tool, like the
-[Combat Sprite Catalog](combat-sprite-catalog.md). Encounters are editable
+[Combat Sprite Catalog](../combat_sprite_catalog/README.md#combat-sprite-catalog). Encounters are editable
 too, including their fight rating. Changed 2026-11-04 (the user): Claude
 builds it instead of Codex, linking the game's own code without duplicating
 it. Built 2026-11-04: [the editor's guide](creature-stats-editor.md) says what
@@ -118,7 +118,7 @@ A monster has no level of its own. "Level" applies to:
 ### Measuring a change
 
 20. Offer to replay the fights that use the creature in the
-    [AI lab](ai-lab.md), before and after, and show wins and Hit Points left at
+    [AI lab](../ai_lab/README.md#ai-lab), before and after, and show wins and Hit Points left at
     each difficulty. The AI lab's scenario packs carry the rules version, so
     the tool rebuilds the pack, or plays the "before" from the old stat line.
 

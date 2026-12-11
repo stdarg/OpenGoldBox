@@ -24,7 +24,7 @@ reference content. This supersedes earlier requirements for original AD&D combat
 calculations, class restrictions and spell memorization. Preserve original
 campaign/script behavior and encounter identities/counts through explicit
 conversion adapters. The first milestone uses an approved fixed party, curated
-monsters and authored test arena; see [implementation scope](RULES.md).
+monsters and authored test arena; see [implementation scope](CAMPAIGN-GUIDE.md#rules).
 
 OpenGoldBox is **not** intended to redistribute copyrighted SSI, TSR, Wizards of the Coast, or other third-party game assets. Users must provide their own legally obtained copy of the original game files. OpenGoldBox will read and interpret those files at runtime.
 

@@ -1531,7 +1531,7 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
     {
         ++wilderness_fights;
     }
-    // The fights for opengold_ai_lab (dev_tools/docs/ai-lab.md).
+    // The fights for opengold_ai_lab (dev_tools/ai_lab/README.md).
     const char *pack = std::getenv("OPENGOLD_AI_SCENARIOS");
     if (pack && !replays_part_of_the_route)
     {

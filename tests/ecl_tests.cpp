@@ -361,7 +361,7 @@ void control()
               no_compare.variable(EclAddress{0x9700}) == 0,
           "Comparison flags start false");
     // False IF = skips the entire variable-length menu, without needing its destination binding.
-    // The original skips only such a command's opcode (dev_tools/docs/dos-probe.md), but no
+    // The original skips only such a command's opcode (dev_tools/dos_probe/README.md), but no
     // original script puts one after an IF.
     auto skip = machine(
         {3, 0, 1, 0, 2, 22, 43, 1, 1, 0x97, 0, 1, 128, 3, 4, 32, 192, 9, 0, 9, 1, 0, 0x97, 0});
@@ -552,7 +552,7 @@ void memory_and_input()
     check(overflow.run().diagnostic.find("overflow") != std::string::npos,
           "Table address overflow");
     // GETTABLE keeps COMPARE's flags, as the original did when the DOS probe
-    // ran this script (dev_tools/docs/dos-probe.md): COMPARE 1, n; GETTABLE
+    // ran this script (dev_tools/dos_probe/README.md): COMPARE 1, n; GETTABLE
     // 9900[0] -> 9700; IF =; SAVE 7 -> 9700.
     for (const std::uint8_t compared : std::initializer_list<std::uint8_t>{1, 2})
     {

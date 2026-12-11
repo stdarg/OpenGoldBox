@@ -5,7 +5,7 @@ F02 is split into the [rules/persistence layer (#187)](https://github.com/stdarg
 [completion of missing saved choices (#189)](https://github.com/stdarg/OpenGoldBox/issues/189).
 All three layers are now implemented, completing parent [#29](https://github.com/stdarg/OpenGoldBox/issues/29).
 The #189 party panel Review Training dialog, which completed training missing
-from old saves, was later removed with the [pre-1.0 save cutoff](SAVES.md#one-save-version).
+from old saves, was later removed with the [pre-1.0 save cutoff](SAVES.md#save-versions-and-migration).
 Training is selected at creation and level-up, and
 [training halls](TRAINING-HALL.md) teach skill lessons.
 
@@ -85,7 +85,7 @@ The campaign stores the original training selections as well as the acquired
 grant records, which must agree on load. Character profile recipes validate grant
 entitlements and choices before creating an actor. Loading never generates or
 fills training choices, and combat restoration does not manufacture them. See
-[saves](SAVES.md#one-save-version).
+[saves](SAVES.md#save-versions-and-migration).
 
 ## Verification
 
@@ -114,7 +114,7 @@ OPENGOLD_GAME_DIR=/path/to/POOLRAD OPENGOLD_LANG=en godot --headless \
 Omit `--headless` and append `-- --training-capture=/tmp/opengold-training` for rendered captures.
 
 Rules 0.6.15 also persists Orc Adrenaline Rush uses and pending Temporary HP
-replacement; see [Temporary HP](TEMPORARY-HP.md).
+replacement; see [Temporary HP](RECOVERY-GUIDE.md#temporary-hp).
 
 The Bard instrument, Monk tool, Druid Herbalism Kit and Soldier Gaming Set
 proficiencies were delivered earlier (#214–#217) and removed by DM-1.

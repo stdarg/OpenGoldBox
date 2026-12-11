@@ -1,7 +1,7 @@
 # Sneak Attack
 
 Rules 0.6.52 implements #112 through ordinary Rogue levels 1–4, including the
-acceptance of #220/#221. See the [frozen batch](ROGUE-ATTACKS.md) for approvals,
+acceptance of #220/#221. See the [frozen batch](FEATS-GUIDE.md#rogue-attacks) for approvals,
 verification and Steady Aim demo placement. Thief #115, Hide #219, weapon
 mastery #60 and Rogue levels 5–15 are covered in [Rogue](ROGUE.md).
 

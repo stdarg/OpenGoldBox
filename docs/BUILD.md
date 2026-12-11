@@ -573,8 +573,8 @@ Each requires the game build or the demo extension, as listed; the map inspector
 | Demo | Windows launcher | Scene | Requires | Documentation |
 | --- | --- | --- | --- | --- |
 | Character creation and party | `demos\review-character.cmd` | `character_creation.tscn` | game | [CHARACTER-CREATION.md](CHARACTER-CREATION.md) |
-| Combat | `demos\review-combat.cmd` | `combat_demo.tscn` | game | [RULES.md](RULES.md), [COMBAT-DEMO.md](COMBAT-DEMO.md) |
-| Rolf's tour and New Phlan | `demos\review-rolf.cmd` | `rolf_tour.tscn` | game | [ROLF.md](ROLF.md), [PHLAN.md](PHLAN.md) |
+| Combat | `demos\review-combat.cmd` | `combat_demo.tscn` | game | [Combat module and encounter fixtures](CAMPAIGN-GUIDE.md#rules), [COMBAT-DEMO.md](COMBAT-DEMO.md) |
+| Rolf's tour and New Phlan | `demos\review-rolf.cmd` | `rolf_tour.tscn` | game | [Rolf’s tour](CAMPAIGN-GUIDE.md#rolf), [New Phlan](CAMPAIGN-GUIDE.md#phlan) |
 | Sound board | `demos\review-sounds.cmd` | `sound_board.tscn` | extension | [sound-format.md](sound-format.md) |
 | Equipment sprites | `demos\review-equipment.cmd` | `equipment_sprite_demo.tscn` | extension | [demos/README.md](../demos/README.md#equipment-sprite-demo) |
 | Combat sprite scale | `demos\review-sprites.cmd` | `combat_sprite_demo.tscn` | builds extension itself | [SPRITE-DEMO.md](SPRITE-DEMO.md) |

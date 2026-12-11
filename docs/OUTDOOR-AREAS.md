@@ -1,6 +1,6 @@
 # Pool of Radiance areas: outdoor or indoor battles (for Plant Growth's Overgrowth)
 
-Survey of 2026-10-14 for [Plant Growth](LEVELS-5-10-INVENTORY.md)'s Overgrowth, which needs ordinary plants.
+Survey of 2026-10-14 for [Plant Growth](SRD-CONTENT-REFERENCE.md#levels-5-10-inventory)'s Overgrowth, which needs ordinary plants.
 
 ## Strongest evidence: the original's own per-square interior flag
 
@@ -80,7 +80,7 @@ the book's printed page numbers.
    its boulders and rare debris, from START.EXE's terrain table, drawn with
    WILDCOM's and RANDCOM's art (`wilderness_battlefield`). OpenGoldBox grows
    the same field square for square, given the original's dice; the DOS
-   probe's [wilderness field experiment](../dev_tools/docs/dos-probe.md#findings)
+   probe's [wilderness field experiment](../dev_tools/dos_probe/README.md#dos-probe-findings)
    compares the two. Every overland fight is outdoor.
 4. **What the flag means in combat.** The ImHex note says the bit also affects
    combat tile selection. OpenGoldBox's dungeon arena (`DUNGCOM`) does not yet use

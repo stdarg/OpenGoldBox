@@ -13,9 +13,9 @@ Choose a game for its supported behavior and limitations. Campaign routes and wa
 - [Curse of the Azure Bonds: how its files differ](games/curse.md)
 - [Death Knights of Krynn](games/death-knights.md)
 - [Default parties](DEFAULT-PARTIES.md)
-- [First Slums expedition](EXPEDITION.md)
+- [First Slums expedition](CAMPAIGN-GUIDE.md#expedition)
 - [Gateway to the Savage Frontier: how its files differ](games/gateway.md)
-- [New Phlan exploration demo](PHLAN.md)
+- [New Phlan exploration demo](CAMPAIGN-GUIDE.md#phlan)
 - [Original quests](QUESTS.md)
 - [Pool of Radiance areas: outdoor or indoor battles (for Plant Growth's Overgrowth)](OUTDOOR-AREAS.md)
 - [Pools of Darkness: how its files differ](games/darkness.md)
@@ -26,4 +26,3 @@ Choose a game for its supported behavior and limitations. Campaign routes and wa
 - [The later games' music and digitized sounds](games/later-sound.md)
 - [Treasures of the Savage Frontier: how its files differ](games/treasure.md)
 - [Unlimited Adventures: its files](games/ua.md)
-

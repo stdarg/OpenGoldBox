@@ -91,7 +91,7 @@ that treasure. Ohlo pays 150 pp, 1 jewelry and 1 random item.
 - **Money and items** are awarded by that COMBAT through the same atomic loot
   service as encounter loot. Its stable identity is the script and instruction:
   `por:ECL2:20:treasure:a390:v1`. Money goes to the party purse; the items lie in a
-  treasure pile for the members to take ([EXPEDITION.md](EXPEDITION.md)). Items keep
+  treasure pile for the members to take ([Exploration and encounter conversion](CAMPAIGN-GUIDE.md#expedition)). Items keep
   their original record as provenance.
 - **XP**: none under the SRD rules. Under the original rules the treasure's
   worth earns experience, as the original's COMBAT gives it
@@ -149,7 +149,7 @@ deferred collection of money and item across a save and reload; and Bash, Pick
 With `OPENGOLD_GAME_DIR`, `opengold_expedition_tests` also plays the route
 with the six created fighters after the inn rest, spending the orcs' XP on
 level two, and revisits Ohlo and the booth after a fresh-process reload. On the
-walk to the booth the party [camps](RECOVERY.md#original-campaign-mappings)
+walk to the booth the party [camps](RECOVERY-GUIDE.md#recovery-original-campaign-mappings)
 whenever a step leaves it wounded: a Long Rest when anyone is eligible,
 otherwise a Short Rest spending Hit Dice. The route passes with the Slums
 monsters as SRD stat blocks and their encounters scaled back to the default

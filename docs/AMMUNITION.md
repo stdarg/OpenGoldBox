@@ -15,7 +15,7 @@ This is a deliberate exception to SRD 5.2.1's expenditure/recovery rules, not a
 claim to implement them. [#57](https://github.com/stdarg/OpenGoldBox/issues/57) is no
 longer planned under the changed requirement. Other weapon properties remain
 separate. Since [SIMPLIFY-1](SRD-DECISIONS.md#simplify-1-2026-09-30-tabletop-time-and-body-simulation)
-(2026-09-30), [Thrown weapons](THROWN-WEAPONS.md) are treated the same way: a
+(2026-09-30), [Thrown weapons](FEATS-GUIDE.md#thrown-weapons) are treated the same way: a
 throw never removes, drops or spends the weapon, which stays held or carried.
 Existing action costs, attack rolls, damage, range, proficiency, grip
 and shield behavior remain in effect.

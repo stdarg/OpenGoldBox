@@ -2,28 +2,20 @@
 
 [Documentation index](OpenGoldBox-Guide.md)
 
-Product goals, approved decisions, coverage and contributor workflow. Plans and inventories describe intended work; use the coverage ledger for delivered SRD behavior. Dated plans and early design drafts retain their historical context.
-
 ## Product direction
 
-- [Product requirements and project goals](PRD.md) — living draft; later dated decisions may supersede early requirements.
+- [Product requirements](PRD.md): living draft; later dated decisions supersede early requirements.
 - [Multi-game scope and decisions](GAMES.md#decisions)
 - [Contributor guidance](../AGENTS.md)
-- [Levels 5–10 plan](LEVELS-5-10.md)
 
-## SRD implementation and decision history
+## Requirements, decisions and delivery
 
-- [SRD coverage ledger](SRD-COVERAGE.md)
-- [Ability Score Improvement conformance — #82](ASI-CONFORMANCE.md)
-- [Deviations from the original game](DEVIATIONS.md)
-- [Fighting Style routes — approved controls, frozen acceptance](FIGHTING-STYLE-ROUTES.md)
-- [Incremental SRD implementation plan](SRD-IMPLEMENTATION.md)
-- [Levels 11–15: SRD 5.2.1 inventory for OpenGoldBox](LEVELS-11-15-INVENTORY.md)
-- [Levels 5–10: SRD 5.2.1 inventory for OpenGoldBox](LEVELS-5-10-INVENTORY.md)
-- [SRD backlog batching review](SRD-BATCHING-REVIEW.md)
-- [SRD decision register](SRD-DECISIONS.md)
-- [SRD implementation workflow](SRD-WORKFLOW.md)
-- [SRD model routing policy](SRD-MODEL-ROUTING.md)
-- [SRD repository map](SRD-REPO-MAP.md)
-- [SRD spell inventory through character level 4](SPELL-INVENTORY.md)
-
+- [Coverage ledger](SRD-COVERAGE.md): delivered SRD behavior and verification.
+- [Requirements and backlog reference](PROJECT-REFERENCE.md): retained original acceptance and issue grouping; historical status columns.
+- [Class and spell content reference](SRD-CONTENT-REFERENCE.md): the three inventories consolidated, including exclusions and attribution.
+- [Decision register](SRD-DECISIONS.md): approved scope and control decisions.
+- [Deviations from the original games](DEVIATIONS.md)
+- [Implementation workflow](SRD-WORKFLOW.md)
+- [Model routing policy](SRD-MODEL-ROUTING.md)
+- [Repository map](SRD-REPO-MAP.md)
+- [Historical delivery and approval records](DOCUMENTATION-HISTORY.md): immutable records for the retired documents.

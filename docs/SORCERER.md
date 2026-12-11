@@ -2,7 +2,7 @@
 
 Levels 1–15 of the SRD 5.2.1 Sorcerer (pp. 64–70). Charisma is the
 spellcasting ability; the earlier cantrip work is in
-[Sorcerer cantrips](SORCERER-CANTRIPS.md).
+[Sorcerer cantrips](SPELLCASTING-GUIDE.md#sorcerer-cantrips).
 
 ## Spellcasting, Innate Sorcery and Draconic Sorcery
 

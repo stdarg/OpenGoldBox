@@ -16,7 +16,7 @@ What each area's original creature records fight as. Format
 - `scripts`: the area scripts the entry is for. Valjevo Castle's four scripts
   (3, 4, 5 and 7) share one entry. A script is in one entry at most, and each
   is an area of the game's area table in the entry's bank, or New Phlan's own
-  script 0 in bank 3 ([fights in New Phlan](../../docs/PHLAN.md#fights-in-new-phlan)).
+  script 0 in bank 3 ([fights in New Phlan](../../docs/CAMPAIGN-GUIDE.md#phlan-fights-in-new-phlan)).
 - `bank`: the `MONnCHA.DAX` archive the records are in.
 - `name`, and `audit`, the area's audit in `docs/audits/` where it has one.
 - `creatures`: for each `record`, its `combat.rules` stat line
@@ -29,7 +29,7 @@ A map holds its own script's creatures and those of the scripts that share it
 loads); a record keeps its first conversion. A record the scripts load that has
 no entry stops the game ("Encounter needs an explicit supported creature
 conversion"). The Slums creatures' experience follows
-[EXPEDITION.md](../../docs/EXPEDITION.md); the set-encounter creatures added
+[Exploration and encounter conversion](../../docs/CAMPAIGN-GUIDE.md#expedition); the set-encounter creatures added
 later and Kuto's Well award each stat block's XP, a leader double
 ([kutos-well.md](../../docs/audits/kutos-well.md)).
 

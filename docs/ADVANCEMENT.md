@@ -41,7 +41,7 @@ does not become conscious merely by leveling. No XP is deducted.
   option on gaining a level does so on the Replace page; see
   [level swaps](LEVEL-SWAPS.md).
 - **Spells:** the last page. Prepared casters see their prepared spells, earlier
-  ones locked (see [Cleric preparation](CLERIC-PREPARATION.md)); the Wizard's
+  ones locked (see [Cleric preparation](SPELLCASTING-GUIDE.md#cleric-preparation)); the Wizard's
   spellbook gains two spells per level (see [Wizard](WIZARD.md)). A spell the
   game cannot cast yet is disabled.
 
@@ -104,7 +104,7 @@ acquired twice. Defense requires the recorded Fighting Style feature. ASI is
 repeatable under the SRD, with one entitlement per level that grants it.
 
 Advancement adds only the newly acquired Hit Die, preserving previous dice
-expenditure in the rules continuation; see [rest resources](REST-RESOURCES.md).
+expenditure in the rules continuation; see [rest resources](RECOVERY-GUIDE.md#rest-resources).
 
 Campaign saves and profiles also store skill and Expertise grants.
 Advancement refreshes skill totals after ability changes; training choices are
@@ -151,4 +151,4 @@ across all twelve classes, separate advancement entitlements and choices,
 prerequisites, duplicates, forged sources and malformed saved choices.
 
 Rules 0.6.15 also persists Orc Adrenaline Rush uses and pending Temporary HP
-replacement; see [Temporary HP](TEMPORARY-HP.md).
+replacement; see [Temporary HP](RECOVERY-GUIDE.md#temporary-hp).

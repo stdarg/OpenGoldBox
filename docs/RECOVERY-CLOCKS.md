@@ -4,7 +4,7 @@
 clocks and shared vitality transitions. [Campaign scheduling #195](https://github.com/stdarg/OpenGoldBox/issues/195)
 completes [F04 #31](https://github.com/stdarg/OpenGoldBox/issues/31) by continuing them
 outside combat. Help/Medicine controls came with [#32](https://github.com/stdarg/OpenGoldBox/issues/32)
-([Medicine stabilization](MEDICINE-TACTICAL-MIND.md)).
+([Medicine stabilization](FEATS-GUIDE.md#medicine-tactical-mind)).
 No new controls or UI layout are introduced here. The existing all-unconscious
 party defeat policy is unchanged.
 
@@ -116,7 +116,7 @@ load-time recovery.
 
 The combat checkpoint stores sourced Temporary HP after the recovery clocks; SRD13
 carries both. Natural recovery and death-save healing retain the pool. See
-[Temporary HP](TEMPORARY-HP.md).
+[Temporary HP](RECOVERY-GUIDE.md#temporary-hp).
 
 SIMPLIFY-1 evidence: `bandaged_at_victory` and `campaign_death_saves` in
 `opengold_posture_tests` check the bandaging at victory and its log lines, and that

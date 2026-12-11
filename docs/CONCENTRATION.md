@@ -38,7 +38,7 @@ validate the caster against the owner, the application against the area/effect
 registry, and duration against the named spell. It must reject trailing fields
 at its own record boundary. Existing save formats remain unchanged; embedding
 it changes the current formats in place without migration (see the
-[pre-1.0 format policy](SAVES.md#one-save-version)).
+[pre-1.0 format policy](SAVES.md#save-versions-and-migration)).
 
 ## Combat integration
 
@@ -50,7 +50,7 @@ actor of combat checkpoints. Ending Concentration ends the spell's effects on
 every creature and removes its area. Concentration ends when the combat ends;
 it is not kept in campaign saves. See [Paladin](PALADIN.md#buffs-and-concentration).
 
-The [representative encounter](RULES.md#representative-encounter) shows a Web
+The [representative encounter](CAMPAIGN-GUIDE.md#rules-representative-encounter) shows a Web
 held by Concentration freeing two creatures at once when a hit breaks it, and
 a restored checkpoint continuing in step with the original session.
 

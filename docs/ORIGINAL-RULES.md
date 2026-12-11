@@ -1,7 +1,7 @@
 # The original rules
 
 OpenGoldBox plays by the original *Pool of Radiance* rules by default: AD&D 1st
-edition as the game applied them. The SRD 5.2.1 rules (see [RULES.md](RULES.md))
+edition as the game applied them. The SRD 5.2.1 rules (see [Combat module and encounter fixtures](CAMPAIGN-GUIDE.md#rules))
 are an option, chosen when a new game begins. This page
 records the decisions and the plan. It grows as each part is built.
 

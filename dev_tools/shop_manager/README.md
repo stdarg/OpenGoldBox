@@ -115,3 +115,10 @@ Remove Curse 3500, and Stone to Flesh 2000 gp. Resurrection, at 11000 gp, is
 OpenGoldBox's. These prices are editable. The game casts each service as an SRD
 5.2.1 spell
 ([TEMPLE-1](../../docs/SRD-DECISIONS.md#temple-1-2026-10-22-temple-services)).
+
+<a id="shop-manager"></a>
+## Shop and temple data
+
+Shop and temple stock, service prices and location data are described in [the data reference](../../data/shops/README.md).
+
+[Historical decisions and verification](../../docs/DOCUMENTATION-HISTORY.md#shop-manager).

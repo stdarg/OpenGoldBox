@@ -37,7 +37,7 @@ src/OpenGoldBox/godot/data/            what the game reads when it starts
 - The editor never writes `data/` itself, and never works out a game result
   itself; the importer and the game's loaders decide what is valid.
 - Monster gear is the exception: it is edited in the
-  [Combat Sprite Catalog](combat-sprite-catalog.md), whose own export writes
+  [Combat Sprite Catalog](../combat_sprite_catalog/README.md#combat-sprite-catalog), whose own export writes
   `data/monsters/`, so there is one gear editor.
 
 ## Quick start
@@ -296,8 +296,8 @@ creature castle-knight 18 60 0 30 5 2 6 3 2 2 10 0 100 400 0 0 0 1 0
   full build (`./build.sh`).
 - A changed `combat.rules` changes the rules identity, but saves made before it
   still load: only the save version decides that
-  ([SAVES.md](../../docs/SAVES.md#one-save-version)). AI lab scenario packs
-  must be rebuilt ([AI lab](ai-lab.md)). The raised version
+  ([SAVES.md](../../docs/SAVES.md#save-versions-and-migration)). AI lab scenario packs
+  must be rebuilt ([AI lab](../ai_lab/README.md#ai-lab)). The raised version
   number shows in a game built afterwards; the change itself applies at once.
 - Encounter, chance and companion changes do not touch saves. A companion who
   has already joined keeps the character in the save; a change applies the next

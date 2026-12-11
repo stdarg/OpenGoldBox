@@ -31,7 +31,7 @@ UI layout, or existing campaign data.
 preserving remaining turn resources after attacks, removing facing-based
 opportunity triggers, permitting SRD movement through allies, and restoring
 one-/two-handed Versatile use with the appropriate damage. These four decisions
-are no longer pending. The [incremental implementation plan](../SRD-IMPLEMENTATION.md)
+are no longer pending. The [incremental implementation plan](../PROJECT-REFERENCE.md#srd-implementation)
 records them and breaks the work below into bounded deliveries. Findings and
 policy tables here continue to describe the audited commit.
 
@@ -42,12 +42,12 @@ corrected by I04. The coverage gaps retain their open status in the ledger.
 
 **Save policy update:** the save-migration steps below (E1, E4, Stage 1, Stage 2
 and the verification strategy) predate the pre-1.0 hard cutoff. Saves are not
-migrated before 1.0; see the [format policy](../SAVES.md#one-save-version).
+migrated before 1.0; see the [format policy](../SAVES.md#save-versions-and-migration).
 
 ## Authority, scope, and evidence
 
 - The baseline is **SRD 5.2.1**, selected by [PRD](../PRD.md) and
-  [RULES](../RULES.md), checked against the
+  [RULES](../CAMPAIGN-GUIDE.md#rules), checked against the
   [official PDF](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
   Page references below are the PDF's printed page numbers. Open5E is reference
   content, not the authority for executable mechanics or a replacement for the
@@ -356,7 +356,7 @@ F07a [#199](https://github.com/stdarg/OpenGoldBox/issues/199) now records source
 Wizard cantrip/book knowledge independently of preparation and retains old book
 entries across advancement. Its entitlement counts expose unfilled choices;
 only the existing Fire Bolt/Magic Missile preset and two level-two spell
-implementations are supported. See [scope and persistence](../SPELL-ACCESS.md).
+implementations are supported. See [scope and persistence](../SPELLCASTING-GUIDE.md#spell-access).
 Full cantrip/book selection, class-specific replacement policies, free casts,
 copying and Long Rest preparation controls remain unfinished. Cleric and other
 class preparation policies are separate increments; G4 remains open.
@@ -456,7 +456,7 @@ displayed, but there is no spendable Hit Dice pool. See
 [rules.h](../../src/OpenGold.Rules/include/opengold/rules.h), `RestPolicy` and
 `RulesModule`; [srd5.cpp](../../src/OpenGold.Rules.Srd5/src/srd5.cpp), lines
 897 and 919–926; [campaign_party.cpp](../../src/OpenGold.Core/src/campaign_party.cpp),
-`rest`; [RECOVERY](../RECOVERY.md).
+`rest`; [RECOVERY](../RECOVERY-GUIDE.md#recovery).
 
 Implement one-hour Short Rests with chosen Hit Dice spending; full Hit Dice
 recovery on Long Rest under 5.2.1; partial versus full feature recharge;
@@ -506,7 +506,7 @@ Weapon properties remain incomplete. [EQ03 / #55](../HEAVY-WEAPONS.md) now
 applies Heavy Disadvantage below Strength 13 (melee category) or Dexterity 13
 (ranged category) to all nine Heavy weapons. Lance remains two-handed until
 mounted companion play (#173) enables its catalogued exception. Ammunition is deliberately unlimited under the
-[approved #57 exception](../AMMUNITION.md). [Thrown inventory](../THROWN-WEAPONS.md)
+[approved #57 exception](../AMMUNITION.md). [Thrown inventory](../FEATS-GUIDE.md#thrown-weapons)
 is implemented; Light extra attacks
 and dual wielding are absent, and weapon mastery remains unavailable. I08 / #27
 now supports one- and two-handed Versatile grips, alternate melee damage and
@@ -519,7 +519,7 @@ original-item conversion separately without treating unconverted magic/curses
 as ordinary gear. Damage types and effects must flow through the shared rules
 resolver. See [weapons.h](../../src/OpenGold.Rules.Srd5/src/weapons.h),
 [srd5.cpp](../../src/OpenGold.Rules.Srd5/src/srd5.cpp), `trained` and
-`character_definition`; [PARTY](../PARTY.md);
+`character_definition`; [PARTY](../CAMPAIGN-GUIDE.md#party);
 [SRD pp. 89–94](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=89).
 
 ### G10 — P1: Shared combat state cannot yet carry the full bonuses/effects
@@ -540,11 +540,11 @@ numeric addition to all six saving throws.
 Evidence: [status_effects.h](../../src/OpenGold.Rules.Srd5/src/status_effects.h),
 [status_effects.cpp](../../src/OpenGold.Rules.Srd5/src/status_effects.cpp),
 [movement_grid.cpp](../../src/OpenGold.Rules/src/movement_grid.cpp),
-[STATUS-EFFECTS](../STATUS-EFFECTS.md).
+[STATUS-EFFECTS](../RECOVERY-GUIDE.md#status-effects).
 
 ### G11 — P2: Documentation and tests can overstate or obscure support
 
-- [PARTY](../PARTY.md) still contains an automatic level-two advancement claim
+- [PARTY](../CAMPAIGN-GUIDE.md#party) still contains an automatic level-two advancement claim
   and rules-module/checkpoint versions 0.3.0/2, despite manual advancement and
   the implemented 0.6.0/5 versions. ADVANCEMENT and RECOVERY also retain 0.5.0
   module claims. Its broad origin-feats-unsupported statement also
@@ -813,9 +813,9 @@ behavior before selecting new flows.
 - [Official SRD overview](https://www.dndbeyond.com/srd) and
   [SRD 5.2.1 PDF](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
 - Project requirements: [TECH](../TECH.md), [PRD](../PRD.md),
-  [RULES](../RULES.md), [CHARACTER-CREATION](../CHARACTER-CREATION.md),
-  [ADVANCEMENT](../ADVANCEMENT.md), [PARTY](../PARTY.md),
-  [RECOVERY](../RECOVERY.md), [STATUS-EFFECTS](../STATUS-EFFECTS.md).
+  [RULES](../CAMPAIGN-GUIDE.md#rules), [CHARACTER-CREATION](../CHARACTER-CREATION.md),
+  [ADVANCEMENT](../ADVANCEMENT.md), [PARTY](../CAMPAIGN-GUIDE.md#party),
+  [RECOVERY](../RECOVERY-GUIDE.md#recovery), [STATUS-EFFECTS](../RECOVERY-GUIDE.md#status-effects).
 - The SRD-derived material in this report uses the attribution in
   [NOTICE](../../data/rules/srd-5.2.1/NOTICE.md), under CC BY 4.0. The report
   summarizes rules and identifies OpenGoldBox's implementation differences.

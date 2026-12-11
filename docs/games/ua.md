@@ -999,7 +999,7 @@ the kit's `SavGamA..J.csv`:
   the items left in it (added in `UA-STATE 3`), the tavern's next tale and
   drink, the tavern tales heard on this square, and whether the adventure
   was won (`UA-STATE 4`, the only state read; the save version covers it,
-  [SAVES.md](../SAVES.md#one-save-version)), kept in the campaign save
+  [SAVES.md](../SAVES.md#save-versions-and-migration)), kept in the campaign save
   (`DesignSave`).
 - **When:** only while nothing waits for the player (`can_leave`), as in the
   DAX games, so no event and no fight is ever saved half-run; a party made

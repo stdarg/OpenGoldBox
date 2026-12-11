@@ -280,7 +280,7 @@ portraits); `SETUP MONSTER` with a `SPRIT` record; `ENCOUNTER MENU` (its
 results 0 leave, 1 fight, 2 fled, 3 parley match the script's `ON GOTO` at
 `0x9DD0`); `PARTY STRENGTH` (coab's formula); `LOAD CHARACTER` for party slots
 0-7 (the disguise check reads the race at byte `0x72`; see
-[PARTY.md](../PARTY.md#ecl-adapter));
+[Party flow and carrying capacity](../CAMPAIGN-GUIDE.md#party-ecl-adapter));
 `WHO`; `CLEAR MONSTERS`, `LOAD MONSTER`, `COMBAT`, XP and loot in any area
 with conversion rows; `TREASURE` with a fixed `ITEMn` list in an area;
 `ROB 1,x,y` (coins only, by the user's Kuto's Well choice); `COMBAT` with

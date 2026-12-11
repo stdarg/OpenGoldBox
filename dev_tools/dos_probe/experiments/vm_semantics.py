@@ -1,5 +1,5 @@
 """Runs ECL experiments in the original game through the DOS probe and checks
-the results recorded in dev_tools/docs/dos-probe.md.
+the results recorded in dev_tools/dos_probe/README.md.
 
     python3 vm_semantics.py PROBE GAME_DIR OUTPUT_DIR
 

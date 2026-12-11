@@ -1,5 +1,5 @@
 // Replays campaign fights to measure the computer's play: which difficulty levels
-// are harder, and what a change to opengold/ai_tuning.h does. See dev_tools/docs/ai-lab.md.
+// are harder, and what a change to opengold/ai_tuning.h does. See dev_tools/ai_lab/README.md.
 //
 //   opengold_ai_lab --pack DIR [options]
 #include "ai_scenario.h"

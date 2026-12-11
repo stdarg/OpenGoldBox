@@ -28,7 +28,7 @@ Do one task per commit. Finish and push a task before starting the next.
 1. **Read first.** Read these in full before touching anything:
    `dev_tools/combat_sprite_catalog/generation/README.md`,
    `dev_tools/combat_sprite_catalog/generation/rules.txt` and
-   `dev_tools/docs/combat-sprite-catalog.md`. They govern every image.
+   `dev_tools/combat_sprite_catalog/README.md`. They govern every image.
 2. **Stay in scope.** Change only the files this document names. Do not change
    C++ (one line of a test in tasks 1, 2 and 4 is the only exception), rules,
    `combat.rules`, scenes, or any other monster.

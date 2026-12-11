@@ -36,6 +36,6 @@ PC44 validates the new grants; internal combat27 retains signed pending damage
 and the exact RNG continuation. Campaign19 stores a class style choice separately
 from the level-four feat and from locked starting training.
 
-The [delivery packet](FIGHTING-STYLE-ROUTES.md) records acceptance and verification;
+The [delivery packet](FEATS-GUIDE.md#fighting-style-routes) records acceptance and verification;
 [coverage](SRD-COVERAGE.md) is the completion record. Full Paladin/Ranger features,
 other styles, mastery, level5+ and multiclassing remain outside this increment.

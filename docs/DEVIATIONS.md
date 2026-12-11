@@ -14,7 +14,7 @@ Add an entry whenever a new departure is decided.
   class restrictions and spell memorization. OpenGoldBox uses SRD 5.2.1 behind
   a replaceable rules library. Campaign scripts and encounter identities and
   counts are kept through conversion adapters.
-  [PRD §1](PRD.md#1-product-summary), [RULES.md](RULES.md). Since 2026-11-11
+  [PRD §1](PRD.md#1-product-summary), [Combat module and encounter fixtures](CAMPAIGN-GUIDE.md#rules). Since 2026-11-11
   the SRD rules are an option: the original rules are the default, and a new
   game's first question is which rules it plays by
   ([ORIGINAL-RULES.md](ORIGINAL-RULES.md), being built). Departures within the
@@ -27,7 +27,7 @@ Add an entry whenever a new departure is decided.
   grid, so every Speed, range and area is measured in 5-foot squares. One
   exception: Revivify reaches 10 feet, two squares
   ([LEVELS-2](SRD-DECISIONS.md#levels-2-2026-10-15-level-cap-15)).
-  [RULES.md](RULES.md).
+  [Combat module and encounter fixtures](CAMPAIGN-GUIDE.md#rules).
 - **Monsters** (2026-10-02). The original's AD&D monster records become SRD
   stat blocks, unchanged.
   [MON-1](SRD-DECISIONS.md#mon-1-2026-10-02-original-monsters-as-srd-stat-blocks).
@@ -188,7 +188,7 @@ Add an entry whenever a new departure is decided.
   ([TECH.md](TECH.md#diagnostic-log)).
 - **A reload's dice** (2026-11-01). On Easy every roll replays after a reload.
   Above Easy a load draws new dice from the clock, so what comes next cannot be
-  known ([RULES.md](RULES.md)).
+  known ([Combat module and encounter fixtures](CAMPAIGN-GUIDE.md#rules)).
 - **A monster that cannot get away charges in panic** (2026-11-01, MORALE-2). In the
   original a broken monster that failed to get away stayed and fought on, and could
   stand at the far edge of the field while nothing happened. Here it tries once a
@@ -597,7 +597,7 @@ Departures from the original game's own rules, when OpenGoldBox plays by them
   training hall takes any coin and gives the correct change (user's decision,
   2026-11-04), and the town shows the party's money as its coins' worth in gold.
   [TRAINING-HALL.md](TRAINING-HALL.md#decisions-2026-10-13),
-  [PHLAN.md](PHLAN.md#coin-payments).
+  [New Phlan](CAMPAIGN-GUIDE.md#phlan-coin-payments).
 - **Curse's unnamed price scales** (2026-11-30). *Curse*'s shops scale the
   list price by cell 7F6Dh; a scale other than its seven (the 16 that
   Tilverton's shops save) lists the item's value but charges whatever price
@@ -610,7 +610,7 @@ Departures from the original game's own rules, when OpenGoldBox plays by them
   as the original did. Under the original rules a Detect button stays beside
   the list while the selected member has Detect Magic memorized, and the
   magic items are marked with a * while the spell lasts, as in the original
-  (2026-11-30). [EXPEDITION.md](EXPEDITION.md).
+  (2026-11-30). [Exploration and encounter conversion](CAMPAIGN-GUIDE.md#expedition).
 
 ## Advancement and training
 
@@ -653,7 +653,7 @@ in the game: answering YES at a hall lists its services in the dialogue
 - **Camp interruptions.** The original reset its interruption count on loading
   and rolled with the DOS random generator. OpenGoldBox saves the count and
   rolls with the saved script random state, so reloading cannot reroll a camp.
-  [RECOVERY.md](RECOVERY.md#camp-interruption-evidence).
+  [Campaign recovery services](RECOVERY-GUIDE.md#recovery-camp-interruption-evidence).
 - **Fix does not count a stoned member's Hit Points** (2026-12-03; the
   user's answer). *Curse*'s and *Gateway*'s Fix counted every member's
   missing Hit Points (`camp.pas`, PartyHitPointsMissing) but cannot heal a
@@ -917,12 +917,12 @@ in the game: answering YES at a hall lists its services in the dialogue
   Temple Manager) and shows the name and the shop's type over the portrait,
   lists the stock in three columns, buys an item on a double click, and tells
   on hover a weapon's roll to hit Armor Class 13 and damage, or armor's Armor
-  Class, for the chosen buyer ([PARTY](PARTY.md), [PHLAN](PHLAN.md)).
+  Class, for the chosen buyer ([PARTY](CAMPAIGN-GUIDE.md#party), [PHLAN](CAMPAIGN-GUIDE.md#phlan)).
 - **Shops list their stock alphabetically, and leaving one puts the party
   outside** (2026-11-09). The original lists a shop's items in its list's
   order and leaves the party standing in the shop's square. OpenGoldBox sorts
   the list by name, reading down each column, and after Leave shop the party stands on the square it came
-  in from, its back to the door ([PHLAN](PHLAN.md)). Where the shop's script
+  in from, its back to the door ([PHLAN](CAMPAIGN-GUIDE.md#phlan)). Where the shop's script
   walks the party out itself, as Gateway's do, OpenGoldBox moves it no
   further ([Gateway](games/gateway.md#scripts)).
 
@@ -932,7 +932,7 @@ in the game: answering YES at a hall lists its services in the dialogue
   member's sheet changes its portrait whenever the player likes. A character
   that never built an original portrait (one made while new portraits show, or
   saved before they could be chosen) gets a random head and body
-  ([PARTY](PARTY.md)).
+  ([PARTY](CAMPAIGN-GUIDE.md#party)).
 
 - **Tyranthraxus's name** (2026-11-01). The original's record for his human
   form misspells him TYRANITHRAXUS. OpenGoldBox spells it Tyranthraxus.

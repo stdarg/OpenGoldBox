@@ -24,6 +24,16 @@ For the original printed references, see your local `~/GoldBox/docs/<GAME>/`
 folder. For Pool of Radiance, `POOLRAD/` contains the Adventurers Journal,
 Cluebook, Controls and Manual PDFs.
 
+## Consolidated references
+
+- [Campaign and party integration](CAMPAIGN-GUIDE.md)
+- [Feats and class features](FEATS-GUIDE.md)
+- [Spellcasting](SPELLCASTING-GUIDE.md)
+- [Recovery and combat resources](RECOVERY-GUIDE.md)
+- [SRD requirements and backlog](PROJECT-REFERENCE.md)
+- [SRD content inventories](SRD-CONTENT-REFERENCE.md)
+- [Historical approval and verification records](DOCUMENTATION-HISTORY.md)
+
 ## Maintaining these pages
 
 Keep each topic in one authoritative document and link to it from the relevant

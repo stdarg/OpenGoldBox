@@ -196,7 +196,7 @@ Each tool's README has its build and self-check commands.
   original first-person wall art and exploration maps.
 - [Replacement art creator](../dev_tools/replacement_art_creator/README.md):
   briefs, imports and previews for new wall art; see
-  [the workflow](REPLACEMENT-ART-CREATOR.md).
+  [the workflow](../dev_tools/replacement_art_creator/README.md#replacement-art-creator).
 - [Shop & Temple Manager](../dev_tools/shop_manager/README.md): the shops' and
   temples' offerings, prices, quantities and portraits.
 - [DOS probe](../dev_tools/dos_probe/README.md): a research-only headless PC that
@@ -249,7 +249,7 @@ included; close running native demo scenes before rebuilding the DLL.
 The helpers currently expect Visual Studio Build Tools under the hard-coded
 `Microsoft Visual Studio\18\BuildTools` path. For other installations, use the
 CMake commands in a configured developer terminal and the
-[extension build options](ROLF.md#build-boundary).
+[extension build options](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/ROLF.md#build-boundary).
 
 The game, the demos and the tests find the original game files as described in
 [TECH.md](TECH.md#finding-the-games-folders); when they are not found,

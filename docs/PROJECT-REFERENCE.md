@@ -1,34 +1,223 @@
-# SRD backlog batching review
+# SRD requirements and backlog reference
 
-Reviewed 2026-09-24 against GitHub issue bodies, repository-wide issue comments,
-`main` at `8429158`, the coverage ledger, handoff and relevant feature documents.
-This is a planning review, not certification that any open issue is complete.
-The implementation goal remains **paused**. No issue is closed, deleted or
-re-scoped by this document. Workflow recommendations were adopted by the user on 2026-09-24 and are now
-implemented in AGENTS.md and SRD-WORKFLOW.md. Issue consolidation/removal
-recommendations remain proposals; no issue acceptance has been reduced.
+[Documentation index](OpenGoldBox-Guide.md)
 
-## Baseline and findings
+These are the retained requirement and issue-group tables from the original implementation plan. Their status columns describe the planning baseline, not today’s backlog. [Coverage](SRD-COVERAGE.md) records delivery; [decisions](SRD-DECISIONS.md) records approved changes, and [workflow](SRD-WORKFLOW.md) governs current execution. Old session assignments and next-task instructions are omitted.
 
-- 210 labeled issues: **168 open, 42 closed**. Of the original issues/index,
-  16 are closed and 152 open; subsequent issues account for 26 closed and 16 open.
-- Every open issue is assigned exactly once below: **158 in 24 work families,
-  10 in the cross-cutting tracker group**. Cross-references are dependencies,
-  not extra work counted again. Families are scheduling groups, not promises
-  that a whole class or system fits one commit or two hours.
-- The ledger records **139 required spells: 11 partial, 128 missing** (106 after
-  the 2026-09-30 DM-1 removals). Most
-  missing spells are rows under #165, not separate issues. Consequently neither
-  168 open issues nor 42 closures measures functional completion or remaining hours.
-- The plan/workflow encourages fragmentation: one issue at a time, mandatory
-  child issues for many families, and repeated shared checks per small delivery.
-  Batching must replace those rules explicitly rather than silently ignore them.
-- Generic dependencies are often too broad. For example, all Monk items list
-  Shield/reaction issue #41, though starting tools/Martial Arts do not require
-  finished spell-reaction casting. Use the actual capability needed by the
-  active acceptance case. Preserve real dependencies and test interactions.
+## Contents
 
-## Grouped backlog
+- [Original requirement inventory](#srd-implementation)
+- [Requirement grouping and issue index](#srd-batching-review)
+- [Level-cap milestones](#levels-5-10)
+
+
+<a id="srd-implementation"></a>
+## Original requirement inventory
+
+<a id="srd-implementation-first-milestone-correct-the-existing-implementation"></a>
+### First milestone: correct the existing implementation
+
+These eight increments are concrete enough to schedule now, in this order.
+The first increment also opens the coverage ledger with the audit finding IDs;
+later increments update it as part of their own work.
+
+| ID | Bounded change | Completion check |
+| --- | --- | --- |
+| I01 | Correct Rogue/Monk weapon proficiency using weapon properties and class grants (E5). Add the Light property needed by this calculation; other Light combat mechanics come later. | Shortsword/Scimitar attacks include the owed proficiency bonus; equipment notes agree; unrelated classes remain unchanged; save/reload works. |
+| I02 | Correct initial death-save processing and reset counters on stabilization (E2/E3). Use one turn-entry path. | An unstable first actor rolls exactly once; natural-20 recovery permits its turn; Stable clears both counters; checkpoint restore adds no roll. |
+| I03 | Correct HP history and retroactive Constitution increases (E1), including profile validation and migration. | The audit's low-Constitution example reaches 9 maximum HP; normal growth and Dwarf HP still work; current deficits and unconscious state survive migration/reload. |
+| I04 | Separate background and level-up ability adjustments (E4). Reconstruct provenance where existing history permits and correct current modifier explanations. | Background +2 and level-4 feat +2 remain separate, total correctly, and survive saves; no new layout is required for the text correction. |
+| I05 | Preserve remaining turn resources after attacks and damaging spells. Update combat flow and AI turn completion to respect remaining choices. | Attack then move and attack then Second Wind work; a spent action cannot be reused; explicit End Turn still works; enemies finish their turns; pending reactions remain ordered. |
+| I06 | Remove facing-based opportunity reactions while preserving actual SRD leave-reach reactions. Keep facing as presentation state. | Turning in place causes no reaction; leaving reach interrupts at the correct point; Disengage, visibility and spent reactions still apply; saved pending reactions migrate consistently. |
+| I07 | Permit movement through allied occupied spaces. Update path planning, execution and checkpoint validation together. | Allied transit has the correct cost, stopping in an occupied cell stays restricted, terrain and diagonal walls still apply, and saved movement resumes correctly. Other size/incapacitation transit cases join the later creature-state increment. |
+| I08 | Implement Versatile grip and damage, removing the four forced two-hand exceptions. Confirm the grip control before implementation. | Legal one-handed use works with a shield; two-handed melee uses the alternate die and requires available hands; grip, equipment and save state agree; incompatible changes are atomic. |
+
+**Milestone exit:** E1–E5 are closed, the four approved policy changes work
+through normal game flows, and documentation no longer describes the old
+behavior as current. This milestone does not claim complete class support.
+
+
+<a id="srd-implementation-shared-mechanics-deliver-each-through-a-real-feature"></a>
+### Shared mechanics: deliver each through a real feature
+
+These are subsequent increment templates, with explicit scope limits. They
+are interleaved with the character/class work below as prerequisites permit.
+Rows are acceptance boundaries that may share a delivery batch. Do not build
+every abstraction before delivering additional character behavior.
+
+| ID | Scope and first use | Acceptance boundary / split rule |
+| --- | --- | --- |
+| F01 | Persist acquired feature/feat IDs, source and choices; migrate the existing Soldier and advancement feats. | Creation grants no longer depend on the level-four feat count; duplicate/prerequisite rules are validated; totals and saves remain stable. Adding new feats is separate. |
+| F02 | Skills with source grants and choice validation (tools and languages removed by DM-1). | Exercise one real class/background package, a duplicate grant and Expertise. Campaign skill checks are not planned (SCOPE-2). |
+| F03 | Resource pools and Short Rests, using Fighter Second Wind and spendable Hit Dice. | Selected Hit Dice spending, partial recharge, Long Rest recovery and individual eligibility persist. Other class pools are added with their own feature. |
+| F04 | Death saves and stable natural recovery continue outside combat. | Time partitioning, reserves, save/reload and encounter transitions agree. Add stabilization/Medicine as its own small follow-up if its controls or check flow are not yet available. |
+| F05 | Typed damage and resistance/vulnerability/immunity, verified with an actual species resistance. | Mixed damage, rounding, overlapping grants and zero damage resolve correctly. Temporary HP and its replacement choice form F05b, a separate increment. |
+| F06 | Extend conditions and source-based modifiers only for the next concrete feature. | One condition or closely coupled condition family per increment, including duration, removal, stacking and saves. Repeat until the coverage ledger is complete. |
+| F07 | Persist spell grants, cantrips, books and prepared lists, starting with the existing Wizard spells. | [F07a #199](https://github.com/stdarg/OpenGoldBox/issues/199) separates Wizard cantrips/book/preparation; [F07c #200](https://github.com/stdarg/OpenGoldBox/issues/200) adds source-specific free casts with a real granting feature. Both are complete and parent #36 is closed. Wizard learning/preparation controls are #37; adapting Cleric and each other preparation policy is separate. |
+| F08 | Concentration, exercised by one representative, commonly cast low-level spell (not Silence; SCOPE-2). | Replacement, damage saves, incapacitation, voluntary release and save/reload work; one spell is enough to prove the mechanism. |
+| F09 | Spell components and casting eligibility. | Existing spells exercise V/S and hand availability; costly or consumed material components form a separate F09b increment using named spells. Non-costly materials, focus hands and speech-blocking sources are not pursued (SCOPE-1). |
+| F10 | Spell reaction windows, starting with Shield. | Trigger selection, decline, resource expenditure, one-slot-per-turn handling and checkpoint resumption are correct. Other reaction features are separate work. |
+| F11 | Multiple targets using Magic Missile and Scorching Ray. | Legal allocation, dead/invalid targets, resource use and deterministic damage work through the reviewed targeting controls. |
+| F12 | Area targeting and effect resolution using one simple spell. | Bounds, target eligibility, cover/line of effect, saves and persistence work. New shapes or ongoing areas are separate increments when they add distinct mechanics. |
+| F13 | Multi-square creature footprints (#45), delivered as [FOOT-1](SRD-DECISIONS.md#foot-1-2026-10-26-creatures-fill-the-squares-their-art-fills): the campaign has trolls, giants, ettins and a small dragon. | Movement, reach, occupancy, targeting and saves use the whole footprint, proven with one actual large creature. Remaining Tiny/size-difference transit cases are not planned (SCOPE-2). |
+| F14 | Darkvision and light, only where the campaign marks dark areas. | Closed by [LIGHT-1](SRD-DECISIONS.md#light-1-2026-10-26-no-dark-areas): as in the original, no area is dark. Nonvisual senses (#47) are not planned (SCOPE-2). |
+
+The coverage ledger records dependencies between instantiated increments. For
+example, Shield follows spell grants and reaction support; Rage follows typed
+damage/resources; lineage spells follow spell grants; Wild Shape follows size,
+forms, resources and Temporary HP. Add prerequisite work before exposing a
+choice that cannot yet function.
+
+
+<a id="srd-implementation-creation-origins-and-equipment"></a>
+### Creation, origins and equipment
+
+These queues close the creation portions of G2/G3/G9. Each entry below is a
+series of small increments, not one combined delivery.
+
+| Queue | Increment boundary | Completion gate |
+| --- | --- | --- |
+| Equipment | Armor catalog/training; missing weapon definitions; Heavy/Loading behavior; unlimited ranged ammunition (approved exception; see [policy](AMMUNITION.md)); thrown inventory; Light attacks; individual mastery properties. Split any new control flow from unrelated properties. | Every ordinary SRD equipment option required by class/background packages is usable, with correct prerequisites, hands, damage, resources and persistent inventory. |
+| Feats | One feat per increment, or a small group sharing already-proven mechanics. Start with Origin feats and Fighter level-one Fighting Styles, then General feats (Grappler is not planned; SCOPE-2). | Actual entitlement, choice, prerequisites, repeatability and effects work; a label in the sheet is insufficient. Epic Boons (level 19+) are outside the level-15 cap. |
+| Backgrounds | One complete background package at a time, after its feat and proficiency dependencies. | All four packages grant their skills/feat and reviewed starting equipment/wealth policy; duplicate choices are handled. |
+| Species | One species' passive traits, then one active trait or lineage per increment. | All nine species and their SRD choices work through creation, derived statistics, actions, recovery and saves. Include Human's extra Origin feat and level-dependent traits in the ledger. Not planned (SCOPE-2): Elf Trance, Goliath Powerful Build and Large Form, Dragonborn Draconic Flight, Dwarf Stonecunning and the emptied Gnome lineages. |
+| Starting class choices | One class's proficiency/equipment/spell-choice integration at a time. | A normally created character receives every level-one entitlement; fixed fixtures cannot substitute for the ordinary creation path. |
+
+Starting equipment is settled by [START-1](SRD-DECISIONS.md#start-1-2026-10-11-starting-gold-as-the-original-game-gave-it):
+a new character starts with the original game's gold and buys its gear, so no
+SRD equipment package or starting wealth is granted.
+Before species/feat/class selectors are implemented, obtain the required UI
+layout and control decisions. Those questions do not reopen the four already
+approved rules changes.
+
+
+<a id="srd-implementation-class-features-through-level-4"></a>
+### Class features through level 4
+
+For each row, treat the semicolon-separated groups as candidate increments.
+Split a group further when it introduces separate state machines, targeting
+flows or adaptations. The audit's class table and the SRD tables remain the
+complete inventory: these groups organize the work rather than omit unlisted
+entitlements. The level-four integration check is its own final increment for
+each class.
+
+| Class | Proposed feature increments, after shared prerequisites |
+| --- | --- |
+| Fighter | Level-one styles and mastery grants; Action Surge; Tactical Mind; Champion features; level-four choices/resource integration. |
+| Cleric | Preparation/cantrip rules and Divine Order choices; Channel Divinity/Divine Spark; Turn Undead; Life Domain healing features and domain spells; level-four integration. |
+| Wizard | Spellbook learning and preparation (no copying or book loss); Arcane Recovery; Scholar; Evoker Potent Cantrip and Sculpt Spells (no Evocation Savant); level-four integration. |
+| Barbarian | Rage activation/duration/recharge; Rage effects; Reckless Attack/Danger Sense; Primal Knowledge (extra skill only); Berserker features; level-four integration. |
+| Rogue | Starting choices (existing Expertise kept, no further Expertise work); Sneak Attack and its timing; Cunning Action and Hide; Steady Aim; Thief Fast Hands and Use Magic Device (no Second-Story Work); level-four integration. |
+| Monk | Martial Arts and eligible weapon/unarmed use; Focus and its individual action options; Unarmored Movement and recovery features (no wall or water running); Deflect Attacks; Open Hand techniques; level-four integration. Slow Fall is not planned. |
+| Bard | Spell access/preparation policy; Bardic Inspiration; Jack of All Trades (it adds to Initiative; Expertise not pursued); Lore features and Cutting Words; level-four integration. |
+| Sorcerer | Spell access and Innate Sorcery; Sorcery Points and slot conversion; individual Metamagic options; Draconic features/spells; level-four integration. |
+| Paladin | Level-one spellcasting; Lay On Hands; mastery/style choices; Smite trigger and casting; Channel Divinity/Devotion features and spells; level-four integration. |
+| Ranger | Level-one spellcasting; Hunter's Mark/free-cast grants; mastery/style choices; Hunter features; level-four integration. Deft Explorer keeps only Tireless (level 10). |
+| Druid | Spell access/Primal Order choices; Wild Shape uses as a resource (Land's Aid, Wild Resurgence) plus a small set of combat forms, no swim or fly forms; Land features/spells; level-four integration. |
+| Warlock | Pact Magic; individual invocations, including their prerequisites; Magical Cunning; Fiend features/spells; level-four integration. |
+
+Suggested order is Fighter, Cleric and Wizard to exercise existing paths, then
+Barbarian/Rogue/Monk, Bard/Sorcerer, Paladin/Ranger and Druid/Warlock. Prerequisites
+can justify reordering. Every class is mandatory for the milestone; completing
+the first three does not close it.
+
+
+<a id="srd-implementation-spells-and-exploration-a-continuing-queue"></a>
+### Spells and exploration: a continuing queue
+
+Spell implementation runs alongside class features and is required before a
+class/level is marked complete. First inventory every SRD spell accessible in
+the target tier, including species, feats and subclass grants. The inventory
+must link each spell to its implementation, tests and any reviewed adaptation.
+
+The [level-four spell inventory](SRD-CONTENT-REFERENCE.md#spell-inventory) records 90 distinct spells
+(106 before DM-3 removed 17, 139 before DM-1 removed 33 DM-adjudicated spells),
+their class and additional grant routes, dependencies and current evidence.
+It reconciles the printed class lists with spell descriptions, including
+Phantasmal Force and Sorcerer access to Mind Spike. Current counts and delivery evidence live in the coverage ledger; do not
+maintain another status snapshot here. #165 is closed: all 90 spells are
+implemented. The first new single-spell children are #202–205; rows still marked
+as queued require a named bounded batch checklist before coding, linked to #165;
+a new issue is needed only for a genuinely separate deliverable.
+
+- A batch contains at most three to five straightforward spells using already
+  verified mechanics. Name the spells and expected behaviors before starting.
+- A spell introducing a new mechanic gets its own increment and any explicit
+  prerequisites. Summoning, forms and open-ended effects are not grouped into
+  a routine spell batch.
+- Complete the six existing spell paths first as dependencies become ready,
+  including split targeting, components and Blindness/Deafness choices.
+- Include exploration uses, duration, concentration, upcasting, targeting,
+  material costs and recovery as applicable. A combat button alone is not
+  completion.
+- Divide companions, the few kept noncombat spells (Light, Detect Magic,
+  Identify, Knock, Find Traps) and later resurrection into one capability per
+  increment. Summons cover only spells that create creatures. When the levels
+  5–15 spells are inventoried, leave out DM-adjudicated spells (DM-2). Propose any authored adaptation before
+  implementation; expose its actual supported behavior in the ledger.
+
+**All-class level-four milestone:** each class passes ordinary creation,
+equipment, combat, rewards, confirmed advancement, rest, another encounter and
+save/reload at every level through 4. Required species/background/feat choices
+and all available SRD spells/features for that tier are functional, or have a
+specifically reviewed adaptation. Run mixed parties to verify interactions.
+
+
+<a id="srd-implementation-higher-levels-and-multiclassing"></a>
+### Higher levels and multiclassing
+
+Progression stops at level 15, the rules-library target and the campaign's
+playable cap ([SCOPE-1](SRD-DECISIONS.md#scope-1-2026-09-30-level-cap-deferrals-and-rare-situations)).
+Levels 16–20, Epic Boons and level 17–20 capstones are not planned. Use levels
+5–10 and 11–15 as review milestones. Inside them, implement one level transition
+and its features in separate bounded increments:
+
+1. Add the shared progression change, such as proficiency or cantrip scaling,
+   with independent boundary tests. Do not expose incomplete higher levels.
+2. Add each class's newly acquired feature/resource/subclass changes, one
+   feature family per increment. A complex feature is split further.
+3. Add the spells/feats/species progression required at that level through the
+   same small queues above.
+4. Integrate and verify that class's level transition, then close the level
+   across all twelve classes before declaring it complete.
+
+This keeps Extra Attack, additional feats and subclass schedules tied to their
+actual grants. It does not apply one generic table to all classes.
+
+<a id="srd-implementation-multiclassing"></a>
+#### Multiclassing
+
+Multiclassing was deferred
+([SCOPE-1](SRD-DECISIONS.md#scope-1-2026-09-30-level-cap-deferrals-and-rare-situations))
+and delivered on 2026-11-05 ([MULTI-1](SRD-DECISIONS.md#multi-1-2026-11-05-multiclassing),
+[advancement](ADVANCEMENT.md#multiclassing)) in these six increments:
+
+| ID | Scope | Completion check |
+| --- | --- | --- |
+| M01 | Acquired class levels/history and entry prerequisites. | Total/class levels remain distinct; single-class saves round-trip; illegal entry is rejected atomically. |
+| M02 | Entry proficiencies, mixed Hit Dice and source grants. | Starting-class benefits differ from later entry; duplicate grants and rest spending remain correct. |
+| M03 | Combined Spellcasting slots versus per-class access. | Slot level does not grant unauthorized known/prepared spells; multiple casting abilities remain correct. |
+| M04 | Pact Magic, free casts and later special spell resources. | Their independent recharge and casting interactions match explicit conformance cases. |
+| M05 | Nonstacking and competing class features. | AC formulas, Extra Attack and other overlapping grants resolve without double counting. |
+| M06 | Normal creation/advancement controls and combination acceptance. | Representative martial/caster/Pact combinations work through the full campaign lifecycle and saves; remaining interaction gaps stay explicit. |
+
+Final closure reconciles every audit finding and every class/species/feat/spell
+ledger entry within the level-15 scope. Passing a representative party test does
+not prove all spell interactions; targeted checks remain attached to their rules.
+
+F09's [spell component definitions and Somatic hands
+(#201)](https://github.com/stdarg/OpenGoldBox/issues/201) were delivered, then
+removed: spells have no components
+([CLASS-11](SRD-DECISIONS.md#class-11-2026-10-06-no-spell-components)), so
+[#40](https://github.com/stdarg/OpenGoldBox/issues/40) and #39 are not planned. See [spell components](SPELL-COMPONENTS.md).
+
+[Historical decisions and verification](DOCUMENTATION-HISTORY.md#srd-implementation).
+
+<a id="srd-batching-review"></a>
+## Requirement grouping and issue index
+
+<a id="srd-batching-review-grouped-backlog"></a>
+### Grouped backlog
 
 The appendix preserves every issue title and primary assignment. These groups
 organize the current backlog; they do not create 24 new GitHub issues.
@@ -61,249 +250,9 @@ organize the current backlog; they do not create 24 new GitHub issues.
 | B23 | Later single-class levels and recovery magic | [#175](https://github.com/stdarg/OpenGoldBox/issues/175), [#176](https://github.com/stdarg/OpenGoldBox/issues/176), [#177](https://github.com/stdarg/OpenGoldBox/issues/177), [#178](https://github.com/stdarg/OpenGoldBox/issues/178) |
 | B24 | Multiclassing | [#179](https://github.com/stdarg/OpenGoldBox/issues/179), [#180](https://github.com/stdarg/OpenGoldBox/issues/180), [#181](https://github.com/stdarg/OpenGoldBox/issues/181), [#182](https://github.com/stdarg/OpenGoldBox/issues/182), [#183](https://github.com/stdarg/OpenGoldBox/issues/183), [#184](https://github.com/stdarg/OpenGoldBox/issues/184) |
 
-## Delivery boundaries and dependencies
 
-### B01: Origin packages and training completion
-
-Reuse one choice/validation flow for Alert, Skilled, Human choices and the four backgrounds. First package: #29/#189. Then package feats with their consuming backgrounds. Preserve equipment/wealth policy as a decision, not an invented default.
-
-Prerequisites / coordination: Q11; B03 equipment; B07 Magic Initiate for Acolyte/Sage; B05/B06 where applicable.
-
-### B02: Rest, stabilization and campaign HP
-
-Deliver #30/#192/#193 as a rest workflow, with sequential Hit Dice and interruption/resumption. Deliver #32 via real Medicine checks, and the remaining #34 exploration Temporary HP path with Orc #72. Reuse recharge/time state across class resources.
-
-Prerequisites / coordination: Rest-control decisions; B01 skill grants are already partly usable; B22 campaign actions.
-
-### B03: Weapon actions, equipment and fighting styles
-
-Batch #59/#81 with Nick from #60; #56/#58 share attack/inventory accounting; #57 tracking was explicitly declined in favor of [unlimited ammunition](AMMUNITION.md); #78/#79/#80 share style grants with #85/#140/#147. Keep Grappler and armor timing as separate packages within this family. Never implement all masteries as one undifferentiated change.
-
-Prerequisites / coordination: Q23 for Great Weapon Fighting; B05 displacement/Prone/grapple geometry; B02 elapsed-time hooks for #198.
-
-### B04: Fighter progression and Champion
-
-Finish Fighter-specific starting/style/mastery access, Tactical Mind, Champion and level-four/ASI integration together with required B03/B22 capabilities. #89 owns attained-level acceptance, not a second implementation.
-
-Prerequisites / coordination: B01/B02/B03; actual ability checks from B22 for Tactical Mind. No need to wait for unrelated spell catalogs.
-
-### B05: Spatial rules, senses and hiding
-
-Share occupancy/reach/cover/sight queries for #44/#45, light and senses #46/#47, and actual Hide #219. Hide is a separate runnable package once its sight/cover dependencies exist. Include Prone/other required conditions from #35.
-
-Prerequisites / coordination: Reviewed geometry/visibility controls; B06 supplies real sense grants; B14 consumes Hide.
-
-### B06: Species traits and lineages
-
-Batch passive traits using the same modifiers, active resource traits using the same lifecycle, and spell lineages with B07/B10. Keep a per-species acceptance checklist. Do not duplicate already delivered Dwarf HP/resistance or Orc combat Adrenaline Rush.
-
-Prerequisites / coordination: B02 recovery/exploration traits; B05 senses/size; B07 spells; B08 areas for breath effects; higher-level traits remain B23.
-
-### B07: Spell access, preparation and free casts
-
-One implementation owner for Wizard #37/#97; finish #36/#200 through real Magic Initiate #75 and a consuming background. Share source/access validation across class policies, but preserve prepared, learned, book and Pact differences.
-
-Prerequisites / coordination: Selection/preparation/free-cast control review; class policies from B11–B21; spell effects from B08–B10.
-
-### B08: Concentration, components and persistent areas
-
-Deliver #38/#208/#209 through one real Silence lifecycle across combat and campaign. Pair #39 verbal restrictions with that path; #43 supplies reviewed geometry. #40 materials and #171 Deafness are adjacent packages, not excuses to defer finishing Silence.
-
-Prerequisites / coordination: Pending Q19–21; explicit source/preparation from B07/B12; B22 ritual/campaign use. Silence alone does not close every condition or area shape.
-
-### B09: Reaction casting and split targets
-
-Share damage/reaction decision sequencing for Shield #41 and Magic Missile #42/#168, then Scorching Ray #170. Keep spell-specific dice/allocation rules distinct. Reuse applicable reaction machinery for Monk/Bard, not their spell-slot policy.
-
-Prerequisites / coordination: B07 source/slot access; B08 components; targeting/reaction controls reviewed before coding.
-
-### B10: Complete existing spell families and object targets
-
-Batch #166/#204/#225 for legal creature/object targets; #167/#169 for healing; #202/#203/#205/#223 for remaining source/component/cover integration. Implement each shared source adapter across its eligible existing spells in one pass.
-
-Prerequisites / coordination: B05 cover; B07 source policies; B08 components; owning class/species/feat group for each route. No claim of all-source completion from one class.
-
-### B11: Wizard class completion
-
-Reuse B07 spellbook/preparation instead of reimplementing it; package Ritual Adept/Arcane Recovery with rest/campaign casting, Scholar with skill choices, and Evoker with its actual spell grants. #102 owns final lifecycle acceptance.
-
-Prerequisites / coordination: B01/B02/B07–B10/B22; applicable full spell inventory remains required.
-
-### B12: Cleric class completion
-
-One class package for creation, preparation/Divine Order, Channel Divinity/Divine Spark, Turn Undead and Life features. Subpackages share grant/resource/effect infrastructure; #95 is the acceptance owner.
-
-Prerequisites / coordination: B02/B07/B08; relevant condition/area mechanics and full Cleric/domain spell inventory.
-
-### B13: Barbarian class completion
-
-Implement Rage lifecycle and effects #104/#105 together; add Reckless/Danger Sense, Primal Knowledge and Berserker through the same real progression path. #109 owns final acceptance.
-
-Prerequisites / coordination: B02 recovery; B03 weapons/mastery; B05 conditions; B22 ability checks.
-
-### B14: Rogue class completion
-
-One Sneak Attack implementation and attained-level matrix for #112/#220/#221, coordinated with #116. Reuse delivered Dash/Disengage; #219 supplies Hide. Complete Steady Aim, Thief and starting/Expertise acceptance without separate level-only migrations.
-
-Prerequisites / coordination: Pending Q25; B01 training; B03 weapon properties; B05 Hide; B22 climbing/item/skill actions.
-
-### B15: Monk class completion
-
-Martial Arts/Focus/action options share the attack-budget path; movement/recovery share class resource progression. Deflect Attacks and Slow Fall consume reaction/falling capabilities; Open Hand consumes forced-movement/condition rules.
-
-Prerequisites / coordination: B02/B03/B05 and reaction capability from B09 as needed, not blanket completion of Shield or all spellcasting.
-
-### B16: Bard class completion
-
-Class access plus Inspiration/Expertise/Jack of All Trades/Lore share selected grants and check/reaction modifiers. Integrate actual instruments already delivered; #130 owns final acceptance.
-
-Prerequisites / coordination: B01/B02/B07; B09 reaction windows for Cutting Words; B22 checks; full Bard/Lore spell inventory.
-
-### B17: Sorcerer class completion
-
-Extend delivered cantrips to real progression and leveled access. Innate Sorcery/points/conversion share resource rules; Metamagic uses explicit per-option cases; Draconic grants join the same source matrix.
-
-Prerequisites / coordination: B02/B07–B10; Metamagic must exercise actual applicable spells, not a universal toggle.
-
-### B18: Paladin class completion
-
-Spellcasting, Lay On Hands, style/mastery choices, Smite and Devotion share class advancement/resources. Deliver style acquisition with B03 and free/prepared spell sources with B07.
-
-Prerequisites / coordination: B02/B03/B07–B09; complete Paladin/Devotion spell inventory; hit-decision timing for Smite.
-
-### B19: Ranger class completion
-
-Spellcasting/Hunter’s Mark/free casts, mastery/styles, Deft Explorer and Hunter share source/progression and resource queries. Use the same style implementation as Fighter/Paladin.
-
-Prerequisites / coordination: B01/B02/B03/B07/B08; complete Ranger spell inventory; real skill/exploration path from B22.
-
-### B20: Druid class completion
-
-One Wild Shape package owns catalog eligibility, transform/retained state and actions/reversion (#153–155). Companion infrastructure is shared with B22; Primal Order/Land spell grants use B07.
-
-Prerequisites / coordination: B02/B05 footprints/B07/B08/B22; complete Druid/Land spells. Transformations remain a substantial package.
-
-### B21: Warlock class completion
-
-Pact slots/known spells, Magical Cunning, invocations and Fiend grants integrate through one attained-level resource path. Reuse delivered cantrips; route Tome and other spell entitlements through B07.
-
-Prerequisites / coordination: B02/B07/B10; invocation-specific behavior and complete Warlock/Fiend spell inventory.
-
-### B22: Campaign checks, companions and exploration magic
-
-Implement concrete uses needed by the active feature: checks with Tactical Mind/Thief, rituals with Silence/Wizard, companions with Wild Companion/Find Familiar. Do not build an open-ended simulation before named acceptance cases.
-
-Prerequisites / coordination: Consuming class/spell/source group, plus existing campaign APIs; authored adaptations require review.
-
-### B23: Later single-class levels and recovery magic
-
-Retain level bands 5–10, 11–16 and 17–20; deliver each through shared progression plus class/spell integrations and ordinary attained-level evidence. Resurrection costs/time remain here.
-
-Prerequisites / coordination: Level-four milestone #8 and its real prerequisites. Deferred from the first delivery milestone, not deleted.
-
-### B24: Multiclassing
-
-Batch class history/entry grants, then spell-slot/access interactions, then feature overlap and ordinary advancement acceptance. Keep #184 as integration acceptance rather than a separate duplicate implementation.
-
-Prerequisites / coordination: Single-class/resource/progression foundations; preserve full multiclass scope after earlier milestones.
-
-## What is redundant, unnecessary, or should wait
-
-No reviewed evidence justifies dropping required classes, species, spells,
-rest behavior, later levels or multiclassing. The avoidable work is primarily
-tracking duplication, repeated integration and scope expansion. Recommendations
-below preserve the requirements; they are not instructions to close issues now.
-
-| Finding | Recommended treatment | Evidence / safeguard |
-| --- | --- | --- |
-| #37 and #97 both own Wizard learning/preparation | Use #97 as implementation owner; carry #37 UI/selection/save criteria as its explicit checklist. After reconciling both bodies, #37 could be closed as superseded, never reported as functionality delivered. | #37 calls for learning/book/preparation controls; #97 includes those plus copying. Copying must remain. |
-| #112, #220 and #221 divide one Sneak Attack feature partly by level | Execute one coordinated package across supported progression; retain children as acceptance rows and link the same evidence. Consolidate tracking only after preserving the attained-level tests and Q25 decision. | The pure helper already covers progression; live hit decisions and real levels remain missing. #116 owns the ordinary advancement prerequisite. |
-| #104/#105 split Rage state from its effects | Implement in one package, with distinct lifecycle/effect tests. Separate deliveries of inactive state have no player value. | Both belong to the same activation, duration, cost and removal paths. Neither scope is dispensable. |
-| #153/#154/#155 split Wild Shape catalog, transformation and actions | One feature package with reviewable commits and a shared acceptance matrix. | A form list without transformation/reversion is not playable completion. |
-| Twelve class-start issues plus twelve final-integration issues | Retain their criteria as per-class acceptance gates; avoid twelve standalone plumbing implementations and twelve repeated integration projects. | Existing common Training/preset services already handle many starting grants. Individual class entitlements still differ. |
-| #48–52, #8, #35, #165, #185/#186 are overlapping tracking layers | Keep them as cross-cutting coverage gates, report them separately from executable work, and give each requirement one implementation owner. | They still protect full scope. #165 has real unimplemented inventory behind it; it cannot simply be closed as “inventory done.” |
-| #165 title says inventory, but it is used as the whole spell queue | Clarify its title/role after review; keep the 139-row inventory authoritative and schedule named batches beneath it without one ticket per source route. | Current ledger has 128 missing spells. Renaming is administrative, not completion. |
-| #34 already has native/combat delivery but requires exploration Adrenaline Rush | Assign that remaining implementation once, coordinated with Orc #72 and campaign #174. Share the evidence; do not build three exploration action paths. | TEMPORARY-HP.md explicitly says exploration activation is missing. Do not close #34 merely because its two children are closed. |
-| #29/#189, #78/#85/#140/#147, #111/#110/#116, #79 and #82 | Reconcile acceptance against existing delivered code first; implement only the uncovered choices/routes/levels. | Training/Archery are materially delivered but retain missing paths. This review does not prove any of these issues fully closable. |
-| Boilerplate “spell choices” in noncasting class-start tickets | Remove the implication that those classes need intrinsic spellcasting; retain any spell choices actually granted by species/background/feats. | The class-start wording is templated. It must not generate fictional class mechanics. |
-| Mandatory new child for every property, class grant or level-only extension | Replace with a named checklist in the batch unless a separate owner, distinct decision/state machine or genuinely independent deliverable warrants an issue. | Existing #60/species/higher-level templates and the workflow require splits; the adopted workflow now replaces that mechanical splitting policy. |
-| Blanket dependence on an entire tracker | Replace execution blockers with named capabilities and evidence. | Monk starting work need not await Shield. This does not waive the final acceptance gate. |
-| New free-form simulations for every tabletop possibility | Require an existing SRD/campaign requirement and a concrete player use before building one. For example, enforce cannot-speak casting eligibility, but do not invent a general gagging/restraint game merely to exercise it. Any excluded required interaction needs an explicit reviewed adaptation. | #39/#174 are broad; source/removal behavior must remain explicit. No blanket exemption from Verbal rules is proposed. |
-| #175–184 higher levels/resurrection/multiclassing | Keep in the full goal, outside the immediate level-four delivery queue. | These were explicitly requested. Deferral is sequencing, not removal. |
-
-**No confirmed “unnecessary SRD feature” was found.** The strongest consolidation
-candidate is #37/#97; most other apparent duplicates are parent/child acceptance
-or shared implementation opportunities. I should not inflate completed counts
-by marking superseded tracking as delivered functionality.
-
-## Concrete batches instead of another vague grouping
-
-Select a package from a family, name its original requirements, and preflight
-its dependencies before starting. Initial candidates:
-
-| Package | Existing issues worked together | Delivery / stop boundary |
-| --- | --- | --- |
-| A: Finish training review | #29/#189 | Delivered under Q28; see [canonical coverage](SRD-COVERAGE.md) and [Training evidence](TRAINING.md). Existing native preview/commit and shared controls complete the saved-character path. |
-| B: Finish rest workflow | #30/#192/#193 | Sequential Hit Die choices, interruption/resumption and camp/inn continuation. Resolve controls and exact supported encounter schedules before coding; this is substantial, not a promised two-hour task. |
-| C: Fighting styles and Light attacks | #59/#78–81, style/mastery portions of #60/#85/#140/#147 | Shared eligible-source matrix and attack decisions, ordinary Fighter/Paladin/Ranger acquisition. If ordinary progression is unavailable for a route, record that prerequisite before choosing this as a closure batch. Q23 required. |
-| D: Wizard access plus a real free-cast source | #36/#37/#97/#200/#75, consuming #61/#63 | One source-aware selection/preparation/free-cast path with known/book/prepared distinctions. Retain unsupported spell catalog gaps; this package does not magically complete every class or Magic Initiate list. |
-| E: Silence end to end | #38/#208/#209, relevant #39/#43 | Concentration, area, V restrictions, actual preparation, combat/campaign casting, ritual/time and save continuation. Requires Q19–21; defer unrelated material-component implementation. |
-| F: Complete Fighter class mechanics | #84/#85/#87/#88/#89/#82 with required shared packages | One real 1–4 progression path and acceptance matrix. Report class-mechanics completion separately from all origin combinations and the all-class milestone. Do not call it a complete character ecosystem while those requirements remain. |
-
-**Recommended next sequence:** A is delivered. Continue with the necessary
-B/C/B22 capabilities and F, resolving each batch's outstanding controls together.
-Do not rotate through unrelated partial features merely to stay busy. The full
-all-class goal stays intact. The 168-issue inventory above remains a dated review
-snapshot; live status and completed work belong in GitHub and the coverage ledger.
-
-For the unimplemented spells under #165, batch by semantics after the needed
-capability is proven: healing (Cure Wounds/Healing Word), targeted attacks and
-source routes (existing cantrips), area damage (e.g. Burning Hands/Thunderwave),
-concentration modifiers (e.g. Bless/Bane), then separate transformation,
-companion, teleportation and exploration packages. Examples are scheduling
-candidates, not declarations of identical mechanics or new implementation
-approvals. Name the exact spells, all applicable routes and independent expected
-results before coding; do not hide 128 spells inside a nominally “one issue” batch.
-
-## Durable execution proposal
-
-The workflow changes below are adopted; the operational rules now live in
-[SRD-WORKFLOW.md](SRD-WORKFLOW.md), the navigation map in
-[SRD-REPO-MAP.md](SRD-REPO-MAP.md), and approvals in
-[SRD-DECISIONS.md](SRD-DECISIONS.md). This table retains the rationale, not a
-second operating procedure. The implementation goal remains paused.
-
-| Change after approval | Durable location / enforcement | Acceleration and proof |
-| --- | --- | --- |
-| Replace one-issue work with one active delivery batch | Update AGENTS.md and SRD-WORKFLOW.md together; reconcile conflicting “split before coding” language in SRD-IMPLEMENTATION.md and relevant issue bodies. | Removes repeated source-by-source starts while retaining one owner and bounded work in progress. |
-| Freeze batch requirements before implementation | Put a short batch card in the feature's own doc: issue IDs, requirement IDs, player outcome, supported levels/routes, dependencies, decisions, expected checks and stop boundary. | Prevents repeatedly redefining success around whichever small piece passed. |
-| Use a stable decision register | Record each UI/policy question once with exact decision, scope and status; link from the card. Preserve Q11, Q19–21, Q23, Q25 as pending and Q27 as approved. Review new decisions together before the trial. | Avoids repeated permission questions and implementing a foundation that cannot reach the player. No widening old approvals by assumption. |
-| Deliver a shared source family once | Track a source × feature × level matrix in the existing coverage/inventory documents; class/feat/species issues link to its evidence. | Avoids separate save changes and render passes for every cantrip/class pairing. Correct casting ability and acquisition rules still get individual cases. |
-| Plan persistence before changing it | On the card record whether the batch changes schema, interpretation, or just catalog data. Reuse existing source records when valid; otherwise raise the save version with no migration ([policy](SAVES.md#one-save-version)). | Fewer unnecessary format changes; saves of other versions are rejected rather than migrated. |
-| Test in layers | Focused native tests during development; shared regressions once on the final integrated diff. UI tests/rendering on affected flows; repeat only after relevant changes/failures. Record tested commit/tree and exact commands. | Fewer full rebuilds. Preserve all required behavior, localization, ownership and save gates; no stale-binary pass claims. |
-| Keep builds bounded | Use existing build directories/tools; avoid unnecessary CMake reconfiguration and concurrent builds in one directory; run Godot checks serially. | Reduces observed binding regeneration/build overhead without introducing another stack or new tooling project. |
-| Limit work in progress | One active batch; at most one necessary prerequisite with an explicit return path. Record live tool handles. Escalate a material blocker rather than starting a chain of unrelated partially delivered features. | Reduces unfinished work and context switching. Do not resume work while the goal is paused. |
-| Run a measured trial | After authorization, record a two-hour checkpoint and actual elapsed active work. At the checkpoint report delivered requirements, original issue closures, build/test effort and blockers; agree on continuation. If a verification process is live, preserve its handle and report it accurately. | Establishes evidence of improved throughput. Two hours is a review interval, not a promise a family finishes or permission to skip checks. |
-| Use meaningful metrics | On the handoff card report original issues closed, fixed acceptance rows delivered, fully verified player paths, new scope and blocked work separately. Mark administrative consolidation separately. | Stops ticket splitting or supersession from appearing as functional progress. Rebaseline only with an explicit explanation. |
-| Bound context and documentation | Keep one short handoff, one coverage matrix and feature-specific evidence. Update the canonical record and link it instead of reproducing the same history in several documents/comments. | Less repeated investigation and fewer stale status copies. |
-| Carry the plan across tasks | On every start/resume read AGENTS → handoff → active card/decision links. At a user-authorized task boundary transfer this compact state; do not create a new task or change models automatically. | Makes the method recoverable from repository state rather than relying on this conversation. |
-
-Suggested batch card (plain documentation, no new software):
-
-- Status: proposed / ready / active / waiting on named decision / verified / delivered.
-- Batch and original issues; measurable player outcome and explicit route/level bounds.
-- Fixed acceptance checklist with per-item owner, evidence and remaining dependency.
-- Approved/pending decisions; no inferred approvals.
-- Files/services, existing implementation reused, and persistence policy.
-- Focused checks; final integration checks; last tested revision.
-- Start time, checkpoint, elapsed effort and live process handles.
-- Original requirements delivered versus added scope; next concrete action.
-
-Before starting another batch, reconcile the entire card. Commit/push and close
-issues only against their preserved acceptance. A passed helper, a native-only
-path, a superseded ticket or a green regression suite alone is not delivery.
-
-## Complete issue-to-group index
+<a id="srd-batching-review-complete-issue-to-group-index"></a>
+### Complete issue-to-group index
 
 Snapshot of all 168 open labeled issues. Each has one primary group above;
 this index is a completeness check, not another independently maintained backlog.
@@ -478,3 +427,12 @@ this index is a completeness check, not another independently maintained backlog
 | [#221](https://github.com/stdarg/OpenGoldBox/issues/221) | SRD ROG02b: Sneak Attack level-three/four progression and integration | B14 |
 | [#223](https://github.com/stdarg/OpenGoldBox/issues/223) | SRD S12: Implement Shocking Grasp through level 4 | B10 |
 | [#225](https://github.com/stdarg/OpenGoldBox/issues/225) | SRD: Targetable objects for Eldritch Blast and other spells | B10 |
+
+[Historical decisions and verification](DOCUMENTATION-HISTORY.md#srd-batching-review).
+
+<a id="levels-5-10"></a>
+## Level-cap milestones
+
+The level 4 → 10 → 15 progression work is delivered. Current class behavior is documented in the class pages, [advancement](ADVANCEMENT.md), and [coverage](SRD-COVERAGE.md). The retained content inventory below records spell and feature requirements; approved exclusions remain in [the decision register](SRD-DECISIONS.md).
+
+[Historical decisions and verification](DOCUMENTATION-HISTORY.md#levels-5-10).

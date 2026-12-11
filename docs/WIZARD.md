@@ -3,12 +3,12 @@
 Milestone [#8](https://github.com/stdarg/OpenGoldBox/issues/8), delivered class by
 class ([CLASS-1](SRD-DECISIONS.md#class-1-2026-10-04-finishing-levels-14-for-all-classes)).
 SRD 5.2.1 pp. 77–80. The spellbook, preparation and cantrip replacement are
-described in [Wizard spell choices](WIZARD-SPELL-CHOICES.md).
+described in [Wizard spell choices](SPELLCASTING-GUIDE.md#wizard-spell-choices).
 
 | Level | Feature | Status |
 | --- | --- | --- |
 | 1 | Spellcasting, Ritual Adept, Arcane Recovery | Delivered earlier (Ritual Adept removed by DM-1) |
-| 2 | Scholar | Delivered earlier ([Scholar](SCHOLAR.md)) |
+| 2 | Scholar | Delivered earlier ([Scholar](FEATS-GUIDE.md#scholar)) |
 | 3 | Wizard Subclass (Evoker) | Delivered (rules 0.6.93); Evocation Savant removed by the 2026-09-30 simplification |
 | 4 | Ability Score Improvement | Delivered earlier |
 | 5 | Memorize Spell, level-3 spells | Delivered (rules 0.6.217) |

@@ -165,7 +165,7 @@ message is a comment on it.
 - Keep one delivery batch active, with fixed acceptance criteria and one
   implementation owner per requirement. Batch related issues/source routes;
   preserve their full acceptance. Use the existing backlog grouping in
-  `docs/SRD-BATCHING-REVIEW.md`. A checklist is the default; report newly
+  `docs/PROJECT-REFERENCE.md`. A checklist is the default; report newly
   discovered work separately rather than automatically creating more issues.
   This execution policy supersedes older mandatory ticket-splitting language;
   it does not supersede feature requirements or review boundaries.

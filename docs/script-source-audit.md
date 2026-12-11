@@ -80,7 +80,7 @@ loads the wall sets its operands name.
 
 | Topic | Current decision / next evidence needed |
 | --- | --- |
-| GETTABLE condition flags | Preserves flags. Settled by the [DOS probe](../dev_tools/docs/dos-probe.md#findings) (2026-10-24): after `COMPARE 1,1` or `COMPARE 2,1` and a GETTABLE, the original's `IF =` or `IF >` still held. |
+| GETTABLE condition flags | Preserves flags. Settled by the [DOS probe](../dev_tools/dos_probe/README.md#dos-probe-findings) (2026-10-24): after `COMPARE 1,1` or `COMPARE 2,1` and a GETTABLE, the original's `IF =` or `IF >` still held. |
 | RANDOM upper endpoint | Inclusive, with argument 255 producing 0..254. Settled by the DOS probe (2026-10-24): in 3,000 rolls the original's `RANDOM 8` gave 8 350 times and never more, and `RANDOM 255` gave 254 eight times and never 255. OpenGoldBox's seedable RNG intentionally has a different sequence. |
 | Conditional skip quirks | Skips one whole decoded instruction. The DOS probe read the original's skip table (2026-10-24): it skips only the opcode of VERTICAL MENU, ON GOTO, ON GOSUB and HORIZONTAL MENU, two of SETUP MONSTER's three operands and one of ADD NPC's two. None of the 1,936 IFs in the 29 original scripts is followed by one of these, so both skip the same bytes on every original script. |
 | `0x1F` | Two-operand grammar, undefined handler. Execution faults; it is not a guessed command or silent success. |
@@ -97,7 +97,7 @@ particular, preserve the distinctions between creature setup/loading, encounter
 cleanup, combat versus shop/temple routing, and replacement of the active script
 versus loading map resources. These are separate operations in the request API.
 
-The [DOS probe](../dev_tools/docs/dos-probe.md) now records DOS events: the
+The [DOS probe](../dev_tools/dos_probe/README.md#dos-probe) now records DOS events: the
 script bytes the original reads and the variables it writes. The next validation
 step is to compare request PCs, decoded operands, state writes and branch
 choices with OpenGoldBox. Start with the existing Slums event fixture, replacing its

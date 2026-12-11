@@ -316,7 +316,7 @@ first, except the creature edits importer, which is part of it. Run the
 commands from the repository root. Every launcher is a bash script: on Windows,
 run them from Git Bash. Each tool finds Pool of Radiance's files as the game
 does; a folder given as its first argument, or `OPENGOLD_GAME_DIR`, is looked
-in first. Godot comes from `GODOT_BIN`. The [dev tools index](../dev_tools/docs/README.md) says what each
+in first. Godot comes from `GODOT_BIN`. The [dev tools index](DEVELOPERS.md#readme) says what each
 one does.
 
 On Windows, start Git Bash inside the Visual Studio build environment, so that
@@ -452,7 +452,7 @@ dev_tools/ai_lab/run.sh --list
 dev_tools/ai_lab/run.sh --party-of 0026 --min-foes 4 --seeds 16
 ```
 
-See [the AI lab guide](../dev_tools/docs/ai-lab.md).
+See [the AI lab guide](../dev_tools/ai_lab/README.md#ai-lab).
 
 ### DOS probe
 
@@ -465,4 +465,4 @@ cmake --build build-probe --target opengold_dos_probe opengold_dos_probe_tests
 ./build-probe/dev_tools/dos_probe/opengold_dos_probe "$OPENGOLD_GAME_DIR" scenario.txt out/
 ```
 
-See [the DOS probe guide](../dev_tools/docs/dos-probe.md).
+See [the DOS probe guide](../dev_tools/dos_probe/README.md#dos-probe).

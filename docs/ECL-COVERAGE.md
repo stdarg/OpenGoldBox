@@ -14,14 +14,14 @@ asks for three milestones per engine command, tracked separately:
   check isolates its effect.
 
 No command in this table has been compared with the running DOS game; the
-[DOS probe](../dev_tools/docs/dos-probe.md#findings) has so far compared the
+[DOS probe](../dev_tools/dos_probe/README.md#dos-probe-findings) has so far compared the
 script machine's own semantics (GETTABLE's flags, RANDOM's bounds, IF's skips)
 and found OpenGoldBox matches on every original script. The original-event
 column is checked against the original bytecode, the cluebook and the audits,
 not against recorded play of the original. The user accepted this evidence on
 2026-10-24 for closing issues #3 and #4: an original-event check counts as
 verified without recorded play. Records from the running original are added as
-the [DOS probe](../dev_tools/docs/dos-probe.md) makes them.
+the [DOS probe](../dev_tools/dos_probe/README.md#dos-probe) makes them.
 
 Handlers are in [phlan_session.cpp](../src/OpenGold.Core/src/phlan_session.cpp)
 unless named otherwise. Test files: `ecl` [ecl_tests.cpp](../tests/ecl_tests.cpp),

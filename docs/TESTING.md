@@ -510,4 +510,4 @@ parser fuzz targets remain future opportunities.
 - The graphical condition check exercises the actual spell button, target click,
   roster/log updates and save/load controls at the supported window sizes.
 
-See [status effects](STATUS-EFFECTS.md) for the implementation and review command.
+See [status effects](RECOVERY-GUIDE.md#status-effects) for the implementation and review command.

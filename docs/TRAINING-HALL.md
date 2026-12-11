@@ -85,7 +85,7 @@ The halls teach skills and Expertise only unless that decision changes.
 
 Every fee is paid from the party's coins, any of them with change, like the
 shops', the temples' and the inns' prices ([party gold](DEVIATIONS.md#money),
-[coin payments](PHLAN.md#coin-payments)). A purchase is all or nothing: a
+[coin payments](CAMPAIGN-GUIDE.md#phlan-coin-payments)). A purchase is all or nothing: a
 refused session or lesson charges nothing and changes nothing.
 
 ### When a hall says no

@@ -2,7 +2,7 @@
 
 Use [coverage](SRD-COVERAGE.md) as the entry point and as completion evidence, and
 [the issue index](https://github.com/stdarg/OpenGoldBox/issues/186) as the backlog. Keep the
-[full implementation plan](SRD-IMPLEMENTATION.md), all twelve classes and later
+[full implementation plan](PROJECT-REFERENCE.md#srd-implementation), all twelve classes and later
 level/multiclass milestones intact. Efficiency changes execution, not acceptance.
 
 ## One delivery batch cycle
@@ -30,7 +30,7 @@ level/multiclass milestones intact. Efficiency changes execution, not acceptance
    changes and data additions. Reuse valid records. Add no save migrations: a
    change to what a save holds raises the save version and commits its layout;
    tests check round-trips and rejection of other versions. See
-   [saves](SAVES.md#one-save-version).
+   [saves](SAVES.md#save-versions-and-migration).
 5. Implement a real player path, including all named grants/routes. No speculative
    helper or abstraction without an immediate consumer. A separate state machine
    may warrant a reviewable substep, not automatically another GitHub issue.

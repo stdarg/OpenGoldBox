@@ -3,11 +3,11 @@
 Milestone [#8](https://github.com/stdarg/OpenGoldBox/issues/8), delivered class by
 class ([CLASS-1](SRD-DECISIONS.md#class-1-2026-10-04-finishing-levels-14-for-all-classes)).
 SRD 5.2.1 pp. 34–37. Spell preparation, cantrips and Divine Order are described
-in [Cleric preparation](CLERIC-PREPARATION.md).
+in [Cleric preparation](SPELLCASTING-GUIDE.md#cleric-preparation).
 
 | Level | Feature | Status |
 | --- | --- | --- |
-| 1 | Spellcasting, Divine Order | Delivered ([Cleric preparation](CLERIC-PREPARATION.md)) |
+| 1 | Spellcasting, Divine Order | Delivered ([Cleric preparation](SPELLCASTING-GUIDE.md#cleric-preparation)) |
 | 2 | Channel Divinity | Delivered (rules 0.6.82) |
 | 3 | Cleric Subclass (Life Domain) | Delivered (rules 0.6.83; Aid 0.6.84) |
 | 4 | Ability Score Improvement | Delivered earlier |

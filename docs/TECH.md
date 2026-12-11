@@ -137,7 +137,7 @@ completion benefits and resource arithmetic. A rest completes in one step or is
 interrupted and grants nothing
 ([SIMPLIFY-1](SRD-DECISIONS.md#simplify-1-2026-09-30-tabletop-time-and-body-simulation)).
 See [training](TRAINING.md),
-[rest resources](REST-RESOURCES.md), [recovery clocks](RECOVERY-CLOCKS.md) and [status effects](STATUS-EFFECTS.md) for
+[rest resources](RECOVERY-GUIDE.md#rest-resources), [recovery clocks](RECOVERY-CLOCKS.md) and [status effects](RECOVERY-GUIDE.md#status-effects) for
 mechanics, scope, persistence and tests.
 
 Campaign saves store Wizard choice history. Core replays spell
@@ -145,9 +145,9 @@ edits at their attained level between advancement records; SRD validates learnin
 preparation and cantrip replacement. A completed Long Rest creates a once-only
 choice window for eligible members before campaign actions resume. Profiles
 record replacement provenance. See
-[Wizard spell choices](WIZARD-SPELL-CHOICES.md) for the bounded catalog.
+[Wizard spell choices](SPELLCASTING-GUIDE.md#wizard-spell-choices) for the bounded catalog.
 
-Rules 0.6.19 derives [Wizard spell access](SPELL-ACCESS.md) from sourced grants,
+Rules 0.6.19 derives [Wizard spell access](SPELLCASTING-GUIDE.md#spell-access) from sourced grants,
 separating known cantrips and retained book entries from current preparation.
 Profile recipes validate casting access against those grants. Full selection controls and source-specific free
 casts came later.
@@ -159,7 +159,7 @@ Rules 0.6.21 adds [Somatic hand eligibility](SPELL-COMPONENTS.md) to the existin
 spell command query. Spell components were later removed
 ([CLASS-11](SRD-DECISIONS.md#class-11-2026-10-06-no-spell-components)); speech-blocking sources are not pursued.
 
-Rules 0.6.23 adds [Sacred Flame](SACRED-FLAME.md) through the shared spell-access,
+Rules 0.6.23 adds [Sacred Flame](SPELLCASTING-GUIDE.md#sacred-flame) through the shared spell-access,
 saving-throw and typed-damage services. The class-driven Godot cantrip control
 now supports Clerics and hides stale choices when the class changes. PC12
 validates the grant/casting mask; Core remains independent of spell mechanics.
@@ -168,7 +168,7 @@ Rules 0.6.24 keeps the ordinary and Action Surge allowances in a rules-owned
 `ActionBudget` value. Magic eligibility consumes only the ordinary action;
 other actions spend the restricted allowance first. Existing legal-command
 and recovery-pool queries expose the feature without SRD parsing in Core/UI.
-See [Action Surge](ACTION-SURGE.md) for persistence boundaries.
+See [Action Surge](RECOVERY-GUIDE.md#action-surge) for persistence boundaries.
 
 ### Why This Stack
 
@@ -286,7 +286,7 @@ snapshots, legal commands, validated submission, outcomes and versioned
 checkpoints. The SRD 5.2.1 implementation owns combat turns, movement/targeting,
 attacks, spell resources, HP, dice and serialization. It depends on the interface
 and standard library, not Godot, ECL or original creature file formats. The
-application injects a module into the campaign adapter. See [RULES.md](RULES.md).
+application injects a module into the campaign adapter. See [Combat module and encounter fixtures](CAMPAIGN-GUIDE.md#rules).
 
 ### `OpenGold.Rules.Original`
 
@@ -583,7 +583,7 @@ Campaign adapters preserve original encounter identities/counts and script-visib
 results. They explicitly select converted combat definitions without rewriting
 raw `CreatureCatalog` data. Original maps, dialogue, quest flags and progression
 remain reverse-engineering targets. Campaign combat uses the original tactical
-geometry ([EXPEDITION.md](EXPEDITION.md)); the first combat milestone used an
+geometry ([Exploration and encounter conversion](CAMPAIGN-GUIDE.md#expedition)); the first combat milestone used an
 approved authored arena and fixed party.
 
 The UI and demonstration AI submit commands offered by the selected rules
@@ -592,7 +592,7 @@ to module and content identities; unknown definitions and incompatible saves
 fail explicitly. Replacement currently occurs at C++ composition/build time,
 not through a dynamic plugin ABI. The demo UI knows its presented action verbs.
 
-Document unimplemented SRD mechanics and conversion choices in [RULES.md](RULES.md).
+Document unimplemented SRD mechanics and conversion choices in [Combat module and encounter fixtures](CAMPAIGN-GUIDE.md#rules).
 The first playable subset is not a claim of full SRD or campaign compatibility.
 
 ## 12. Testing Strategy
@@ -974,7 +974,7 @@ This gives OpenGoldBox the best balance of faithfulness, maintainability, legal 
 The equipment demo uses a temporary `CampaignParty` with the same `equip`,
 `unequip`, rules metadata, profile validation and atomic replacement as the
 main game. SRD 0.6.0 supports every ordinary reviewer weapon through explicit
-original-to-SRD conversions (see `docs/PARTY.md`).
+original-to-SRD conversions (see `docs/CAMPAIGN-GUIDE.md`).
 
 The equipment resolver retains the character's saved anatomy. Its shared
 `icon` method composes stable torso/clothing/legs with wielding arms and gear
@@ -987,14 +987,14 @@ The release notes below record the format numbers each release introduced. Only
 the current formats load; see the [format policy](SAVES.md#save-versions-and-migration).
 
 Rules 0.6.15 also persists Orc Adrenaline Rush uses and pending Temporary HP
-replacement in combat format 12 and SRD7; see [Temporary HP](TEMPORARY-HP.md).
+replacement in combat format 12 and SRD7; see [Temporary HP](RECOVERY-GUIDE.md#temporary-hp).
 
-Rules 0.6.22 adds [Poison Spray and explicit Wizard cantrip choices](POISON-SPRAY.md),
+Rules 0.6.22 adds [Poison Spray and explicit Wizard cantrip choices](SPELLCASTING-GUIDE.md#poison-spray),
 with the approved creation and main combat controls. Campaign 11 stores choices;
 PC11 validates their grants. Combat 13 and existing resource formats remain.
 Full spell selection and other granting sources came later; speech blocking is not pursued.
 
-Rules 0.6.25 adds [Ray of Frost](RAY-OF-FROST.md) through sourced Wizard access,
+Rules 0.6.25 adds [Ray of Frost](SPELLCASTING-GUIDE.md#ray-of-frost) through sourced Wizard access,
 typed attacks and the shared effect/recovery timeline. Nonstacking Speed penalties
 are applied to base movement remaining and recorded Dash allowances, preserving
 movement already spent. FX2 represents effects with no repeat saving throw;
@@ -1056,26 +1056,26 @@ Rules 0.6.36 corrects movement through Unconscious enemies. The shared value-own
 occupancy grid distinguishes blocked enemies from passable incapacitated enemies,
 with a single Difficult Terrain surcharge. Existing movement controls reuse rules
 queries; formats and character grants are unchanged. Enemy-overlap continuation
-is validated against module version. See [Unconscious transit](UNCONSCIOUS-TRANSIT.md).
+is validated against module version. See [Unconscious transit](RECOVERY-GUIDE.md#unconscious-transit).
 
-Rules 0.6.37 adds [level-one Warlock Eldritch Blast](ELDRITCH-BLAST.md) through
+Rules 0.6.37 adds [level-one Warlock Eldritch Blast](SPELLCASTING-GUIDE.md#eldritch-blast) through
 explicit Pact Magic cantrip grants and the approved shared selection/casting
 controls. PC25 validates access and uses Charisma; campaign/combat formats stay
 unchanged. Higher Warlock levels, slots and invocations came later; object
 targets and general speech blockers are not pursued.
 
-Rules 0.6.38 adds [Wizard Shocking Grasp](SHOCKING-GRASP.md) at levels 1–4.
+Rules 0.6.38 adds [Wizard Shocking Grasp](SPELLCASTING-GUIDE.md#shocking-grasp) at levels 1–4.
 The shared value-owned effect model records sourced Opportunity Attack
 suppression; combat uses it when forming and validating movement interruptions.
 Reaction budgets are unchanged. PC26 validates access, FX3 encodes the new effect,
 and campaign/combat schemas stay unchanged.
 
-Rules 0.6.39 adds [level-one Warlock Poison Spray access](WARLOCK-POISON-SPRAY.md).
+Rules 0.6.39 adds [level-one Warlock Poison Spray access](SPELLCASTING-GUIDE.md#warlock-poison-spray).
 PC27 validates the distinct Pact Magic source and casting mask; existing Charisma
 casting, spell effects and shared Godot controls are reused. New presets fill
 both available starting cantrips.
 
-Rules 0.6.40 adds [level-one Sorcerer cantrips](SORCERER-CANTRIPS.md): explicit
+Rules 0.6.40 adds [level-one Sorcerer cantrips](SPELLCASTING-GUIDE.md#sorcerer-cantrips): explicit
 source-owned Fire Bolt, Poison Spray, Ray of Frost and Shocking Grasp choices.
 PC28 validates access and Charisma attacks. Existing Spell Choices/Spell/Cast
 controls are reused under Q27; save schemas stay unchanged.
@@ -1109,9 +1109,9 @@ Wizard Scholar uses generic advancement training groups with acquired-level
 metadata. Core stores those choices in advancement history and replays isolated
 candidates, preserving live vitals. The static SRD module owns eligibility, level-two source validation and
 Expertise arithmetic; PC33 validates combat provenance. Godot presents the
-approved dropdown/checkbox controls without SRD decisions. See [Scholar](SCHOLAR.md).
+approved dropdown/checkbox controls without SRD decisions. See [Scholar](FEATS-GUIDE.md#scholar).
 
-Rules 0.6.53 adds [Fighting Style routes](FIGHTING-STYLE-ROUTES.md). The static
+Rules 0.6.53 adds [Fighting Style routes](FEATS-GUIDE.md#fighting-style-routes). The static
 SRD library owns class entitlements, Fighter replacement, feat nonrepeatability
 and damage eligibility. Core stores the optional class choice separately in
 the campaign save and replays ordinary advancement; it contains no style

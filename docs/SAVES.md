@@ -267,13 +267,13 @@ A campaign save stores:
   The camp/inn Rest dialog opens the Save dialog during pending Hit Die choices.
   Loading retains spent resources, clears stale displayed roll messages, and
   reopens choices on returning to the town. See
-  [rest controls](REST-RESOURCES.md#player-rest-controls-192).
+  [rest controls](https://github.com/stdarg/OpenGoldBox/blob/3c91d5c7902a8d350f7a257a6c1907f2b679087b/docs/REST-RESOURCES.md#player-rest-controls-192).
 - Current New Phlan script/resource context, private mutable ECL image, bound
   variables/flags, instruction spans, comparison flags, request counter and ECL
   RNG. The completed event is not replayed. Dialogue and visited cells persist;
   transient encounter pictures/sprites are cleared for the idle exploration view.
 - The camp interruption step count, which carries over between rests, so a
-  reload repeats the same [camp outcomes](RECOVERY.md#original-campaign-mappings).
+  reload repeats the same [camp outcomes](RECOVERY-GUIDE.md#recovery-original-campaign-mappings).
   A count of 24 or more rejects the load.
 - Separate visited and seen bitsets for each district. Looking ahead through the
   first-person view reveals visible cells permanently; changing maps or loading

@@ -52,7 +52,7 @@ The arena geometry above was measured by running the original routine. Where
 the party and the monsters start ([PLACE-1](SRD-DECISIONS.md#place-1-2026-10-10-starting-positions-as-the-original-game-had-them))
 and how far ahead the party sees (the encounter distance, stopping at a wall or
 door) were read from the coab reimplementation and START.EXE's placement
-tables. The [DOS probe](../dev_tools/docs/dos-probe.md#findings) then compared
+tables. The [DOS probe](../dev_tools/dos_probe/README.md#dos-probe-findings) then compared
 them with fights in the running original (2026-10-24). In sixteen Slums fights,
 all four facings, distances 0 to 2, parties of one to six and groups of 1 to
 30 orcs, every combatant started on OpenGoldBox's square. On the wilderness
@@ -82,5 +82,5 @@ grid, for example from PowerShell after setting the installation environment:
 ```
 
 The shared campaign uses this geometry when a script off the wilderness map
-requests a fight. See [the expedition adapter](EXPEDITION.md) for formation, creature and
+requests a fight. See [the expedition adapter](CAMPAIGN-GUIDE.md#expedition) for formation, creature and
 reward conversion boundaries.

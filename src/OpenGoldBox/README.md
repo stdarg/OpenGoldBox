@@ -299,5 +299,5 @@ Level 3–4 Clerics prepare and Wizards learn **Blindness** during advancement. 
 combat, press A until it is the selected action, then click a highlighted target. The spell uses a
 level-two slot; the roster and log show its condition and saving throws. Effects
 persist through combat checkpoints and campaign handoff. See
-[status effects](../../docs/STATUS-EFFECTS.md) for scope and the `--conditions`
+[status effects](../../docs/RECOVERY-GUIDE.md#status-effects) for scope and the `--conditions`
 fixture in the existing combat scene.

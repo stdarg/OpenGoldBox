@@ -105,7 +105,7 @@ names its portrait, one of twelve original character designs unless the Shop &
 Temple Manager chose another; repeated merchandise lists do not make two shops
 share a portrait. Shop controls continue
 to operate normally, and leaving the shop restores the exploration view. See
-the [New Phlan shop map](PHLAN.md#original-merchandise-and-artwork) for the full
+the [New Phlan shop map](CAMPAIGN-GUIDE.md#phlan-original-merchandise-and-artwork) for the full
 location-to-file mapping.
 Temple priests are shown the same way while their temple speaks on its square:
 its greeting and its Heal list. Each temple's record names its priest: Bishop

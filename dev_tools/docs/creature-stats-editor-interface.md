@@ -74,7 +74,7 @@ import wrote there.
 
 **The rules version.** The rules identity includes the file's content hash; a
 changed file no longer makes saves fail to load, since only the save version
-decides that ([SAVES.md](../../docs/SAVES.md#one-save-version)). By convention
+decides that ([SAVES.md](../../docs/SAVES.md#save-versions-and-migration)). By convention
 the version number goes up: when an import changes `combat.rules`, the importer raises
 `"0.6.N"` in `src/OpenGold.Rules.Srd5/src/srd5.cpp` and
 `` `opengold.srd5` 0.6.N `` in `docs/SAVES.md`, once per import, and refuses

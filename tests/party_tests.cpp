@@ -3469,7 +3469,7 @@ void original_loot()
           "Failed collection changes neither reward history nor inventory");
 }
 
-// PARTY STRENGTH reads equivalent AD&D values (docs/PARTY.md): Gold Box THAC0 by
+// PARTY STRENGTH reads equivalent AD&D values (docs/CAMPAIGN-GUIDE.md): Gold Box THAC0 by
 // class group and level, AC of worn armor, current HP and spellcaster levels.
 void party_strength()
 {

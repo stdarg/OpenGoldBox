@@ -82,7 +82,7 @@ advancement are covered.
 The game `--party-check` now creates a Dwarf, verifies the existing Modifiers
 explanation, and continues through shopping, combat, advancement and recovery.
 
-Temporary HP and replacement choices came with F05b #34; see [Temporary HP](TEMPORARY-HP.md). This increment
+Temporary HP and replacement choices came with F05b #34; see [Temporary HP](RECOVERY-GUIDE.md#temporary-hp). This increment
 adds no new player spell entitlement, creature catalog encounter or UI action.
 
 Delivery checks: both native Godot libraries built; all 16 selected native suites
