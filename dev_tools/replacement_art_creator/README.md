@@ -1,5 +1,10 @@
 # Replacement Art Creator
 
+For the shared local installation layout, set `OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"`
+in the shell before launching. The tool uses the game's folder finder; an explicit
+Pool of Radiance folder can also be supplied as documented below. See
+[local game locations](../../docs/CAMPAIGN-GUIDE.md#docs-games-where-the-developers-copies-live).
+
 This separate Godot tool lists 210 technical appearance IDs, stores independent
 briefs, imports newly created PNGs, projects each appearance into the ten
 renderer slots, previews a synthetic corridor, and exports replacement sets.
@@ -382,6 +387,12 @@ For developer details and optional headless checks, see the
 [Replacement Art Creator README](README.md).
 
 ## Consolidated topics
+
+The dated splash prompts and provenance below are historical generation records.
+Their `art/...` and `new-art-pack/...` paths are relative to the repository root;
+other adjacent-file references refer to the original source directory named by
+each section's source link. Current game lettering and languages are described
+in [localization](../../docs/PROJECT-REFERENCE.md#docs-localization).
 
 - [Full HD splash generation prompts](#art-opengoldboxscreensfullhd-prompts)
 - [Reference-style splash lettering](#art-opengoldboxscreenslettering-prompts)

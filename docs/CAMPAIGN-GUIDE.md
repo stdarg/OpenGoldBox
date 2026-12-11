@@ -1,6 +1,6 @@
 # Campaign and party integration
 
-[Documentation index](PROJECT-REFERENCE.md#docs-opengoldbox-guide)
+[Documentation index](../README.md#documentation)
 
 Party flow, New Phlan, the tour and encounter integration. Standalone fixtures and their limits describe the reference demos; the full campaign uses the player’s party. Current game-specific behavior is in [campaign guides](PROJECT-REFERENCE.md#docs-campaigns), [original rules](CAMPAIGN-GUIDE.md#docs-original-rules) and [the player overview](PROJECT-REFERENCE.md#docs-player-overview). Build commands are maintained in [Building OpenGoldBox and the demos](PROJECT-REFERENCE.md#docs-build).
 
@@ -18,7 +18,11 @@ Party flow, New Phlan, the tour and encounter integration. Standalone fixtures a
 ## Party flow and carrying capacity
 
 <a id="party-preview-flow"></a>
-### Preview flow
+### Party flow
+
+The creation, carrying-capacity and advancement details in this section describe
+Pool of Radiance with SRD rules. [Original rules](#docs-original-rules) use the
+selected game’s character tables, wealth, equipment and encumbrance.
 
 The party's **leader** speaks for it in a parley and is the first buyer in a
 shop. The first member leads until **Make leader** on another member's sheet
@@ -159,7 +163,9 @@ enough XP advances when the player chooses Advance
 equipment and script writes are locked during combat. When combat finishes,
 editing resumes; no fresh HP or spell resources are granted on the next fight.
 The module identity is in `srd5.cpp` (0.6.276 as of 2026-11-29), and the
-combat checkpoint format (77) includes character recipes. Old module saves fail the identity check explicitly.
+internal combat checkpoint format (77) includes character recipes. Campaign
+loading uses the supported outer save versions and rules module; changing a rules
+version alone does not reject a campaign.
 [Campaign file saves](CAMPAIGN-GUIDE.md#docs-saves) now retain the complete supported party and idle New Phlan state. Native `PartyState` checkpoints remain the in-session rollback mechanism. Pending dialogue/services and combat are not campaign save boundaries.
 
 
@@ -228,8 +234,10 @@ counts the members who are not human.
 CHECKPARTY reads the thief skills the scripts ask about (picking locks, finding
 and removing traps, climbing walls) and the Find Traps effect; other variants fault. `PhlanResources::npc_profiles`
 accepts explicit native character conversions for this bank; unregistered NPCs
-and the special hostile NPC 24 fault. General bank resolution, morale behavior
-and original NPC conversion coverage remain campaign work. An eligible,
+and the special hostile NPC 24 do not receive a synthetic profile. The current
+host resolves the active monster bank and reads Original-rule NPCs from their
+records; SRD NPCs use the supported conversion in `data/companions`. Missing
+conversions fault rather than inventing a character. An eligible,
 uninterrupted long rest advances campaign time by eight hours. The original
 city-watch interruption grants no recovery. A temple heals, cures and raises
 active members for its prices ([TEMPLE-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-temple-1-2026-10-22-temple-services)). See
@@ -243,6 +251,10 @@ ownership/recruitment without inventing conversions for original content.
 
 <a id="phlan-playing"></a>
 ### Playing
+
+The commands and single-fighter fixture below describe the standalone Rolf/town
+review scene. To play a persistent campaign with the player’s party, use the
+[normal game launch](../README.md#play-the-game) and [campaign saves](#docs-saves).
 
 From CMD in the repository root, build once with `build-opengoldbox.cmd`, then run
 `demos\review-rolf.cmd`. Existing game-directory configuration is unchanged.

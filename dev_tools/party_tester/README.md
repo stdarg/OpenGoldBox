@@ -1,5 +1,10 @@
 # Party tester
 
+For the shared local installation layout, set `OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"`
+in the shell before launching. The tool uses the game's folder finder; an explicit
+Pool of Radiance folder can also be supplied as documented below. See
+[local game locations](../../docs/CAMPAIGN-GUIDE.md#docs-games-where-the-developers-copies-live).
+
 Tests levelling up and combat with the game's own code. Build a party from the
 game's Character Pool, level everyone to a chosen level through the game's
 level-up dialog, then fight monsters and NPCs you choose on an area's
@@ -135,7 +140,7 @@ with the Combat tester. `CampaignParty::open_npc_positions_to_player_characters`
 lets the party hold eight player characters. The game never calls it, and the
 game's own check refuses such a party.
 
-The icon is drawn by `tools/make_icon.py`.
+The icon is drawn by `dev_tools/party_tester/tools/make_icon.py` (from the repository root).
 
 ## Consolidated topics
 

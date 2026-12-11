@@ -1,6 +1,6 @@
 # SRD content reference
 
-[Documentation index](PROJECT-REFERENCE.md#docs-opengoldbox-guide)
+[Documentation index](../README.md#documentation)
 
 This reference consolidates the three spell/class inventories. Their baseline versions, proposed triage and historical open questions are retained as source context. Every kept spell and feature is recorded as implemented in [final reconciliation](RECOVERY-GUIDE.md#docs-srd-coverage-final-reconciliation-185); [decisions](SRD-CONTENT-REFERENCE.md#docs-srd-decisions) determines approved exclusions. Tables describing an earlier missing implementation are not current bug reports.
 
@@ -2270,8 +2270,10 @@ player outcomes and elapsed time at a 60-minute checkpoint (90-minute maximum).
 See [workflow](PROJECT-REFERENCE.md#docs-srd-workflow) for the batch card and enforcement steps.
 Questions remain numbered, visible in conversation and preceded by sound.
 
-The [pre-1.0 save cutoff](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration) supersedes every
-old-save clause below: older saves are rejected, not migrated. Old-save training
+The historical pre-1.0 cutoff removed the old incomplete-choice repair flows.
+Current [save compatibility](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration)
+loads version 63 and migrates versions 59–62; it does not reject a campaign merely
+because its rules version changed. Old-save training
 choices (Q22 and the old-save entry), Q28's Review Training dialog, Q41's
 old-Fighter replay, SCHOLAR-1's Review Training completion and WIZCHOICE's
 Spellbook button/pending knowledge dialog no longer apply; the Workflow adoption
@@ -2572,6 +2574,9 @@ The user approved on 2026-09-30 the following scope limits.
   Superseded on 2026-11-05 by [MULTI-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-multi-1-2026-11-05-multiclassing).
 - **Pre-1.0 save compatibility:** a hard cutoff. Each save kind has one current
   format; older saves are rejected with a clear message and are not migrated.
+  **Historical cutoff:** this clause described pre-release saves in September.
+  The current supported readers and migrations are listed in
+  [save compatibility](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration).
   See [Saves](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration).
 - **Rare-situation features not pursued:** Wizard spellbook copying and book
   loss (the copying part of #97; learning and preparation stay), the mounted

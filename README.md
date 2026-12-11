@@ -85,8 +85,9 @@ Source: https://github.com/CrossVR/hqx-shader
 Pinned revision: 53540f5f0d985c385dc108b41ab89980f2b214f4
 Upstream files: glsl/hq4x.glsl, resources/hq4x.png, COPYING.
 
-The shader and lookup table are LGPL-2.1-or-later. See COPYING for the full
-license. The adapted shader source is provided here under the same license;
+The shader and lookup table are LGPL-2.1-or-later. See
+[the shader license](demos/godot/shaders/hqx/COPYING) and
+[adapted shader source](demos/godot/shaders/hqx/hq4x.gdshader);
 it can be edited and replaced in the Godot project independently of game code.
 Preserve these files and notices when distributing the project and provide the
 corresponding shader source with distributions containing this component.

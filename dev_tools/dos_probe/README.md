@@ -5,6 +5,10 @@ game deterministically, drives it with scripted keys, and records screenshots
 and ECL script traces for comparison with OpenGoldBox. It never writes the
 game directory. See the [guide](README.md#dos-probe).
 
+`OPENGOLD_GAME_DIR` below must be the actual Pool of Radiance directory holding
+`START.EXE` and `GAME.OVR`, not the parent `~/GoldBox`. Unlike the other tools,
+the probe executable takes that directory directly; it does not search for it.
+
 ```bash
 cmake -S . -B build-probe -G Ninja -DCMAKE_BUILD_TYPE=Release -DOPENGOLD_BUILD_DOS_PROBE=ON
 cmake --build build-probe --target opengold_dos_probe
@@ -44,6 +48,10 @@ reads the original data files and does not emulate the original program.
 <a id="dos-probe-building-and-running"></a>
 ### Building and running
 
+`OPENGOLD_GAME_DIR` below must be the actual Pool of Radiance directory holding
+`START.EXE` and `GAME.OVR`, not the parent `~/GoldBox`. Unlike the other tools,
+the probe executable takes that directory directly; it does not search for it.
+
 ```bash
 cmake -S . -B build-probe -G Ninja -DCMAKE_BUILD_TYPE=Release -DOPENGOLD_BUILD_DOS_PROBE=ON
 cmake --build build-probe --target opengold_dos_probe opengold_dos_probe_tests
@@ -62,7 +70,7 @@ A scenario is a text file of commands, one per line (`#` starts a comment):
 | Command | Effect |
 | --- | --- |
 | `wait [N]` | Runs until the game waits for a key (at most N thousand instructions): it has looked for one and found none for 3 million instructions. |
-| `key NAME` | Presses a key and waits: a character, or `enter`, `esc`, `space`, `backspace`, `tab`, `up`, `down`, `left`, `right`, `home`, `end`, `pgup`, `pgdn`, `ins`, `del`, `f1`-`f5`, `f10`, or `kp1`-`kp9` (the keypad with Num Lock on). |
+| `key NAME` | Presses a key and waits: a character, or `enter`, `esc`, `space`, `backspace`, `tab`, `up`, `down`, `left`, `right`, `home`, `end`, `pgup`, `pgdn`, `ins`, `del`, `f1`-`f5`, `f10`, or `kp1`–`kp4` and `kp6`–`kp9` (the keypad with Num Lock on; `kp5` is not mapped). |
 | `press NAME` | Presses a key without waiting, so `cpu` or `run` can follow what it starts. |
 | `type TEXT` | Presses each character in turn. |
 | `run N` | Runs N thousand instructions. |

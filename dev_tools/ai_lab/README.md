@@ -1,5 +1,10 @@
 # AI lab
 
+For the shared local installation layout, set `OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"`
+in the shell before launching. The tool uses the game's folder finder; an explicit
+Pool of Radiance folder can also be supplied as documented below. See
+[local game locations](../../docs/CAMPAIGN-GUIDE.md#docs-games-where-the-developers-copies-live).
+
 Replays real campaign fights through the game's own combat and computer play, so
 a change to the computer's play can be measured in seconds. It is a command-line
 research tool: the game never uses it. See the [guide](README.md#ai-lab).

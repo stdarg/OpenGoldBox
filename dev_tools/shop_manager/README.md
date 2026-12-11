@@ -1,5 +1,10 @@
 # Shop & Temple Manager
 
+For the shared local installation layout, set `OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"`
+in the shell before launching. The tool uses the game's folder finder; an explicit
+Pool of Radiance folder can also be supplied as documented below. See
+[local game locations](../../docs/CAMPAIGN-GUIDE.md#docs-games-where-the-developers-copies-live).
+
 This standalone Godot 4 tool edits the merchandise shops and service temples.
 It does not move, create, or delete locations, and it does not alter the game
 application. Its compact overhead map is a selector; the larger panel
@@ -112,9 +117,10 @@ Spells table](https://easydamus.s3.us-east-1.amazonaws.com/PoR.pdf), section
 8.5: Cure Blindness 1000, Cure Disease 1000, Cure Light Wounds 100, Cure Serious
 Wounds 350, Cure Critical Wounds 600, Neutralize Poison 1000, Raise Dead 5500,
 Remove Curse 3500, and Stone to Flesh 2000 gp. Resurrection, at 11000 gp, is
-OpenGoldBox's. These prices are editable. The game casts each service as an SRD
-5.2.1 spell
-([TEMPLE-1](../../docs/SRD-CONTENT-REFERENCE.md#docs-srd-decisions-temple-1-2026-10-22-temple-services)).
+OpenGoldBox's. These prices are editable. Under SRD rules the game casts each
+service as an SRD 5.2.1 spell; Original-rule campaigns use the original service implementation
+([original rules](../../docs/CAMPAIGN-GUIDE.md#docs-original-rules)). The SRD adaptation is recorded in
+[TEMPLE-1](../../docs/SRD-CONTENT-REFERENCE.md#docs-srd-decisions-temple-1-2026-10-22-temple-services).
 
 <a id="shop-manager"></a>
 ## Shop and temple data
@@ -125,13 +131,13 @@ Shop and temple stock, service prices and location data are described in [the da
 
 ## Consolidated topics
 
-- [README.md](#data-shops-readme)
+- [Shop data format](#data-shops-readme)
 - [Temple portrait generation prompts](#dev_tools-shop_manager-portraits-prompts)
-- [README.md](#dev_tools-shop_manager-portraits-readme)
+- [Temple portraits](#dev_tools-shop_manager-portraits-readme)
 
 
 <a id="data-shops-readme"></a>
-## README.md
+## Shop data format
 
 Each JSON file is an independent shop or temple record. Every location but
 one is the original's; `phlan-rogue-04-13`, the Rogue's Shop, is
@@ -195,7 +201,9 @@ deity roles follow the [D&D Basic Rules deity table](https://www.dndbeyond.com/s
 [Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/dev_tools/shop_manager/portraits/PROMPTS.md).
 
 <a id="dev_tools-shop_manager-portraits-readme"></a>
-## README.md
+## Temple portraits
+
+Paths in this section are relative to `dev_tools/shop_manager/portraits/`.
 
 Place newly generated PNG portraits here. The Shop Manager lists these files and
 the existing portraits in `new-art-pack/portraits/NPCs/`. It exports a chosen portrait

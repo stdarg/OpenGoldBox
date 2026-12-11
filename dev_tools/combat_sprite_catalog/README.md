@@ -1,5 +1,10 @@
 # Combat Sprite Catalog
 
+For the shared local installation layout, set `OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"`
+in the shell before launching. The tool uses the game's folder finder; an explicit
+Pool of Radiance folder can also be supplied as documented below. See
+[local game locations](../../docs/CAMPAIGN-GUIDE.md#docs-games-where-the-developers-copies-live).
+
 Launch the standalone Godot tool with `./dev_tools/combat_sprite_catalog/run.sh`.
 It finds Pool of Radiance's files as the game does; a folder passed as its only
 argument, or `OPENGOLD_GAME_DIR`, is looked in first. Set `GODOT_BIN` if Godot is outside `PATH` and the standard
@@ -160,7 +165,7 @@ and acceptance checks. The guide's user approval status is tracked separately.
   is displayed at combat size.
 
 The generated monster set and its selection criteria are documented in
-[`art/README.md`](README.md#dev_tools-combat_sprite_catalog-art-readme).
+[replacement art inventory](README.md#dev_tools-combat_sprite_catalog-art-readme).
 
 **Show new art when available** starts enabled; turn it off to inspect the
 original art. A missing or invalid PNG falls
@@ -541,6 +546,8 @@ before installing a corrected pair or clearing a regeneration flag.
 <a id="art-heads-readme"></a>
 ## Additional combat heads
 
+Paths in this imported section are relative to `art/heads/` at the repository root.
+
 Ten original head designs for Tieflings, Goliaths, Gnomes, Dragonborn, and Orcs.
 Each transparent source sheet contains two right-facing heads, ordered left to
 right. These are combat head components, separate from the chest-up artwork in
@@ -665,6 +672,8 @@ was performed with Pillow 12.3.0.
 
 <a id="data-art-portraits-readme"></a>
 ## Additional portrait heads
+
+Paths in this section are relative to `data/art/portraits/` at the repository root.
 
 Ten new portrait heads inspired by the DOS Pool of Radiance portraits,
 generated with the built-in image generation tool. Each PNG contains one adult
@@ -897,6 +906,15 @@ is new art; none is copied from the original game.
 <a id="dev_tools-claude_combat_sprite_work"></a>
 ## Claude handoff: combat sprite work outside `dev_tools/`
 
+**Historical handoff, checked against the repository on 2026-12-11.** The original
+task order and ownership boundaries below remain a record of that assignment;
+they do not authorize restarting completed work. `MON5CHA.DAX:55` is exported,
+its regeneration flag is clear, and the current `art_pending` set contains only
+`MON6CHA.DAX:101`. The MON2 boulder-action correction described below is also
+installed: the catalog and exported action hashes both match the recorded hash.
+Use the current [generation workflow](#dev_tools-combat_sprite_catalog-generation-readme)
+for a newly authorized art task.
+
 Read `dev_tools/combat_sprite_catalog/README.md` for the complete task order, monster IDs,
 approval gates, export procedure, and checks. This file assigns only the work
 outside `dev_tools/` to Claude. Codex owns catalog JSON, replacement art, and
@@ -924,7 +942,7 @@ After Codex has finished review and the user has approved the exact images:
    monster's work in one commit and push it before starting the next monster,
    as directed there. Report the commit, test results, and any limitation.
 
-The current `art_pending` line, checked 2026-11-02, is:
+The `art_pending` line at the original 2026-11-02 handoff was:
 
 ```cpp
 const std::set<std::string> art_pending{"MON5CHA.DAX:55", "MON6CHA.DAX:101"};
@@ -948,13 +966,10 @@ check is a separate task requiring user authorization.
 The user identified `MON2CHA.DAX:55/item_000__ranged/action.png` as an incorrect
 drop pose and requested the throwing action used by `MON5CHA.DAX:55`. Codex's
 catalog art correction changes only the MON2 ranged action and its review
-metadata; the MON2 ready image and Club set remain unchanged. Codex will push
-this `dev_tools/` change on `codex/mon2-hill-boulder-throw`. Claude should bring
-that branch into an integration worktree, export `MON2CHA.DAX:55` using the source
-handoff's export script, verify that only
-`new-art-pack/monsters/mon2cha_dax_55/item_000__ranged/action.png` changed, run the
-relevant export and game checks, and commit/push the integrated change to
-`main`. The corrected
+metadata; the MON2 ready image and Club set remain unchanged. The original handoff asked Claude to integrate
+`codex/mon2-hill-boulder-throw`, export `MON2CHA.DAX:55`, and verify the exported
+action. That export is present on `main`; this is no longer a branch to merge.
+The corrected
 action SHA-256 is
 `18d57fb90c604f6f9f2d4a4024a65d8d6240d9c46b420caaa2d7accc41554542`.
 Do not change `art_pending` for this correction. Keep
@@ -1026,14 +1041,15 @@ user's 2026-10-24 direction to drop the bow. The older bow images remain in
   both arms reaching right, mouth open with fangs.
 - Both frames fit the fixed 1 × 1 footprint in the catalog preview. Final
   files were inspected at combat size and on light gray, magenta, and dark
-  backgrounds. Lower-body pixels from y=70 through y=127 match exactly.
+  backgrounds. The recorded 2026-10-25 review reports matching lower 52 rows, including both planted feet.
 - Generated with the built-in image tool using only the approved
   `art/pose-guide/bipedal-v1.png` as a reference; no original game art input.
-- The adjacent prompt files and `review.json` document the accepted pair.
+- The prompt files and [review record](art/mon4cha_dax_23/default/review.json) in
+  `art/mon4cha_dax_23/default/` document the installed pair and its later torso correction.
 
-Ready SHA-256: `6fe3562b12f7cd9eebf8ebcd2e5c9afe172a1a4a605142b067474f8fd5d0f608`
+Ready SHA-256: `84e33b2a1bc6c28f16f4849f535efa4800a684e3deedc9a3eca57a7b5aed648e`
 
-Action SHA-256: `c060613438f78fb5d08944bf8ef1e536d6a67c6907bf60f5d12b24cf0a0ab865`
+Action SHA-256: `046de4c073064edbb423265e9e1f161d822a510aa9b34f8f358efdd47b1d492a`
 
 [Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/dev_tools/combat_sprite_catalog/art/mon4cha_dax_23/default/README.md).
 
@@ -2366,15 +2382,18 @@ editor alike.
 <a id="dev_tools-docs-creature-stats-editor-interface-8-documentation-the-importer-writes"></a>
 ### 8. Documentation the importer writes
 
-- **DEVIATIONS.** Each applied edit gets an entry at the end of "Rules and
-  combat" in `docs/PROJECT-REFERENCE.md`: `- **Subject** (date). Reason. Creature
+- **Change log.** Each applied edit gets an entry at the end of
+  [Rules and combat](../../docs/PROJECT-REFERENCE.md#rules-and-combat): `- **Subject** (date). Reason. Creature
   Stats Editor: what changed.`, ending with a hidden marker such as
   `<!-- creature-edit hit_points castle-knight -->`. A later edit of the same
   value replaces that entry instead of adding a second one. An edit already
   applied writes nothing.
 - **Comments** above changed stat lines in `combat.rules` (section 1).
-- **Audits.** The importer does not change the area audits in `docs/audits/`;
-  a conversion's `audit` names the one whose conversion table to update.
+- **Audit provenance.** The importer does not rewrite the historical area audits.
+  The old `docs/audits/` files are retained through immutable source-record links
+  in [the project reference](../../docs/PROJECT-REFERENCE.md#docs-audits-slums-encounter-balance).
+  A conversion's `audit` is a provenance label, not an instruction to recreate
+  those deleted files. Record new findings in the retained guides.
 
 <a id="dev_tools-docs-creature-stats-editor-interface-order-of-work"></a>
 ### Order of work
@@ -2785,8 +2804,13 @@ remains the acceptance procedure for any later art replacement.
 <a id="docs-codex_combat_sprite_work"></a>
 ## Codex: combat sprite work
 
-Written 2026-11-02. Task 5 was unblocked the same day. Check the facts below against the
-current files before acting. If one no longer holds, **stop and ask the user**.
+Written 2026-11-02; retained as a historical assignment. The status table below
+is that day's plan, not a live task queue. At the 2026-12-11 documentation audit,
+Hill Giant `MON5CHA.DAX:55` and Fire Giant `MON5CHA.DAX:56` had clear regeneration
+flags; the fifth-level Fighter and Dwarven Fighter remained flagged. The bundle
+test's only pending-art exception was `MON6CHA.DAX:101`. These are saved-state
+checks, not a new visual approval or authorization to resume art generation.
+Follow the current generation workflow and the user's current task scope.
 
 <a id="docs-codex_combat_sprite_work-why-this-work-exists"></a>
 ### Why this work exists
@@ -2800,7 +2824,7 @@ your job.
 <a id="docs-codex_combat_sprite_work-what-to-do-in-order"></a>
 ### What to do, in order
 
-| # | Monster | Work | Status |
+| # | Monster | Original work | Status at the 2026-11-02 handoff |
 |---|---|---|---|
 | 1 | Hill Giant, `MON5CHA.DAX:55` | Review existing art, clear flag, export | Ready |
 | 2 | 5th Lvl Fighter, `MON6CHA.DAX:101` | Re-review the spear art, clear flag, export | Ready |

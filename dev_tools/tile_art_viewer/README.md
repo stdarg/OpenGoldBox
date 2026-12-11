@@ -1,5 +1,10 @@
 # Tile Art Viewer and Map Browser
 
+For the shared local installation layout, set `OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"`
+in the shell before launching. The tool uses the game's folder finder; an explicit
+Pool of Radiance folder can also be supplied as documented below. See
+[local game locations](../../docs/CAMPAIGN-GUIDE.md#docs-games-where-the-developers-copies-live).
+
 This is a standalone Godot tool for browsing Pool of Radiance's original
 first person wall artwork and exploration maps. It is a separate Godot project under `dev_tools` and
 is not linked into the game. It reads your installed DAX files at runtime; no

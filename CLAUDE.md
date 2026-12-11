@@ -1,5 +1,8 @@
 ## Use the ./docs folder
-Read ./docs/PROJECT-REFERENCE.md for context and know that useful docs outline key dynamics of game systems. Look at the documents for helpful context.
+Start with [the documentation index](README.md#documentation), then read the relevant
+section of [the project reference](docs/PROJECT-REFERENCE.md) or one of the five
+gameplay guides. The project reference separates current contributor instructions
+from the historical implementation plan.
 Do not blindly read all the documents, just search for relevant documents by name or keywords in the contents.
 
 ## 1. Think Before Coding

@@ -1,6 +1,6 @@
 # Recovery, resources and combat state
 
-[Documentation index](PROJECT-REFERENCE.md#docs-opengoldbox-guide)
+[Documentation index](../README.md#documentation)
 
 SRD recovery, vitality, status effects and action-resource integration. Original-rule campaigns use [their own rules](CAMPAIGN-GUIDE.md#docs-original-rules). Historical codec versions identify when a feature was introduced; current save support is defined by [save versions and migration](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration). Superseded sleep, dropped-gear and rest-resumption delivery instructions are retained only in the historical records.
 
@@ -433,9 +433,10 @@ are prepared in an owned candidate before replacing live campaign state.
   [SIMPLIFY-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-simplify-1-2026-09-30-tabletop-time-and-body-simulation):
   a character whose rest an encounter interrupts starts awake and Prone, and
   Prone does not outlast combat.
-- **OPENGOLD-CAMPAIGN 56** stores sub-minute time, precise rest-completion offsets
-  and the next encounter scope. Older formats and other rules identities reject;
-  see the [pre-1.0 format policy](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration).
+- **OPENGOLD-CAMPAIGN 63** stores sub-minute time, precise rest-completion offsets
+  and the next encounter scope. Versions 59–62 migrate; version 63 loads directly.
+  The rules module must match, but a rules-version or content-hash change alone
+  does not reject a campaign. See [save compatibility](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration).
 - Campaign saves and PC44 profiles store acquired feature/feat provenance and
   choices, separately from spent resources and timed effects.
 - They also store training choices and sources alongside effects, wounds and
@@ -1093,6 +1094,15 @@ on the two hardest levels
 SRD-derived rules use the attribution in
 [NOTICE](../README.md#data-rules-srd-521-notice); see the
 [official SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
+
+### Historical delivery evidence
+
+The following entries describe their original commits, test counts, codecs and
+then-open follow-ups. They are not the current backlog or current test results.
+Use the [status table above](#docs-srd-coverage-audit-finding-status), the class
+sections and [save compatibility](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration)
+for current behavior. In particular, the early level-four limits, unfinished
+masteries and tool-proficiency choices below have been superseded.
 
 <a id="docs-srd-coverage-rogue-level-two-cunning-action-increment-218"></a>
 #### Rogue level-two Cunning Action increment (#218)

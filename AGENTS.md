@@ -215,9 +215,9 @@ message is a comment on it.
 ## Combat sprite generation
 
 - Before generating or regenerating monster combat sprites, read and follow
-  `dev_tools/combat_sprite_catalog/README.md#dev-tools-combat-sprite-catalog-generation-readme` and `rules.txt` in that
-  directory. Use its prompt preparation and acceptance commands for each bipedal
-  monster weapon set. These rules apply even when a later request only says
+  `dev_tools/combat_sprite_catalog/README.md#dev_tools-combat_sprite_catalog-generation-readme` and
+  `dev_tools/combat_sprite_catalog/generation/rules.txt`. Use its prompt preparation
+  and acceptance commands for each bipedal monster weapon set. These rules apply even when a later request only says
   "regenerate"; do not rely on conversational memory.
 - For every monster, inspect its current saved equipment and enumerate all
   weapon sets before generating art, including weapons not currently readied.

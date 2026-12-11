@@ -1,6 +1,6 @@
 # Spellcasting implementation reference
 
-[Documentation index](PROJECT-REFERENCE.md#docs-opengoldbox-guide)
+[Documentation index](../README.md#documentation)
 
 Spell behavior, controls and persistence notes consolidated from the original delivery documents. Level-four scopes and numbered rules versions identify the implementation baseline. Current progression through level 15 is described by [spell slots](SPELLCASTING-GUIDE.md#docs-spell-slots), the class pages and [coverage](RECOVERY-GUIDE.md#docs-srd-coverage); [decisions](SRD-CONTENT-REFERENCE.md#docs-srd-decisions) supersedes earlier proposals. Spells have [no components](SPELLCASTING-GUIDE.md#docs-spell-components).
 
@@ -82,18 +82,13 @@ The initial delivery used a small spell catalog. Current spell and class coverag
 <a id="arcane-recovery-delivered-outcome"></a>
 ### Delivered outcome
 
-Runtime/test revision `642c7a1`, SRD module 0.6.49, implements Wizard Arcane
-Recovery through attained levels 1–4. After a completed Short Rest, the selected
-eligible Wizard can recover expended slots using the approved dropdown and
-Recover slots button. A valid nonempty choice spends the entire feature use;
-Long Rest restores it. Finish/Escape without use preserves availability.
-
-The standing SRD goal authorized this bounded batch; AR-1 approved its new shared
-game/demo controls on 2026-09-25 at 19:42 UTC. One owner, #99 only, no new issues,
-agents or tasks. No player combat saving. Scholar, Ritual Adept, Evoker, new spell
-catalogs/book/preparation systems, other classes and levels above four remain
-outside this delivery. This is not Wizard class completion or full-goal completion.
-
+Arcane Recovery works through Wizard level 15, the game's cap. After a
+completed Short Rest, an eligible Wizard selects expended slots from the shared
+recovery dropdown and presses **Recover slots**. A nonempty recovery spends one
+use, restored by a Long Rest; **Finish** without using it preserves the use.
+Land Druid Natural Recovery and Sorcerous Restoration also use this recovery
+interface when granted. The original level-1–4 delivery at `642c7a1` is retained
+in the historical verification link below, not a current level limit.
 
 <a id="arcane-recovery-rules-and-architecture"></a>
 ### Rules and architecture
@@ -101,8 +96,10 @@ outside this delivery. This is not Wizard class completion or full-goal completi
 [SRD 5.2.1, printed page 78](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf):
 level-one Wizard feature; on finishing a Short Rest, choose expended slots with
 combined levels at most half Wizard level rounded up, never level six or higher;
-one use per Long Rest. Supported levels 1–2 can recover one level-one slot;
-levels 3–4 can recover one/two level-one slots or one level-two slot. Choosing
+one use per Long Rest. Levels 1–2 can recover one level-one slot;
+levels 3–4 can recover one/two level-one slots or one level-two slot. The budget
+continues to increase through Wizard level 15 (eight slot levels), while each
+recovered slot remains at level five or below. Choosing
 less than the available budget still consumes the use.
 
 The statically linked SRD library owns fixed grant provenance, eligibility,
@@ -112,9 +109,10 @@ then commits an owned candidate party state atomically. Core contains no Wizard
 or spell-slot arithmetic. Godot displays rules-provided options and submits the
 chosen ID; both applications use `rolf_tour_rest.cpp`.
 
-AR-1's row appears above Result, shortening the scrollable Info area only while
-shown. Non-Wizards have no row. No legal allocation or a spent use disables both
-controls. Standard Godot controls preserve keyboard access; the result states
+The shared recovery row appears in the completed Short Rest window for an
+eligible member with a recovery resource. The rules module supplies the legal
+allocations; an empty list or spent use disables recovery controls. Standard
+Godot controls preserve keyboard access; the result states
 what was restored. Existing camp/inn saves retain both unused eligibility and
 committed expenditure. There are no combat saving controls.
 
@@ -129,7 +127,7 @@ committed expenditure. There are no combat saving controls.
 Add the spell to the existing Wizard/Sorcerer/Warlock Spell Choices and Spell/Cast
 path, using their real grants, counts and Intelligence/Charisma. Old selections
 stay unchanged; no unsolicited spell assignment. Preserve blinded/prone/cover,
-critical hits, physical spell components, source/target legality, action budget,
+critical hits, source/target legality, action budget,
 slots, failed-command atomicity and deterministic continuation.
 
 Apply sourced, nonstacking healing prevention with exact end-of-next-caster-turn
@@ -143,7 +141,7 @@ The existing shared controls are approved by Q18 (fixed additions need no new
 layout question), with class access patterns Q12/Q26/Q27. No new dialog or
 control. Render existing choices/status in English and Spanish at both sizes. The shared
 creator is used by game/demo; combat Spell/Cast is main-game only, as explicitly
-recorded in CANTRIP-CONTROLS.md. The demo's combat launcher now opens the game's own combat screen.
+recorded in [shared cantrip controls](#docs-cantrip-controls). The demo's combat launcher now opens the game's own combat screen.
 Creature combat casting uses the existing targeting system. Magic Initiate,
 Pact of the Tome, the High Elf, the Chthonic Tiefling and the class progression
 to level 15 came later, which completed the spell
@@ -227,9 +225,9 @@ seconds, long before any 1d4-hour deadline.
 
 The Divine Order is a training grant; prepared spells are the character's
 prepared list. Both replay through creation and advancement history, and the
-character profile records the cantrips and prepared spells. Saves from 0.6.62
-are rejected by the rules identity, as the
-[pre-1.0 policy](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration) requires.
+character profile records the cantrips and prepared spells. Campaign compatibility
+is governed by the outer save version and supported readers, not by matching the
+old feature-delivery rules version. See [save compatibility](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration).
 
 [Historical decisions and verification](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/docs/DOCUMENTATION-HISTORY.md#cleric-preparation).
 
@@ -826,9 +824,10 @@ bytes and identical save/RNG/expiry continuation after a round trip.
 Combat checkpoints now embed it (below); campaign saves do not. The enclosing reader must
 validate the caster against the owner, the application against the area/effect
 registry, and duration against the named spell. It must reject trailing fields
-at its own record boundary. Existing save formats remain unchanged; embedding
-it changes the current formats in place without migration (see the
-[pre-1.0 format policy](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration)).
+at its own record boundary. The initial isolated helper did not change the
+campaign format. Any later change to persisted state follows the current
+[save schema and migration requirements](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration);
+the original pre-release in-place-format policy is historical.
 
 <a id="docs-concentration-combat-integration"></a>
 ### Combat integration

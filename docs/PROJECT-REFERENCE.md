@@ -1,11 +1,18 @@
-# SRD requirements and backlog reference
+# Project and developer reference
 
-[Documentation index](PROJECT-REFERENCE.md#docs-opengoldbox-guide)
+[Documentation index](../README.md#documentation)
 
-These are the retained requirement and issue-group tables from the original implementation plan. Their status columns describe the planning baseline, not today’s backlog. [Coverage](RECOVERY-GUIDE.md#docs-srd-coverage) records delivery; [decisions](SRD-CONTENT-REFERENCE.md#docs-srd-decisions) records approved changes, and [workflow](PROJECT-REFERENCE.md#docs-srd-workflow) governs current execution. Old session assignments and next-task instructions are omitted.
+This guide covers the current build, architecture, tools and contributor workflow. The opening requirement and issue-group tables are retained from the original implementation plan. Their status columns describe that planning baseline, not today’s backlog. [Coverage](RECOVERY-GUIDE.md#docs-srd-coverage) records delivery; [decisions](SRD-CONTENT-REFERENCE.md#docs-srd-decisions) records approved changes, and [workflow](PROJECT-REFERENCE.md#docs-srd-workflow) governs current execution. Old session assignments and next-task instructions are omitted.
 
 ## Contents
 
+- [Build and package the game](#docs-build)
+- [Install development prerequisites](#docs-install)
+- [Technical architecture](#docs-tech)
+- [Tests and localization](#docs-testing)
+- [Contributor workflow](#docs-srd-workflow) and [repository map](#docs-srd-repo-map)
+- [Creature editor change log](#rules-and-combat)
+- [Documentation audit](#documentation-audit)
 - [Original requirement inventory](#srd-implementation)
 - [Requirement grouping and issue index](#srd-batching-review)
 - [Level-cap milestones](#levels-5-10)
@@ -463,11 +470,11 @@ These are the existing OpenGoldBox demos and research views, preserved for
 reference while the game is developed. They are not the game's entry point.
 Change these files only when maintaining or explicitly working on a demo.
 
-- `godot/`: demo project, scenes, scripts, shaders, and theme.
-- `src/OpenGold.Godot/`: C++ GDExtension for the research tools (sprite, equipment
+- `demos/godot/`: demo project, scenes, scripts, shaders, and theme.
+- `demos/src/OpenGold.Godot/`: C++ GDExtension for the research tools (sprite, equipment
   and sound-board demos).
-- `build-rolf.cmd`: builds the demo extension and runs the native tests.
-- `review-*.cmd`: launch character/party, combat, Rolf/town, art, map, and sound demos.
+- `demos/build-rolf.cmd`: builds the demo extension and runs the native tests.
+- `demos/review-*.cmd`: launch character/party, combat, Rolf/town, art, map, and sound demos.
   The character, combat and Rolf launchers open the game's own scenes in
   `src/OpenGoldBox/godot`; build the game first with `build-opengoldbox.cmd`.
 
@@ -1856,9 +1863,19 @@ These are specific to this project's GDExtension code in `src/OpenGoldBox`.
 [Detailed source record at the consolidation baseline](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/docs/DEVELOPERS.md).
 
 <a id="docs-deviations"></a>
-### Deviations from the original game
+## Rules and combat
 
-[Detailed source record at the consolidation baseline](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/docs/DEVIATIONS.md).
+This is the live change log used by the Creature Stats Editor. Its importer,
+[`tools/creature_edits.cpp`](../tools/creature_edits.cpp), requires this exact
+heading, appends the reason for each applied edit, and replaces earlier entries
+with the same `<!-- creature-edit ... -->` marker. Preserve those markers.
+The importer also updates the SRD identity reported in the campaign guide.
+
+Original rules are the default; Pool of Radiance additionally offers SRD 5.2.1.
+Current mechanics and adaptations are described in [the campaign guide](CAMPAIGN-GUIDE.md),
+[the character guide](FEATS-GUIDE.md) and [approved SRD decisions](SRD-CONTENT-REFERENCE.md#docs-srd-decisions).
+The [earlier deviations register](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/docs/DEVIATIONS.md)
+retains the original decisions and their dates; new editor changes are recorded here.
 
 <a id="docs-documentation-history"></a>
 ### Documentation consolidation records
@@ -3259,8 +3276,8 @@ architecture document or completion ledger. See [TECH](PROJECT-REFERENCE.md#docs
 | Combat UI and decisions | `src/OpenGoldBox/combat_view.cpp` | `tests/*view_tests.gd`; registered targets in `src/OpenGoldBox/CMakeLists.txt` |
 | Advancement and sheets | `src/OpenGoldBox/level_up_view.cpp`, `character_sheet_view.cpp` | Feature-specific player-path checks and advancement checks |
 | Demo research tools | `demos/src/OpenGold.Godot/` (sprite, equipment and sound-board demos only; the character, combat and Rolf views are the game's) | Build `opengold_godot` with `OPENGOLD_BUILD_GODOT=ON` in its own build directory |
-| Localization | `src/OpenGoldBox/godot/locale/dynamic_sources.json`, `en.po`, `es.po`; `tools/localization.py` | `python3 tools/localization.py --check` |
-| Test registration and save checks | Root `CMakeLists.txt`, `src/OpenGoldBox/CMakeLists.txt`, `docs/PROJECT-REFERENCE.md` | Current-writer round-trips, exact continuation and older-format rejection; see [saves](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration) |
+| Localization | `src/OpenGoldBox/godot/locale/dynamic_sources.json`, `en.po`, `es.po`, `fr.po`; `tools/localization.py` | `python3 tools/localization.py --check` |
+| Test registration and save checks | Root `CMakeLists.txt`, `src/OpenGoldBox/CMakeLists.txt`, `docs/PROJECT-REFERENCE.md` | Current-writer round-trips, supported-version migration, exact continuation and unsupported-version rejection; see [saves](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration) |
 
 Core paths in the table are relative to `src/OpenGold.Core/src/` where shortened.
 Rules own SRD semantics; Core owns campaign orchestration; Godot presents queries
@@ -3320,9 +3337,10 @@ level/multiclass milestones intact. Efficiency changes execution, not acceptance
    may be active with a return path. Do not ask again for routine choices or
    controls already covered by a recorded approval.
 4. Plan persistence across the batch. Distinguish schema changes, semantic
-   changes and data additions. Reuse valid records. Add no save migrations: a
-   change to what a save holds raises the save version and commits its layout;
-   tests check round-trips and rejection of other versions. See
+   changes and data additions. Reuse valid records. A change to what a save holds
+   raises the save version and commits its layout. Preserve every supported reader,
+   add the required migration and retain a fixture from the previous writer.
+   Tests check round-trips, supported migrations and unsupported-version rejection. See
    [saves](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration).
 5. Implement a real player path, including all named grants/routes. No speculative
    helper or abstraction without an immediate consumer. A separate state machine
@@ -3435,8 +3453,8 @@ Discover names with `ctest --test-dir build -N` when needed.
 | Documentation/configuration | Diff/links and configuration parsing; no game rebuild. |
 | Local rule or grant | Feature test plus affected grant/access/advancement tests. |
 | Combat budgets, effects or movement | Feature plus rules/grid/effects tests as affected; shared changes also get native regression suite. |
-| Serialization or campaign handoff | Feature, save and campaign continuation tests; older-format rejection and native regression suite. |
-| Controls or presentation | Affected Godot runtime tests and neighboring shared input/layout checks; rendered English/Spanish at 1120×800 and 1920×1080. |
+| Serialization or campaign handoff | Feature, save and campaign continuation tests; supported-version migration, unsupported-version rejection and native regression suite. |
+| Controls or presentation | Affected Godot runtime tests and neighboring shared input/layout checks; rendered checks for affected supported languages (English, Spanish and French) at 1120×800 and 1920×1080. |
 
 Example focused build and test (replace names for the selected issue):
 
@@ -3600,11 +3618,12 @@ original campaign conversions and prices. The [armor catalog](FEATS-GUIDE.md#doc
 uses shared category definitions for equipment, AC and starting-class training;
 equipped ability checks combine these penalties with character skill/tool grants.
 Core only collects equipped IDs and delegates the query to the rules module. The campaign
-save (`OPENGOLD-CAMPAIGN 56`, one save version for every game) stores the clock, encounter scopes, rules-owned effect state and
+save (`OPENGOLD-CAMPAIGN 63`, one save version for every game) stores the clock, encounter scopes, rules-owned effect state and
 acquired feature/feat grants with source IDs, acquisition levels and choices.
 It also stores training selections and source grants, completed Short Rest
 spending tickets and individual eligibility records.
-Other save versions are rejected, not migrated; see the
+The current writer uses version 63; readers migrate versions 59–62 and load 63.
+Unsupported versions are rejected; see the
 [save version](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration). Core owns campaign clock advancement
 and transactional commits; the rules module owns rest qualification, timing,
 completion benefits and resource arithmetic. A rest completes in one step or is
@@ -3852,16 +3871,12 @@ The project should follow a clean-room-compatible discipline even if one develop
 - document findings as specifications, not code translations
 - implement from specification, not from copied routines
 
-Recommended documentation outputs:
-
-- `docs/dax-format.md`
-- `docs/PROJECT-REFERENCE.md`
-- `docs/map-format.md`
-- `docs/item-format.md`
-- `docs/monster-format.md`
-- `docs/character-format.md`
-- `docs/ecl-format.md`
-- `docs/combat-behavior.md`
+Record new findings in the existing guides, keeping the six-guide structure.
+Use [ECL decoding and execution](#docs-scripts) for script behavior,
+[the campaign guide](CAMPAIGN-GUIDE.md) for game behavior, and the source-record
+links in this guide for earlier format investigations. Current readers live in
+[`src/OpenGold.Formats`](../src/OpenGold.Formats); do not create the separate
+format Markdown files proposed by the original architecture plan.
 
 The key rule is that repository artifacts should describe file formats and observed behavior, not reproduce original source or decompiled logic.
 
@@ -4233,22 +4248,23 @@ text hidden, in addition to verifying the selected overlay, its alpha transparen
 <a id="docs-tech-localization"></a>
 #### Localization
 
-The game uses Godot TranslationServer with English and Spanish gettext catalogs.
+The game uses Godot TranslationServer with English, Spanish and French gettext catalogs.
 Native presentation translates complete messages with named arguments; the
 C++20 rules modules emit engine-independent message templates and literal values.
 Stable identifiers, saved names and campaign state do not depend on language.
 Scene-authored text is translated once before native refresh methods take over.
 
-`--reset-lang` opens a centered modal before the titles, with English and
-Español rows, mouse/arrow-key selection and Enter or the translated Continue button
+`--reset-lang` opens a centered modal before the titles, with English,
+Español and Français rows, mouse/arrow-key selection and Enter or the translated Continue button
 to confirm. Highlighting a row previews the dialog text in that language while
 language names retain their native spelling. Only confirmation changes the
 active language and saves it in `settings.cfg` in the user data folder. Later launches
 use the saved value or environment override; a missing value prompts again.
 Initial setup follows the system language, with English fallback.
 Closing the selector follows the global graceful exit path.
-Spanish splash lettering uses `.es.png` variants over the same shared background
-and the title Estanque de Resplandor. Original campaign dialogue supports separate
+Spanish and French splash lettering use `.es.png` and `.fr.png` variants over
+the shared background. Spanish uses the title Estanque de Resplandor; French
+retains Pool of Radiance. Original campaign dialogue supports separate
 context-keyed overrides and retains source text when untranslated.
 See [Translation and language support](PROJECT-REFERENCE.md#docs-localization) for catalog maintenance, artwork and coverage.
 
@@ -4357,11 +4373,9 @@ The UI should support both a faithful and enhanced presentation model:
 <a id="docs-tech-14-platform-targets"></a>
 ### 14. Platform Targets
 
-The chosen stack is optimized for desktop releases:
-
-- Windows first
-- Linux next
-- macOS where practical
+The repository builds desktop packages for Windows, macOS and Linux. The
+[build workflow](../.github/workflows/build.yml) covers all three platforms;
+[platform build instructions](#docs-build) describe their toolchains and outputs.
 
 Web export is not part of the primary design. That aligns with the game’s desktop-oriented workflow and keeps the initial platform scope focused.
 
@@ -4400,10 +4414,11 @@ Concretely:
   macOS bundles is what hid these checks on Windows.
 - **Keep the entry points symmetrical.** `build.cmd` is the Windows path
   (vcvars, configure, build, `ctest`, with `errorlevel` checked between steps).
-  `build.sh` is the macOS and Linux equivalent, with the same contract, so
-  that "run the suite" is one documented command on every platform.
+  On macOS and Linux, `./build.sh default --test` is the native-suite equivalent.
+  Bare `./build.sh` builds the platform's game package and runs no tests;
+  `./build.sh --test-all` includes the configured game and Godot checks.
 - **Say which platform a check belongs to.** The Godot runtime tests and the
-  rendered English/Spanish layout reviews require a Godot install; the native
+  rendered localization layout reviews require a Godot install; the native
   CTest suite does not. A coverage claim should record where it ran, so a
   missing toolchain shows up as a gap instead of an assumed pass.
 
@@ -4636,7 +4651,7 @@ every frame, so the checks that read the screen see real images. Exports,
 packaging and the developer tools' own windows use the installed Godot.
 
 <a id="docs-testing-known-pre-existing-godot-failures"></a>
-#### Known pre-existing Godot failures
+#### Historical Godot failures (resolved)
 
 As of 2026-09-26, on Windows, two game-side Godot checks fail at the commit that
 first ran them here, and at the earlier baseline `375f58f`. They are recorded so
@@ -4649,8 +4664,9 @@ a future change is not blamed for them:
 
 Both compare a UI-driven save against a native one, so both are candidates for a
 platform difference in how the checkpoint is written or read rather than a rules
-defect. Neither has been diagnosed. Both have since passed: on 2026-10-25 all 239
-Windows ctest checks passed with original game data.
+defect at that revision. Both subsequently passed in the recorded 2026-10-25
+Windows run of 239 CTest checks with original game data. They are historical
+results, not current failing-test exemptions.
 
 Localization is a separate gate and needs Python:
 
@@ -4660,7 +4676,7 @@ python tools/localization.py --check
 
 It scrapes string literals out of the C++ sources, so it catches two things the
 compiler cannot: a message template built by concatenation (the extractor sees
-the fragments, not the message) and a missing Spanish translation. On Windows the
+the fragments, not the message) and missing Spanish or French translations. On Windows the
 `python` on `PATH` may be a Microsoft Store stub that cannot run or install
 anything; `winget install --id Python.Python.3.12 -e` provides a real one.
 clang-format and clang-tidy, the pinned C++ formatter and brace check (see
@@ -5191,3 +5207,51 @@ position, the form the project's own script dice save in.
 `opengold_mersenne_twister_tests` reads it and writes it again.
 
 [Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/tests/fixtures/README.md).
+
+## Documentation audit
+
+Audited on 2026-12-11 against repository baseline `6f1911589`. The audit covers
+all 17 retained Markdown files and preserves the six guides in `docs/`.
+Current instructions were checked against source, scripts, configuration and
+tracked data; dated implementation plans, decision records and old test results
+remain historical evidence, with superseded instructions identified explicitly.
+
+| Documentation | Current evidence checked |
+| --- | --- |
+| Root README | Platform launchers, package paths, six-guide index, SRD and shader attribution paths |
+| AGENTS and CLAUDE | Current guide locations, generation rules path and section anchors; existing contributor policies retained |
+| Campaign guide | Save writer 63 and readers 59–63, rules-module validation, Original/SRD scope, NPC conversion and standalone demo boundaries |
+| Feats guide | Level-15/multiclass feature and species tests; thrown weapons remain in inventory in the SRD module, while thrown gear is consumed |
+| Spellcasting guide | Arcane Recovery allocations through level 15, shared rest UI, spell tables, component policy and campaign compatibility |
+| Recovery guide | Rest-resource and save checks; current finding-status table separated from historical partial deliveries |
+| SRD content reference | Current coverage issue states, implemented progression, and the later save-migration policy distinguished from September's cutoff |
+| AI lab README | Launcher and CLI options, 4,000-command stall limit, original-data discovery |
+| Combat sprite catalog README | Generation script and rules, current handoff flags, pending-art exception, exported boulder-action hash, vampire review hashes, creature-importer contract |
+| Combat tester README | Launcher, staged-project checks, 15 presets with six members each, game-data discovery |
+| DOS probe README | Direct game-directory argument, Pool of Radiance executable, supported key names and build target |
+| Party tester README | Launcher/check/sweep entry points, level-up path and icon generator location |
+| Replacement art creator README | Launcher/export paths, generation provenance scope and local-data discovery |
+| Shop manager README | Launcher, editable data format, unlimited nonzero stock behavior, Original versus SRD temple services |
+| Tile art viewer README | Launcher/import procedure, CSV fields, 2,100 pieces: 1,552 visible and 548 unused in the recorded inspection profiles |
+
+Corrections include stale save-rejection instructions, Arcane Recovery's obsolete
+level-four limit, French-language omissions in the architecture section, moved
+file references, completed sprite handoffs still phrased as future work, and
+outdated installed-image hashes. The creature importer requires the literal
+`## Rules and combat` heading; restoring it in this guide makes its existing
+regression tests pass without adding another Markdown file or changing code.
+
+Verification used a fresh native build with `OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"`:
+`opengold_creature_edits_tests`, `opengold_save_tests`,
+`opengold_rest_resource_tests`, `opengold_arcane_recovery_tests`,
+`opengold_thrown_weapon_tests`, `opengold_spell_table_tests`,
+`opengold_multiclass_tests`, `opengold_feature_grant_tests` and
+`opengold_species_tests` all passed. Localization validation, relative links,
+section anchors, immutable historical source links, the exact Markdown inventory
+and GitHub Markdown rendering were also checked.
+
+This was a source-and-targeted-test audit, not a fresh playthrough of every game,
+a new visual acceptance of artwork, or a rerun of all historical GUI and platform
+checks. Old benchmark timings and dated test counts are not current performance
+or coverage claims. The current save reader and implementation remain the source
+of truth when adding later changes.

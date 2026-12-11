@@ -1,6 +1,6 @@
 # Feats and class-feature integration
 
-[Documentation index](PROJECT-REFERENCE.md#docs-opengoldbox-guide)
+[Documentation index](../README.md#documentation)
 
 Current entry points for feat and class-feature documentation. The linked class pages describe progression; the decision register preserves approvals. Original delivery acceptance, test revisions and superseded UI proposals are linked in the historical records beneath each topic.
 
@@ -85,7 +85,15 @@ Skilled grants three distinct skills not already held and is repeatable through 
 <a id="thrown-weapons"></a>
 ## Thrown weapons
 
-Thrown attacks use a physical weapon in the character’s inventory and its weapon rules. The September delivery record contains both the original removal/recovery implementation and a later SIMPLIFY-1 description; consult the selected rules module and [the decision register](SRD-CONTENT-REFERENCE.md#docs-srd-decisions) when resolving behavior. The unlimited ranged-ammunition policy in [Unlimited ranged ammunition — approved SRD exception](FEATS-GUIDE.md#docs-ammunition) must not be used to introduce ammunition items or change thrown-weapon inventory requirements. This consolidation changes no gameplay or approved rules.
+SRD thrown-weapon attacks require the weapon in the character’s inventory.
+Under SIMPLIFY-1, throwing does not remove it, change which hand holds it, or
+create a recovery pickup: `Session::throw_weapon` in
+[`session_items.cpp`](../src/OpenGold.Rules.Srd5/src/session_items.cpp) attacks
+using that item without consuming it. Acid, Oil and Alchemist’s Fire are separate
+consumables and do spend their inventory count. This describes the SRD module;
+Original-rule campaigns apply their own weapon and ammunition rules. See
+[the ammunition policy](#docs-ammunition) and
+[SIMPLIFY-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-simplify-1-2026-09-30-tabletop-time-and-body-simulation).
 
 [Historical decisions and verification](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/docs/DOCUMENTATION-HISTORY.md#thrown-weapons).
 
