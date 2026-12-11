@@ -14,7 +14,7 @@ entrances to one temple select the same record. Green markers are shops and
 violet crosses are temples. The Rogue's Shop's secret door is the red line
 south of its marker, and the map shows the wall that closes the shop from the
 inn at (4,12), as the game changes them
-([SECRET-1](../../docs/SRD-DECISIONS.md#secret-1-2026-10-29-the-rogues-shop-and-its-secret-door)). The walls and doors come from locally decoded
+([SECRET-1](../../docs/SRD-CONTENT-REFERENCE.md#docs-srd-decisions-secret-1-2026-10-29-the-rogues-shop-and-its-secret-door)). The walls and doors come from locally decoded
 `GEO*.DAX` files; the fixed locations are recorded in
 [`data/shops/locations.json`](../../data/shops/locations.json). There are no
 position controls.
@@ -52,7 +52,7 @@ Portraits can be selected from `new-art-pack/portraits/NPCs/` or
 [`portraits/`](portraits/). Add a new PNG to the latter folder and press
 **Refresh portraits**. `new-art-pack/portraits/` is the new art download's own. A
 portrait from [`portraits/`](portraits/) is exported to
-[`new-art-pack/portraits/shops/`](../../new-art-pack/portraits/shops/README.md), in the
+[`new-art-pack/portraits/shops/`](../combat_sprite_catalog/README.md#new-art-pack-portraits-shops-readme), in the
 new art download, as soon as it is chosen; **Export portraits to game** exports
 again after a PNG is redrawn. Unused copies are removed. A record names its
 portrait as the game finds it, never by this folder: `new-art-pack/portraits/NPCs/x.png`
@@ -114,11 +114,109 @@ Wounds 350, Cure Critical Wounds 600, Neutralize Poison 1000, Raise Dead 5500,
 Remove Curse 3500, and Stone to Flesh 2000 gp. Resurrection, at 11000 gp, is
 OpenGoldBox's. These prices are editable. The game casts each service as an SRD
 5.2.1 spell
-([TEMPLE-1](../../docs/SRD-DECISIONS.md#temple-1-2026-10-22-temple-services)).
+([TEMPLE-1](../../docs/SRD-CONTENT-REFERENCE.md#docs-srd-decisions-temple-1-2026-10-22-temple-services)).
 
 <a id="shop-manager"></a>
 ## Shop and temple data
 
-Shop and temple stock, service prices and location data are described in [the data reference](../../data/shops/README.md).
+Shop and temple stock, service prices and location data are described in [the data reference](README.md#data-shops-readme).
 
-[Historical decisions and verification](../../docs/DOCUMENTATION-HISTORY.md#shop-manager).
+[Historical decisions and verification](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/docs/DOCUMENTATION-HISTORY.md#shop-manager).
+
+## Consolidated topics
+
+- [README.md](#data-shops-readme)
+- [Temple portrait generation prompts](#dev_tools-shop_manager-portraits-prompts)
+- [README.md](#dev_tools-shop_manager-portraits-readme)
+
+
+<a id="data-shops-readme"></a>
+## README.md
+
+Each JSON file is an independent shop or temple record. Every location but
+one is the original's; `phlan-rogue-04-13`, the Rogue's Shop, is
+OpenGoldBox's, and its entry in `locations.json` has an `entrance`: the side
+of its square with the secret, locked door (`secret_door`), the map's wall
+that draws that door once found (`door_wall`), and the walls that close its
+other open sides (`walls`, by side). The game changes the map to match and
+opens the shop itself on its square
+([SECRET-1](../../docs/SRD-CONTENT-REFERENCE.md#docs-srd-decisions-secret-1-2026-10-29-the-rogues-shop-and-its-secret-door)).
+`fixed_location`,
+`kind`, and `id` identify an existing place and are immutable in the editor.
+Retail `type`, `shopkeeper`, `portrait`, and `offerings` are editable. A
+shop's `shopkeeper` is its keeper's name, which the game shows with the shop's
+`type` over the portrait; each shop started with a random one. Temple `type` is always
+`Temple`; service price and `offered` are editable. Stock quantity `-1` means
+unlimited, `0` means unavailable, and positive values set a limit. An original
+item may carry a `magic_bonus`, added to its own enchantment: the Rogue's Shop
+sells the armory's Leather Armor with `magic_bonus` 1 as Leather Armor +1. Prices use
+integer gold pieces. New portraits live in
+[`dev_tools/shop_manager/portraits/`](portraits).
+
+The [Shop & Temple Manager](README.md) edits these
+files. The game reads the temples' services, prices and `offered` switches
+([TEMPLE-1](../../docs/SRD-CONTENT-REFERENCE.md#docs-srd-decisions-temple-1-2026-10-22-temple-services)),
+each shop's stock and prices, and every shopkeeper's and priest's portrait
+([#275](https://github.com/stdarg/OpenGoldBox/issues/275)). It does not keep stock
+limits yet: an item with quantity `0` is not sold and every other item is
+unlimited. A `portrait` is named as the game finds it in its portraits folder,
+such as `NPCs/bishop-braccio.png` from `new-art-pack/portraits/`, or
+`shops/temple-sune.png`, a copy the manager exports to
+[`new-art-pack/portraits/shops/`](../combat_sprite_catalog/README.md#new-art-pack-portraits-shops-readme). The game reads
+nothing from `dev_tools/`. Each temple lists the
+original's nine services and OpenGoldBox's Resurrection, which the game offers
+only on Easy and Normal. `opengold_shop_data_tests` reads these files as the
+game does.
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/data/shops/README.md).
+
+<a id="dev_tools-shop_manager-portraits-prompts"></a>
+## Temple portrait generation prompts
+
+These three original attendant portraits were generated with the built-in image
+generation tool on 2026-10-21. Each used an opaque background. The symbols and
+deity roles follow the [D&D Basic Rules deity table](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/appendix-b-gods-of-the-multiverse).
+
+<a id="dev_tools-shop_manager-portraits-prompts-sune--temple-sunepng"></a>
+### Sune — `temple-sune.png`
+
+> Create one finished portrait asset for a classic fantasy RPG shop-and-temple manager. Temple attendant of Sune, goddess of love and beauty: a dignified Black woman with deep brown skin, warm expressive face, and dark coiled hair with subtle copper-red highlights, wearing a richly tailored rose-red and ivory priestly gown, elegant but modest gold jewelry, a single red rose and a small stylized red-haired woman's face emblem embroidered on her stole. She conveys kindness, artistic taste, and confidence, not a goddess or a modern fashion model. Bust to waist portrait centered, hands optionally visible, direct welcoming gaze. Rich warm candlelit temple interior with floral motifs in the background, but the face and costume dominate. Match a late-1990s hand-painted RPG NPC portrait rendered as crisp detailed pixel art: intentional chunky pixels, controlled palette, expressive eyes, textured cloth and skin, clean edges, no photorealism, no smooth digital illustration, no 3D. Vertical 5:6 composition, full-bleed opaque background, no frame border, no writing, no logo, no watermark, exactly one character.
+
+<a id="dev_tools-shop_manager-portraits-prompts-tempus--temple-tempuspng"></a>
+### Tempus — `temple-tempus.png`
+
+> Create one finished portrait asset for the same classic fantasy RPG shop-and-temple manager portrait collection: a temple attendant of Tempus, neutral god of war and battles. A middle-aged East Asian man with unmistakably East Asian facial features and warm tan skin, short dark hair with some gray, a small healed scar, upright calm commanding posture and attentive gaze. He is a disciplined battle-priest, not a king or deity. Weathered steel mail under a plain crimson and charcoal temple tabard; on the tabard a clear small emblem of an UPRIGHT FLAMING SWORD, the established symbol of Tempus. A practical sword hilt and battered shield nearby; quiet torchlit stone armory-temple in background. Convey courage, respect for battle and care for wounded soldiers, no gore or combat action. Bust to waist portrait centered; head and shoulders at similar scale to a traditional NPC portrait, full-bleed vertical 5:6 opaque background. Late-1990s hand-painted fantasy RPG pixel art: deliberately crisp chunky pixels, controlled palette, nuanced expression, textured mail and cloth, no photorealism, no smooth digital illustration, no 3D, no border, no letters, no watermark, exactly one character.
+
+<a id="dev_tools-shop_manager-portraits-prompts-ilmater--temple-ilmaterpng"></a>
+### Ilmater — `temple-ilmater.png`
+
+> Create one finished portrait asset for the same classic fantasy RPG shop-and-temple manager portrait collection: the attendant of the hidden Temple of Ilmater, lawful good god of endurance and relief from suffering. An older South Asian woman with rich medium-brown skin, lined compassionate face, dark eyes, and silver-streaked black hair tied back. She is a humble healer-priest, practical and resilient rather than regal or divine. Plain soft gray and undyed linen robes with a faded red cord at the wrists; her hands are gently held together in front, and a small clear emblem of TWO HANDS BOUND AT THE WRISTS WITH RED CORD is stitched on her stole, the established symbol of Ilmater. Simple bandage rolls and healing herbs on a nearby shelf in a quiet hidden sanctuary, muted natural light. Convey empathy, perseverance, healing, and safety; no gore, no shackles, no torture. Bust to waist centered portrait with direct gentle gaze; traditional NPC portrait head and shoulders scale, full-bleed vertical 5:6 opaque background. Late-1990s hand-painted fantasy RPG pixel art: intentionally crisp chunky pixels, controlled muted palette, expressive eyes and textured fabric, no photorealism, no smooth digital illustration, no 3D, no frame border, no letters, no watermark, exactly one character.
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/dev_tools/shop_manager/portraits/PROMPTS.md).
+
+<a id="dev_tools-shop_manager-portraits-readme"></a>
+## README.md
+
+Place newly generated PNG portraits here. The Shop Manager lists these files and
+the existing portraits in `new-art-pack/portraits/NPCs/`. It exports a chosen portrait
+from here to `new-art-pack/portraits/shops/` and saves it in the location's JSON
+record as `shops/<name>.png`.
+
+The three temple portraits are default selections for their JSON records:
+
+- `temple-sune.png`: Black woman, rose-red Sunite vestments and Sune's
+  red-haired face symbol. Prompt theme: a warm, welcoming priest of love and
+  beauty in a flower-filled temple.
+- `temple-tempus.png`: East Asian man, mail and crimson tabard bearing Tempus's
+  upright flaming sword. Prompt theme: a steady veteran battle-priest in a
+  torchlit armory-temple.
+- `temple-ilmater.png`: older South Asian woman, humble gray robes and hands
+  bound with red cord emblem. Prompt theme: a compassionate healer in a quiet
+  hidden sanctuary.
+
+Each was generated as an opaque 1145 × 1374, late-1990s fantasy RPG pixel-art
+portrait, with one attendant, no text or border. The deity themes and symbols
+follow the [D&D Basic Rules deity table](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/appendix-b-gods-of-the-multiverse).
+The exact generation prompts are in [`README.md`](README.md#dev_tools-shop_manager-portraits-prompts).
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/dev_tools/shop_manager/portraits/README.md).

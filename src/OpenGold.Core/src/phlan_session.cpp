@@ -29,10 +29,10 @@ using namespace host_services;
 // an attack roll with the SRD 5.2.1 Kobold Warrior's +4 ranged bonus.
 constexpr int hidden_archer_attack_bonus = 4;
 // The 256-color engine's PLAY SOUND, a host command only there
-// (docs/games/darkness.md, Scripts).
+// (docs/PROJECT-REFERENCE.md, Scripts).
 constexpr std::uint8_t vga_play_sound_command = 0x2C;
 // The three commands Treasures of the Savage Frontier adds
-// (docs/games/treasure.md, Scripts).
+// (docs/PROJECT-REFERENCE.md, Scripts).
 constexpr std::uint8_t treasures_load_wall_sets_command = 0x42,
                        treasures_find_named_item_command = 0x43,
                        treasures_take_named_item_command = 0x44;
@@ -464,7 +464,7 @@ void RolfTourSession::configure_town()
     bind_range(0x6DA8, 0x6EFF);
     bind_range(0x9800, 0x98FF);
     // The 256-color engine's own memory: its game cells and the current
-    // character's record (docs/games/darkness.md, Script memory).
+    // character's record (docs/PROJECT-REFERENCE.md, Script memory).
     if (vga_engine(game()))
     {
         constexpr std::uint16_t first_cell = 0x0001, last_cell = 0x0800;
@@ -1271,7 +1271,7 @@ void RolfTourSession::read_character()
 // 7C00h plus the spell's place (ECL4:34 0x87EF), in the record's name rather
 // than its spells at 7C20h as the Shrine of Bane does (ECL4:33 0x8E60): a
 // slip in the original, which left the spell memorized. The clearing spends
-// it here (docs/ORIGINAL-RULES.md, Bugs).
+// it here (docs/CAMPAIGN-GUIDE.md, Bugs).
 void RolfTourSession::spend_misplaced_spell(std::span<const std::string> spells)
 {
     if (!found_spell_ || found_spell_->caster != selected_character_)
@@ -2266,7 +2266,7 @@ void RolfTourSession::finish_event()
     }
     // Secret and Treasures have no ending of their own: the scripts tell of
     // the soul's freeing or of Freezefire's fall and the game goes on. The
-    // event that does it wins the game as it ends (docs/DEVIATIONS.md), and the
+    // event that does it wins the game as it ends (docs/PROJECT-REFERENCE.md), and the
     // win is shown until the player goes on.
     if (const auto won = traits(game()).won_cell;
         won && won_cell_at_event_start_ == 0 && machine_.variable(*won) == 1)
@@ -3119,7 +3119,7 @@ bool RolfTourSession::handle_town_host(const EclRequest &request)
     case 52:
         // ECL CLOCK: time passes while a script holds the party. Pool's
         // original read its amount from an unset value (eclvm.pas, EclClock);
-        // here it passes the time of arg(0) steps (docs/audits/nomad-camp.md:
+        // here it passes the time of arg(0) steps (docs/PROJECT-REFERENCE.md:
         // the nomad camp's escort, ECL7:17 0x9D37). The later games' pass
         // arg(0) of the clock unit arg(1) names: rounds, minutes, tens of
         // minutes, hours, days, months or years (eclvm.pas EclClock,

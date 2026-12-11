@@ -126,7 +126,7 @@ struct MenuGame
     bool plays = true;
 };
 
-// The games the startup menu offers, in release order (docs/GAMES.md); the
+// The games the startup menu offers, in release order (docs/CAMPAIGN-GUIDE.md); the
 // picker lists them under their worlds, in this order within each.
 constexpr std::array<MenuGame, 12> playable_games{
     {{opengold::GoldBoxGame::pool_of_radiance, N_("Pool of Radiance"), World::forgotten_realms},
@@ -389,7 +389,7 @@ void StartupView::game_chosen(std::int64_t chosen)
 }
 
 // The game's folder, and Pool of Radiance's: the party's portraits and
-// combat art still come from its files (docs/GAMES.md). Unlimited Adventures'
+// combat art still come from its files (docs/CAMPAIGN-GUIDE.md). Unlimited Adventures'
 // folder is the kit's, and then its design is asked.
 void StartupView::choose_folders(opengold::GoldBoxGame game, AfterFolders after)
 {

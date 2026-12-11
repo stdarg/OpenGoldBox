@@ -14,7 +14,7 @@
 #include <vector>
 
 // Ground combat in the two Buck Rogers games, Countdown to Doomsday and Matrix
-// Cubed, under their original rules (docs/games/countdown.md, "Ground
+// Cubed, under their original rules (docs/PROJECT-REFERENCE.md, "Ground
 // combat"). The combat session keeps its grid, turns and computer play; these
 // are the game-keyed rules it asks: the numbers a creature fights with, the
 // ascending attack roll, range and cover, what stops a hit, backstabs and
@@ -212,7 +212,7 @@ void apply_ground_numbers(buck_rogers::Creature &creature, const GroundNumbers &
 [[nodiscard]] bool ground_attack_hits(int natural, int attack_bonus, int modifier,
                                       int target) noexcept;
 // What the difficulty adds to the party's side's rolls, Novice +2 to Admiral
-// -3 (AttackRoll; docs/BUCK-ROGERS.md, Difficulty).
+// -3 (AttackRoll; docs/PROJECT-REFERENCE.md, Difficulty).
 enum class BuckRogersDifficulty : unsigned
 {
     novice,
@@ -265,7 +265,7 @@ struct AttackSetting
 // drawn more than one attack, struck along its own facing or one direction
 // to either side. The original's test missed one of the eight such pairs
 // (facing north, struck heading north-west); here every pair counts
-// (docs/games/countdown.md, Bugs).
+// (docs/PROJECT-REFERENCE.md, Bugs).
 [[nodiscard]] bool rear_attack(int defender_facing, int attack_direction, int attacks_drawn,
                                bool one_square) noexcept;
 // A backstab's place (cbtacts.pas IsBackstab): a weapon of range below 2,
@@ -539,7 +539,7 @@ struct MenuSituation
 // two squares from the last in every direction (cbtacts.pas
 // CombatUseJetpack), and lands on the last of them it may stand on, or stays
 // where it was. The original's rows ran from one above to three below, so
-// the lurch drifted south; here it runs two either way (docs/games/countdown.md,
+// the lurch drifted south; here it runs two either way (docs/PROJECT-REFERENCE.md,
 // Bugs).
 [[nodiscard]] rules::Cell lurch_step(rules::Cell from, RandomState &random) noexcept;
 inline constexpr int lurch_steps = 11;

@@ -1,6 +1,6 @@
 // The event kinds of an Unlimited Adventures design that offer a town's
 // services, test or bill a member, guide the party or bring an NPC along
-// (docs/games/ua.md, Events). Their menus are the kit's own words, which the
+// (docs/PROJECT-REFERENCE.md, Events). Their menus are the kit's own words, which the
 // snapshot carries as host messages for the view to translate; the
 // designer's texts are shown as written.
 #include "opengold/ua_session.h"
@@ -173,7 +173,7 @@ unsigned rated_price(unsigned price, unsigned rate)
     static constexpr std::array<unsigned, 8> divisors{100, 50, 20, 10, 5, 4, 3, 2};
     static constexpr std::array<unsigned, 8> multipliers{2, 3, 4, 5, 10, 20, 50, 100};
     // The kit reads past its table above rate 19; the highest rate stands in
-    // (docs/ORIGINAL-RULES.md, Bugs).
+    // (docs/CAMPAIGN-GUIDE.md, Bugs).
     rate = std::min(rate, 19U);
     price = std::max(price, 1U);
     if (rate == 0)
@@ -449,7 +449,7 @@ void UaSession::train_member(const EventRecord &event, ServiceEnd end, unsigned 
         choice.training["hall"] = taught;
         // A magic-user's level picks a spell, and so does a ranger's past 8
         // (the rules offer it then); the kit's ranger past 8 picked one
-        // whichever class rose (docs/ORIGINAL-RULES.md, Bugs).
+        // whichever class rose (docs/CAMPAIGN-GUIDE.md, Bugs).
         const auto rises = [&rising](std::string_view klass)
         {
             return std::ranges::find(rising, klass) != rising.end();

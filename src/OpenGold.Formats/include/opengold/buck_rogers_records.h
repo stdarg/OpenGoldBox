@@ -9,7 +9,7 @@
 #include <vector>
 
 // The records of the two Buck Rogers games, Countdown to Doomsday and Matrix
-// Cubed (docs/games/countdown.md, "Records"). Both games share every layout.
+// Cubed (docs/PROJECT-REFERENCE.md, "Records"). Both games share every layout.
 namespace opengold::buck_rogers
 {
 

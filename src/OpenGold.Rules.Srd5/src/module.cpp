@@ -2822,7 +2822,7 @@ class Module final : public RulesModule, public RestResourceRules
         case TempleService::cure_feeblemind:
             // Curse's Heal, the later games' Restoration and Treasures' Fix's
             // cure of feeblemind help no one under the SRD until their SRD
-            // versions (docs/GAMES.md, phase 9), so the check above has
+            // versions (docs/CAMPAIGN-GUIDE.md, phase 9), so the check above has
             // refused them.
             break;
         }

@@ -1,5 +1,5 @@
 // What Gateway to the Savage Frontier changed in its files, as the census reads
-// them (docs/games/gateway.md): pictures with a color header, Curse's creature
+// them (docs/PROJECT-REFERENCE.md): pictures with a color header, Curse's creature
 // record, ITEMS.1, its scripts' commands and its digitized sound effects. The
 // real files are read when Gateway's folder is found (installed_games.h).
 #include "opengold/ecl.h"

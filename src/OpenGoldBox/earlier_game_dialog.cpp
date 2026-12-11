@@ -95,7 +95,7 @@ EarlierSave saved_party(const settings::Settings &settings, const std::filesyste
 
 // The original games whose saved characters a campaign's party screen
 // offers: Curse's Add Character, From Where: Curse or Pool (its
-// AddCharacterMenu; Hillsfar's are not read, docs/DEVIATIONS.md).
+// AddCharacterMenu; Hillsfar's are not read, docs/PROJECT-REFERENCE.md).
 std::vector<GoldBoxGame> original_games_of(GoldBoxGame campaign)
 {
     if (campaign == GoldBoxGame::curse_of_the_azure_bonds)

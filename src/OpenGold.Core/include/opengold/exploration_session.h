@@ -15,7 +15,7 @@ namespace opengold
 {
 
 // What the game's exploration view asks of the adventure it plays
-// (docs/games/ua.md, The seam): a DAX game's campaign
+// (docs/PROJECT-REFERENCE.md, The seam): a DAX game's campaign
 // (DaxExplorationSession) or a design made with Unlimited Adventures' kit
 // (ua::UaSession). Both speak through the same snapshot, commands, answers
 // and fights. What only a DAX campaign has (shops, treasure piles, its

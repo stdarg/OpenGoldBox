@@ -1,4 +1,4 @@
-// The Slums set encounters' creatures (docs/audits/cluebook-check.md): the
+// The Slums set encounters' creatures (docs/PROJECT-REFERENCE.md): the
 // Hobgoblin Warrior's poisoned arrows, the Ogre, the Troll's three Rends and
 // Regeneration, and the level-3 magic-user; Podol Plaza's buccaneer; and the
 // Cadorna Textile House's scorpions and Wight, and Sunlight Sensitivity; and
@@ -884,7 +884,7 @@ void knight_parries()
                                   {2, "fencer", "Hero", Side::party, {2, 1}}}},
                                 seed);
         // Tyranthraxus's guards have the SRD Knight's own Hit Points, not the
-        // original's 87 (docs/DEVIATIONS.md).
+        // original's 87 (docs/PROJECT-REFERENCE.md).
         check(unit(*c, 1).max_hit_points == 52, "A castle knight has 52 Hit Points");
         turn_of(*c, 2);
         check(submit(*c, "melee", 2, 1), "The fencer attacks the knight");

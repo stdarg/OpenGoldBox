@@ -15,7 +15,7 @@ namespace settings
 class Settings;
 } // namespace settings
 
-// The questions that settle the folders a game plays from (docs/TECH.md,
+// The questions that settle the folders a game plays from (docs/PROJECT-REFERENCE.md,
 // "Finding the games' folders"): a folder the search found, shown for the
 // player to confirm, else the folder dialog, and an Unlimited Adventures
 // design. Startup asks them before a game starts, and the game before it loads
@@ -44,7 +44,7 @@ class GameFolderQuestions : public godot::Node
     using Outcome = std::function<void()>;
     // Asks for the request's game's folder and, unless the player chose it,
     // Pool of Radiance's (the party's portraits and combat art come from its
-    // files, docs/GAMES.md), then its design; calls ready once every answer is
+    // files, docs/CAMPAIGN-GUIDE.md), then its design; calls ready once every answer is
     // known, or back when the player closes a question.
     void ask(Request request, Outcome ready, Outcome back);
     // Whether one of the questions is on screen.

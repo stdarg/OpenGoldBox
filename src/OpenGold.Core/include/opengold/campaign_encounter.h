@@ -172,7 +172,7 @@ void apply_difficulty(CampaignEncounter &encounter, Difficulty difficulty, unsig
 void apply_original_difficulty(CampaignEncounter &encounter, Difficulty difficulty,
                                GoldBoxGame game);
 // The same for the setting, Novice included. The Buck Rogers games play it
-// as their own levels (docs/BUCK-ROGERS.md, Difficulty): the monsters' Hit
+// as their own levels (docs/PROJECT-REFERENCE.md, Difficulty): the monsters' Hit
 // Points by their LOAD MONSTER, Admiral's twice them, and the party's side's
 // to-hit, Novice +2 to Admiral -3; the monsters' to-hit and Armor Class are
 // the table's, Novice's Easy's. Any other game plays Novice as Easy.

@@ -1,4 +1,4 @@
-// The Buck Rogers games' pages of the creation screen (docs/CHARACTER-CREATION.md,
+// The Buck Rogers games' pages of the creation screen (docs/PROJECT-REFERENCE.md,
 // "The Buck Rogers games"): the same screen and creator as every game's, with
 // the pages where these games' rules differ. The character is its record
 // (opengold/buck_rogers_creation.h); every number shown comes from the rules.

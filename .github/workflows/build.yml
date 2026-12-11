@@ -1,7 +1,7 @@
 # Builds the packages for players on Windows, macOS and Linux and runs every
 # test that does not need the original game files (those skip themselves).
 # A version tag v<version> also attaches the packages to that tag's GitHub
-# release, as a draft when there is none yet. See docs/BUILD.md, "GitHub Actions".
+# release, as a draft when there is none yet. See docs/PROJECT-REFERENCE.md, "GitHub Actions".
 name: Build
 
 on:

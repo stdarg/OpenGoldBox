@@ -24,7 +24,7 @@
 #include <vector>
 
 // Playing an adventure made with Unlimited Adventures' construction kit
-// (docs/games/ua.md, Playing a design). A design is not a DAX campaign: its
+// (docs/PROJECT-REFERENCE.md, Playing a design). A design is not a DAX campaign: its
 // areas hold the kit's own event records, not scripts, so it has a session of
 // its own beside the DAX games' RolfTourSession. It speaks the same language
 // to the view (ExplorationSession): the same TourSnapshot (where the party stands, what is said,
@@ -86,7 +86,7 @@ struct DesignArea
 
     [[nodiscard]] bool overland() const noexcept
     {
-        // Areas 1 to 4 are the overland maps (docs/games/ua.md).
+        // Areas 1 to 4 are the overland maps (docs/PROJECT-REFERENCE.md).
         return number <= 4;
     }
 };
@@ -180,7 +180,7 @@ class UaSession final : public ExplorationSession
     [[nodiscard]] static UaSession resume(DesignFiles files, std::string_view state);
 
     // The first line of a saved state, naming its layout, which the save
-    // version covers (docs/SAVES.md): a new tag needs a new save version.
+    // version covers (docs/CAMPAIGN-GUIDE.md): a new tag needs a new save version.
     static constexpr std::string_view saved_state_format = "UA-STATE 4";
     // What a saved game keeps of the design's play: the area and pose, the
     // quest flags, the events done, the clock, the vault and the tithe. A game

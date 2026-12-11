@@ -53,7 +53,7 @@ struct PhlanResources
     std::map<unsigned, std::vector<Equipment>> treasure;
     // The 256-color engine's item definitions (ITEM0), by number from 1, which
     // its TREASURE and STORE name; and each of its stores' definitions, as
-    // its program lists them (docs/games/darkness.md, Shops and treasure).
+    // its program lists them (docs/PROJECT-REFERENCE.md, Shops and treasure).
     std::map<unsigned, Equipment> item_definitions;
     std::vector<std::vector<std::uint8_t>> stores;
 
@@ -152,7 +152,7 @@ struct PhlanResources
     // On the town only: the Buck Rogers games' creatures as LOAD MONSTER and
     // ADD NPC take them (MON0CHA's records with MON0ITM's items of the same
     // number), the item templates TREASURE and SHOP copy (ITEM0, template n
-    // at [n - 1]) and ITEMS' rows (docs/games/countdown.md, "The census").
+    // at [n - 1]) and ITEMS' rows (docs/PROJECT-REFERENCE.md, "The census").
     struct BuckRogersCreature
     {
         buck_rogers::Creature creature;

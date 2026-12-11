@@ -1,6 +1,6 @@
 // Writes combat saves for the play-test of targeted and aimed actions
 // (tests/playtest_actions.gd), and checks each scenario offers the action it
-// exercises. See docs/COMBAT-DEMO.md.
+// exercises. See docs/PROJECT-REFERENCE.md.
 #include "opengold/campaign_party.h"
 #include "opengold/character.h"
 #include "opengold/srd5.h"

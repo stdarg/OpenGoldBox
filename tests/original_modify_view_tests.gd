@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Modify Character on the real screens under the original rules
-# (docs/ORIGINAL-RULES.md, Modify Character): a character made page by page
+# (docs/CAMPAIGN-GUIDE.md, Modify Character): a character made page by page
 # joins the party, and the party screen's Modify character changes its scores
 # and Hit Points by the keyboard and the mouse, within its limits; Escape
 # leaves it as it was, Enter keeps the changes. From Curse on the name changes

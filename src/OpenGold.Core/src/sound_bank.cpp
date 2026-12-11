@@ -66,7 +66,7 @@ SoundBank SoundBank::load(const std::filesystem::path &game_directory, GoldBoxGa
         return SoundBank(load_sound_effects(game_directory, game));
     }
     // Pools of Darkness and Treasures load ZOUNDS.DAX's records 1 to 11 as
-    // they start; their sound n plays record n - 1 (docs/games/later-sound.md).
+    // they start; their sound n plays record n - 1 (docs/PROJECT-REFERENCE.md).
     const auto archive = decode_dax_archive(read_game_archive(game_directory, "ZOUNDS.DAX"));
     if (!archive)
     {

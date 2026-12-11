@@ -1,4 +1,4 @@
-// The later games' music and digitized sounds (docs/games/later-sound.md):
+// The later games' music and digitized sounds (docs/PROJECT-REFERENCE.md):
 // the music driver's banks of instruments and songs, the driver program beside
 // them, and Pools of Darkness' and Treasures of the Savage Frontier's sound
 // effects. The real files are read of each of those games whose folder is

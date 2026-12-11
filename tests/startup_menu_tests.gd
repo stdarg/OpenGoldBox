@@ -111,7 +111,7 @@ func check_options_layout(options: Control) -> void:
 	root.size = original_size
 	await settle()
 
-# The new game's first question (docs/ORIGINAL-RULES.md): the rules it plays
+# The new game's first question (docs/CAMPAIGN-GUIDE.md): the rules it plays
 # by, the SRD's offered first for now; Begin starts the game with them.
 func answer_rules(original := false) -> void:
 	await settle()
@@ -707,7 +707,7 @@ func check_dark_queen() -> void:
 
 # Combat speed, the original's game speed, goes from 0 to 9 and starts at its
 # 1; Always show the position starts Off, as the original hides it. Each
-# choice is saved in the settings at once (docs/CONFIGURATION.md).
+# choice is saved in the settings at once (docs/CAMPAIGN-GUIDE.md).
 func check_speed_and_position(gameplay: Control) -> void:
 	var speed: Range = gameplay.get_node("Choices/CombatSpeed")
 	require(speed.visible and speed.min_value == 0 and speed.max_value == 9 and speed.value == 1,
@@ -729,7 +729,7 @@ func check_speed_and_position(gameplay: Control) -> void:
 	shown.item_selected.emit(1)
 	await settle()
 
-# Secret's mines (docs/CONFIGURATION.md): Off by default, as the original's
+# Secret's mines (docs/CAMPAIGN-GUIDE.md): Off by default, as the original's
 # mines turn dangerous again after the mayor's thanks; On is saved under
 # Secret's folder.
 func check_secret_mines(gameplay: Control) -> void:
@@ -744,7 +744,7 @@ func check_secret_mines(gameplay: Control) -> void:
 		require(config.get_value("mines_stay_safe", "SECRET", "") == ("on" if choice == 0 else "off"),
 			"Secret's mines is saved under Secret's folder")
 
-# Gateway's ghouls and stone golem (docs/CONFIGURATION.md): Off by default,
+# Gateway's ghouls and stone golem (docs/CAMPAIGN-GUIDE.md): Off by default,
 # as its original's ghouls paralyze elves and any magic weapon harms its
 # golem; each choice is saved under Gateway's folder.
 func check_gateway_options(gameplay: Control) -> void:
@@ -771,7 +771,7 @@ func check_vaults(gameplay: Control) -> void:
 # (a folder that is not a design refused), no title, its default party offered, the
 # original rules only, then a fighter made under the kit's rules plays the
 # design's start: its welcome, the 3D view drawn, and a step.
-# The ship-combat and solar-map options and Original movement (docs/CONFIGURATION.md) show while a Buck Rogers
+# The ship-combat and solar-map options and Original movement (docs/CAMPAIGN-GUIDE.md) show while a Buck Rogers
 # game is the game, each at its default, and each choice is saved under that
 # game's folder. The games' buttons wait until they play, so the check
 # presses them as the startup menu will.
@@ -875,7 +875,7 @@ func check_buck_rogers() -> void:
 	quit(0)
 
 # The in-game Options' Party area spells under the original rules
-# (docs/CONFIGURATION.md, [party_spell_ai]): the five limits at their
+# (docs/CAMPAIGN-GUIDE.md, [party_spell_ai]): the five limits at their
 # defaults, each saved as it changes, shown again as Options reopen, and put
 # back. Options are open as it starts and as it ends.
 func check_party_spell_limits(gameplay: Control) -> void:
@@ -1012,7 +1012,7 @@ func check_ua() -> void:
 		await process_frame
 		root.get_texture().get_image().save_png(captures.path_join("ua-exploration.png"))
 	# Saved here, back on the startup menu, and continued: the design goes on
-	# where it was saved (docs/games/ua.md, Saving and loading a game).
+	# where it was saved (docs/PROJECT-REFERENCE.md, Saving and loading a game).
 	var north_view: PackedByteArray = (town.tour_visuals()["wall_image"] as Image).get_data()
 	await press("CampaignTown/%Menu")
 	# The in-game Options: a design plays the Difficulty as Design difficulty
@@ -1033,7 +1033,7 @@ func check_ua() -> void:
 	require(config.get_value("design_difficulty", "UA", "") == "design",
 		"The design's own difficulty is saved for Unlimited Adventures")
 	await check_party_spell_limits(gameplay)
-	# The Ring of Wizardry's spells (docs/CONFIGURATION.md, ring_spells), shown
+	# The Ring of Wizardry's spells (docs/CAMPAIGN-GUIDE.md, ring_spells), shown
 	# under the original rules: On by default, a choice saved under the game.
 	var ring: OptionButton = current_scene.get_node("GameMenu/Options/Gameplay/Scroll/Page/Choices/RingSpells")
 	require(ring.is_visible_in_tree() and ring.selected == 0, "The Ring of Wizardry's spells are forgotten by default")
@@ -1043,7 +1043,7 @@ func check_ua() -> void:
 	require(config.get_value("ring_spells", "UA", "") == "off", "Keeping the ring's spells is saved")
 	ring.select(0)
 	ring.item_selected.emit(0)
-	# Curse's Training after the win (docs/CONFIGURATION.md, win_training):
+	# Curse's Training after the win (docs/CAMPAIGN-GUIDE.md, win_training):
 	# shown under the original rules, On by default, a choice saved for Curse.
 	var training: OptionButton = current_scene.get_node("GameMenu/Options/Gameplay/Scroll/Page/Choices/CurseWinTraining")
 	require(training.is_visible_in_tree() and training.selected == 0, "Curse's win opens its training by default")
@@ -1053,7 +1053,7 @@ func check_ua() -> void:
 	require(config.get_value("win_training", "CURSE", "") == "off", "Skipping the win's training is saved")
 	training.select(0)
 	training.item_selected.emit(0)
-	# The step times (docs/CONFIGURATION.md, step_time): the original's minute,
+	# The step times (docs/CAMPAIGN-GUIDE.md, step_time): the original's minute,
 	# ten searching, by default, marked as the original's; a choice is saved
 	# under the game.
 	var step_time: OptionButton = current_scene.get_node("GameMenu/Options/Gameplay/Scroll/Page/Choices/StepTime")

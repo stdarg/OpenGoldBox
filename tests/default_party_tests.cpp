@@ -1,5 +1,5 @@
 // Play with Default Party: each game's own default party
-// (data/default_parties, docs/DEFAULT-PARTIES.md), made by the game's creation
+// (data/default_parties, docs/PROJECT-REFERENCE.md), made by the game's creation
 // rules under the original rules and under the SRD. The original rules read
 // the game's files, each game's folder found by its files
 // (installed_games.h); a game whose files are not here is skipped. The SRD parties need no game

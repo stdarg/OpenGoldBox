@@ -87,7 +87,7 @@ class StartupView : public godot::Control
     std::unique_ptr<opengold::por::SoundPlayer> title_sound_;
     void open_character_creation();
     // The new game's first question: its rules, then under the original rules
-    // its aging (docs/ORIGINAL-RULES.md). --rules=srd or --rules=original
+    // its aging (docs/CAMPAIGN-GUIDE.md). --rules=srd or --rules=original
     // answers it for a check.
     void ask_rules();
     void show_rules_notes(std::int64_t);
@@ -127,7 +127,7 @@ class StartupView : public godot::Control
     bool options_from_game_{};
     void exit_to_desktop();
     // The game's folders, and an Unlimited Adventures game's design
-    // (docs/games/ua.md, From the startup menu), asked by the FolderQuestions.
+    // (docs/PROJECT-REFERENCE.md, From the startup menu), asked by the FolderQuestions.
     void choose_folders(opengold::GoldBoxGame game, AfterFolders after);
     void folders_ready();
     void cancel_folders();

@@ -10,7 +10,7 @@
 #include <vector>
 
 // A game's title pictures (TITLE.DAX), shown as its original shows them when
-// it starts (its Intro unit), before its menu (docs/GAMES.md). Pools of
+// it starts (its Intro unit), before its menu (docs/CAMPAIGN-GUIDE.md). Pools of
 // Darkness plays its opening film (INTRO) before them.
 namespace opengold
 {

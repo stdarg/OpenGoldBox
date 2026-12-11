@@ -1,6 +1,6 @@
 // The records Pools of Darkness and Treasures of the Savage Frontier share:
 // their scripts, 510-byte creatures, 17-byte items and headerless item types
-// (docs/games/darkness.md, docs/games/treasure.md). The census of the real
+// (docs/PROJECT-REFERENCE.md, docs/PROJECT-REFERENCE.md). The census of the real
 // files runs in tests/game_census.cmake.
 #include "opengold/ecl.h"
 #include "opengold/formats.h"
@@ -226,7 +226,7 @@ std::vector<opengold::DaxRecord> archive(const std::filesystem::path &path)
     return std::move(decoded.records);
 }
 
-// The real files, when the developer has them (installed_games.h, docs/TECH.md).
+// The real files, when the developer has them (installed_games.h, docs/PROJECT-REFERENCE.md).
 std::optional<std::filesystem::path> files_of(GoldBoxGame game)
 {
     const auto folder = opengold::test::installed_game_folder(game);

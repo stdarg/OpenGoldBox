@@ -202,7 +202,7 @@ The [tool README](README.md) gives the full
 description-editing and creation steps, export behavior, and headless checks
 (`--creator-check`, `--reference-check`, `--usage-check`, and `--export-used`).
 
-[Historical decisions and verification](../../docs/DOCUMENTATION-HISTORY.md#wall-art-walkthrough).
+[Historical decisions and verification](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/docs/DOCUMENTATION-HISTORY.md#wall-art-walkthrough).
 
 
 <a id="wall-art-walkthrough"></a>
@@ -380,3 +380,288 @@ game's `new-art-pack/walls` contains only new art and each set's manifest.
 
 For developer details and optional headless checks, see the
 [Replacement Art Creator README](README.md).
+
+## Consolidated topics
+
+- [Full HD splash generation prompts](#art-opengoldboxscreensfullhd-prompts)
+- [Reference-style splash lettering](#art-opengoldboxscreenslettering-prompts)
+- [OpenGoldBox splash artwork provenance](#art-opengoldboxscreensprovenance)
+- [Spanish splash lettering](#art-opengoldboxscreensspanish-prompts)
+- [OpenGold screen review assets](#art-opengoldscreensprovenance)
+- [OpenGoldBox new art](#new-art-pack-readme)
+- [New close-up animations](#new-art-pack-closeups-readme)
+- [New wall art](#new-art-pack-walls-readme)
+
+
+<a id="art-opengoldboxscreensfullhd-prompts"></a>
+## Full HD splash generation prompts
+
+Built-in image generation was used. The final background is derived from the
+fresh engine composition below by removing its lettering. Both runtime screens
+share that single resulting PNG; their text is rendered separately in Godot.
+The requested canvas was 1920 x 1080; actual generated dimensions were
+1672 x 941. No local resampling, cropping, or warping was applied to the source.
+
+<a id="art-opengoldboxscreensfullhd-prompts-fresh-composition-prompt"></a>
+### Fresh composition prompt
+
+Generate a NEW original production game splash screen. Mandatory output canvas: exactly 1920 pixels wide by 1080 pixels high (Full HD 16:9 landscape). Compose the scene natively for this canvas. High-detail painterly fantasy illustration: an ancient dark stone dungeon wall, a burning iron torch and burgundy red banner with muted gold sun emblem on the left, an ominous dragon-shaped shadow across the upper right wall, luminous blue water along the bottom with dark foreground rocks. Warm amber lighting on the left contrasts with cool deep blue lighting on the right. Centered large elegant beveled gold classical serif main title exactly 'OpenGoldBox' on one line around 40 percent height. Centered warm ivory serif subtitle below on two balanced lines exactly 'An open-source role-playing game engine for Gold Box games.' Typography clean, correctly spelled, sharply legible at Full HD. Comfortable margins around the title and subtitle, natural proportions for every object and every letter. Art fills the entire 1920x1080 canvas, no border, no frame, no interface buttons, no extra lettering. Recreate the established atmospheric stone-wall/torch/dragon-shadow/blue-pool visual direction as a fresh composition for 1920x1080.
+
+<a id="art-opengoldboxscreensfullhd-prompts-shared-text-free-background-prompt"></a>
+### Shared text-free background prompt
+
+Remove ALL lettering from this image and reconstruct the stone wall naturally behind every letter. Remove the large OpenGoldBox title and the full two-line subtitle. Preserve the entire rest of this background composition: the torch and banner on the left, stone walls, dragon shadow, arched doorway at right, water and rocks, skull and props, warm/cool lighting. Output ONE text-free static background for two game splash screens that will share this exact same file. Do not add anything new, especially no text, lettering, logos, symbols or UI elements. Keep the natural proportions and wide landscape composition. Target canvas 1920x1080 if supported; do not warp the scene.
+
+<a id="art-opengoldboxscreensfullhd-prompts-generator-outputs"></a>
+### Generator outputs
+
+- Fresh composition: `exec-52862522-513a-404d-b0f1-72f065da9186.png`.
+- Final shared background: `exec-eee56565-7e71-414c-85ef-33195362b517.png`,
+  copied unchanged to `art/OpenGoldBoxSplashBackground.png`.
+- Both outputs were saved under the built-in tool session
+  `01a0a759-0ed9-7300-a3ee-61d2e1fa4d28`.
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/art/OpenGoldBoxScreens.fullhd-prompts.md).
+
+<a id="art-opengoldboxscreenslettering-prompts"></a>
+## Reference-style splash lettering
+
+Generated with the built-in image generation tool on 2026-09-15.
+Reference: `C:/Users/imper/.codex/generated_images/01a0a759-0ed9-7300-a3ee-61d2e1fa4d28/exec-ea5a6b9d-cb6e-4113-b9c6-366dda33d13c.png`.
+The shared background is unchanged. Both overlays are 1672 x 941 RGBA PNGs
+with genuine transparency, copied unmodified into `art/` and proportionally
+rendered by Godot. The 1920 x 1080 screen previews are game captures.
+
+<a id="art-opengoldboxscreenslettering-prompts-engine-prompt"></a>
+### Engine prompt
+
+Create a transparent PNG lettering overlay from the attached reference for the OpenGoldBox engine splash. Match its typography extremely closely: elegant classical Roman serif with small-cap proportions, large polished textured metallic gold letters, bright beveled rims, dark extruded edges and restrained soft black shadow; slender warm ivory serif supporting text, NOT bold. Preserve exact text: 'OpenGoldBox' and 'An open-source role-playing game engine for Gold Box games.' Use the SAME relative lettering position, sizes and line breaks as the reference: title centered across roughly x16%-84%, y34%-48%; subtitle centered at y51%-62%, two lines 'An open-source role-playing game' / 'engine for Gold Box games.'. Canvas 1920x1080 landscape, or same wide aspect as reference. ALL background must be genuinely TRANSPARENT alpha=0: no wall, water, torch, banner, dragon, rectangle, checkerboard, or any scenery. Only the gold title and ivory subtitle with their local soft shadows remain visible. Everything around and between the letters must be transparent. This overlay will sit atop an existing background. Do not include extra text or objects.
+
+<a id="art-opengoldboxscreenslettering-prompts-game-prompt"></a>
+### Game prompt
+
+Create a genuinely TRANSPARENT PNG lettering overlay for a Pool of Radiance splash, using the attached OpenGoldBox title as the exact typography style reference. Match the reference elegant classical Roman serif with small-cap proportions, polished textured metallic GOLD faces, luminous beveled rims, dark extruded edges and restrained soft black shadow. Supporting text must be slender warm IVORY serif like the reference, NOT bold. Wide 1920x1080 landscape canvas, or same wide aspect as reference. Centered title on two lines exactly 'POOL OF' then 'RADIANCE', around x23%-77%, y21%-50%, very large gold lettering. Centered ivory subtitle at y54%-60% exactly 'An unofficial adaptation powered by OpenGoldBox'. Centered small but legible ivory footer around y79%-83% exactly 'Not affiliated with or endorsed by Wizards of the Coast.' All text with comfortable margins. Everything except letters and their local soft shadows must be transparent alpha=0, including spaces and counters inside letters. NO backdrop, no stone, no scenery, no water, no torch, no dragon, no checkerboard, no colored rectangle. This is only a typography overlay to place on an existing shared background. Output a transparent PNG.
+
+<a id="art-opengoldboxscreenslettering-prompts-outputs"></a>
+### Outputs
+
+- `exec-20146514-183f-4897-af00-77a2a9343488.png` -> `art/OpenGoldBoxEngineLettering.png`.
+- `exec-7a898be4-689e-47d7-8d88-bd7e1882b987.png` -> `art/OpenGoldBoxGameLettering.png`.
+- Both generated files are in session `01a0a759-0ed9-7300-a3ee-61d2e1fa4d28`.
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/art/OpenGoldBoxScreens.lettering-prompts.md).
+
+<a id="art-opengoldboxscreensprovenance"></a>
+## OpenGoldBox splash artwork provenance
+
+<a id="art-opengoldboxscreensprovenance-current-game-presentation---2026-09-15"></a>
+### Current game presentation - 2026-09-15
+
+The game targets **1920 x 1080**. Both splash screens use exactly the same
+`OpenGoldBoxSplashBackground.png` texture, loaded once by `StartupView`.
+Only the transparent lettering overlay changes when the user advances. This guarantees
+pixel-identical background rendering without independent AI variations.
+
+- `OpenGoldBoxSplashBackground.png`: the shared, text-free background, generated
+  with the built-in image tool. Actual source dimensions: 1672 x 941. The tool
+  did not produce the requested 1920 x 1080 raster. This file is unmodified;
+  Godot fits it uniformly to the display, preserving natural proportions.
+- `OpenGoldBoxSplash.png`: 1920 x 1080 capture of the final engine screen.
+- `OpenGoldBoxPoolOfRadiance.png`: 1920 x 1080 capture of the final game screen.
+  These two files are review snapshots. Runtime uses the shared background
+  and transparent lettering overlays, not separate screen textures.
+
+The engine screen reads "OpenGoldBox" and "An open-source role-playing game
+engine for Gold Box games." The game screen reads "POOL OF RADIANCE",
+"An unofficial adaptation powered by OpenGoldBox", and "Not affiliated with
+or endorsed by Wizards of the Coast."
+
+Typography uses generated transparent overlays, matching the user's reference
+`exec-ea5a6b9d-cb6e-4113-b9c6-366dda33d13c.png`: textured metallic gold,
+beveled rims and dark shadows, with slender ivory supporting text.
+`OpenGoldBoxEngineLettering.png` and `OpenGoldBoxGameLettering.png` are both
+1672 x 941 RGBA PNGs, copied unchanged from the built-in generator. Godot
+fits them proportionally with comfortable margins over the existing backdrop.
+No system fonts or local image resampling are used.
+See [lettering prompts](README.md#art-opengoldboxscreenslettering-prompts) for the exact
+prompts and source filenames.
+
+Spanish uses separate `.es.png` lettering overlays and the same unchanged
+background. The approved Spanish game title is **Estanque de Resplandor**.
+See [Spanish prompts and hashes](README.md#art-opengoldboxscreensspanish-prompts) and
+[localization architecture](../../docs/PROJECT-REFERENCE.md#docs-localization).
+
+See [generation prompts](README.md#art-opengoldboxscreensfullhd-prompts) for the exact
+fresh composition and text-removal prompts. The design continues the earlier
+user-supplied `art/TitleScreen.png` direction: stone wall, left torch and red
+banner, dragon shadow, blue water, and warm/cool lighting.
+
+The earlier independently generated full-screen images were superseded to meet
+the user's requirement that only the text change between screens. The rendered
+startup check hides the text and compares the entire background pixel buffer
+across both screens.
+
+The five runtime PNGs are tracked in the repository. The build copies the
+shared backdrop and lettering overlays into the game package. Background rights and
+trademark clearance have not been independently verified; provenance is not
+legal clearance.
+
+`OpenGoldBoxIcon.png`, the app icon, is the dragon-shadow corner of
+`OpenGoldBoxSplashBackground.png` cropped to a square, enlarged to 824 x 824 and
+given rounded corners on a transparent 1024 x 1024 canvas, the margin macOS
+expects. It carries the same unverified rights status as the background.
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/art/OpenGoldBoxScreens.provenance.md).
+
+<a id="art-opengoldboxscreensspanish-prompts"></a>
+## Spanish splash lettering
+
+Generated with the built-in imagegen tool on 2026-09-15. The edit targets were
+the approved English transparent overlays. Both selected PNGs are 1672 × 941
+RGBA, copied unchanged into `art/`; no local image processing or warping was
+performed. Corner alpha is zero. The background was not regenerated or edited.
+
+<a id="art-opengoldboxscreensspanish-prompts-engine-overlay"></a>
+### Engine overlay
+
+Target: `art/OpenGoldBoxEngineLettering.png`
+
+Prompt:
+
+> Edit this transparent lettering overlay for the Spanish localization of the same game. Preserve the exact approved large beveled luminous gold Roman serif OpenGoldBox logo, its proportions, and composition. Replace only the ivory subtitle with this exact Spanish text on two centered lines: 'Un motor de código abierto para juegos de rol' and 'de la serie Gold Box.' Preserve the thin ivory serif style and modest dark local letter shadows. Background must be genuinely transparent alpha, no black rectangle, no checkerboard baked in, no scenery. This is lettering ONLY to overlay on a separate shared background. Match source canvas aspect ratio 16:9 and generous transparent margins; do not stretch or warp the lettering. Deliver transparent PNG.
+
+Generated source: `C:/Users/imper/.codex/generated_images/01a0a759-0ed9-7300-a3ee-61d2e1fa4d28/exec-3fcc93fe-3796-4bf2-9dde-5d806e807b38.png`
+
+Selected asset: `art/OpenGoldBoxEngineLettering.es.png`
+
+SHA-256: `4ab5a0cae80161739f99cd59c8fc41b0b61676a7748e41d730e918fd0f24f5bd`
+
+<a id="art-opengoldboxscreensspanish-prompts-game-overlay"></a>
+### Game overlay
+
+Target: `art/OpenGoldBoxGameLettering.png`
+
+The user explicitly selected **Estanque de Resplandor** for the Spanish title.
+
+Prompt:
+
+> Create the Spanish-localized version of this transparent gold game-title lettering overlay. The new exact title must be 'ESTANQUE DE' on first line and 'RESPLANDOR' on second line, in the same magnificent beveled metallic gold Roman serif style. Keep roughly the same central composition and generous margins, fit the longer letters naturally without warping or stretching. Exact ivory thin-serif subtitle below: 'Una adaptación no oficial creada con OpenGoldBox'. Exact smaller ivory disclaimer below: 'Sin afiliación ni respaldo de Wizards of the Coast.' Output LETTERING ONLY on genuinely transparent alpha background, no black rectangle or baked checkerboard, no scenery. Keep letter-local modest dark shadows, 16:9 canvas, fully visible lettering within margins. The separate unchanged shared background is supplied at runtime. Transparent PNG.
+
+Generated source: `C:/Users/imper/.codex/generated_images/01a0a759-0ed9-7300-a3ee-61d2e1fa4d28/exec-7d7df4e3-0414-4129-a3cf-9d078859e6c8.png`
+
+Selected asset: `art/OpenGoldBoxGameLettering.es.png`
+
+SHA-256: `d34542584f4556b44aa02e71661148ad72134b4bd11df5005561eadd15e18afb`
+
+<a id="art-opengoldboxscreensspanish-prompts-shared-backdrop"></a>
+### Shared backdrop
+
+`art/OpenGoldBoxSplashBackground.png` remains byte-for-byte unchanged.
+SHA-256: `70a9ad488839fb4b6633caf08d44df15ec19bfaf6c0aa227aa39e24fe70b6b54`.
+The game fits it uniformly to the viewport and never swaps it when advancing
+between splash screens. Text fades change the lettering alpha only.
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/art/OpenGoldBoxScreens.spanish-prompts.md).
+
+<a id="art-opengoldscreensprovenance"></a>
+## OpenGold screen review assets
+
+These two static review images were generated with the built-in image generation
+tool from user-supplied `art/TitleScreen.png`. They are not integrated into the game.
+The user explicitly requested matching screens with that image's background.
+The original files are unchanged.
+
+- `OpenGoldSplash.png`: single-line OpenGold lettering.
+- `OpenGoldTitle.png`: larger, stacked OPEN / GOLD lettering.
+
+The source background's authorship and distribution rights have not been verified.
+Removing franchise branding does not establish clearance for the retained artwork.
+AI editing preserved the composition but introduced small texture differences.
+
+<a id="art-opengoldscreensprovenance-prompts"></a>
+### Prompts
+
+<a id="art-opengoldscreensprovenance-splash"></a>
+#### Splash
+
+Edit the supplied TitleScreen.png into an OpenGold opening splash screen. Preserve the exact existing background composition, stone wall, red banner, torch on left, dragon shadow on upper right, blue water and rocks, lighting, colors and wide 16:9 framing. Remove ALL existing lettering, title, subtitles, trademark symbols and their shadows, reconstructing matching stone behind them. Add only the exact text "OPENGOLD" in elegant readable gold beveled classical serif capitals, a restrained single line centered horizontally at 43% height, about 44% of image width. No subtitle, no other words, no logos, no buttons, no copyright notices, no border. This is the first of two matching screens. Keep the background as unchanged as possible. Produce a single full-screen landscape image, not a contact sheet.
+
+<a id="art-opengoldscreensprovenance-title"></a>
+#### Title
+
+Edit the supplied OpenGold splash into its matching main title screen. Preserve the background precisely: same stone wall, red banner, left torch, dragon shadow upper right, blue water, rocks, camera, framing and lighting. Change ONLY the title lettering area: replace current single-line OpenGold lettering with the exact two-line text "OPEN" then "GOLD", centered horizontally, in the same gold beveled classical serif style, grand and large but with comfortable margins. Text block occupies roughly x=27% to 72%, y=25% to 61%. Reconstruct stone wherever previous letters are removed. No other words, no franchise or publisher branding, no symbols, no subtitle, no buttons, no border. Single full-screen 16:9 image, not a contact sheet. The two screens must visibly share the same background.
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/art/OpenGoldScreens.provenance.md).
+
+<a id="new-art-pack-readme"></a>
+## OpenGoldBox new art
+
+The optional new art for OpenGoldBox, downloaded apart from the game. Choose
+this folder in the game's Options (Interface, **New art folder**); the game
+then shows its walls, close-ups, monster figures and portraits in place of the
+original game's, as the Options screen's art settings say. Without it, or for
+any piece that cannot be loaded, the game shows the original art (the log names
+a file it could not load).
+
+- `new-art-pack.json`: what this folder is (`format`) and its `version`.
+- `walls/`: the 3D view's wall pieces, one folder per original appearance.
+- `closeups/`: animated close-ups drawn from the original's descriptions.
+- `missiles/`: missiles in a fight, such as `boulder.png`.
+- `monsters/`: each exported creature's weapon-set poses, in the folder named
+  like its `data/monsters` record (`monsters/mon2cha_dax_4/<set>/ready.png`).
+  The creature's name, gear and size stay with the game in `data/monsters`.
+- `portraits/`: the characters' portraits (`portraits.json` lists them),
+  `NPCs/` for the characters a script brings in, and `shops/` for the
+  shopkeepers and temple priests.
+
+The developer tools publish here.
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/new-art-pack/README.md).
+
+<a id="new-art-pack-closeups-readme"></a>
+## New close-up animations
+
+The game plays these in the 3D view in place of the original's animated
+close-ups (`PIC1.DAX` to `PIC8.DAX`): the monster that has come up to the party,
+or a picture a script shows. Each was drawn only from the written description in
+the Combat Sprite Catalog's **Close-ups** tab, never from the original picture.
+
+Each folder is one original record, named after its archive and record:
+`pic2_dax_4` is `PIC2.DAX` record 4. It holds `frame_0.png`, `frame_1.png` and
+so on, one 352 × 422 PNG for each frame the original holds on screen, in order:
+the 3D view's 5:6 shape, so the game shows it without stretching.
+The new frames keep the original's timing. A close-up with no folder, or one
+whose folder is incomplete, shows the original; for an incomplete folder the
+game's log names the file it could not use.
+
+Do not edit this folder by hand. The catalog's **Export to game** writes it from
+`dev_tools/combat_sprite_catalog/closeups/art`; see
+[the catalog's guide](../combat_sprite_catalog/README.md#close-ups).
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/new-art-pack/closeups/README.md).
+
+<a id="new-art-pack-walls-readme"></a>
+## New wall art
+
+The game's first-person view shows these sets in place of the original wall
+appearances. Each folder is one original appearance, named after its key with
+`.` and `:` written as `_`: `WALLDEF1_DAX_1_4` is appearance 4 of
+`WALLDEF1.DAX` record 1. A folder holds ten PNGs, each four times the original
+piece's size: `far_front`, `far_left`, `far_right`, `middle_front`,
+`middle_left`, `middle_right`, `near_front`, `near_left`, `near_right`, and
+`far_extension`. Its `manifest.json` records the brief the set was made from.
+
+An appearance without a folder keeps its original art from the player's game
+files, enlarged four times. With 3D view art set to Original (Options,
+Interface) every wall shows its original art. A folder the game cannot use,
+such as one with a missing or unreadable piece or a piece of the wrong size,
+is left out: that appearance shows its original art, and the game's log names
+the file. The other folders load as usual.
+
+The [Replacement Art Creator](README.md)
+writes these folders with **Export to game**, and the
+[Tile Art Viewer](../tile_art_viewer/README.md) shows them as
+the game does. Every image here is new art; none is copied from the original
+game.
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/new-art-pack/walls/README.md).

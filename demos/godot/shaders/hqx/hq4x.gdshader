@@ -23,7 +23,7 @@ shader_type canvas_item;
 */
 render_mode unshaded;
 
-// Godot adaptation of CrossVR's HQ4x shader; see README.md and COPYING.
+// Godot adaptation of CrossVR's HQ4x shader; see the repository README.md and this directory's COPYING.
 // Input is opaque, background-composited art. LUT values are data, not sRGB.
 uniform sampler2D lookup_table : filter_nearest, repeat_disable;
 

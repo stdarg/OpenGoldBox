@@ -163,7 +163,7 @@ def catalog(messages, language, previous):
     header = ("Project-Id-Version: OpenGoldBox\n" + f"Language: {language}\n" +
               "MIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n" +
               f"Plural-Forms: nplurals=2; plural=({plural_rule});\n")
-    lines = ["# OpenGoldBox translations. See docs/LOCALIZATION.md.", 'msgid ""', "msgstr " + quoted(header), ""]
+    lines = ["# OpenGoldBox translations. See docs/PROJECT-REFERENCE.md.", 'msgid ""', "msgstr " + quoted(header), ""]
     for key, info in sorted(messages.items()):
         context, source = key
         old = previous.get(key, {})

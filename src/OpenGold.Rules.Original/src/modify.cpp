@@ -6,7 +6,7 @@
 #include <initializer_list>
 
 // Modify Character as each game's chargen.pas (ModifyCharacterMenu) and the
-// kit's modify.c work it out (docs/ORIGINAL-RULES.md, Modify Character). The
+// kit's modify.c work it out (docs/CAMPAIGN-GUIDE.md, Modify Character). The
 // rules are the originals'; the code is OpenGoldBox's own.
 namespace opengold::original
 {
@@ -357,7 +357,7 @@ template <class Visit> void each_class(const ClassLevels &levels, const Visit &v
         return levels[at(slot)] > 0;
     };
     // Pool of Radiance's took fighters alone; OpenGoldBox takes paladins and
-    // rangers in every game (docs/DEVIATIONS.md).
+    // rangers in every game (docs/PROJECT-REFERENCE.md).
     return has(C::fighter) || has(C::paladin) || has(C::ranger) ||
            (krynn_game(game) && has(C::monk));
 }

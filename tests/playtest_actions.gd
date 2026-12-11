@@ -3,7 +3,7 @@ extends SceneTree
 # Play-test of aimed and targeted actions: loads each save written by
 # opengold_playtest_fixtures, drives it through the real controls (A-key cycle,
 # Space, clicks, the Bonus Action dropdown), screenshots each step and reports
-# what the combat log shows. Not a CTest check; see docs/COMBAT-DEMO.md.
+# what the combat log shows. Not a CTest check; see docs/PROJECT-REFERENCE.md.
 var fixtures := ""
 var out := ""
 var save_path := ""

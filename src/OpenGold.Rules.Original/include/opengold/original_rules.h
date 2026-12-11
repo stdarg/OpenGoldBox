@@ -14,7 +14,7 @@
 
 // The original Gold Box rules: AD&D 1st edition as Pool of Radiance applied
 // them, and Curse of the Azure Bonds after it with its own tables where the
-// two differ, each game named by the GoldBoxGame it is (docs/ORIGINAL-RULES.md).
+// two differ, each game named by the GoldBoxGame it is (docs/CAMPAIGN-GUIDE.md).
 // The tables are the originals'; the code is OpenGoldBox's own.
 namespace opengold::original
 {
@@ -184,7 +184,7 @@ struct AbilityLimits
 [[nodiscard]] AbilityLimits ability_limits(Race race, Gender gender);
 [[nodiscard]] AbilityLimits ability_limits(Race race, Gender gender, GoldBoxGame game);
 // What the race adds to each 3d6 roll. The original's creation never applied
-// these (a bug, docs/ORIGINAL-RULES.md); OpenGoldBox does.
+// these (a bug, docs/CAMPAIGN-GUIDE.md); OpenGoldBox does.
 [[nodiscard]] rules::AbilityArray<int> racial_adjustments(Race race);
 // The classes a human may change to (Curse's and Gateway's classcal.pas,
 // ChangeClass, from the party menu at a training hall): one that never
@@ -356,7 +356,7 @@ ability_scores(Race race, Gender gender, Profession profession, const RolledChar
 // A new character's age (chargen.pas): its race's and class's dice, a
 // multi-class one the most its cleric's, magic-user's or fighter's allow.
 // Gateway gives a half-elf ranger 26+3d8 and Pools of Darkness 22; Curse and
-// Secret have no row for one, and a half-elf fighter's stands in (docs/ORIGINAL-RULES.md, Bugs).
+// Secret have no row for one, and a half-elf fighter's stands in (docs/CAMPAIGN-GUIDE.md, Bugs).
 [[nodiscard]] int starting_age(Race race, Profession profession, RandomState &random,
                                GoldBoxGame game = GoldBoxGame::pool_of_radiance);
 // The Hit Points every level of every class adds for this Constitution, before
@@ -480,7 +480,7 @@ enum class ThiefSkillItem
 // Modify Character (each game's chargen.pas, ModifyCharacterMenu; the kit's
 // modify.c): a new character's scores and Hit Points, changed a step at a
 // time within its race's, class's and Hit Dice's limits
-// (docs/ORIGINAL-RULES.md, Modify Character).
+// (docs/CAMPAIGN-GUIDE.md, Modify Character).
 
 // What Modify changes: the six scores, exceptional Strength (1 to 100, on a
 // Strength of 18) and the maximum Hit Points.
@@ -567,7 +567,7 @@ struct CasterSlots
 [[nodiscard]] CasterSlots caster_slots(const ClassLevels &levels, int wisdom, int intelligence,
                                        GoldBoxGame game);
 
-// Combat (docs/ORIGINAL-RULES.md, plan step 4).
+// Combat (docs/CAMPAIGN-GUIDE.md, plan step 4).
 
 // Strength on the original's 0 to 30 scale its tables use: up to 17 as it is,
 // 18 by its exceptional percentage as 18 (none) to 23 (18/00), and 19 to 25
@@ -613,7 +613,7 @@ inline constexpr std::uint8_t holding_word = 186;
 // A creature's movement under this load, in coins' weight: up to 512 over its
 // allowance changes nothing, then 9, 6 to 1,024 over and 3 beyond. A load only
 // slows (charhlp.pas, EncumbranceAdjust); armor slows only by its weight in
-// the load (the user, 2026-11-12, docs/DEVIATIONS.md).
+// the load (the user, 2026-11-12, docs/PROJECT-REFERENCE.md).
 [[nodiscard]] int encumbered_movement(int movement, int load, int allowance) noexcept;
 // The attacks a rate per two rounds gives this round: an odd round, as the
 // original counts them, rounds a half attack up and an even round down.
@@ -624,7 +624,7 @@ inline constexpr std::uint8_t holding_word = 186;
 [[nodiscard]] bool attack_hits(int natural_roll, int thac0, int armor_class, int modifier) noexcept;
 // A hit's damage from its dice and modifier. The original summed them in a
 // byte, so a total below zero wrapped to more than 250; it is 0 here
-// (docs/DEVIATIONS.md, the user, 2026-11-12).
+// (docs/PROJECT-REFERENCE.md, the user, 2026-11-12).
 [[nodiscard]] int hit_damage(int dice_total, int modifier) noexcept;
 
 // The game's difficulty levels, easiest first, as its settings order them.

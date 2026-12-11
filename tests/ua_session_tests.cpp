@@ -1,5 +1,5 @@
 // Unlimited Adventures: playing a design made with the construction kit
-// (docs/games/ua.md, Playing a design; docs/GAMES.md, phase 8 step 1). No
+// (docs/PROJECT-REFERENCE.md, Playing a design; docs/CAMPAIGN-GUIDE.md, phase 8 step 1). No
 // design ships with the kit, so the tests build one from the kit's own area
 // templates (GEO.GLB) and game record (GAME.GLB), as the kit's design menu
 // does: two dungeon areas with walls, doors and events of the kinds the
@@ -261,7 +261,7 @@ unsigned high(unsigned word)
 }
 
 // The test design: areas 5 (the hall) and 6 (the cellar), and a game record
-// that starts the party in the hall (docs/games/ua.md, The test design),
+// that starts the party in the hall (docs/PROJECT-REFERENCE.md, The test design),
 // written into `folder`.
 std::filesystem::path build_test_design(const std::filesystem::path &kit,
                                         const std::filesystem::path &folder)
@@ -817,7 +817,7 @@ void a_character_follows_the_kits_rules()
     check(sheet.level > 1, "It is trained to the levels its experience reaches");
 }
 
-// The kit's tables (docs/games/ua.md, A party under the kit's rules): its
+// The kit's tables (docs/PROJECT-REFERENCE.md, A party under the kit's rules): its
 // THAC0 and saving throws are Pools of Darkness's, to level 21, with the
 // thief's saves where the kit left them empty; its level caps by race are
 // Curse's, by Strength or Intelligence.
@@ -924,7 +924,7 @@ void the_kits_races_fight_as_the_kit_has_them(const std::filesystem::path &kit)
 // Unlimited Adventures' experience carries every class on past level 9 (the
 // kit's own table), and a ranger past level 8 learns a magic-user spell as
 // its ranger level rises, and only then: the kit's training gave one to a
-// ranger past 8 whichever class rose (docs/ORIGINAL-RULES.md, Bugs).
+// ranger past 8 whichever class rose (docs/CAMPAIGN-GUIDE.md, Bugs).
 void a_ranger_learns_spells_as_a_ranger()
 {
     std::shared_ptr<const opengold::rules::CharacterRules> creation =
@@ -1151,7 +1151,7 @@ void the_design_loads_and_plays(const std::filesystem::path &kit)
     const auto before = party->state().wealth;
     session.place(5, 4, 2, MapDirection::east);
     check(session.explore(ExplorationCommand::forward), "The party steps to the chest");
-    // The chest opens on the treasure menu (docs/games/ua.md, The treasure
+    // The chest opens on the treasure menu (docs/PROJECT-REFERENCE.md, The treasure
     // menu): Take and Exit, no one having Detect Magic.
     check(session.choose(session.snapshot().continue_ticket, 0), "Yes opens the chest");
     const auto menu = [&session]
@@ -1273,7 +1273,7 @@ void the_design_loads_and_plays(const std::filesystem::path &kit)
     check(session.diagnostics().empty(), "Every event of the test design is played");
 }
 
-// An overland area (docs/games/ua.md, Overland areas): the kit's big
+// An overland area (docs/PROJECT-REFERENCE.md, Overland areas): the kit's big
 // picture of it with the party's marker on its square, steps in eight
 // directions that its edges and walls stop, and its zones' texts.
 void the_wilds_show_the_kits_big_picture(const std::filesystem::path &kit)
@@ -1344,7 +1344,7 @@ void the_wilds_show_the_kits_big_picture(const std::filesystem::path &kit)
           "A zone's text greets the party: " + session.snapshot().dialogue);
 }
 
-// The overhead map of an area larger than 16 by 16 squares (docs/games/ua.md,
+// The overhead map of an area larger than 16 by 16 squares (docs/PROJECT-REFERENCE.md,
 // Camping and the overhead map): a window of it centred on the party, kept
 // within the area, the squares stood on remembered across it and saved.
 void a_large_area_maps_around_the_party(const std::filesystem::path &kit)
@@ -1381,7 +1381,7 @@ void a_large_area_maps_around_the_party(const std::filesystem::path &kit)
           "The squares stood on are remembered and saved");
 }
 
-// The kit's doors (docs/games/ua.md, Locked doors): a locked door is bashed by
+// The kit's doors (docs/PROJECT-REFERENCE.md, Locked doors): a locked door is bashed by
 // Strength, picked by a thief or opened by Knock, each of Bash and Pick once
 // until the party steps; a wizard lock defies picks, a false door everything,
 // and a secret door says so.
@@ -1856,7 +1856,7 @@ fielded(const opengold::CampaignEncounter &encounter,
     return found;
 }
 
-// How a design plays the game's difficulty (docs/games/ua.md, Fights): the
+// How a design plays the game's difficulty (docs/PROJECT-REFERENCE.md, Fights): the
 // kit's five levels (the party's side +2 to -2 to hit, a monster's Hit
 // Points x (level + 1) / 4), OpenGoldBox's table for the monsters (to-hit,
 // Hit Points and Armor Class), or both (the kit's Hit Points and the
@@ -2983,7 +2983,7 @@ void the_town_serves_the_party(const std::filesystem::path &kit)
 }
 
 // The game's exploration view plays a design through ExplorationSession, as
-// it plays a DAX campaign (docs/games/ua.md, The seam).
+// it plays a DAX campaign (docs/PROJECT-REFERENCE.md, The seam).
 void the_view_plays_it_through_the_seam(const std::filesystem::path &kit)
 {
     const ua::DesignFiles files(kit,
@@ -3044,7 +3044,7 @@ void the_view_plays_it_through_the_seam(const std::filesystem::path &kit)
           "An overland area shows its big picture");
 }
 
-// The kit's monster effects as the fight's (docs/games/ua.md, Monsters'
+// The kit's monster effects as the fight's (docs/PROJECT-REFERENCE.md, Monsters'
 // effects), a "no magic" fight, and the cellar's step event.
 void the_kits_monsters_and_events_play_as_the_kit_has_them(const std::filesystem::path &kit)
 {
@@ -3239,7 +3239,7 @@ void the_kits_monsters_and_events_play_as_the_kit_has_them(const std::filesystem
     session.set_searching(false);
 }
 
-// The kit's items' special effects while readied (docs/games/ua.md, Items'
+// The kit's items' special effects while readied (docs/PROJECT-REFERENCE.md, Items'
 // special effects): each of ITEM.DAT's that gives an effect gives the fight's
 // that does as the kit's does, and only while readied; gauntlets of ogre
 // power make Strength 18/00 and a girdle of giant strength 23.
@@ -3341,7 +3341,7 @@ void the_kits_items_work_when_readied(const std::filesystem::path &kit)
           "Gauntlets give Strength 18/00 and the girdle 23, while readied");
 }
 
-// Camping (docs/games/ua.md, Camping): a rest where no encounter waits heals
+// Camping (docs/PROJECT-REFERENCE.md, Camping): a rest where no encounter waits heals
 // as the rules rest; the cellar's rats break one at its first hour, and their
 // event runs.
 void the_party_camps(const std::filesystem::path &kit)
@@ -3459,7 +3459,7 @@ void the_party_camps(const std::filesystem::path &kit)
     player.play();
 }
 
-// Fix (docs/games/ua.md, Camping): a cleric's memorized Cure Light Wounds
+// Fix (docs/PROJECT-REFERENCE.md, Camping): a cleric's memorized Cure Light Wounds
 // heal the most wounded while the party rests the casting's time.
 void a_cleric_fixes_the_party(const std::filesystem::path &kit)
 {
@@ -3542,7 +3542,7 @@ void a_cleric_fixes_the_party(const std::filesystem::path &kit)
     player.play();
 }
 
-// Saving and loading (docs/games/ua.md, Saving and loading a game): a game
+// Saving and loading (docs/PROJECT-REFERENCE.md, Saving and loading a game): a game
 // saved mid-design loads into a session that plays on as the first does.
 void a_game_saves_and_loads(const std::filesystem::path &kit)
 {
@@ -3785,7 +3785,7 @@ std::vector<MapDirection> route_to(const ua::UaSession &session, unsigned x, uns
     return steps;
 }
 
-// The route (docs/games/ua.md, The end): the design played from its start to
+// The route (docs/PROJECT-REFERENCE.md, The end): the design played from its start to
 // its end by steps alone, as a player walks it, every event met answered and
 // every fight fought: through the hall (the brass key's door), down its
 // stairs, and across the cellar to the end, which wins the game.

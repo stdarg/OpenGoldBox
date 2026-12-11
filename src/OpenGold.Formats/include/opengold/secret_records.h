@@ -8,7 +8,7 @@
 
 // Secret of the Silver Blades' creature records (MON1CHA.DAX), 439 bytes each.
 // Items (63 bytes) and effects (9 bytes) keep the earlier games' layout. The
-// fields: docs/games/secret.md.
+// fields: docs/PROJECT-REFERENCE.md.
 namespace opengold::secret
 {
 

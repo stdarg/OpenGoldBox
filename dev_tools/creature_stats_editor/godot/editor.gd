@@ -1,5 +1,5 @@
 extends Control
-# The Creature Stats Editor (dev_tools/docs/creature-stats-editor.md). Every
+# The Creature Stats Editor (dev_tools/combat_sprite_catalog/README.md). Every
 # value it shows comes from the game's own code through CreatureEditor; edits
 # wait in the Pending tab, saved in edits/edits.json, until Publish imports them
 # into data/ and copies data/ into the game project.
@@ -167,7 +167,7 @@ func _spin(low: float, high: float, value: float) -> SpinBox:
 
 func _reason_field() -> LineEdit:
 	var reason := LineEdit.new()
-	reason.placeholder_text = "Why (one line, written to docs/DEVIATIONS.md)"
+	reason.placeholder_text = "Why (one line, written to docs/PROJECT-REFERENCE.md)"
 	# Kept across the screens a change redraws, so a second edit has it too.
 	reason.text = last_reason
 	reason.text_changed.connect(func(text): last_reason = text)
@@ -268,7 +268,7 @@ func _pending_entry(subject: Dictionary, entry: Dictionary) -> Dictionary:
 
 func _add_edit(edit: Dictionary) -> void:
 	if str(edit.get("reason", "")).strip_edges().is_empty():
-		_say("Give a reason: it goes in docs/DEVIATIONS.md.")
+		_say("Give a reason: it goes in docs/PROJECT-REFERENCE.md.")
 		return
 	for n in range(edits.size()):
 		if _same_subject(edits[n], edit):
@@ -474,7 +474,7 @@ func _split_stat_line(definition: String, key: String, reason: String) -> void:
 		_say("Name a stat line key no stat line has.")
 		return
 	if reason.strip_edges().is_empty():
-		_say("Give a reason: it goes in docs/DEVIATIONS.md.")
+		_say("Give a reason: it goes in docs/PROJECT-REFERENCE.md.")
 		return
 	_add_edit({"change": "new_stat_line", "definition": key, "copy_of": definition, "reason": reason})
 	_conversion_edit({"definition": key}, reason)

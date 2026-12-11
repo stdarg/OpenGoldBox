@@ -1621,7 +1621,7 @@ void ShipCombat::note_enemy_progress() noexcept
 
 // The team lies helpless and the enemy can neither finish its ship nor get
 // away: it breaks off, and the fight ends as when the enemy is lost from the
-// scanners. The original waits for ever (docs/games/countdown.md, Bugs).
+// scanners. The original waits for ever (docs/PROJECT-REFERENCE.md, Bugs).
 void ShipCombat::break_off()
 {
     emit({.kind = ShipEventKind::breaks_off, .side = ShipSide::enemy});

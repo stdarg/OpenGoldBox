@@ -3,7 +3,7 @@
 
 // The 256-color engine's script commands the tour answers where their
 // numbers mean other commands in the other games (vga_host.cpp,
-// darkness_area_map.cpp; docs/games/darkness.md, Scripts), with Treasures'
+// darkness_area_map.cpp; docs/PROJECT-REFERENCE.md, Scripts), with Treasures'
 // overland, camp and romance. It reaches the tour through TourHost
 // (tour_host.h), lent for each call.
 
@@ -122,7 +122,7 @@ class VgaHost
     // Its PLAY SOUND: a sound effect, or music from 80h up.
     void vga_play_sound(TourHost &tour, unsigned sound);
     // Its scripts read the current character's record byte for byte from
-    // 401h (docs/games/darkness.md, Script memory): the record's fields, last
+    // 401h (docs/PROJECT-REFERENCE.md, Script memory): the record's fields, last
     // in the reply so that they stand.
     void add_vga_record(const TourHost &tour, PartySlot slot, EclHostReply &reply) const;
     // Its TREASURE: platinum, gems, jewelry and item definitions, handed out

@@ -26,7 +26,7 @@ struct StepCosts
 // corner, and let a creature larger than one square take a step its dearest
 // square can pay for while charging only its anchor (top-left) square's cost.
 // The standard way is the SRD rules', and the original rules' with a game's
-// Original movement option off (docs/ORIGINAL-RULES.md).
+// Original movement option off (docs/CAMPAIGN-GUIDE.md).
 enum class StepRules : std::uint8_t
 {
     standard,

@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-// The original games' Modify Character (docs/ORIGINAL-RULES.md): a new
+// The original games' Modify Character (docs/CAMPAIGN-GUIDE.md): a new
 // character's six scores and Hit Points, each row lowered or raised a step
 // within the limits its rules set, from Curse on its name, and in Treasures
 // a magic-user's spell book chosen again. Up and Down choose a row, Left and

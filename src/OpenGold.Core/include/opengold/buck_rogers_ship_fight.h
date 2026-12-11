@@ -18,7 +18,7 @@
 // What the Buck Rogers games' ship fight needs from the game's files and the
 // campaign beyond its rules (buck_rogers_ship_combat.h): the ships and the
 // pictures of SHIPS.DAX, the enemy's name, the start of the fight SHIP
-// COMBAT asks for, and what follows its end (docs/games/countdown.md, "Ship
+// COMBAT asks for, and what follows its end (docs/PROJECT-REFERENCE.md, "Ship
 // combat"). The campaign session and the ship-combat screen's check both
 // start a fight this one way.
 namespace opengold::por
@@ -131,7 +131,7 @@ struct ShipFightState
 };
 
 // The ship fight SHIP COMBAT waits on, while the session's phase is
-// ship_combat (docs/games/countdown.md, "The ship combat screen"): the
+// ship_combat (docs/PROJECT-REFERENCE.md, "The ship combat screen"): the
 // team's ship as zone 0 keeps it at 4D00h, the enemy of the call's type
 // named as the next ship of its type, the team in party order. The first
 // call opens it with the player's options; the ship-combat screen plays it

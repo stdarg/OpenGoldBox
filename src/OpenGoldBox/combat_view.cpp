@@ -3563,7 +3563,7 @@ void CombatView::refresh()
     static const std::vector<Command> no_commands;
     const auto &offered = loaded ? demo_.legal_commands() : no_commands;
     // The original rules aim a spell as it goes off: its creatures or square
-    // are clicked on the battlefield (docs/ORIGINAL-RULES.md, step 8a).
+    // are clicked on the battlefield (docs/CAMPAIGN-GUIDE.md, step 8a).
     if (std::any_of(offered.begin(), offered.end(),
                     [](const auto &c)
                     {
@@ -3715,7 +3715,7 @@ void CombatView::refresh()
                 item_verbs_.push_back(command.verb);
             }
         }
-        // The original rules' own actions (docs/ORIGINAL-RULES.md): a spell to
+        // The original rules' own actions (docs/CAMPAIGN-GUIDE.md): a spell to
         // cast or an item's power to use, Guard, Delay, turning undead and
         // bandaging, and what a spell asks as it goes off: Fire Shield's
         // flames, a Delayed Blast Fireball's delay, Done and Abort; and the

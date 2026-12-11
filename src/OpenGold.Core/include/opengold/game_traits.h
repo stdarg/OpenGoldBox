@@ -19,8 +19,8 @@ enum class CampaignLoader : std::uint8_t
     dark_queen
 };
 
-// What sets the campaigns after Pool of Radiance apart (docs/games/curse.md,
-// docs/games/secret.md, docs/games/gateway.md).
+// What sets the campaigns after Pool of Radiance apart (docs/PROJECT-REFERENCE.md,
+// docs/PROJECT-REFERENCE.md, docs/PROJECT-REFERENCE.md).
 struct LaterCampaign
 {
     // A new game runs this script, on this disk.
@@ -91,7 +91,7 @@ struct GameTraits
     // Set for the games the later loader plays.
     std::optional<LaterCampaign> later_campaign;
     // The cell whose change from 0 to 1 wins a game with no ending of its own
-    // (docs/DEVIATIONS.md): the event that sets it wins the game as it ends.
+    // (docs/PROJECT-REFERENCE.md): the event that sets it wins the game as it ends.
     std::optional<por::EclAddress> won_cell;
     // The piece of the game's music bank its title plays.
     std::optional<unsigned> title_music_piece;

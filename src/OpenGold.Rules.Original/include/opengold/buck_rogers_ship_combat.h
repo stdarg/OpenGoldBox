@@ -14,7 +14,7 @@
 #include <vector>
 
 // Ship combat in the two Buck Rogers games, Countdown to Doomsday and Matrix
-// Cubed (docs/games/countdown.md, "Ship combat"): the fight SHIP COMBAT (1Fh)
+// Cubed (docs/PROJECT-REFERENCE.md, "Ship combat"): the fight SHIP COMBAT (1Fh)
 // starts (shipcbt.pas ShipCombat) and the repairs that follow it
 // (postcbt.pas RepairShip). Every function takes the game and refuses any
 // other. The two games play it alike once the bugs listed in the game docs
@@ -69,7 +69,7 @@ inline constexpr std::uint8_t ship_crew_mount = 0x80;
 [[nodiscard]] int ship_speed(const buck_rogers::Ship &ship, int boosts);
 
 // How the fight plays where the user chose between the original and the
-// Rule Book (docs/CONFIGURATION.md, the ship-combat options). The defaults are
+// Rule Book (docs/CAMPAIGN-GUIDE.md, the ship-combat options). The defaults are
 // the Rule Book's, or OpenGoldBox's where the original has no good answer;
 // each option set plays the original's way.
 struct ShipCombatOptions

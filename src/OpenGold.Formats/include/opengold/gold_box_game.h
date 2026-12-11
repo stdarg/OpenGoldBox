@@ -122,7 +122,7 @@ inline constexpr std::array<GoldBoxGame, 12> gold_box_games{
 
 // Whether the game runs on the 256-color engine Pools of Darkness began and
 // Treasures of the Savage Frontier kept: the same script machine, memory,
-// records and pictures (docs/games/darkness.md, docs/games/treasure.md).
+// records and pictures (docs/PROJECT-REFERENCE.md, docs/PROJECT-REFERENCE.md).
 [[nodiscard]] constexpr bool vga_engine(GoldBoxGame game) noexcept
 {
     return game == GoldBoxGame::pools_of_darkness ||
@@ -141,7 +141,7 @@ inline constexpr std::array<GoldBoxGame, 12> gold_box_games{
 }
 
 // Whether the game is one of the three Krynn games, which share the Dragonlance
-// races, classes, steel coins and deities (docs/KRYNN.md).
+// races, classes, steel coins and deities (docs/PROJECT-REFERENCE.md).
 [[nodiscard]] constexpr bool krynn_game(GoldBoxGame game) noexcept
 {
     return game == GoldBoxGame::champions_of_krynn || game == GoldBoxGame::death_knights_of_krynn ||
@@ -149,7 +149,7 @@ inline constexpr std::array<GoldBoxGame, 12> gold_box_games{
 }
 
 // Whether the game is one of the two Buck Rogers games, which run the same
-// program with different data (docs/BUCK-ROGERS.md).
+// program with different data (docs/PROJECT-REFERENCE.md).
 [[nodiscard]] constexpr bool is_buck_rogers(GoldBoxGame game) noexcept
 {
     return game == GoldBoxGame::countdown_to_doomsday || game == GoldBoxGame::matrix_cubed;
@@ -158,7 +158,7 @@ inline constexpr std::array<GoldBoxGame, 12> gold_box_games{
 // Whether the game's pictures, animations, sprites, icons, tiles and walls are
 // the 256-color layout Pools of Darkness began: its engine's, and the Buck
 // Rogers games', which keep the Curse engine's scripts and memory
-// (docs/games/countdown.md, "The census").
+// (docs/PROJECT-REFERENCE.md, "The census").
 [[nodiscard]] constexpr bool vga_art(GoldBoxGame game) noexcept
 {
     return vga_engine(game) || is_buck_rogers(game);

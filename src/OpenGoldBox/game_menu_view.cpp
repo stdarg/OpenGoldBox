@@ -517,7 +517,7 @@ void GameMenuView::ability_selected(std::int64_t index, std::int64_t row)
 
 // The encounter challenge and the monster abilities balance the SRD rules
 // only: under the original rules every difficulty plays the original's fights
-// as they were (docs/ORIGINAL-RULES.md), but in an Unlimited Adventures
+// as they were (docs/CAMPAIGN-GUIDE.md), but in an Unlimited Adventures
 // design, where Design difficulty says how it plays.
 void GameMenuView::show_srd_balance()
 {

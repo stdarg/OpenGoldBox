@@ -32,7 +32,7 @@ include(CTest)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-# compile_commands.json for clang-tidy (docs/CODING_STYLE.md). Ninja and Makefile
+# compile_commands.json for clang-tidy (docs/PROJECT-REFERENCE.md). Ninja and Makefile
 # generators write it; Visual Studio ignores the setting.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 if(MSVC)
@@ -116,7 +116,7 @@ target_link_libraries(opengold_rules_srd5 PUBLIC opengold_rules)
 # The original games' systems: what their records, tables and subsystems are
 # (characters' numbers, spells, races, Buck Rogers' upkeep, skills, ship
 # combat and solar map, combatants from records). Core builds on them; they
-# never reach the rules module below (docs/TECH.md).
+# never reach the rules module below (docs/PROJECT-REFERENCE.md).
 add_library(opengold_original_systems STATIC
     src/OpenGold.Rules.Original/src/original_game.cpp
     src/OpenGold.Rules.Original/src/original_rules.cpp
@@ -309,7 +309,7 @@ target_link_libraries(opengold_core
         Threads::Threads
 )
 # Core plays by the rules interface: it never links a rules module, nor
-# includes the original module's header (docs/TECH.md, Chosen Stack).
+# includes the original module's header (docs/PROJECT-REFERENCE.md, Chosen Stack).
 get_target_property(opengold_core_links opengold_core LINK_LIBRARIES)
 foreach(module opengold_rules_original opengold_rules_srd5)
     if(module IN_LIST opengold_core_links)
@@ -406,7 +406,7 @@ if(OPENGOLD_BUILD_TESTS)
     target_link_libraries(opengold_death_knights_tests PRIVATE opengold_core opengold_rules_original)
     target_include_directories(opengold_death_knights_tests PRIVATE src/OpenGold.Rules.Original/src)
     add_test(NAME opengold_death_knights_tests COMMAND opengold_death_knights_tests)
-    # The Buck Rogers games' records, scripts and music files (docs/BUCK-ROGERS.md, B1).
+    # The Buck Rogers games' records, scripts and music files (docs/PROJECT-REFERENCE.md, B1).
     add_executable(opengold_countdown_tests tests/countdown_tests.cpp)
     target_link_libraries(opengold_countdown_tests PRIVATE opengold_core opengold_rules_original)
     add_test(NAME opengold_countdown_tests COMMAND opengold_countdown_tests)
@@ -566,7 +566,7 @@ if(OPENGOLD_BUILD_TESTS)
     target_link_libraries(opengold_buck_rogers_solar_map_tests PRIVATE opengold_rules_original)
     add_test(NAME opengold_buck_rogers_solar_map_tests COMMAND opengold_buck_rogers_solar_map_tests)
     # The winner bank: each game's party banked at its win, brought into the
-    # series' next game (docs/SAVES.md, The winning party).
+    # series' next game (docs/CAMPAIGN-GUIDE.md, The winning party).
     add_executable(opengold_dos_transfer_tests tests/dos_transfer_tests.cpp)
     target_link_libraries(opengold_dos_transfer_tests PRIVATE opengold_core opengold_rules_original)
     add_test(NAME opengold_dos_transfer_tests COMMAND opengold_dos_transfer_tests)
@@ -587,7 +587,7 @@ if(OPENGOLD_BUILD_TESTS)
     target_link_libraries(opengold_dark_queen_tests PRIVATE opengold_core opengold_rules_original)
     target_include_directories(opengold_dark_queen_tests PRIVATE src/OpenGold.Rules.Original/src)
     add_test(NAME opengold_dark_queen_tests COMMAND opengold_dark_queen_tests)
-    # Curse's script commands as its own events use them (docs/audits/curse-cluebook.md).
+    # Curse's script commands as its own events use them (docs/PROJECT-REFERENCE.md).
     add_executable(opengold_curse_script_tests tests/curse_script_tests.cpp)
     target_link_libraries(opengold_curse_script_tests PRIVATE opengold_core opengold_rules_original)
     add_test(NAME opengold_curse_script_tests COMMAND opengold_curse_script_tests)
@@ -610,7 +610,7 @@ if(OPENGOLD_BUILD_TESTS)
     set_tests_properties(opengold_death_knights_walk PROPERTIES TIMEOUT 1800
         SKIP_REGULAR_EXPRESSION "files are not here")
     # Death Knights' earned campaign begins with the party Champions' earned
-    # ending banked at its win (OPENGOLD_WINNERS_SAVE, docs/SAVES.md), and
+    # ending banked at its win (OPENGOLD_WINNERS_SAVE, docs/CAMPAIGN-GUIDE.md), and
     # banks its own for Dark Queen.
     add_test(NAME opengold_death_knights_earned_opening COMMAND opengold_gold_box_games_tests --death-knights-earned-opening)
     set_tests_properties(opengold_death_knights_earned_opening PROPERTIES TIMEOUT 1800
@@ -730,7 +730,7 @@ if(OPENGOLD_BUILD_TESTS)
     target_link_libraries(opengold_vace_film_tests PRIVATE opengold_core)
     add_test(NAME opengold_vace_film_tests COMMAND opengold_vace_film_tests)
     set_tests_properties(opengold_vace_film_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
-    # Finding each game's folder by its files, in a made-up home (docs/TECH.md).
+    # Finding each game's folder by its files, in a made-up home (docs/PROJECT-REFERENCE.md).
     add_executable(opengold_game_finder_tests tests/game_finder_tests.cpp)
     target_link_libraries(opengold_game_finder_tests PRIVATE opengold_core)
     add_test(NAME opengold_game_finder_tests COMMAND opengold_game_finder_tests)
@@ -739,19 +739,19 @@ if(OPENGOLD_BUILD_TESTS)
         -P "${PROJECT_SOURCE_DIR}/tests/game_census.cmake")
     set_tests_properties(opengold_game_census PROPERTIES TIMEOUT 300
         SKIP_REGULAR_EXPRESSION "Skipped: ")
-    # What Gateway to the Savage Frontier's files changed (docs/games/gateway.md).
+    # What Gateway to the Savage Frontier's files changed (docs/PROJECT-REFERENCE.md).
     add_executable(opengold_gateway_census_tests tests/gateway_census_tests.cpp)
     target_link_libraries(opengold_gateway_census_tests PRIVATE opengold_core)
     add_test(NAME opengold_gateway_census_tests COMMAND opengold_gateway_census_tests)
-    # The later games' music and digitized sounds (docs/games/later-sound.md).
+    # The later games' music and digitized sounds (docs/PROJECT-REFERENCE.md).
     add_executable(opengold_late_sound_tests tests/late_sound_tests.cpp)
     target_link_libraries(opengold_late_sound_tests PRIVATE opengold_core)
     add_test(NAME opengold_late_sound_tests COMMAND opengold_late_sound_tests)
-    # Unlimited Adventures' libraries, glyphs, records, sounds and music (docs/games/ua.md).
+    # Unlimited Adventures' libraries, glyphs, records, sounds and music (docs/PROJECT-REFERENCE.md).
     add_executable(opengold_ua_census_tests tests/ua_census_tests.cpp)
     target_link_libraries(opengold_ua_census_tests PRIVATE opengold_core)
     add_test(NAME opengold_ua_census_tests COMMAND opengold_ua_census_tests)
-    # Playing a design made with Unlimited Adventures' kit (docs/games/ua.md).
+    # Playing a design made with Unlimited Adventures' kit (docs/PROJECT-REFERENCE.md).
     add_executable(opengold_ua_session_tests tests/ua_session_tests.cpp)
     target_link_libraries(opengold_ua_session_tests PRIVATE opengold_core opengold_rules_original)
     add_test(NAME opengold_ua_session_tests COMMAND opengold_ua_session_tests)
@@ -1351,7 +1351,7 @@ target_link_libraries(opengold_creatures PRIVATE opengold_core)
 target_include_directories(opengold_creatures PRIVATE src/OpenGold.Rules.Srd5/src)
 add_executable(opengold_maps tools/maps.cpp)
 target_link_libraries(opengold_maps PRIVATE opengold_core)
-# The Creature Stats Editor's importer (dev_tools/docs/creature-stats-editor-interface.md).
+# The Creature Stats Editor's importer (dev_tools/combat_sprite_catalog/README.md).
 add_library(opengold_creature_edits STATIC tools/creature_edits.cpp)
 target_link_libraries(opengold_creature_edits PUBLIC opengold_core opengold_rules_srd5)
 add_library(opengold_creature_data STATIC tools/creature_data.cpp)

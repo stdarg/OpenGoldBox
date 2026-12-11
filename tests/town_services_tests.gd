@@ -371,7 +371,7 @@ func check_portrait_change() -> void:
 
 # A save of any other version, older or newer, is refused on the Load screen
 # with a message naming its version and the one this build reads, in the
-# player's language (docs/SAVES.md).
+# player's language (docs/CAMPAIGN-GUIDE.md).
 func check_other_versions_refused(file: String) -> void:
 	var text := FileAccess.get_file_as_bytes(fixtures.path_join(file)).get_string_from_utf8()
 	var magic := "OPENGOLD-CAMPAIGN "

@@ -1,6 +1,6 @@
 // The Buck Rogers games' script commands the session answers, where their
 // table changed or added commands, and the current character's record as
-// their scripts read and write it (docs/games/countdown.md, "Scripts"; the
+// their scripts read and write it (docs/PROJECT-REFERENCE.md, "Scripts"; the
 // game in the engine, B3).
 #include "opengold/rolf_tour.h"
 #include "opengold/buck_rogers_menu_service.h"
@@ -1632,7 +1632,7 @@ void EncounterHost::repair_after_boarding(TourHost &tour, std::uint64_t request)
 {
     // Script 52 sets post-combat mode 2 after the fight on a boarded ship's
     // decks: the repairs follow it, with the captured ship's experience and
-    // fuel (postcbt.pas PostCombat, RepairShip; docs/games/countdown.md,
+    // fuel (postcbt.pas PostCombat, RepairShip; docs/PROJECT-REFERENCE.md,
     // "Ship combat", decision 5).
     constexpr EclAddress post_combat_mode{0x4D7C};
     constexpr std::uint16_t repairs_follow = 2, normal = 0;

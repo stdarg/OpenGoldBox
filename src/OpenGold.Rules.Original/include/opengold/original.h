@@ -7,8 +7,8 @@
 #include <memory>
 
 // The original rules as a rules module the game plays by
-// (docs/ORIGINAL-RULES.md). Core never includes this header: it reaches the
-// module through the rules interface (docs/TECH.md).
+// (docs/CAMPAIGN-GUIDE.md). Core never includes this header: it reaches the
+// module through the rules interface (docs/PROJECT-REFERENCE.md).
 namespace opengold::original
 {
 // Character creation under a game's original rules, with this aging rule.

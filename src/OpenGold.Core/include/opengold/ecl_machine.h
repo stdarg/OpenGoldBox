@@ -140,7 +140,7 @@ struct EclRunResult
 
 // PoR VM with private writable script bytes and explicitly bound logical variables.
 // Engine-dependent operations require opt-in host capabilities, never pretend to
-// run combat or DOS machine code. See docs/SCRIPTS.md for compatibility limits.
+// run combat or DOS machine code. See docs/PROJECT-REFERENCE.md for compatibility limits.
 class EclMachine
 {
   public:

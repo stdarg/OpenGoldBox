@@ -16,7 +16,7 @@ if [[ -z "$godot_binary" ]]; then
     exit 1
 fi
 if [[ ! -f "$demo_directory/godot/bin/opengold.gdextension" ]]; then
-    echo "Build the demo extension first; see docs/SPRITE-DEMO.md." >&2
+    echo "Build the demo extension first; see dev_tools/combat_sprite_catalog/README.md." >&2
     exit 1
 fi
 "$godot_binary" --headless --editor --path "$demo_directory/godot" --import --quit

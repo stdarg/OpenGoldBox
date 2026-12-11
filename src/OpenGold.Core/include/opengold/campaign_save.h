@@ -8,7 +8,7 @@
 namespace opengold
 {
 // What a save keeps of a design played with Unlimited Adventures' kit
-// (docs/games/ua.md, Saving and loading a game): the design's folder, which
+// (docs/PROJECT-REFERENCE.md, Saving and loading a game): the design's folder, which
 // must still be there to load it, and the session's own state
 // (ua::UaSession::saved_state).
 struct DesignSave

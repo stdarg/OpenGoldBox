@@ -1,4 +1,4 @@
-// Auto-equip (EQUIP-1 in docs/SRD-DECISIONS.md): a weapon, armor, shield or
+// Auto-equip (EQUIP-1 in docs/SRD-CONTENT-REFERENCE.md): a weapon, armor, shield or
 // worn item a member gains goes on when the gear it makes is better, by the
 // member's preference for defense or damage, and a worn item in a free place
 // unless it is worse; untrained or too heavy armor, ranged weapons, known

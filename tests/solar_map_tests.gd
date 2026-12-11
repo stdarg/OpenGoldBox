@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Countdown to Doomsday's solar map on the exploration screen
-# (docs/games/countdown.md, "The solar map"), played through the real screen
+# (docs/PROJECT-REFERENCE.md, "The solar map"), played through the real screen
 # from the save opengold_countdown_solar_map_fixture writes: a new team out of
 # Earth's orbit. The pad and the arrow keys fly the rocket at once; a step
 # spends the script's fuel and moves the game clock; the pointer over Earth

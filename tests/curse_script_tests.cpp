@@ -1,5 +1,5 @@
 // Curse of the Azure Bonds' script commands as its original scripts use them
-// (docs/audits/curse-cluebook.md): each event is played from the player's own
+// (docs/PROJECT-REFERENCE.md): each event is played from the player's own
 // files where they are here (installed_games.h), else from a script made for
 // the check.
 #include "opengold/campaign_party.h"

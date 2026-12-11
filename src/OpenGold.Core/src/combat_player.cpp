@@ -648,7 +648,7 @@ Command choose_in_sight(const rules::Snapshot &state, const std::vector<Command>
     // Who the walk heads for. Up to Normal, its target. Above Normal, its target
     // or else the weakest enemy it can strike this turn, and with none in reach
     // the nearest: chasing a weak enemy across the field gives up the attack and
-    // leaves its own side (docs/AI.md section 2).
+    // leaves its own side (docs/PROJECT-REFERENCE.md section 2).
     const CombatantView *walk_target = kept != in_view.end() ? *kept : nullptr;
     if (tuning.walks_within_reach && !(walk_target && within_a_move(*walk_target)))
     {
@@ -1430,7 +1430,7 @@ Command choose_in_sight(const rules::Snapshot &state, const std::vector<Command>
     // An unarmored Wizard or Sorcerer, or a monster magic-user, never closes
     // in, as the original's magic-users did not: it casts from where it stands.
     const bool stays_back = active.unarmored_arcane_caster && !active.panicked && !seeking;
-    // The weapon the difficulty picks (section 3 of docs/AI.md), if it picks one;
+    // The weapon the difficulty picks (section 3 of docs/PROJECT-REFERENCE.md), if it picks one;
     // `closes` walks up to the enemy instead of using a weapon from afar.
     std::string_view chosen_weapon;
     bool closes = false;

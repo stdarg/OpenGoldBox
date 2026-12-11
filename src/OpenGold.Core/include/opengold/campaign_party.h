@@ -337,7 +337,7 @@ class CampaignParty
     // into one of the two NPC positions as an NPC, with its morale: its
     // numbers and items as bring_across takes a player character's, and no
     // money. Its source is `from_game`'s, so this game's own NPCs are never
-    // taken for it (docs/DEVIATIONS.md, Winning NPCs). Throws for a player
+    // taken for it (docs/PROJECT-REFERENCE.md, Winning NPCs). Throws for a player
     // character or when both NPC positions are taken.
     MemberId bring_npc_across(const PartyMember &from, std::string_view from_game,
                               const ItemConversion &convert_item = {},

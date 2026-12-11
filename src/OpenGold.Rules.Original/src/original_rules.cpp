@@ -268,7 +268,7 @@ constexpr std::array<SaveRow, 3> thief_saves{
 // Secret of the Silver Blades' saving throws for each class and level 1 to
 // 18 (its saveTbl): Curse's rows carried on. Its paladins' are a fighter's
 // less 2 but for the same three faults as Curse's, fixed here as there
-// (docs/ORIGINAL-RULES.md, Bugs). Druids save as clerics, its absent monks as
+// (docs/CAMPAIGN-GUIDE.md, Bugs). Druids save as clerics, its absent monks as
 // thieves.
 constexpr std::array<std::array<SaveRow, 18>, class_slot_count> secret_saves = []
 {
@@ -319,7 +319,7 @@ constexpr std::array<std::array<SaveRow, 18>, class_slot_count> secret_saves = [
 
 // Pools of Darkness's saving throws at levels 19 to 21 (its saveTbl); to 18
 // they are Secret's. Its cleric and thief rows at 19 repeat level 18's, a
-// level early; they are given level 20's here (docs/ORIGINAL-RULES.md, Bugs).
+// level early; they are given level 20's here (docs/CAMPAIGN-GUIDE.md, Bugs).
 constexpr std::array<std::array<SaveRow, 3>, class_slot_count> darkness_high_saves{{
     {{{2, 5, 6, 8, 7}, {2, 5, 6, 8, 7}, {2, 5, 6, 8, 7}}},
     {{{4, 7, 8, 10, 9}, {4, 7, 8, 10, 9}, {4, 7, 8, 10, 9}}},
@@ -412,7 +412,7 @@ constexpr std::array<int, class_slot_count> curse_fixed_hit_points{2, 0, 3, 3, 2
 // Gateway to the Savage Frontier keeps Curse's tables, number for number.
 // Unlimited Adventures' experience for levels 2 to 11 (its chartab.c), by
 // class slot: Curse's numbers, carried on to level 11 for every class, and
-// past 11 a fixed amount a level up to 40 (docs/ORIGINAL-RULES.md, Unlimited
+// past 11 a fixed amount a level up to 40 (docs/CAMPAIGN-GUIDE.md, Unlimited
 // Adventures). The kit has no druids or monks.
 constexpr std::array<std::array<int, 10>, class_slot_count> kit_experience_table{
     {{1501, 3001, 6001, 13001, 27501, 55001, 110001, 225001, 450001, 675001},
@@ -442,7 +442,7 @@ constexpr int kit_highest_level = 40;
 }
 
 // Unlimited Adventures' THAC0 and saving throws are Pools of Darkness's, as
-// its kit is built on the same engine (docs/games/ua.md, A party under the
+// its kit is built on the same engine (docs/PROJECT-REFERENCE.md, A party under the
 // kit's rules).
 [[nodiscard]] constexpr bool darkness_tables(GoldBoxGame game) noexcept
 {
@@ -572,7 +572,7 @@ constexpr std::array<SkillRow, 7> thief_race_adjustments{{{0, 10, 15, 0, 0, 0, -
                                                           {}}};
 // Dexterity 9 to 19's adjustments to the first five skills. The original has
 // -19 for Pick Pockets at 10 and -5 for Open Locks at 16, out of step with
-// their neighbors; the user approved -10 and +5 (docs/DEVIATIONS.md).
+// their neighbors; the user approved -10 and +5 (docs/PROJECT-REFERENCE.md).
 constexpr std::array<std::array<int, 5>, 11> thief_dexterity_adjustments{{{-15, -10, -10, -20, -10},
                                                                           {-10, -5, -10, -15, -5},
                                                                           {-5, 0, -5, -10, 0},
@@ -934,7 +934,7 @@ std::span<const Profession> realms_professions_for(Race race, GoldBoxGame game)
         return curse ? std::span<const Profession>(curse_half_elf_professions)
                      : std::span<const Profession>(half_elf_professions);
     case Race::half_orc:
-        // Unlimited Adventures has no half-orcs (docs/games/ua.md).
+        // Unlimited Adventures has no half-orcs (docs/PROJECT-REFERENCE.md).
         if (game == GoldBoxGame::unlimited_adventures)
         {
             return {};
@@ -1239,7 +1239,7 @@ int starting_experience(Profession profession, GoldBoxGame game)
         return classes == 3 ? 66667 : 200000 / classes;
     case GoldBoxGame::unlimited_adventures:
         // The kit's game record starts a new character with 40,001
-        // experience, shared among its classes (docs/games/ua.md).
+        // experience, shared among its classes (docs/PROJECT-REFERENCE.md).
         return 40001 / classes;
     case GoldBoxGame::pools_of_darkness:
         // Its creation gives each count its own amount (CreateCharacterMenu).
@@ -1411,7 +1411,7 @@ namespace
 // The magic-user spells Secret's creation teaches at levels 6 to 9 (its
 // TrainingMenu, newCharTraining), by canonical numbers. Its level 6 set also
 // names Cure Light Wounds, a cleric's spell no magic-user can cast; it is
-// left out (docs/ORIGINAL-RULES.md, Bugs).
+// left out (docs/CAMPAIGN-GUIDE.md, Bugs).
 [[nodiscard]] std::vector<int> secret_starting_spells(int magic_user_level)
 {
     switch (magic_user_level)
@@ -1609,7 +1609,7 @@ int exceptional_strength(Race race, Gender gender, Profession profession,
                          const RolledCharacter &rolled, int strength, GoldBoxGame game)
 {
     // Most games rolled it for fighters alone; OpenGoldBox gives it to every
-    // paladin and ranger too, as AD&D does (docs/DEVIATIONS.md).
+    // paladin and ranger too, as AD&D does (docs/PROJECT-REFERENCE.md).
     const bool warrior = has_class(profession, C::fighter) || has_class(profession, C::paladin) ||
                          has_class(profession, C::ranger) ||
                          (krynn_game(game) && profession == P::knight);
@@ -1691,7 +1691,7 @@ int realms_starting_age(Race race, Profession profession, RandomState &random, G
         const bool darkness = game == GoldBoxGame::pools_of_darkness;
         // Gateway's table gives a half-elf ranger its own row, and Pools of
         // Darkness's one of 22 years and no dice; Curse's has none, and
-        // starts one aged 0 (docs/ORIGINAL-RULES.md, Bugs): a warrior's row
+        // starts one aged 0 (docs/CAMPAIGN-GUIDE.md, Bugs): a warrior's row
         // stands in.
         constexpr AgeDice gateway_half_elf_ranger{26, 3, 8};
         if (game == GoldBoxGame::gateway_to_the_savage_frontier && race == Race::half_elf &&
@@ -1779,7 +1779,7 @@ int constitution_hit_point_bonus(Profession profession, int constitution, GoldBo
 }
 
 // Above 18 each step comes two points sooner than in the original, so an elf's
-// natural 19 is worth more than 18 (docs/DEVIATIONS.md, the original rules).
+// natural 19 is worth more than 18 (docs/PROJECT-REFERENCE.md, the original rules).
 int dexterity_armor_class_bonus(int dexterity) noexcept
 {
     if (dexterity <= 3)
@@ -2152,7 +2152,7 @@ int roll_training_hit_dice(const ClassLevels &trained_levels, std::span<const Cl
             continue;
         }
         // Curse (and Secret, whose code is the same) adds the fixed amount to the other classes'
-        // dice; its own code put it in place of them (docs/ORIGINAL-RULES.md, Bugs).
+        // dice; its own code put it in place of them (docs/CAMPAIGN-GUIDE.md, Bugs).
         if (level_in(trained_levels, slot) >= fixed_hp_level(slot, game))
         {
             total = with_fixed_hit_points(total, slot, game);

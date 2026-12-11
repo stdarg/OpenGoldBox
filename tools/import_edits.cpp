@@ -1,5 +1,5 @@
 // Imports the Creature Stats Editor's edits into the game's data
-// (dev_tools/docs/creature-stats-editor-interface.md).
+// (dev_tools/combat_sprite_catalog/README.md).
 #include "creature_edits.h"
 #include "opengold/game_finder.h"
 #include <array>
@@ -31,7 +31,7 @@ void usage()
         << "Usage: opengold_import_edits [--check] [--repo DIR] [--edits FILE] [--game GAME_DIR]\n"
            "Applies dev_tools/creature_stats_editor/edits/edits.json to the repository's\n"
            "data. --check reports without writing. GAME_DIR (by default the Pool of\n"
-           "Radiance folder the game finds, docs/TECH.md) checks fight overrides and\n"
+           "Radiance folder the game finds, docs/PROJECT-REFERENCE.md) checks fight overrides and\n"
            "records against the original's files.\n";
 }
 } // namespace

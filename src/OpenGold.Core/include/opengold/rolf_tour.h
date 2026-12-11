@@ -373,7 +373,7 @@ class RolfTourSession final : private TourHost
     bool reject_combat(std::string diagnostic);
 
     // Reads `tour` from a campaign save, or writes a const one, only while
-    // the party is idle between events (campaign_save.cpp, docs/SAVES.md).
+    // the party is idle between events (campaign_save.cpp, docs/CAMPAIGN-GUIDE.md).
     template <class Codec, class Tour> static void save(Codec &codec, Tour &tour);
 
   private:

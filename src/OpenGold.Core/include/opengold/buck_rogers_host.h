@@ -2,7 +2,7 @@
 #define OPENGOLD_BUCK_ROGERS_HOST_H
 
 // The Buck Rogers games' script host (buck_rogers_host.cpp,
-// buck_rogers_solar_map.cpp; docs/games/countdown.md, "Scripts"): the
+// buck_rogers_solar_map.cpp; docs/PROJECT-REFERENCE.md, "Scripts"): the
 // commands the party answers, the commands their table changed or added, the
 // current character's record as their scripts read and write it, and the
 // solar map. It reaches the tour through TourHost (tour_host.h), lent for
@@ -86,7 +86,7 @@ class BuckRogersHost
     // fights and the ship-combat screen draw it.
     [[nodiscard]] static std::vector<CombatArt> buck_rogers_team_art(const TourHost &tour);
 
-    // The solar map while snapshot().solar_map (docs/games/countdown.md,
+    // The solar map while snapshot().solar_map (docs/PROJECT-REFERENCE.md,
     // "The solar map"): the bodies' phase and the rocket as zone 0 keeps
     // them. The rocket flies by explore() with a step in one of the eight
     // directions: the script's step entry spends the fuel, the rocket steps

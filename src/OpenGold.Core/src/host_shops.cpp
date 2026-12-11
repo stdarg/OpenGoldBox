@@ -178,7 +178,7 @@ std::uint32_t ShopService::price(const Equipment &item) const noexcept
     // Secret's, Curse's and Gateway's levels: 10h asks the value, each bit
     // lower halves it and each bit higher doubles it. Any other level asks the
     // value, as the listing shows: Secret's and Curse's Buy left such a price
-    // unset, charging the last one (docs/ORIGINAL-RULES.md, Bugs); Gateway's
+    // unset, charging the last one (docs/CAMPAIGN-GUIDE.md, Bugs); Gateway's
     // charges the value.
     const std::uint32_t worth = std::max(value, 1U);
     switch (*price_level_)

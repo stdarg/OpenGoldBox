@@ -83,7 +83,7 @@ fi
 case "$TESTS" in
     native)
         # The Godot runtime checks need a Godot install and share a user-data
-        # path, so --test leaves them out. See docs/TECH.md 14.1.
+        # path, so --test leaves them out. See docs/PROJECT-REFERENCE.md 14.1.
         ctest --preset "$PRESET" -j "$JOBS" --exclude-regex '^opengold_godot_'
         ;;
     all)

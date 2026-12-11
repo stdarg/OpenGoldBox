@@ -1,4 +1,4 @@
-// opengold_census: the reading census of docs/GAMES.md. For each game folder it
+// opengold_census: the reading census of docs/CAMPAIGN-GUIDE.md. For each game folder it
 // lists every kind of file, how many of its pieces the game's decoders read and
 // the first that failed.
 //   opengold_census [--require-complete] [--scripts] FOLDER...

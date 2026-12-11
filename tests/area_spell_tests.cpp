@@ -1,5 +1,5 @@
 // How a computer-run party member judges an area spell's aim
-// (rules::judge_area_spell; docs/ORIGINAL-RULES.md, Party area spells).
+// (rules::judge_area_spell; docs/CAMPAIGN-GUIDE.md, Party area spells).
 #include "opengold/rules.h"
 #include "test_support.h"
 

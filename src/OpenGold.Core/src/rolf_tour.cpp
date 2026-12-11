@@ -440,7 +440,7 @@ RolfTourSession RolfTourSession::load(const std::filesystem::path &directory,
             }
         }
     };
-    // The wilderness map (docs/audits/central-wilderness.md): START.EXE's grid
+    // The wilderness map (docs/PROJECT-REFERENCE.md): START.EXE's grid
     // drawn with SQRPACI's two sets of 128 tiles, the party as ICON 0, and its
     // fights on WILDCOM's ground with RANDCOM's debris.
     if (overland)
@@ -508,69 +508,69 @@ RolfTourSession RolfTourSession::load(const std::filesystem::path &directory,
     const std::array areas{
         AreaSource{20, 2, {{20, {2, 4, 1}}}},
         AreaSource{29, 8, {{29, {3, 20, 1}}, {32, {18, 17, 1}}}},
-        // Podol Plaza (docs/audits/podol-plaza.md): its
+        // Podol Plaza (docs/PROJECT-REFERENCE.md): its
         // MON1CHA records 2-8 are the Slums' MON2CHA ones.
         AreaSource{18, 1, {{18, {1, 3, 5}}}},
         // Cadorna Textile House
-        // (docs/audits/cadorna-textile-house.md, CADORNA-1):
+        // (docs/PROJECT-REFERENCE.md, CADORNA-1):
         // its MON4CHA records 6-8 are the Slums' MON2CHA
         // ones; the Large Scorpion and the Wight keep their
         // stat blocks' XP with the original's Hit Points.
         AreaSource{2, 4, {{2, {1, 3, 20}}}},
-        // Mendor's Library (docs/audits/mendors-library.md,
+        // Mendor's Library (docs/PROJECT-REFERENCE.md,
         // MENDOR-1): its MON2CHA kobold is the Slums' one.
         AreaSource{15, 2, {{15, {1, 19, 23}}}},
-        // Sokal Keep (docs/audits/sokal-keep.md, SOKAL-1),
+        // Sokal Keep (docs/PROJECT-REFERENCE.md, SOKAL-1),
         // by boat from New Phlan's docks: its MON4CHA orcs
         // and hobgoblins are the Slums' MON2CHA ones, and
         // Ferran Martinez has the Spectre's record.
         AreaSource{21, 4, {{21, {1, 5, 9}}}},
-        // The Central Wilderness (docs/audits/central-wilderness.md,
+        // The Central Wilderness (docs/PROJECT-REFERENCE.md,
         // OVERLAND-1): the wilderness map, and the grove and
         // ruined huts on GEO7:26.
         AreaSource{26, 7, {{26, {7, 8, 23}}}},
-        // Kovel Mansion (docs/audits/kovel-mansion.md,
+        // Kovel Mansion (docs/PROJECT-REFERENCE.md,
         // KOVEL-1), the thieves' guild north of the city.
         AreaSource{14, 3, {{14, {1, 3, 5}}}},
-        // The Temple of Bane (docs/audits/temple-of-bane.md,
+        // The Temple of Bane (docs/PROJECT-REFERENCE.md,
         // BANE-1): the street east of the temple (map 31)
         // and the temple's block (map 24). Its MON1CHA
         // records 2-8 are Podol Plaza's.
         AreaSource{24, 1, {{24, {1, 3, 5}}, {31, {1, 3, 5}}}},
-        // The nomad camp (docs/audits/nomad-camp.md, NOMAD-1), north of the
+        // The nomad camp (docs/PROJECT-REFERENCE.md, NOMAD-1), north of the
         // city on the wilderness map.
         AreaSource{17, 7, {{17, {7, 8, 23}}}},
-        // The Pyramid (docs/audits/pyramid.md, PYRAMID-1): Yarash's prison of
+        // The Pyramid (docs/PROJECT-REFERENCE.md, PYRAMID-1): Yarash's prison of
         // souls (map 22) and his laboratories (map 23).
         AreaSource{22, 7, {{22, {1, 3, no_wall_bank}}}},
         AreaSource{23, 7, {{23, {1, 3, no_wall_bank}}}},
-        // The western wilderness (docs/audits/western-wilderness.md, WEST-1):
+        // The western wilderness (docs/PROJECT-REFERENCE.md, WEST-1):
         // its window of the wilderness map, and the dark cave on GEO6:25.
         AreaSource{25, 6, {{25, {17, 17, 17}}}},
-        // The eastern wilderness (docs/audits/eastern-wilderness.md, EAST-1):
+        // The eastern wilderness (docs/PROJECT-REFERENCE.md, EAST-1):
         // its window of the wilderness map, and the wyverns' cave on GEO8:27.
         AreaSource{27, 8, {{27, {17, 17, 17}}}},
-        // The kobold caves (docs/audits/kobold-caves.md, KOBOLD-1), by the
+        // The kobold caves (docs/PROJECT-REFERENCE.md, KOBOLD-1), by the
         // eastern wilderness.
         AreaSource{13, 8, {{13, {17, 18, no_wall_bank}}}},
-        // The lizard men's keep (docs/audits/lizard-keep.md, LIZARD-1): the
+        // The lizard men's keep (docs/PROJECT-REFERENCE.md, LIZARD-1): the
         // ruined castle in the eastern wilderness's quicksand (map 16) and
         // its lower level (map 30).
         AreaSource{16, 8, {{16, {9, 20, 23}}, {30, {9, 17, 23}}}},
-        // Valhingen Graveyard (docs/audits/valhingen-graveyard.md, GRAVE-1).
+        // Valhingen Graveyard (docs/PROJECT-REFERENCE.md, GRAVE-1).
         AreaSource{10, 4, {{10, {21, 22, 20}}}},
-        // Stojanow Gate (docs/audits/stojanow-gate.md, GATE-1): its level-6
+        // Stojanow Gate (docs/PROJECT-REFERENCE.md, GATE-1): its level-6
         // magic-user is the graveyard mystic's record.
         AreaSource{9, 2, {{9, {1, 9, 23}}}},
-        // Valjevo's old town (docs/audits/valjevo-old-town.md, TOWN-1): its
+        // Valjevo's old town (docs/PROJECT-REFERENCE.md, TOWN-1): its
         // bank 24 is two blocks and fills two wall slots.
         AreaSource{6, 5, {{6, {24, 25, 1}, {5}}}},
-        // Valjevo Castle (docs/audits/valjevo-castle.md, CASTLE-1): four
+        // Valjevo Castle (docs/PROJECT-REFERENCE.md, CASTLE-1): four
         // scripts share its quarters, maps 3 (northwest), 4 (northeast), 5
         // (southeast) and the old town's 6 (southwest); its tower is map 7.
         AreaSource{3, 5, {{3, {24, 25, 1}, {5, 7}}}}, AreaSource{4, 5, {{4, {24, 25, 1}, {5}}}},
         AreaSource{5, 5, {{5, {24, 25, 1}, {3}}}}, AreaSource{7, 5, {{7, {24, 25, 1}}}},
-        // The western wilderness's sites (docs/audits/western-sites.md,
+        // The western wilderness's sites (docs/PROJECT-REFERENCE.md,
         // SITES-1): the Buccaneers' base, the dragon's cave, which has no map
         // of its own, and the Zhentil outpost.
         AreaSource{1, 6, {{1, {2, 6, 6}}}}, AreaSource{19, 6, {}},

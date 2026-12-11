@@ -12,17 +12,17 @@ to learn how to work with LLMs.
 The goal is every SSI Gold Box game under its original rules. The recorded earned routes reach the endings of the eleven fixed
 campaigns; an *Unlimited Adventures* design made with the kit also reaches its
 designer’s ending. These routes do not certify every optional branch. *Pool of Radiance* also offers SRD 5.2.1 rules.
-See [supported games, dated status and limitations](docs/GAMES.md),
-[the player overview](docs/PLAYER-OVERVIEW.md) and
-[SRD feature coverage](docs/SRD-COVERAGE.md) for the detailed records.
+See [supported games, dated status and limitations](docs/CAMPAIGN-GUIDE.md#docs-games),
+[the player overview](docs/PROJECT-REFERENCE.md#docs-player-overview) and
+[SRD feature coverage](docs/RECOVERY-GUIDE.md#docs-srd-coverage) for the detailed records.
 
 **You must supply your own original game files.** They are decoded at runtime
 and are not bundled. Optional replacement artwork is available in
-[the new art pack](new-art-pack/README.md); without it, the game uses original art.
+[the new art pack](dev_tools/replacement_art_creator/README.md#new-art-pack-readme); without it, the game uses original art.
 
 ## Play the game
 
-From a source checkout, install the [build prerequisites](docs/INSTALL.md),
+From a source checkout, install the [build prerequisites](docs/PROJECT-REFERENCE.md#docs-install),
 then build and start the game for your platform:
 
 | Platform | Build | Start |
@@ -32,26 +32,73 @@ then build and start the game for your platform:
 | Linux (bash) | `./build.sh` | `./linux-package/opengoldbox.x86_64` |
 
 On first use, choose a language and point the game at your original game's
-folder. See [first-run configuration](docs/CONFIGURATION.md),
-[keyboard shortcuts](docs/KEYBOARD.md), and
-[builds and player packages](docs/BUILD.md) for details.
+folder. See [first-run configuration](docs/CAMPAIGN-GUIDE.md#docs-configuration),
+[keyboard shortcuts](docs/CAMPAIGN-GUIDE.md#docs-keyboard), and
+[builds and player packages](docs/PROJECT-REFERENCE.md#docs-build) for details.
 
 ## Documentation
 
-Start with the [documentation index](docs/OpenGoldBox-Guide.md), or choose a route:
-
-- [Player guide](docs/PLAYERS.md): setup, characters, combat, equipment and spells.
-- [Campaign guides](docs/CAMPAIGNS.md): individual games and their limitations; routes contain spoilers.
-- [Developer guide](docs/DEVELOPERS.md): builds, architecture, formats, tools and art production.
-- [Verification records](docs/VERIFICATION.md): test procedures, campaign audits and dated evidence.
-- [Project decisions and plans](docs/PROJECT.md): goals, approved decisions, coverage and backlog.
+- [Campaign guide](docs/CAMPAIGN-GUIDE.md): games, setup, controls, exploration, party flow and saves.
+- [Feats and characters](docs/FEATS-GUIDE.md): classes, advancement, equipment and combat features.
+- [Project reference](docs/PROJECT-REFERENCE.md): architecture, building, tools and contributor workflow.
+- [Recovery guide](docs/RECOVERY-GUIDE.md): rest, resources, conditions and verification records.
+- [Spellcasting guide](docs/SPELLCASTING-GUIDE.md): spell behavior, preparation and casting.
+- [SRD content reference](docs/SRD-CONTENT-REFERENCE.md): content inventories and approved decisions.
 
 ## Contributing
 
-Read [contributor guidance](AGENTS.md), [development installation](docs/INSTALL.md)
-and [coding style](docs/CODING_STYLE.md). The game, developer tools and reference
+Read [contributor guidance](AGENTS.md), [development installation](docs/PROJECT-REFERENCE.md#docs-install)
+and [coding style](docs/PROJECT-REFERENCE.md#docs-coding_style). The game, developer tools and reference
 demos use the established C++20, Godot 4.x and GDExtension architecture.
 
 OpenGoldBox was previously named OpenGold. Technical identifiers and save-folder
-names retain that name; see [configuration](docs/CONFIGURATION.md) and
-[technical architecture](docs/TECH.md).
+names retain that name; see [configuration](docs/CAMPAIGN-GUIDE.md#docs-configuration) and
+[technical architecture](docs/PROJECT-REFERENCE.md#docs-tech).
+
+## Consolidated topics
+
+- [SRD attribution](#data-rules-srd-521-notice)
+- [HQ4x shader attribution and source](#demos-godot-shaders-hqx-readme)
+
+
+<a id="data-rules-srd-521-notice"></a>
+## SRD attribution
+
+This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+This work includes material from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC, available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode. OpenGoldBox uses its Orc and Lizardfolk stat blocks, which the SRD 5.2.1 does not include.
+
+OpenGoldBox extracts a subset of the reference data and implements a limited set of
+combat mechanics, character creation and advancement. The fixed party and the Slums
+leaders' armor and weapons are authored additions. The character creator's unlimited full-set
+attribute rerolls are an OpenGoldBox customization.
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/data/rules/srd-5.2.1/NOTICE.md).
+
+<a id="demos-godot-shaders-hqx-readme"></a>
+## HQ4x shader attribution and source
+
+HQx algorithm by Maxim Stepin; C implementation credits Maxim Stepin and
+Cameron Zemek; GPU implementation by Jules Blok (CrossVR).
+
+Source: https://github.com/CrossVR/hqx-shader
+Pinned revision: 53540f5f0d985c385dc108b41ab89980f2b214f4
+Upstream files: glsl/hq4x.glsl, resources/hq4x.png, COPYING.
+
+The shader and lookup table are LGPL-2.1-or-later. See COPYING for the full
+license. The adapted shader source is provided here under the same license;
+it can be edited and replaced in the Godot project independently of game code.
+Preserve these files and notices when distributing the project and provide the
+corresponding shader source with distributions containing this component.
+
+OpenGoldBox modifications: ported to Godot canvas_item syntax, replaced vertex
+varyings with fragment texture offsets, expanded YUV matrix and weighted pixel
+multiplication into dot products/sums, and explicitly wrote opaque alpha.
+The original HQ4x pattern bits, YUV thresholds and 256x256 lookup table are
+preserved. The lookup PNG is unmodified and must be sampled as linear data
+with nearest filtering, lossless import, and no mipmaps.
+
+This is HQ4x at a fixed 4x scale, not two successive HQ2x passes. Like the xBR
+comparison, it filters an image composited onto the demo background first.
+
+[Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/demos/godot/shaders/hqx/README.md).

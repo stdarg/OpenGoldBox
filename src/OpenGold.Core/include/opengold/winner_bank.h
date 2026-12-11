@@ -13,19 +13,19 @@
 namespace opengold
 {
 
-// The winner bank (docs/SAVES.md, The winning party): a game's party as it
+// The winner bank (docs/CAMPAIGN-GUIDE.md, The winning party): a game's party as it
 // stood when the game was won, saved for the series' next game to bring in.
 
 // Whether `member` of a party at its win is one of its winners: a player
 // character in one of the six PC positions, or a permanent NPC, a living
-// NPC in one of the two NPC positions (docs/DEVIATIONS.md, Winning NPCs).
+// NPC in one of the two NPC positions (docs/PROJECT-REFERENCE.md, Winning NPCs).
 [[nodiscard]] bool is_winner(const PartyState &party, const PartyMember &member);
 // The party's winners in its positions' order.
 [[nodiscard]] std::vector<MemberId> winners(const PartyState &party);
 
 // A member of `earlier`'s saved party, brought into the series' next game's
 // `party` as that game takes it in (the party screen's Add from <earlier
-// game>; docs/GAMES.md): Curse's Pool of Radiance, Secret's Curse, Pools of
+// game>; docs/CAMPAIGN-GUIDE.md): Curse's Pool of Radiance, Secret's Curse, Pools of
 // Darkness's Secret, Treasures' Gateway, Death Knights' Champions, Dark
 // Queen's Death Knights and Matrix Cubed's Countdown. Games that convert
 // carried items read their tables from `sequel_folder`. A player character brings the money

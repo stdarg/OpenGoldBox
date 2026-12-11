@@ -1025,7 +1025,7 @@ int darkness_canonical_effect(int code) noexcept
 }
 
 // Unlimited Adventures' monsters' effects by the fight's numbers (the
-// kit's effects.c and fxcombat.c, judged by what each does; docs/games/ua.md,
+// kit's effects.c and fxcombat.c, judged by what each does; docs/PROJECT-REFERENCE.md,
 // Monsters' effects). The kit numbers its effects as the Krynn games do, so
 // none keeps its number by chance; those no game's effect plays are
 // kit_effect_offset higher.
@@ -1084,7 +1084,7 @@ int kit_canonical_effect(int code) noexcept
         {217, 101},
         {220, 296},
         {223, 480},
-        // Its items' (docs/games/ua.md, Items' special effects): resisting
+        // Its items' (docs/PROJECT-REFERENCE.md, Items' special effects): resisting
         // cold, a curse, a ring of invisibility and a luckstone.
         {10, 10},
         {36, 36},

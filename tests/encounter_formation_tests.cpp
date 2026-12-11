@@ -1,5 +1,5 @@
 // Where a scripted fight's two sides start, as the original engine placed them
-// (PLACE-1 in docs/SRD-DECISIONS.md). Expected squares are worked out by hand
+// (PLACE-1 in docs/SRD-CONTENT-REFERENCE.md). Expected squares are worked out by hand
 // from the rules in src/OpenGold.Core/src/encounter_formation.cpp.
 #include "opengold/encounter_formation.h"
 #include "test_support.h"

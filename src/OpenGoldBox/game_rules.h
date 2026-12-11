@@ -9,7 +9,7 @@
 #include <functional>
 #include <memory>
 
-// The rules a game plays by (docs/ORIGINAL-RULES.md, plan step 2): chosen when
+// The rules a game plays by (docs/CAMPAIGN-GUIDE.md, plan step 2): chosen when
 // it begins and kept in its saves, with the setting chosen for them.
 struct GameRules
 {

@@ -1,4 +1,4 @@
-// The original rules' tables and creation (docs/ORIGINAL-RULES.md).
+// The original rules' tables and creation (docs/CAMPAIGN-GUIDE.md).
 #include "opengold/original.h"
 #include "opengold/original_spells.h"
 #include "game_rule_sets.h"
@@ -306,7 +306,7 @@ void thief_skill_chances()
           "A character without thief levels has no chances");
     // Curse's thieves rise to level 12 and Secret's to 18. Secret's table gives
     // humans the half-orc's adjustments; OpenGoldBox gives them none
-    // (docs/ORIGINAL-RULES.md, Bugs).
+    // (docs/CAMPAIGN-GUIDE.md, Bugs).
     const auto secret = opengold::GoldBoxGame::secret_of_the_silver_blades;
     check(thief_skills(Race::human, 12, 13, curse) ==
                   std::array<int, 8>{100, 77, 75, 94, 77, 35, 99, 65} &&
@@ -623,7 +623,7 @@ void paladins_and_rangers_cast()
 }
 
 // Pools of Darkness's spells of levels 8 and 9 and its other new ones
-// (docs/ORIGINAL-RULES.md, Pools of Darkness): a magic-user's slots of
+// (docs/CAMPAIGN-GUIDE.md, Pools of Darkness): a magic-user's slots of
 // them from level 16 with Intelligence 16 and 18, a paladin's and a ranger's
 // slots past Secret's 15, and who knows the new spells.
 void darkness_high_level_spells()
@@ -1109,7 +1109,7 @@ void creation_behind_the_rules_interface()
 }
 } // namespace
 
-// Combat's tables (docs/ORIGINAL-RULES.md, plan step 4), from the original's.
+// Combat's tables (docs/CAMPAIGN-GUIDE.md, plan step 4), from the original's.
 void combat_tables()
 {
     check(strength_scale(17, 0) == 17 && strength_scale(18, 0) == 18 &&

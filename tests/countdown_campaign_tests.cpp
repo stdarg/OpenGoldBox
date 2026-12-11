@@ -1,4 +1,4 @@
-// Buck Rogers: Countdown to Doomsday, plan step B3.1 (docs/BUCK-ROGERS.md): the
+// Buck Rogers: Countdown to Doomsday, plan step B3.1 (docs/PROJECT-REFERENCE.md): the
 // engine plays the game. A team made by Countdown's creation rules starts the
 // campaign, which runs the game's own scripts through the script host, shows
 // its 3D views and pictures, plays its ground fights through the combat
@@ -230,7 +230,7 @@ void the_campaign_opens(const std::filesystem::path &folder)
 // every square under every area kind the scripts give, and the wildernesses'
 // every ground on many dice, asks only for tiles its set's file holds, but
 // LOTEK's indoor walls, whose last tile (53rd) the file lacks
-// (docs/games/countdown.md, Bugs).
+// (docs/PROJECT-REFERENCE.md, Bugs).
 void arenas_use_the_tiles_the_files_hold(const std::filesystem::path &folder)
 {
     auto campaign = start_campaign(folder);
@@ -577,7 +577,7 @@ void dock_and_launch(opengold::por::RolfTourSession &session, unsigned number)
     fly_on(session);
 }
 
-// The solar map (docs/games/countdown.md, "The solar map"): a new game's
+// The solar map (docs/PROJECT-REFERENCE.md, "The solar map"): a new game's
 // rocket starts in Earth's orbit at phase 0 and its menu is script 34's; a
 // step east spends the script's fuel, takes three days and heals; the bodies'
 // menus are the script's own, Ceres's lands at its outpost; and the map
@@ -816,7 +816,7 @@ void write_training_fixture(const std::filesystem::path &folder, std::string_vie
 }
 
 // The hospital of an outpost of script 99 as its script runs it
-// (docs/games/countdown.md, "The outposts"): the wounded member is healed to
+// (docs/PROJECT-REFERENCE.md, "The outposts"): the wounded member is healed to
 // full Hit Points for 160 times the multiplier of 16, from the bank's
 // account when it holds the fee, else from the patient's credits, else not
 // at all; the shipped script compared one byte of the fee and never refused
@@ -970,7 +970,7 @@ bool fight(Campaign &campaign, const std::filesystem::path &folder, WalkLog &log
            const std::string &where)
 {
     // Which tile set the arena is drawn with, in zero gravity or not, and
-    // whether it asks for a tile the set's file lacks (docs/games/countdown.md).
+    // whether it asks for a tile the set's file lacks (docs/PROJECT-REFERENCE.md).
     {
         const auto &session = campaign.session;
         const auto machine = opengold::test::TourAccess::machine(session);
@@ -1242,7 +1242,7 @@ void poison_two_crew(opengold::CampaignParty &party)
     }
 }
 
-// SHIP COMBAT opens the ship fight through the session (docs/games/countdown.md,
+// SHIP COMBAT opens the ship fight through the session (docs/PROJECT-REFERENCE.md,
 // "Ship combat"): the enemy of the call's type named as the first of its
 // type, the team's ship from 4D00h and the team as the crew. Its end goes to
 // the script: a lost or broken-off fight leaves outcome 1 in 4BBAh and

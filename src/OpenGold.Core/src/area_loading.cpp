@@ -362,7 +362,7 @@ struct LoadedBank
 // original adds 70 for each slot past the bank's first to every symbol from
 // the shared set's last (45) up, and one past the space is drawn blank. A
 // large block of 210 names the shared 45 as 1 to 45 and its own tiles as 46
-// to 255, in whatever slot it is (docs/games/gateway.md).
+// to 255, in whatever slot it is (docs/PROJECT-REFERENCE.md).
 WallArtSet wall_bank(const AreaFiles &files, unsigned disk, const LoadedBank &bank,
                      const WallTiles &symbols, const WallArtReplacements &new_wall_art)
 {
@@ -460,7 +460,7 @@ WallArtSet load_wall_art(const AreaFiles &files, unsigned disk,
     }
     // The view draws every slot's walls from one space of symbols: blank, the
     // shared 45, then each slot's first 70. A slot left empty is blank, and a
-    // wall may draw on the slots beside its own (docs/games/secret.md).
+    // wall may draw on the slots beside its own (docs/PROJECT-REFERENCE.md).
     WallTiles symbols(1 + common_tiles + slot_tiles * pieces.size());
     auto common = decode_wall_tiles(files.record("8X8D1.DAX", 203));
     if (!common || common->size() != common_tiles)
@@ -636,7 +636,7 @@ std::shared_ptr<PhlanResources> load_district(const AreaFiles &files, const MapC
     district->pieces = geo.pieces;
     // Pools of Darkness's TREASURE names its items itself: it has no lists.
     // The Buck Rogers games' TREASURE names ITEM0's templates too, and their
-    // walls are the 256-color engine's, each disk's own (docs/games/countdown.md).
+    // walls are the 256-color engine's, each disk's own (docs/PROJECT-REFERENCE.md).
     const bool buck_rogers = is_buck_rogers(files.game());
     const bool vga = vga_art(files.game());
     if (!vga && files.game() != GoldBoxGame::death_knights_of_krynn)

@@ -283,7 +283,7 @@ class CharacterRules
         return std::nullopt;
     }
 
-    // The original games' Modify Character (docs/ORIGINAL-RULES.md): whether
+    // The original games' Modify Character (docs/CAMPAIGN-GUIDE.md): whether
     // a character made from this draft, with this much experience, may still
     // have its scores and Hit Points changed. Never under rules without it,
     // such as the SRD's.

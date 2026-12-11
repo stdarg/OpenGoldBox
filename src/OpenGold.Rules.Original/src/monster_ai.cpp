@@ -477,7 +477,7 @@ bool Session::darkness_balks(const Fighter &f, const Fighter &moved) const
 // beside the nearest enemy it may single out, when that step can be taken. A
 // departure from the original, whose AI a wall could leave with no way to
 // fight or get away for good, so a fight no side could end went on forever
-// (docs/DEVIATIONS.md).
+// (docs/PROJECT-REFERENCE.md).
 std::optional<Session::Route> Session::route_to_enemy(const Fighter &f) const
 {
     constexpr int unlimited = 1'000'000;
@@ -754,7 +754,7 @@ bool Session::ai_cast(Fighter &f, bool magic)
 // equals) that has a target worth it, and that one only if 1d100 is above
 // four times its fighter, paladin and ranger levels and 1d5 no more than the
 // spell's weight. The original's sort passes over the first memorized spell
-// (docs/ORIGINAL-RULES.md, Bugs); OpenGoldBox weighs them all. Dark Queen's
+// (docs/CAMPAIGN-GUIDE.md, Bugs); OpenGoldBox weighs them all. Dark Queen's
 // (aiturn.c, try_spell and spell_pick) counts its knight levels too.
 bool Session::treasures_ai_cast(Fighter &f, bool magic)
 {

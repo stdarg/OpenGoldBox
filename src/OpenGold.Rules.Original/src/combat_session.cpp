@@ -2,7 +2,7 @@
 #include "camp_magic.h"
 
 // A fight under the original rules, as Pool of Radiance's combat units play it
-// (docs/ORIGINAL-RULES.md, "Combat"): melee and missiles.
+// (docs/CAMPAIGN-GUIDE.md, "Combat"): melee and missiles.
 namespace opengold::original::detail
 {
 
@@ -747,7 +747,7 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
     // Blindness leaves both Armor Classes 4 worse (effhndlr.pas, EffBlind);
     // coughing leaves the rear one 2 worse, no worse than 10, and the front as
     // bad (EffCoughing).
-    // Faerie Fire leaves both 2 worse (Curse made them better, docs/ORIGINAL-RULES.md, Bugs).
+    // Faerie Fire leaves both 2 worse (Curse made them better, docs/CAMPAIGN-GUIDE.md, Bugs).
     // Pools of Darkness's dance leaves both 4 worse and Iron Skin 4 better
     // (effhndlr.pas, EffDancing, EffIronSkin). Secret's boots of speed leave
     // both 2 better, after Shield's (EffBootsOfSpeed, last of condition 11).
@@ -839,7 +839,7 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
             }
             // A backstab multiplies the blow by (thief level - 1) div 4 + 2: x2
             // at levels 1-4, x3 at 5-8, x4 from 9 (CalcWeaponDamage). Pool's
-            // own level div 4 + 2 is a bug fixed (docs/DEVIATIONS.md,
+            // own level div 4 + 2 is a bug fixed (docs/PROJECT-REFERENCE.md,
             // BACKSTAB-1). Secret multiplies after the effects on the blow, so
             // the multiple covers a ranger's bonus too; Pools of Darkness by 5
             // at most.
@@ -3052,7 +3052,7 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
     case 194:
     {
         // Hold Monster: Hold Person's saves, on any creature (Curse let it
-        // hold only what Hold Person can, docs/ORIGINAL-RULES.md, Bugs).
+        // hold only what Hold Person can, docs/CAMPAIGN-GUIDE.md, Bugs).
         const int count = static_cast<int>(targets.size());
         const int modifier = count == 1 ? -3 : count == 2 ? -1 : 0;
         for (auto id = targets.rbegin(); id != targets.rend(); ++id)
@@ -6052,10 +6052,10 @@ void Session::attached_turn(Fighter &f)
 
     // A shambling mound crushes its engulfed victim with two blows of 2d8;
     // an owlbear squeezes its hugged one with one (Curse; its owlbear's
-    // squeeze was never called, docs/ORIGINAL-RULES.md, Bugs).
+    // squeeze was never called, docs/CAMPAIGN-GUIDE.md, Bugs).
     // Gateway's owlbear squeezes with two (its BiteAndHold), its stirge
     // drinks with two blows of 1d4, and its squid squeezes with two of 1d2
-    // (its 156 was never called, docs/ORIGINAL-RULES.md, Bugs).
+    // (its 156 was never called, docs/CAMPAIGN-GUIDE.md, Bugs).
     struct Squeeze
     {
         int code, blows, sides;

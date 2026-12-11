@@ -72,7 +72,7 @@ struct ChanceOverride
 
 // The encounter data the game reads from data/encounters, which the Creature
 // Stats Editor's edits reach through opengold_import_edits
-// (dev_tools/docs/creature-stats-editor-interface.md).
+// (dev_tools/combat_sprite_catalog/README.md).
 struct EncounterData
 {
     std::vector<AreaConversions> areas;

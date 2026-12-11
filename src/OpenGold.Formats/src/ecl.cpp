@@ -11,7 +11,7 @@ namespace opengold::por
 namespace
 {
 
-// PoR PC 1.3: sources and per-opcode host responsibilities in docs/SCRIPTS.md.
+// PoR PC 1.3: sources and per-opcode host responsibilities in docs/PROJECT-REFERENCE.md.
 constexpr std::array<EclOpcode, 62> pool_of_radiance_opcodes{
     {{"EXIT", 0, false, true},
      {"GOTO", 1, false, true},
@@ -77,7 +77,7 @@ constexpr std::array<EclOpcode, 62> pool_of_radiance_opcodes{
      {"CLEAR BOX", 0, false, true}}};
 
 // Curse of the Azure Bonds keeps Pool of Radiance's commands, gives ECL CLOCK a
-// second operand and adds three (docs/games/curse.md).
+// second operand and adds three (docs/PROJECT-REFERENCE.md).
 std::vector<EclOpcode> curse_opcodes()
 {
     std::vector<EclOpcode> opcodes(pool_of_radiance_opcodes.begin(),
@@ -89,7 +89,7 @@ std::vector<EclOpcode> curse_opcodes()
     return opcodes;
 }
 
-// Secret of the Silver Blades adds AWARD EXPERIENCE (docs/games/secret.md).
+// Secret of the Silver Blades adds AWARD EXPERIENCE (docs/PROJECT-REFERENCE.md).
 std::vector<EclOpcode> secret_opcodes()
 {
     auto opcodes = curse_opcodes();
@@ -117,7 +117,7 @@ std::vector<EclOpcode> death_knights_opcodes()
 }
 
 // Pools of Darkness keeps Secret's numbering but replaces nine commands and
-// changes the operands of four (docs/games/darkness.md). The machine runs WAIT
+// changes the operands of four (docs/PROJECT-REFERENCE.md). The machine runs WAIT
 // KEY, JOURNAL ENTRY, YES NO, CLEAR AND EXIT, ACTION MENU and the unused 29h;
 // the host the rest of the new ones.
 std::vector<EclOpcode> darkness_opcodes()
@@ -140,7 +140,7 @@ std::vector<EclOpcode> darkness_opcodes()
 }
 
 // Treasures of the Savage Frontier adds three commands to Pools of Darkness',
-// which the host answers (docs/games/treasure.md).
+// which the host answers (docs/PROJECT-REFERENCE.md).
 std::vector<EclOpcode> treasures_opcodes()
 {
     auto opcodes = darkness_opcodes();
@@ -151,7 +151,7 @@ std::vector<EclOpcode> treasures_opcodes()
 }
 
 // Gateway to the Savage Frontier keeps Secret's commands, but FIND ITEM and
-// DESTROY ITEMS name an item by its type and three name words (docs/games/gateway.md).
+// DESTROY ITEMS name an item by its type and three name words (docs/PROJECT-REFERENCE.md).
 std::vector<EclOpcode> gateway_opcodes()
 {
     auto opcodes = secret_opcodes();
@@ -162,7 +162,7 @@ std::vector<EclOpcode> gateway_opcodes()
 
 // The Buck Rogers games keep Secret's numbering to 41h, replace twelve
 // commands, change the operands of two and add 42h to 4Ch (eclvm.pas
-// DispatchEclCommand; docs/games/countdown.md, "Scripts"). Matrix Cubed's table
+// DispatchEclCommand; docs/PROJECT-REFERENCE.md, "Scripts"). Matrix Cubed's table
 // is the same. 3Bh and 3Ch do nothing and stay where they are, so a script that
 // reached either would never end: neither runs.
 std::vector<EclOpcode> buck_rogers_opcodes()
@@ -211,7 +211,7 @@ constexpr EclEngineRoutines secret_routines{0x2DCB, 0xC018, 0xC01E, 0, 0, 0xB203
 constexpr EclEngineRoutines champions_routines{0x2E10, 0xC018, 0xC01E, 0, 0, 0xB203, 0x6803};
 // As Curse, matched less 7FFFh (AE11h, 401Bh, 401Fh, 2, 1, 3201h,
 // E804h, 880Ah, 880Dh, 8810h); 401Bh rereads the party's cell. Its
-// new routines are in docs/games/gateway.md.
+// new routines are in docs/PROJECT-REFERENCE.md.
 constexpr EclEngineRoutines gateway_routines{0x2E10, 0xC01A, 0xC01E, 0x8001, 0x8000,
                                              0xB200, 0x6803, 0x0809, 0x080C, 0x080F};
 // The 256-color engine's CALL names three routines by number: 1

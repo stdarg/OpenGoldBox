@@ -1,6 +1,6 @@
 #!/bin/sh
 # Refuses a commit message that names Claude or Anthropic as a co-author:
-# every commit here is Edmond Meinfelder's alone (docs/CODING_STYLE.md).
+# every commit here is Edmond Meinfelder's alone (docs/PROJECT-REFERENCE.md).
 #
 # Install once per clone (worktrees share it):
 #     git config core.hooksPath tools/git-hooks

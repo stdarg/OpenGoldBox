@@ -4,7 +4,7 @@ var captures := ""
 var output := ""
 var locales := ["en", "es"]
 const SLOT = "Cleric choices test"
-# A Cleric may replace a cantrip on gaining a level (docs/LEVEL-SWAPS.md);
+# A Cleric may replace a cantrip on gaining a level (docs/FEATS-GUIDE.md);
 # these checks keep it and go on to the spells.
 func past_swaps(level: Window) -> void:
     if level.get_node("SwapPage").visible:

@@ -4,7 +4,7 @@
 Usage: decode_windows_crash.py opengoldbox_game.pdb 22996e 95826 ...
 
 The PDB comes from the release's -windows-symbols.zip. Uses Windows' own dbghelp,
-so no debugger needs to be installed. See docs/CONFIGURATION.md#crash-reports.
+so no debugger needs to be installed. See docs/CAMPAIGN-GUIDE.md#crash-reports.
 """
 import ctypes
 import ctypes.wintypes as wintypes

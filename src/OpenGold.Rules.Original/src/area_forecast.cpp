@@ -6,7 +6,7 @@
 namespace opengold::original::detail
 {
 
-// A party member's area spells (docs/ORIGINAL-RULES.md, Party area spells;
+// A party member's area spells (docs/CAMPAIGN-GUIDE.md, Party area spells;
 // the user's decision, 2026-11-21): a computer-run member of the party, or a
 // creature the computer plays on the party's side, weighs what an area spell
 // would likely do to its own side against what it would likely do to the

@@ -531,7 +531,7 @@ class FieldBuilder
             // What a step onto it costs, as every game after Pool of Radiance
             // charges it (Curse's cbtacts.pas CombatMoveCreature); Pool's
             // tiles cost 1 or 255. The original rules charge it while the
-            // game's Original movement option is on (docs/ORIGINAL-RULES.md).
+            // game's Original movement option is on (docs/CAMPAIGN-GUIDE.md).
             result.geometry.move_cost[n] = tile.cost;
         }
         return result;

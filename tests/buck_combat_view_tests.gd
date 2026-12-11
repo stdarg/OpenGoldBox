@@ -1,5 +1,5 @@
 extends SceneTree
-# A Buck Rogers ground fight on the combat screen (docs/BUCK-ROGERS.md), with
+# A Buck Rogers ground fight on the combat screen (docs/PROJECT-REFERENCE.md), with
 # Countdown to Doomsday's content: one of the game's chaff grenades is readied
 # from Items by its name, Launch or throw aims it at a square chosen with the
 # keyboard or the mouse, the chaff shows where it lies and the grenade is

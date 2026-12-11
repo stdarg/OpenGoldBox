@@ -152,7 +152,7 @@ class AreaFiles
 // The 256-color engine's walls: the wall sets of the view's three slots, each
 // WALLDEF1 record drawn from the tiles of the 8X8D1 record of its number in the
 // colors they set; the maps name their appearances from 1, five a slot
-// (docs/games/darkness.md, Walls). Pools of Darkness loads one set, in the
+// (docs/PROJECT-REFERENCE.md, Walls). Pools of Darkness loads one set, in the
 // first slot; Treasures of the Savage Frontier up to three. The Buck Rogers
 // games draw each disk's WALLDEF with its own disk's 8X8D and BACK.
 [[nodiscard]] WallArtSet load_vga_wall_art(const AreaFiles &files,

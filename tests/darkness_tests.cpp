@@ -1,4 +1,4 @@
-// Pools of Darkness's campaign (docs/games/darkness.md): its script commands,
+// Pools of Darkness's campaign (docs/PROJECT-REFERENCE.md): its script commands,
 // and its opening played on the real files when Pools of Darkness' folder is
 // found (installed_games.h).
 #include "opengold/campaign_party.h"

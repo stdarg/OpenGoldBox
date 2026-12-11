@@ -1,6 +1,6 @@
 #include "combat_session_impl.h"
 
-// The Session's checkpoint (combat_session_impl.h; docs/SAVES.md): save()
+// The Session's checkpoint (combat_session_impl.h; docs/CAMPAIGN-GUIDE.md): save()
 // writes the fight and restored() reads one back.
 
 namespace opengold::original::detail

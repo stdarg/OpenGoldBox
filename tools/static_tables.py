@@ -3,7 +3,7 @@
 
 MSVC gives a lambda its own copy of a plain constexpr local array, so code
 such as `find(table, x) != table.end()` inside the lambda compares iterators
-into two different arrays and gets the wrong answer (docs/TESTING.md,
+into two different arrays and gets the wrong answer (docs/PROJECT-REFERENCE.md,
 "Windows verification"). Clang and GCC share one array, so the bug only shows
 on Windows. Declaring the table `static constexpr` gives it one address on
 every compiler.

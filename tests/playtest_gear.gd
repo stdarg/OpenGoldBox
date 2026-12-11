@@ -7,7 +7,7 @@ extends SceneTree
 # demo's troll and gear flags, it instead plays the real campaign screen and
 # checks that a burning troll shows Burning when hovered. Screenshots each step
 # and reports what the combat log shows. Not a CTest check; see
-# docs/COMBAT-DEMO.md.
+# docs/PROJECT-REFERENCE.md.
 var fixtures := ""
 var out := ""
 var save_path := ""

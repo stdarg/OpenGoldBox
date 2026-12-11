@@ -23,7 +23,7 @@ namespace opengold
                                                       GoldBoxGame game);
 
 // The item definitions Pools of Darkness copies a new item from (its ITEM0,
-// docs/games/darkness.md, Items), by number from 1, without the empty ones,
+// docs/PROJECT-REFERENCE.md, Items), by number from 1, without the empty ones,
 // named as the game names them. Throws when the folder's ITEMS, item words or
 // definitions cannot be read.
 [[nodiscard]] std::map<unsigned, por::Equipment>

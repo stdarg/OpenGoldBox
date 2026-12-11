@@ -1,5 +1,5 @@
 extends SceneTree
-# The Buck Rogers ship combat screen (docs/games/countdown.md, "Ship combat";
+# The Buck Rogers ship combat screen (docs/PROJECT-REFERENCE.md, "Ship combat";
 # scenes/ship_combat.tscn), clicked through seeded fights of the walk's team
 # (opengold_countdown_campaign_tests writes it): the opening's lit orders
 # once a member takes the helm, the enemy's rounds hidden until Sensors reads

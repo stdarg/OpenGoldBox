@@ -15,7 +15,7 @@ using format::read_u32;
 using Bytes = std::span<const std::uint8_t>;
 
 // The control file's commands that shape the picture, start the song and let a
-// key end the film (docs/games/darkness.md, "The opening and ending films",
+// key end the film (docs/PROJECT-REFERENCE.md, "The opening and ending films",
 // "The control file"). The others stop the music or do nothing.
 enum class Command : std::uint8_t
 {

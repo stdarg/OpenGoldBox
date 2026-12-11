@@ -9,7 +9,7 @@
 #include <vector>
 
 // Imports the Creature Stats Editor's edits into the game's data
-// (dev_tools/docs/creature-stats-editor-interface.md): the editor writes a
+// (dev_tools/combat_sprite_catalog/README.md): the editor writes a
 // list of changes in dev_tools/, and this applies them to data/ with the
 // game's own loaders checking the result.
 namespace opengold::edits
@@ -56,7 +56,7 @@ struct ImportOptions
     // original's files; without one those checks are left out.
     std::optional<std::filesystem::path> game_directory;
     bool write{true}; // false: check and report only
-    std::string date; // for docs/DEVIATIONS.md, such as "2026-11-04"
+    std::string date; // for docs/PROJECT-REFERENCE.md, such as "2026-11-04"
 };
 
 // Applies every edit in `edits`, an edits file's text named `source` in

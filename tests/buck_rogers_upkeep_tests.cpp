@@ -1,7 +1,7 @@
 // The Buck Rogers games' upkeep under their original rules, step B2 of
-// docs/BUCK-ROGERS.md: the wounded after a fight, the medics, poison and
+// docs/PROJECT-REFERENCE.md: the wounded after a fight, the medics, poison and
 // antidotes, rest, the credit pool, shops, ammunition and bundles
-// (docs/games/countdown.md, "Upkeep and money"). Each test names the routine
+// (docs/PROJECT-REFERENCE.md, "Upkeep and money"). Each test names the routine
 // of the original it follows. The checks of the games' own files run where
 // the game finder finds them (installed_games.h).
 #include "opengold/buck_rogers_records.h"

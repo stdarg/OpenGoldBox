@@ -325,7 +325,7 @@ struct Dependent
 // list offers it, nor the arts it needs, so its resets change nothing.
 // Lowering Treat Light Wounds below Treat Serious Wounds' need resets Treat
 // Critical Wounds too, as Matrix Cubed does; Countdown left its points
-// stranded (docs/games/countdown.md, Bugs).
+// stranded (docs/PROJECT-REFERENCE.md, Bugs).
 constexpr std::array<Dependent, 19> dependents{{
     {S::repair_electrical, 10, S::jury_rig},
     {S::repair_electrical, 30, S::repair_life_support},
@@ -1017,7 +1017,7 @@ bool SkillSpending::subtract(Skill skill)
     --level;
     // The original also counted a career skill back at its start as a
     // general skill forgotten, so a player could learn general skills past
-    // the limit (docs/games/countdown.md, Bugs).
+    // the limit (docs/PROJECT-REFERENCE.md, Bugs).
     if (!career_pool && level == starting_level(skill))
     {
         --known_general_;
@@ -1062,7 +1062,7 @@ void SkillSpending::reset_dependent(Skill changed, int required, Skill dependent
         // What was spent on the dependent: the original refunded it down to
         // its new start, 0, so a Rogue's free Animal Training paid out 10
         // points each time Befriend Animal went back below 20
-        // (docs/games/countdown.md, Bugs).
+        // (docs/PROJECT-REFERENCE.md, Bugs).
         const int refund = level - floor;
         if (refund > 0)
         {

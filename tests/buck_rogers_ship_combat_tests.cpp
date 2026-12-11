@@ -1,5 +1,5 @@
-// Buck Rogers ship combat, plan step B2 (docs/BUCK-ROGERS.md, "Ship combat";
-// docs/games/countdown.md, "Ship combat"): the fight SHIP COMBAT starts and
+// Buck Rogers ship combat, plan step B2 (docs/PROJECT-REFERENCE.md, "Ship combat";
+// docs/PROJECT-REFERENCE.md, "Ship combat"): the fight SHIP COMBAT starts and
 // the repairs after it, on made-up ships with dice the test lays out, then on
 // the games' own SHIPS.DAX where their folders are found. Each check names the
 // original routine it follows.
@@ -1029,7 +1029,7 @@ void a_helpless_crew_waits_for_the_round()
 // unarmed with its engines gone, can neither finish the ship nor get away.
 // After a helpless round in which it did nothing that could change the
 // fight, it breaks off: outcome 1, no experience, as when it is lost
-// (docs/games/countdown.md, Bugs).
+// (docs/PROJECT-REFERENCE.md, Bugs).
 void a_fight_no_one_can_end_ends()
 {
     auto stranded = made_ship("Enemy", 100, 50, 3);
@@ -1458,7 +1458,7 @@ void the_games_ships_fight(GoldBoxGame game)
     whole_fights_with_the_games_ships(archive, game);
 }
 
-// Matrix Cubed's SHIPS.DAX is Countdown's (docs/BUCK-ROGERS.md).
+// Matrix Cubed's SHIPS.DAX is Countdown's (docs/PROJECT-REFERENCE.md).
 void the_two_games_share_their_ships()
 {
     const auto first = files_of(countdown);

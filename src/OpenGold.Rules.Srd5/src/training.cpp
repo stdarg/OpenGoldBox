@@ -1503,7 +1503,7 @@ TrainingChoices training_choices(std::span<const FeatureGrant> grants,
                 continue;
             }
             // A training hall teaches one skill or Expertise per level
-            // (docs/TRAINING-HALL.md). Which hall may teach it is the campaign's.
+            // (docs/RECOVERY-GUIDE.md). Which hall may teach it is the campaign's.
             if (grant.source_id == hall_training)
             {
                 const auto colon = grant.id.find(':');

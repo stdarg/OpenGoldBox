@@ -722,7 +722,7 @@ BuckRogersBattlefield buck_rogers_battlefield(const GeoMap &map, unsigned x, uns
     // A terrain whose tile the set's file lacks (LOTEK holds 52 of the 53 the
     // game copies): the original draws from past the picture's pixels;
     // here it shows the file's last tile, which is of the same walls
-    // (docs/games/countdown.md, Bugs).
+    // (docs/PROJECT-REFERENCE.md, Bugs).
     for (int row = 0; row < rows; ++row)
     {
         for (int column = 0; column < columns; ++column)

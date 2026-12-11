@@ -5,7 +5,7 @@
 namespace opengold::original::detail
 {
 
-// Buck Rogers ground combat (buck_rogers_combat.h; docs/games/countdown.md,
+// Buck Rogers ground combat (buck_rogers_combat.h; docs/PROJECT-REFERENCE.md,
 // its ground combat). The fight keeps its grid, turns and computer play; a
 // GroundFighter's rolls, damage, injuries, area weapons, clouds and commands
 // are its game's.
@@ -657,7 +657,7 @@ void Session::ground_scan_blast(Cell aim, int radius)
 // spends a round, the last of a grenade bundle with it. The original put the
 // launcher away before it rolled, so the shot went as if unarmed, without
 // the weapon's range; and it threw away a stray shot's fourth landing; here
-// the shot is the weapon's and every landing counts (docs/games/countdown.md,
+// the shot is the weapon's and every landing counts (docs/PROJECT-REFERENCE.md,
 // Bugs).
 void Session::ground_launch(Fighter &attacker, Cell aim)
 {

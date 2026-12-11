@@ -10,7 +10,7 @@
 
 #include "opengold/vga_picture.h"
 
-// The data of Forgotten Realms: Unlimited Adventures (docs/games/ua.md). Unlike
+// The data of Forgotten Realms: Unlimited Adventures (docs/PROJECT-REFERENCE.md). Unlike
 // the DAX games, every .TLB and .GLB file is a resource library: a header, a
 // table of item offsets and the items. Pictures are glyphs drawn in the VGA's
 // planar 256-color mode; the design data (monsters, areas, labels, the game's

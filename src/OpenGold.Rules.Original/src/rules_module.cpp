@@ -32,7 +32,7 @@
 #include <utility>
 
 // The original rules as the rules module the game's fights and party run
-// through (docs/ORIGINAL-RULES.md, plan step 4). A fight and a character's
+// through (docs/CAMPAIGN-GUIDE.md, plan step 4). A fight and a character's
 // numbers in it are built; camp, magic, training and the temple come with the
 // plan's later steps, and say so until then.
 namespace opengold::original
@@ -112,7 +112,7 @@ std::optional<int> class_experience(const CharacterSheet &sheet, ClassSlot slot,
 // The classes the character would train in at a hall with this much
 // experience. Curse, Gateway and Treasures train one a visit: the ready class whose next
 // level needs the most experience (their TrainingMenu, which read every class
-// at the last one's level; each is read at its own here, docs/ORIGINAL-RULES.md, Bugs).
+// at the last one's level; each is read at its own here, docs/CAMPAIGN-GUIDE.md, Bugs).
 std::vector<ClassSlot> ready_classes(const CharacterSheet &sheet, unsigned experience)
 {
     const auto &numbers = original_numbers(sheet);
@@ -337,7 +337,7 @@ void recount_levels(CharacterSheet &sheet)
 // A character's record as the original keeps one, from its sheet: what
 // RecalcStats starts from before the items (chargen.pas sets these at
 // creation). Its coins are the party's, which OpenGoldBox shares, so they
-// weigh nothing here (docs/DEVIATIONS.md).
+// weigh nothing here (docs/PROJECT-REFERENCE.md).
 por::CharacterRecord character_record(const CharacterSheet &sheet)
 {
     const auto &original = original_numbers(sheet);
@@ -451,7 +451,7 @@ por::CharacterRecord character_record(const CharacterSheet &sheet)
 // The memorized magic-user spells a character has slots for, the first
 // memorized first: those past the slots a Ring of Wizardry put away leaves
 // are not cast (the original forgot them as the ring came off,
-// docs/DEVIATIONS.md). Only the games whose rings double slots trim them;
+// docs/PROJECT-REFERENCE.md). Only the games whose rings double slots trim them;
 // Dark Queen's moons give slots of their own, so its spells are kept whole.
 std::vector<std::string> spells_with_slots(const CharacterSheet &sheet)
 {
@@ -1765,7 +1765,7 @@ AdvancementOptions OriginalModule::advancement_options(const CharacterSheet &she
     const int ranger = level_in(numbers.class_levels, ClassSlot::ranger);
     // Unlimited Adventures' ranger learns one too as its ranger level rises
     // past 8, of a level its next ranger level casts (train.c); its training
-    // offers the spell only when the ranger level rises (docs/ORIGINAL-RULES.md,
+    // offers the spell only when the ranger level rises (docs/CAMPAIGN-GUIDE.md,
     // Bugs).
     const bool kit_ranger =
         magic_user == 0 && game == GoldBoxGame::unlimited_adventures && ranger >= 8;
@@ -3197,7 +3197,7 @@ void OriginalModule::pass_time(VitalState &state, const CharacterSheet &sheet, s
 }
 
 // Under AD&D aging a character grows a year older for each year the clock
-// passes (the Aging setting, docs/ORIGINAL-RULES.md); the original's clock
+// passes (the Aging setting, docs/CAMPAIGN-GUIDE.md); the original's clock
 // ages no one until its year count overflows (gametime.pas, ValidateClock).
 // Native green fire: one minute to its first flare, then ten minutes on
 // the road. The unused native strength retains subminute timer precision in

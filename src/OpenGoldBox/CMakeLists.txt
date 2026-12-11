@@ -26,12 +26,12 @@ if(WIN32)
     set(OPENGOLDBOX_DEBUG_TEMPLATE "${PROJECT_SOURCE_DIR}/build/export-templates/windows_debug_x86_64.exe"
         CACHE FILEPATH "Godot Windows x64 debug export template matching the installed editor")
     if(NOT EXISTS "${OPENGOLDBOX_DEBUG_TEMPLATE}")
-        message(STATUS "Executable export needs OPENGOLDBOX_DEBUG_TEMPLATE. The game DLL can be built without templates; see src/OpenGoldBox/README.md.")
+        message(STATUS "Executable export needs OPENGOLDBOX_DEBUG_TEMPLATE. The game DLL can be built without templates; see docs/PROJECT-REFERENCE.md.")
     endif()
     # Godot builds opengoldbox.console.exe, the CMD launcher, from this sibling template.
     string(REGEX REPLACE "\\.exe$" "_console.exe" console_template "${OPENGOLDBOX_DEBUG_TEMPLATE}")
     if(NOT EXISTS "${console_template}")
-        message(STATUS "The CMD launcher opengoldbox.console.exe needs ${console_template}; see src/OpenGoldBox/README.md.")
+        message(STATUS "The CMD launcher opengoldbox.console.exe needs ${console_template}; see docs/PROJECT-REFERENCE.md.")
     endif()
     file(TO_CMAKE_PATH "${OPENGOLDBOX_DEBUG_TEMPLATE}" OPENGOLDBOX_DEBUG_TEMPLATE)
     set(game_output "${PROJECT_SOURCE_DIR}/win-package")
@@ -756,7 +756,7 @@ if(OPENGOLD_BUILD_TESTS)
     set_property(TEST opengold_godot_original_modify_ua APPEND PROPERTY
         FIXTURES_REQUIRED ua_design_fixture)
     # Creation in the Buck Rogers games: a character made page by page in the
-    # smallest window (docs/CHARACTER-CREATION.md, "The Buck Rogers games").
+    # smallest window (docs/PROJECT-REFERENCE.md, "The Buck Rogers games").
     # Skipped without a game's files.
     foreach(folder buck-rogers-countdown-to-doomsday buck-rogers-matrix-cubed)
         string(REPLACE "buck-rogers-" "" short "${folder}")
@@ -887,7 +887,7 @@ if(OPENGOLD_BUILD_TESTS)
         FIXTURES_REQUIRED godot_project TIMEOUT 320 LABELS godot
         SKIP_REGULAR_EXPRESSION "Skipped: ")
     # The series' next game's party screen brings in the winning party the
-    # game before banked at its win, its permanent NPC too (docs/SAVES.md,
+    # game before banked at its win, its permanent NPC too (docs/CAMPAIGN-GUIDE.md,
     # The winning party): Secret's Add from Curse and Matrix Cubed's Add from
     # Countdown. Skipped without both games' files.
     function(opengold_winner_bank_check name earlier sequel button title)

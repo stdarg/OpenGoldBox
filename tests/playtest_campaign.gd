@@ -246,7 +246,7 @@ func approach() -> void:
             continue
         if combat().selected_character_cell() != me: return
 
-# Quick holds its ground while no one sees an enemy (docs/AI.md): the player
+# Quick holds its ground while no one sees an enemy (docs/PROJECT-REFERENCE.md): the player
 # takes the party back and goes after it until something happens.
 func hunt() -> void:
     say("  standoff: %s; going after the enemy" % fight_turn_text().get_slice("\n", 0))

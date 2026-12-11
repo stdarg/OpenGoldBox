@@ -343,7 +343,7 @@ func take_level(plan: Dictionary, index: int, member: Dictionary, level: int,
         if not dialog.visible:
             break
         # A spell the game does not have leaves its place pending (the Cleric's
-        # spells decision in docs/SRD-DECISIONS.md): counted, not a failure.
+        # spells decision in docs/SRD-CONTENT-REFERENCE.md): counted, not a failure.
         for pending in dialog.find_children("Pending", "Label", true, false):
             if pending.is_visible_in_tree():
                 left_pending = true

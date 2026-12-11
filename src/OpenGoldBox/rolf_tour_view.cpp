@@ -196,7 +196,7 @@ constexpr EclAddress curse_town_cell{0x4C9B};
     }
 }
 
-// Gateway's maps as the cluebook's sections name them (docs/games/gateway.md,
+// Gateway's maps as the cluebook's sections name them (docs/PROJECT-REFERENCE.md,
 // Area names): one map a place, the overland's six by their region, and the
 // final battle's four as Ascore.
 [[nodiscard]] const char *gateway_area_name(unsigned area_id)
@@ -733,7 +733,7 @@ void RolfTourView::restart()
         else if (settings.chosen_game() == opengold::GoldBoxGame::unlimited_adventures)
         {
             // A design made with the kit, from the kit's folder and the
-            // design's (docs/games/ua.md, From the startup menu).
+            // design's (docs/PROJECT-REFERENCE.md, From the startup menu).
             session_ = std::make_unique<opengold::ua::UaSession>(
                 opengold::ua::UaSession::start(opengold::ua::DesignFiles(
                     presentation::path_from_godot(settings.game_folder(settings.chosen_game())),
@@ -3586,7 +3586,7 @@ Dictionary RolfTourView::tour_visuals()
     data["wall"] = wall_view_;
     // The image itself: a headless check cannot read a texture's pixels back.
     data["wall_image"] = wall_image_;
-    // A design has no portraits or sprites (docs/games/ua.md).
+    // A design has no portraits or sprites (docs/PROJECT-REFERENCE.md).
     const auto *campaign = dax();
     if (campaign && fight_waits_on_picture_ && !monster_frames_.empty())
     {

@@ -9,7 +9,7 @@
 #include <span>
 
 // The solar map of the two Buck Rogers games, Countdown to Doomsday and
-// Matrix Cubed (docs/games/countdown.md, "The solar map"): a grid of 22 by 22
+// Matrix Cubed (docs/PROJECT-REFERENCE.md, "The solar map"): a grid of 22 by 22
 // cells round the Sun, five orbits and thirteen bodies on them, and the
 // team's rocket flying a cell a step. Both games' engines draw and move it
 // the same way (orbitmap.pas PaintOrbitMap, explore.pas MoveRocket), from

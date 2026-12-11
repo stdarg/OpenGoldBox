@@ -24,7 +24,7 @@ class Button;
 class Label;
 } // namespace godot
 
-// The Buck Rogers games' ship combat screen (docs/games/countdown.md, "Ship
+// The Buck Rogers games' ship combat screen (docs/PROJECT-REFERENCE.md, "Ship
 // combat"; scenes/ship_combat.tscn): the enemy ship's picture with its
 // maneuver and the range, the range and how far the team's weapons reach,
 // both ships' six systems and their weapons, the acting member's orders in

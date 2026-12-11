@@ -1,4 +1,4 @@
-// The winner bank (docs/SAVES.md, The winning party): a game's party is
+// The winner bank (docs/CAMPAIGN-GUIDE.md, The winning party): a game's party is
 // banked at its win as an ordinary save that reloads byte for byte, and the
 // series' next game brings in its winners, its permanent NPCs among them.
 #include "opengold/buck_rogers_characters.h"

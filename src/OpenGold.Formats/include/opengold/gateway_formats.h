@@ -11,7 +11,7 @@
 
 // The file formats Gateway to the Savage Frontier introduced: pictures of 32
 // colors with a color header, and digitized sound effects (ZOUNDS.DAX). The
-// layouts: docs/games/gateway.md.
+// layouts: docs/PROJECT-REFERENCE.md.
 namespace opengold::gateway
 {
 
@@ -100,7 +100,7 @@ struct SoundSample
 // Record id of Pools of Darkness' or Treasures of the Savage Frontier's
 // ZOUNDS.DAX: the games load records 1 to 11 (sound n plays record n - 1). An
 // Amiga sound file's record gives its samples at the rate its header names;
-// any other plays whole at 9000 samples a second (docs/games/later-sound.md).
+// any other plays whole at 9000 samples a second (docs/PROJECT-REFERENCE.md).
 // nullopt for any other record, one too large for the sound buffer, or a
 // sound file that does not parse.
 [[nodiscard]] std::optional<SoundSample>

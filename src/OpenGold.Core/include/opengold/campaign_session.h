@@ -11,7 +11,7 @@
 #include <memory>
 
 // The one way the game starts a campaign: Pool of Radiance's or another
-// Gold Box game's, from that game's folder (docs/GAMES.md).
+// Gold Box game's, from that game's folder (docs/CAMPAIGN-GUIDE.md).
 namespace opengold
 {
 

@@ -41,7 +41,7 @@ struct MagicItemList
     std::vector<MagicItem> items;
 };
 
-// The original's magic items, read from the user's game folder (docs/MAGIC_ITEMS.md).
+// The original's magic items, read from the user's game folder (docs/FEATS-GUIDE.md).
 struct MagicItemCatalog
 {
     std::vector<std::string> item_words, spell_names;

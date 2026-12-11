@@ -9,7 +9,7 @@
 
 #include "opengold/vga_picture.h"
 
-// The common formats of Unlimited Adventures' files (docs/games/ua.md): the art
+// The common formats of Unlimited Adventures' files (docs/PROJECT-REFERENCE.md): the art
 // templates in ART (IFF ILBM and PCX pictures), the sound effects (Creative
 // Voice) and the music (Miles' extended MIDI).
 namespace opengold::ua

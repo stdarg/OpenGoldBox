@@ -1,4 +1,4 @@
-// Sell and Drop (SELL-1 in docs/SRD-DECISIONS.md): a shop buys any item a
+// Sell and Drop (SELL-1 in docs/SRD-CONTENT-REFERENCE.md): a shop buys any item a
 // member carries for half the town's price, bargained by Charisma, and any
 // item can be dropped, gone for good; a cursed item, worn or packed, can be
 // neither.

@@ -13,7 +13,7 @@ namespace opengold::por
 using DieRoller = std::function<unsigned(unsigned sides)>;
 
 // The Gold Box random treasure behind TREASURE item code 128 + count: the item
-// type tables and generated records described in docs/QUESTS.md#random-items.
+// type tables and generated records described in docs/CAMPAIGN-GUIDE.md#random-items.
 // Secret of the Silver Blades rolls its own tables, in its own item types; the
 // other games roll Curse's, in Pool of Radiance's. Each record is an original
 // 63-byte item with an empty stored name.

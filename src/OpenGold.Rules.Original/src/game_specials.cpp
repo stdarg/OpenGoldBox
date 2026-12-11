@@ -197,7 +197,7 @@ bool Session::forced_quick(const Fighter &f) const
 }
 
 // Pools of Darkness's gazes, played only where the game's option asks
-// (docs/CONFIGURATION.md, darkness_gazes): the paralyzing gaze holds its
+// (docs/CAMPAIGN-GUIDE.md, darkness_gazes): the paralyzing gaze holds its
 // lock for 10 rounds unless it saves against paralysis at +3 or meets gazes
 // unharmed, a mirror turning a reflectable gaze back on the gazer
 // (effhndlr.pas, EffParalyzeGaze); the charming gaze casts Charm Person at

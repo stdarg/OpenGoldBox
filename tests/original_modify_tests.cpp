@@ -12,7 +12,7 @@
 #include <string_view>
 #include <utility>
 
-// Modify Character under the original rules (docs/ORIGINAL-RULES.md, Modify
+// Modify Character under the original rules (docs/CAMPAIGN-GUIDE.md, Modify
 // Character): each game's chargen.pas ModifyCharacterMenu, its HpMinimum and
 // HpMaximum (Pools of Darkness's, Treasures' and the kit's HpMaximum and
 // HitPointCap) and its Keep.

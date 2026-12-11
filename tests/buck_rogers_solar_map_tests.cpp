@@ -1,5 +1,5 @@
 // The Buck Rogers games' solar map under their original rules
-// (docs/games/countdown.md, "The solar map"): the bodies' places by phase,
+// (docs/PROJECT-REFERENCE.md, "The solar map"): the bodies' places by phase,
 // the rocket's steps and the days they take. Fuel and arrival at a body are
 // the games' scripts', checked on the game's files by
 // countdown_campaign_tests.cpp.

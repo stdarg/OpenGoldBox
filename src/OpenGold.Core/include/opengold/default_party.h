@@ -43,7 +43,7 @@ struct DefaultBuckRogersChoices
 };
 
 // One of a game's six default party members (data/default_parties/<game
-// folder>.json, docs/DEFAULT-PARTIES.md): the same person under each rule
+// folder>.json, docs/PROJECT-REFERENCE.md): the same person under each rule
 // set, with one look, and the spells it starts with memorized or prepared.
 // A game whose SRD party is not made yet has no SRD character.
 struct DefaultPartyMember

@@ -10,7 +10,7 @@ class Settings;
 // The Buck Rogers games' 36 body icons (CHARS.DAX), each in its ready and
 // action pose: their characters have no portraits, so the icon is the
 // character's picture wherever a portrait would show, as in the original
-// (docs/CHARACTER-CREATION.md, "The Buck Rogers games").
+// (docs/PROJECT-REFERENCE.md, "The Buck Rogers games").
 namespace presentation
 {
 inline constexpr unsigned buck_rogers_body_icon_count = 36;

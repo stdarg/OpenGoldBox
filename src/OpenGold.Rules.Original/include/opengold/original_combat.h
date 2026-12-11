@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-// Fights under the original rules (docs/ORIGINAL-RULES.md, plan step 4): the
+// Fights under the original rules (docs/CAMPAIGN-GUIDE.md, plan step 4): the
 // rules module the game's combat runs through, and the numbers a creature
 // fights with.
 namespace opengold::original
@@ -111,16 +111,16 @@ inline constexpr int champions_effect_offset = 1400;
 // and spells'): Pool of Radiance's as they are; Curse's that work as Pool of
 // Radiance's of the same number as they are, its fumbling as Pool of
 // Radiance's helplessness (31), and the rest curse_effect_offset higher
-// (docs/ORIGINAL-RULES.md, Curse of the Azure Bonds); Secret's as the earlier
+// (docs/CAMPAIGN-GUIDE.md, Curse of the Azure Bonds); Secret's as the earlier
 // game's effect that works as it does, and the rest secret_effect_offset
 // higher (Secret of the Silver Blades); Pools of Darkness's as Secret's but
-// those that work otherwise (docs/ORIGINAL-RULES.md, Pools of Darkness);
+// those that work otherwise (docs/CAMPAIGN-GUIDE.md, Pools of Darkness);
 // Unlimited Adventures' monsters' as
 // the effect that does what the kit's does, and the rest kit_effect_offset
-// higher (docs/games/ua.md, Monsters' effects); Gateway's as Curse's but for
+// higher (docs/PROJECT-REFERENCE.md, Monsters' effects); Gateway's as Curse's but for
 // its own (gateway_effect_offset higher), and Treasures' as Pools of
 // Darkness's to 127, its own past them vga_effect_offset higher
-// (docs/ORIGINAL-RULES.md).
+// (docs/CAMPAIGN-GUIDE.md).
 [[nodiscard]] int canonical_effect(int code, GoldBoxGame game) noexcept;
 // The condition granted by a protective Barkskin cast, or zero for other handlers.
 [[nodiscard]] int barkskin_spell_effect(GoldBoxGame game) noexcept;
@@ -545,7 +545,7 @@ struct CarriedState
 [[nodiscard]] std::string rested_state(std::span<const Effect> conditions);
 // The tags of the records this module writes into a campaign save as text
 // (rules::VitalState::resources). Each names its record's layout, which the
-// save version covers (docs/SAVES.md): a new tag needs a new save version.
+// save version covers (docs/CAMPAIGN-GUIDE.md): a new tag needs a new save version.
 [[nodiscard]] std::vector<std::string_view> saved_record_formats();
 
 // The items a creature can use in a fight among those it carries
@@ -631,9 +631,9 @@ struct Content
     // square's own cost, diagonals past a wall's corner, a large creature
     // paying for its top-left square, the computer keeping its last
     // half-moves, and a last half-move lost as a move ends. Off, they move as
-    // OpenGoldBox did before (docs/DEVIATIONS.md).
+    // OpenGoldBox did before (docs/PROJECT-REFERENCE.md).
     bool original_movement{true};
-    // Gateway's two options (docs/CONFIGURATION.md), both off by default, as
+    // Gateway's two options (docs/CAMPAIGN-GUIDE.md), both off by default, as
     // the original plays: on, a ghoul's touch never paralyzes an elf, the
     // AD&D 2nd edition rule (rules::RulesModule::spare_elves_from_ghouls),
     // and the stone golem takes harm only from a weapon of +2 or better

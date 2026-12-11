@@ -1,5 +1,5 @@
 // Creation in the two Buck Rogers games through the creation pages every
-// game shares (docs/CHARACTER-CREATION.md, "The Buck Rogers games"): the
+// game shares (docs/PROJECT-REFERENCE.md, "The Buck Rogers games"): the
 // pages in the original's order (chargen.pas CreateCharacterMenu), the roll
 // as a record, the skill screen (skills.pas EditSkills), a Warrior's
 // specializations (viewchar.pas SpecializationMenu), the body icon, and a

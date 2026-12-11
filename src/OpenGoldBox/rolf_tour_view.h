@@ -60,7 +60,7 @@ class RolfTourView : public godot::Control
         return dax();
     }
 
-    // A design's play as a save keeps it (docs/games/ua.md, Saving and loading
+    // A design's play as a save keeps it (docs/PROJECT-REFERENCE.md, Saving and loading
     // a game); nullopt for a DAX campaign.
     [[nodiscard]] std::optional<opengold::DesignSave> saved_design() const;
 
@@ -170,7 +170,7 @@ class RolfTourView : public godot::Control
     void advance_frame(double delta);
     void respond_to_input(const godot::Ref<godot::InputEvent> &event);
     // The adventure played: a DAX game's campaign or an Unlimited Adventures
-    // design (docs/games/ua.md, The seam).
+    // design (docs/PROJECT-REFERENCE.md, The seam).
     std::unique_ptr<opengold::ExplorationSession> session_;
     opengold::MemberId return_to_crew_sheet_{};
 

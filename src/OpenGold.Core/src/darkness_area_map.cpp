@@ -1,6 +1,6 @@
 // Drawing Pools of Darkness's area map: outside a dungeon the original shows
 // the whole big picture of the area's tile set and draws the party's marker
-// over its square (docs/games/darkness.md, The area map). Kept apart from the
+// over its square (docs/PROJECT-REFERENCE.md, The area map). Kept apart from the
 // 256-color decoders it builds on (vga_picture.h).
 #include "opengold/rolf_tour.h"
 #include "area_loading.h"

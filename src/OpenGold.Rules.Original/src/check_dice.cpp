@@ -19,7 +19,7 @@ unsigned thief_chance(const CharacterSheet &sheet, ThiefSkill skill)
 // The chance in percent to force a door open by Strength, on the original's
 // open-doors table (explore.pas, BashDoor). The original's table has no row
 // for Strength 19 and above, which never opened a door; it opens as 18/00
-// does (docs/ORIGINAL-RULES.md, Bugs).
+// does (docs/CAMPAIGN-GUIDE.md, Bugs).
 unsigned bash_chance(const CharacterSheet &sheet)
 {
     const int strength = sheet.scores[Ability::strength];

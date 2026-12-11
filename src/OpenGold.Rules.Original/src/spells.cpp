@@ -324,7 +324,7 @@ constexpr std::array<int, 30> curse_castable{158, 166, 167, 168, 169, 170, 171, 
 
 // Pools of Darkness's table of 126 spells, which Treasures shares and
 // Unlimited Adventures' kit keeps, its spells numbered as Pools of
-// Darkness's from 1 to 126 (its spelltab.c, docs/games/ua.md, Monsters'
+// Darkness's from 1 to 126 (its spelltab.c, docs/PROJECT-REFERENCE.md, Monsters'
 // spells).
 [[nodiscard]] constexpr bool darkness_table(GoldBoxGame game) noexcept
 {

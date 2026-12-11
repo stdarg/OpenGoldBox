@@ -317,7 +317,7 @@ std::vector<std::vector<std::uint8_t>> treasures_stores(std::span<const std::uin
     return stores.size() == store_count ? stores : std::vector<std::vector<std::uint8_t>>{};
 }
 
-// Treasures' overland (docs/games/treasure.md, The overland): each map's
+// Treasures' overland (docs/PROJECT-REFERENCE.md, The overland): each map's
 // picture (OVER 51 to 57) in the colors of each record that only sets colors
 // (1 to 4), which the cell 42h picks, and the party's arrow on it (the
 // automap's symbols 16 to 19, north first).
@@ -598,7 +598,7 @@ void make_arrows_a_launcher(ItemBytes &raw, std::uint8_t type, std::uint16_t wei
     write_item_word(raw, gateway_item_byte::value, plus_one_bow_value);
 }
 
-// The items of Gateway's TREASURE lists the user changed (docs/DEVIATIONS.md,
+// The items of Gateway's TREASURE lists the user changed (docs/PROJECT-REFERENCE.md,
 // 2026-12-02), in the lists of ITEMn.DAX that `resources` loaded, each
 // checked against the player's record: Ascore's Zhentarim magic-user's AC 4
 // Bracers (ITEM6 list 33) give AC 4, and the Garden Society man's gift in
@@ -644,7 +644,7 @@ void mend_gateway_items(const por::detail::AreaFiles &files, por::PhlanResources
          });
 }
 
-// The departures from Gateway's scripts the user decided (docs/DEVIATIONS.md),
+// The departures from Gateway's scripts the user decided (docs/PROJECT-REFERENCE.md),
 // each checked against the player's script. The records' bytes stay the
 // original's, so a save holds none of them.
 void mend_gateway_scripts(por::PhlanResources &town)
@@ -751,7 +751,7 @@ void add_symbol_sets(const por::detail::AreaFiles &files, unsigned disk, por::Ph
 }
 
 // The Buck Rogers games' creatures, item templates and item types
-// (docs/games/countdown.md, "The census"): each MON0CHA record with the items
+// (docs/PROJECT-REFERENCE.md, "The census"): each MON0CHA record with the items
 // of MON0ITM's record of its number, as LOAD MONSTER copies them
 // (eclmenu.pas InitCreature), and the ITEMS rows its items name.
 void add_buck_rogers_tables(const por::detail::AreaFiles &files, por::PhlanResources &root)

@@ -1958,7 +1958,7 @@ void original_saved_characters_come_to_curse()
 // PaladinHeal, AffectRangerVsGiant in its reconstruction).
 // Secret of the Silver Blades makes its characters with 200,000 experience
 // a single class, trained up at once, and reads THAC0, saving throws and
-// experience from its own longer tables (docs/ORIGINAL-RULES.md).
+// experience from its own longer tables (docs/CAMPAIGN-GUIDE.md).
 void secret_characters_start_trained()
 {
     const auto creation = original::character_rules(original::default_aging,
@@ -2103,7 +2103,7 @@ void gateway_characters_start_low_and_stop_at_caps()
 
 // Pools of Darkness starts a single class at 1,500,001 experience, trained
 // up at once, with 200 platinum, and reads its own tables to level 40
-// (docs/ORIGINAL-RULES.md, Pools of Darkness).
+// (docs/CAMPAIGN-GUIDE.md, Pools of Darkness).
 void darkness_characters_start_high()
 {
     const auto darkness = GoldBoxGame::pools_of_darkness;
@@ -2158,7 +2158,7 @@ void darkness_characters_start_high()
               original::class_minimums(Profession::fighter)[rules::Ability::charisma] == 0,
           "Darkness asks a Charisma of 6 of every class");
     // A paladin or a ranger of Strength 18 rolls Exceptional Strength, in
-    // every game (docs/DEVIATIONS.md).
+    // every game (docs/PROJECT-REFERENCE.md).
     original::RolledCharacter strong;
     strong.strength_percentile = 50;
     for (const auto game : {darkness, GoldBoxGame::curse_of_the_azure_bonds,
@@ -4545,7 +4545,7 @@ void items_are_readied_mid_fight()
           "The inventory keeps the bow readied and the sword put away");
 }
 
-// An Unlimited Adventures black pudding's acid (the kit's 186, docs/games/ua.md,
+// An Unlimited Adventures black pudding's acid (the kit's 186, docs/PROJECT-REFERENCE.md,
 // Monsters' effects): each blow on a member in armor eats a plus off the armor
 // and does no harm, then dissolves the armor; the inventory keeps what the
 // fight leaves of it.

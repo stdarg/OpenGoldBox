@@ -123,7 +123,7 @@ struct CombatDemoOptions
                                                const std::filesystem::path &game_directory,
                                                const CombatDemoOptions &options = {});
 // Whom the computer goes looking for when its creature sees no enemy: no one,
-// as in the game (docs/AI.md); or, in an automated run with no player to
+// as in the game (docs/PROJECT-REFERENCE.md); or, in an automated run with no player to
 // break a standoff, a stand-in for the player that searches for the enemy;
 // or, in a check that needs every fight to end, monsters too.
 enum class Searching

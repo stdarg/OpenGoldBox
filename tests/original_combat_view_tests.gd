@@ -1,5 +1,5 @@
 extends "save_fixture.gd"
-# The original rules' actions on the combat screen (docs/ORIGINAL-RULES.md):
+# The original rules' actions on the combat screen (docs/CAMPAIGN-GUIDE.md):
 # a fight saved under the original rules loads under them, the Items list
 # offers what a spell asks as it goes off (Fire Shield's flames), and using
 # one casts it. Run with --original-fixtures=<folder of fire_shield.save>.

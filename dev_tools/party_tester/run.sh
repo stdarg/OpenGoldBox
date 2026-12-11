@@ -50,7 +50,7 @@ fi
 # The new art, as a player who downloaded it and chose its folder.
 export OPENGOLD_NEW_ART_DIR="${OPENGOLD_NEW_ART_DIR:-$repo_dir/new-art-pack}"
 # A folder named here is looked in first, as OPENGOLD_GAME_DIR names one; the
-# tool finds Pool of Radiance's files there or as the game does (docs/TECH.md,
+# tool finds Pool of Radiance's files there or as the game does (docs/PROJECT-REFERENCE.md,
 # "Finding the games' folders").
 if [[ -n ${1:-} ]]; then
     export OPENGOLD_GAME_DIR="$1"

@@ -1,7 +1,7 @@
 extends SceneTree
 
 # The series' next game's party screen brings in the winning party the game
-# before banked at its win (docs/SAVES.md, The winning party): the startup
+# before banked at its win (docs/CAMPAIGN-GUIDE.md, The winning party): the startup
 # scene with --game=SEQUEL --rules=original reaches the party screen, whose
 # Add from <earlier game> lists "Winning party (banked at the win)" first,
 # above the earlier game's own save; the winning party offers its player

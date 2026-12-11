@@ -1,4 +1,4 @@
-// Treasures of the Savage Frontier's campaign (docs/games/treasure.md): its
+// Treasures of the Savage Frontier's campaign (docs/PROJECT-REFERENCE.md): its
 // opening plays on the real files when Treasures' folder is found
 // (installed_games.h).
 #include "opengold/campaign_party.h"

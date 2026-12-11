@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Creation in the Buck Rogers games on the real screen
-# (docs/CHARACTER-CREATION.md, "The Buck Rogers games"): the startup scene
+# (docs/PROJECT-REFERENCE.md, "The Buck Rogers games"): the startup scene
 # with --game=FOLDER and --rules=original reaches the creation screen, and a
 # character is made page by page with the mouse, in the smallest window,
 # 1120 x 800.

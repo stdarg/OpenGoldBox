@@ -715,7 +715,7 @@ enum class Side : std::uint8_t
 };
 
 // What the difficulty does to a creature under the original rules
-// (docs/ORIGINAL-RULES.md, Difficulty), which leave DIFF-2's
+// (docs/CAMPAIGN-GUIDE.md, Difficulty), which leave DIFF-2's
 // Participant::hit_points_percent and attack_bonus to the SRD: its Hit Points
 // in percent (at least 1), what it adds to its attack rolls (its THAC0 that
 // much lower), and how much better (lower) its Armor Class is.
@@ -1272,7 +1272,7 @@ struct Command
 
 // The player's limits on what an area spell cast by a computer-run member of
 // the party may risk (the Options screen's Party area spells;
-// docs/CONFIGURATION.md, [party_spell_ai]). Chances and shares are fractions
+// docs/CAMPAIGN-GUIDE.md, [party_spell_ai]). Chances and shares are fractions
 // from 0 to 1.
 struct AreaSpellLimits
 {
@@ -1340,7 +1340,7 @@ struct AreaSpellJudgement
 };
 
 // Whether a computer-run party member casts an area spell aimed so, and how
-// well that aim ranks (docs/ORIGINAL-RULES.md, Party area spells): no member
+// well that aim ranks (docs/CAMPAIGN-GUIDE.md, Party area spells): no member
 // may go down with death_limit's chance or more; a member badly hurt allows
 // it only if every enemy likely goes down; lighter harm only if the enemies'
 // loss outweighs the party's, weighed by party_weight; with no member caught,
@@ -1432,7 +1432,7 @@ class CombatRules
     }
 
     // Whether later fights move as the original game does (the game's
-    // Original movement option, on by default; docs/ORIGINAL-RULES.md). A
+    // Original movement option, on by default; docs/CAMPAIGN-GUIDE.md). A
     // module without the original's movement has nothing to change.
     virtual void move_as_the_original(bool on)
     {

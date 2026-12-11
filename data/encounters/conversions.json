@@ -30,7 +30,7 @@
       "scripts": [29],
       "bank": 8,
       "name": "Kuto's Well",
-      "audit": "docs/audits/kutos-well.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 0, "definition": "slums-kobold", "fit_xp": 25, "award_xp": 25},
         {"record": 1, "definition": "slums-kobold-leader", "fit_xp": 25, "award_xp": 50},
@@ -44,7 +44,7 @@
       "scripts": [18],
       "bank": 1,
       "name": "Podol Plaza",
-      "audit": "docs/audits/podol-plaza.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 2, "definition": "slums-goblin", "fit_xp": 50, "award_xp": 50},
         {"record": 3, "definition": "slums-goblin-leader", "fit_xp": 50, "award_xp": 100},
@@ -60,7 +60,7 @@
       "scripts": [2],
       "bank": 4,
       "name": "Cadorna Textile House",
-      "audit": "docs/audits/cadorna-textile-house.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 6, "definition": "slums-hobgoblin", "fit_xp": 100, "award_xp": 100},
         {"record": 7, "definition": "slums-hobgoblin", "fit_xp": 100, "award_xp": 200},
@@ -80,7 +80,7 @@
       "scripts": [15],
       "bank": 2,
       "name": "Mendor's Library",
-      "audit": "docs/audits/mendors-library.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 0, "definition": "slums-kobold", "fit_xp": 25, "award_xp": 25},
         {"record": 17, "definition": "specter", "fit_xp": 200, "award_xp": 200},
@@ -92,7 +92,7 @@
       "scripts": [21],
       "bank": 4,
       "name": "Sokal Keep",
-      "audit": "docs/audits/sokal-keep.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 4, "definition": "slums-orc", "fit_xp": 100, "award_xp": 75},
         {"record": 5, "definition": "slums-orc-leader", "fit_xp": 100, "award_xp": 150},
@@ -108,7 +108,7 @@
       "scripts": [26],
       "bank": 7,
       "name": "The central wilderness",
-      "audit": "docs/audits/central-wilderness.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 0, "definition": "slums-kobold", "fit_xp": 25, "award_xp": 25},
         {"record": 1, "definition": "slums-kobold-leader", "fit_xp": 25, "award_xp": 50},
@@ -128,7 +128,7 @@
       "scripts": [14],
       "bank": 3,
       "name": "Kovel Mansion",
-      "audit": "docs/audits/kovel-mansion.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 45, "definition": "kovel-thief", "fit_xp": 25, "award_xp": 25},
         {"record": 51, "definition": "kovel-master-thief", "fit_xp": 200, "award_xp": 200}
@@ -138,7 +138,7 @@
       "scripts": [24],
       "bank": 1,
       "name": "The Temple of Bane",
-      "audit": "docs/audits/temple-of-bane.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 2, "definition": "slums-goblin", "fit_xp": 50, "award_xp": 50},
         {"record": 3, "definition": "slums-goblin-leader", "fit_xp": 50, "award_xp": 100},
@@ -156,7 +156,7 @@
       "scripts": [17],
       "bank": 7,
       "name": "The nomad camp",
-      "audit": "docs/audits/nomad-camp.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 0, "definition": "slums-kobold", "fit_xp": 25, "award_xp": 25},
         {"record": 123, "definition": "slums-kobold", "fit_xp": 25, "award_xp": 25},
@@ -170,7 +170,7 @@
       "scripts": [22],
       "bank": 7,
       "name": "The Pyramid: Yarash's prison of souls",
-      "audit": "docs/audits/pyramid.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 57, "definition": "lizardfolk", "fit_xp": 100, "award_xp": 100},
         {"record": 61, "definition": "stirge", "fit_xp": 25, "award_xp": 25},
@@ -190,7 +190,7 @@
       "scripts": [23],
       "bank": 7,
       "name": "The Pyramid: Yarash's laboratories",
-      "audit": "docs/audits/pyramid.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 57, "definition": "lizardfolk", "fit_xp": 100, "award_xp": 100},
         {"record": 58, "definition": "mutant-lizardfolk", "fit_xp": 100, "award_xp": 100},
@@ -201,7 +201,7 @@
       "scripts": [25],
       "bank": 6,
       "name": "The western wilderness",
-      "audit": "docs/audits/western-wilderness.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 10, "definition": "quickling", "fit_xp": 100, "award_xp": 100},
         {"record": 45, "definition": "kovel-thief", "fit_xp": 25, "award_xp": 25},
@@ -222,7 +222,7 @@
       "scripts": [27],
       "bank": 8,
       "name": "The eastern wilderness",
-      "audit": "docs/audits/eastern-wilderness.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 0, "definition": "slums-kobold", "fit_xp": 25, "award_xp": 25},
         {"record": 1, "definition": "slums-kobold-leader", "fit_xp": 25, "award_xp": 50},
@@ -240,7 +240,7 @@
       "scripts": [13],
       "bank": 8,
       "name": "The kobold caves",
-      "audit": "docs/audits/kobold-caves.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 0, "definition": "slums-kobold", "fit_xp": 25, "award_xp": 25},
         {"record": 1, "definition": "slums-kobold-leader", "fit_xp": 25, "award_xp": 50},
@@ -256,7 +256,7 @@
       "scripts": [16],
       "bank": 8,
       "name": "The lizard men's keep",
-      "audit": "docs/audits/lizard-keep.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 57, "definition": "lizardfolk", "fit_xp": 100, "award_xp": 100},
         {"record": 59, "definition": "giant-lizard", "fit_xp": 50, "award_xp": 50},
@@ -267,7 +267,7 @@
       "scripts": [10],
       "bank": 4,
       "name": "Valhingen Graveyard",
-      "audit": "docs/audits/valhingen-graveyard.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 17, "definition": "specter", "fit_xp": 200, "award_xp": 200},
         {"record": 20, "definition": "wight", "fit_xp": 700, "award_xp": 700},
@@ -289,7 +289,7 @@
       "scripts": [9],
       "bank": 2,
       "name": "Stojanow Gate",
-      "audit": "docs/audits/stojanow-gate.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 24, "definition": "graveyard-mystic", "fit_xp": 200, "award_xp": 200},
         {"record": 53, "definition": "bandit-captain", "fit_xp": 450, "award_xp": 450},
@@ -304,7 +304,7 @@
       "scripts": [6],
       "bank": 5,
       "name": "Valjevo's old town",
-      "audit": "docs/audits/valjevo-old-town.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 41, "definition": "nomad-guard", "fit_xp": 450, "award_xp": 450},
         {"record": 55, "definition": "hill-giant", "fit_xp": 1800, "award_xp": 1800},
@@ -318,7 +318,7 @@
       "scripts": [1],
       "bank": 6,
       "name": "The Buccaneers' base",
-      "audit": "docs/audits/western-sites.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 41, "definition": "nomad-guard", "fit_xp": 450, "award_xp": 450},
         {"record": 99, "definition": "buccaneer-raider", "fit_xp": 200, "award_xp": 200},
@@ -331,7 +331,7 @@
       "scripts": [28],
       "bank": 6,
       "name": "The Zhentil outpost",
-      "audit": "docs/audits/western-sites.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 48, "definition": "trapped-veteran", "fit_xp": 700, "award_xp": 700},
         {"record": 50, "definition": "commandant", "fit_xp": 1100, "award_xp": 1100},
@@ -345,7 +345,7 @@
       "scripts": [3, 4, 5, 7],
       "bank": 5,
       "name": "Valjevo Castle",
-      "audit": "docs/audits/valjevo-castle.md",
+      "audit": "docs/PROJECT-REFERENCE.md",
       "creatures": [
         {"record": 31, "definition": "troll", "fit_xp": 1800, "award_xp": 1800},
         {"record": 45, "definition": "kovel-thief", "fit_xp": 25, "award_xp": 25},

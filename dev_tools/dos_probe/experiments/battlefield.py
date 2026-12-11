@@ -1,5 +1,5 @@
 """Starts fights in the original's Slums and compares where both sides stand
-with OpenGoldBox's formation (PLACE-1 in docs/SRD-DECISIONS.md).
+with OpenGoldBox's formation (PLACE-1 in docs/SRD-CONTENT-REFERENCE.md).
 
     python3 battlefield.py PROBE MAPS_TOOL GAME_DIR OUTPUT_DIR
 

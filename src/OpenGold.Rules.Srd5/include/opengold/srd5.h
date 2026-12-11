@@ -13,7 +13,7 @@ namespace opengold::srd5
 [[nodiscard]] std::unique_ptr<rules::CharacterRules> character_rules();
 // The tags of the records this module writes into a campaign save as text
 // (rules::VitalState::resources). Each names its record's layout, which the
-// save version covers (docs/SAVES.md): a new tag needs a new save version.
+// save version covers (docs/CAMPAIGN-GUIDE.md): a new tag needs a new save version.
 [[nodiscard]] std::vector<std::string_view> saved_record_formats();
 // Pure SRD arithmetic, also used by the deterministic combat resolver.
 [[nodiscard]] std::string equipment_note(const rules::CharacterSheet &sheet, std::string_view item);

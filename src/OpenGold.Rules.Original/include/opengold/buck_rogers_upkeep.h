@@ -16,7 +16,7 @@
 // The team's upkeep in the two Buck Rogers games, Countdown to Doomsday and
 // Matrix Cubed, under their original rules: the wounded after a fight, the
 // medics' treatment, poison and antidotes, healing with time and rest, the
-// credit pool, shops, ammunition and bundles (docs/games/countdown.md,
+// credit pool, shops, ammunition and bundles (docs/PROJECT-REFERENCE.md,
 // "Upkeep and money"). The engine routines are the same in both games, so
 // these rules are too. The bank, the hospital, the port and the ship's
 // Medical Center are the games' own scripts, which the script host runs;

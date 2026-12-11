@@ -1,8 +1,8 @@
-// Buck Rogers: Countdown to Doomsday, plan steps B1 and B2 (docs/BUCK-ROGERS.md):
+// Buck Rogers: Countdown to Doomsday, plan steps B1 and B2 (docs/PROJECT-REFERENCE.md):
 // its script commands, its records, what its scripts ask of the engine and
 // the rules of its characters (careers, skills, creation, training), first
 // on made-up bytes, then on the game's own files when its folder is found
-// (installed_games.h, docs/games/countdown.md). The whole census
+// (installed_games.h, docs/PROJECT-REFERENCE.md). The whole census
 // of the real files also runs in tests/game_census.cmake.
 #include "opengold/buck_rogers_battlefield.h"
 #include "opengold/buck_rogers_combat.h"
@@ -243,7 +243,7 @@ void items_ships_and_types_are_read()
           "A ship holds six systems, its type and eight weapon mounts");
 }
 
-// The rules of step B2 (docs/games/countdown.md, "Rules"). Each test names
+// The rules of step B2 (docs/PROJECT-REFERENCE.md, "Rules"). Each test names
 // the routine of the original it follows.
 
 namespace br = opengold::buck_rogers;
@@ -896,7 +896,7 @@ void records_round_trip()
     check(decoded && br::encode_items(*decoded) == items, "Items encode back to their bytes");
 }
 
-// Ground combat (step B2; docs/games/countdown.md, "Ground combat"): each
+// Ground combat (step B2; docs/PROJECT-REFERENCE.md, "Ground combat"): each
 // check names the routine of the original it follows.
 
 // ITEMS' rows the checks use, as the game's file has them (checked against
@@ -1400,7 +1400,7 @@ void the_new_commands_are_offered()
 void every_difficulty_level()
 {
     // fxengine.pas AttackRoll and eclvm.pas EclLoadMonster;
-    // docs/BUCK-ROGERS.md, Difficulty.
+    // docs/PROJECT-REFERENCE.md, Difficulty.
     using og::BuckRogersDifficulty;
     using opengold::DifficultySetting;
     const std::array<int, 6> to_hit{2, 1, 0, -1, -2, -3};

@@ -1,4 +1,4 @@
-// How the computer plays monsters and Quick members (docs/AI.md, #266), on
+// How the computer plays monsters and Quick members (docs/PROJECT-REFERENCE.md, #266), on
 // fights drawn by hand: each rule the document states, one check at a time.
 #include "opengold/combat_demo.h"
 #include "test_support.h"
@@ -449,7 +449,7 @@ void light_and_nick_checks()
           "A Light weapon's extra attack follows at the same target");
 }
 
-// Each level chooses weapons better than the last (docs/AI.md section 3).
+// Each level chooses weapons better than the last (docs/PROJECT-REFERENCE.md section 3).
 void weapon_choice_checks()
 {
     const auto play =

@@ -11,7 +11,7 @@
 #include "opengold/gold_box_game.h"
 
 // What the Buck Rogers games' scripts ask of the engine, read from every
-// command a script can reach (BUCK-ROGERS.md, step B1; docs/games/countdown.md
+// command a script can reach (BUCK-ROGERS.md, step B1; docs/PROJECT-REFERENCE.md
 // and matrix-cubed.md, "Scripts"). Nothing runs: a value a command reads from
 // memory is traced back to the literals the script saved there.
 namespace opengold

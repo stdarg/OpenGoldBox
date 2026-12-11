@@ -1,5 +1,5 @@
 // Telling the Gold Box games apart and reading what Curse of the Azure Bonds
-// changed (docs/GAMES.md, docs/games/curse.md). The census of the real files
+// changed (docs/CAMPAIGN-GUIDE.md, docs/PROJECT-REFERENCE.md). The census of the real files
 // runs in tests/game_census.cmake.
 #include "opengold/campaign_party.h"
 #include "opengold/campaign_save.h"
@@ -623,7 +623,7 @@ void the_loaders_read_curse()
 
 // Curse's opening, as the game plays it: its first script wakes the party in a
 // small room, shows picture 10, then leaves it on its first map, square (7,13)
-// facing east, with the view drawn (docs/GAMES.md, phase 3 step 1).
+// facing east, with the view drawn (docs/CAMPAIGN-GUIDE.md, phase 3 step 1).
 void curse_opening_reaches_the_first_map()
 {
     using opengold::por::TourPhase;
@@ -1070,7 +1070,7 @@ void shared_map_saves_reload(GoldBoxGame game)
     }
 }
 
-// Curse's step 2 (docs/GAMES.md): every square of the map the party stands on,
+// Curse's step 2 (docs/CAMPAIGN-GUIDE.md): every square of the map the party stands on,
 // each of its events run to its end, answering the first choice; prints what
 // the scripts still need. Run with --curse-walk.
 // True when every event it reached ran: no script needs a command or form
@@ -1143,7 +1143,7 @@ const std::vector<RouteBeat> &curse_route()
         // The guild's secret training hall, eight levels over (an award stops
         // short of the level after next), to levels 10 and 11: Dracandros's
         // guards, whom the original's AI left behind his courtyard's walls,
-        // all reach the party (docs/DEVIATIONS.md, the computer's way round
+        // all reach the party (docs/PROJECT-REFERENCE.md, the computer's way round
         // walls).
         {3, 14, 6, D::north, train_everyone(), false, false, false, std::nullopt, 60000, 7000},
         {3, 14, 6, D::north, train_everyone(), false, false, false, std::nullopt, 60000, 7000},
@@ -1637,7 +1637,7 @@ void rest_in_scribes_office(std::vector<RouteBeat> &beats)
 }
 
 // Secret's route plays to the game's end, the soul gem shattered (since
-// 2026-11-14; docs/GAMES.md, phase 4 step 4); were this false, it would stop
+// 2026-11-14; docs/CAMPAIGN-GUIDE.md, phase 4 step 4); were this false, it would stop
 // on this map.
 constexpr bool secret_route_ends_the_game = true;
 constexpr unsigned secret_route_stops_on_map = 98;
@@ -3590,7 +3590,7 @@ std::vector<std::string> train_darkness_party(int levels, std::vector<std::strin
 }
 
 // Pools of Darkness's route plays to the game's end, Gothmenes fallen and
-// Bane's crystal dust (since 2026-11-16; docs/GAMES.md, Pools of Darkness,
+// Bane's crystal dust (since 2026-11-16; docs/CAMPAIGN-GUIDE.md, Pools of Darkness,
 // step 5); were this false, it would stop on this map.
 constexpr bool darkness_route_ends_the_game = true;
 constexpr unsigned darkness_route_stops_on_map = 52;
@@ -6957,7 +6957,7 @@ std::vector<std::string> train_gateway_party()
 }
 
 // Gateway's route plays to the game's end once this is true; until then it
-// stops on this map (docs/GAMES.md, phase 5 step 5).
+// stops on this map (docs/CAMPAIGN-GUIDE.md, phase 5 step 5).
 constexpr bool gateway_route_ends_the_game = true;
 constexpr unsigned gateway_route_stops_on_map = 20;
 
@@ -7738,7 +7738,7 @@ std::vector<RouteBeat> gateway_earned_route()
 }
 
 // Treasures' route plays to the game's end once this is true; until then it
-// stops on this map (docs/GAMES.md, Treasures, step 6).
+// stops on this map (docs/CAMPAIGN-GUIDE.md, Treasures, step 6).
 constexpr bool treasure_route_ends_the_game = true;
 constexpr unsigned treasure_route_stops_on_map = 30;
 
@@ -9639,7 +9639,7 @@ const std::vector<RouteBeat> &route_for(GoldBoxGame game)
 
 // Secret of the Silver Blades starts with script 17 of disk 2: a vision of
 // the valley over picture 119, then NEW ECL 16 on disk 1: New Verdigris
-// (docs/games/secret.md).
+// (docs/PROJECT-REFERENCE.md).
 void secret_opening_reaches_the_first_map()
 {
     using opengold::por::TourPhase;
@@ -17504,7 +17504,7 @@ bool CensusWalk::run(GoldBoxGame game) const
     // which frees it with no save as the original Treasures' does, or Dispel
     // Magic, which ends a charm or a hold as the original's dispel does,
     // where a caster has it memorized. Dispel Magic goes where the party's
-    // own outlook and the default limits judge best (docs/ORIGINAL-RULES.md,
+    // own outlook and the default limits judge best (docs/CAMPAIGN-GUIDE.md,
     // Party area spells), so it strips no member's Haste or Globe for
     // nothing, and is cast only where some aim beside the bound would pass.
     const auto free_the_bound =
@@ -24595,25 +24595,25 @@ bool CensusWalk::run(GoldBoxGame game) const
         if (game == GoldBoxGame::secret_of_the_silver_blades && !secret_route_ends_the_game)
         {
             std::cout << "Secret's route stops on map " << end.area_id
-                      << ", short of the game's end (docs/GAMES.md, phase 4 step 4).\n";
+                      << ", short of the game's end (docs/CAMPAIGN-GUIDE.md, phase 4 step 4).\n";
             return played && end.area_id == secret_route_stops_on_map;
         }
         if (game == GoldBoxGame::pools_of_darkness && !darkness_route_ends_the_game)
         {
             std::cout << "Pools of Darkness's route stops on map " << end.area_id
-                      << ", short of the game's end (docs/GAMES.md, Pools of Darkness).\n";
+                      << ", short of the game's end (docs/CAMPAIGN-GUIDE.md, Pools of Darkness).\n";
             return played && end.area_id == darkness_route_stops_on_map;
         }
         if (game == GoldBoxGame::gateway_to_the_savage_frontier && !gateway_route_ends_the_game)
         {
             std::cout << "Gateway's route stops on map " << end.area_id
-                      << ", short of the game's end (docs/GAMES.md, phase 5 step 5).\n";
+                      << ", short of the game's end (docs/CAMPAIGN-GUIDE.md, phase 5 step 5).\n";
             return played && end.area_id == gateway_route_stops_on_map;
         }
         if (game == GoldBoxGame::treasures_of_the_savage_frontier && !treasure_route_ends_the_game)
         {
             std::cout << "Treasures' route stops on map " << end.area_id
-                      << ", short of the game's end (docs/GAMES.md, Treasures, step 6).\n";
+                      << ", short of the game's end (docs/CAMPAIGN-GUIDE.md, Treasures, step 6).\n";
             return played && end.area_id == treasure_route_stops_on_map;
         }
         // Pools of Darkness's script 75 goes on past the win to Elminster's

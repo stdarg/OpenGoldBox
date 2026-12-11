@@ -260,7 +260,7 @@ class Settings
     // The game chosen on the startup menu: Pool of Radiance until another is chosen.
     [[nodiscard]] opengold::GoldBoxGame chosen_game() const;
     void choose_game(opengold::GoldBoxGame game);
-    // The rules the new game's question chose (docs/ORIGINAL-RULES.md): what a new
+    // The rules the new game's question chose (docs/CAMPAIGN-GUIDE.md): what a new
     // game plays by until it is asked.
     [[nodiscard]] GameRules chosen_rules() const;
     void choose_rules(GameRules rules);
@@ -271,7 +271,7 @@ class Settings
     // Radiance's under [game]; another's under [games] by its game_folder name)
     // while it still holds the game's files, else the one OPENGOLD_GAME_DIR,
     // OPENGOLD_GOLDBOX_DIR or the search upward from the game's own folder finds
-    // by its files (opengold/game_finder.h, docs/TECH.md); nothing when neither.
+    // by its files (opengold/game_finder.h, docs/PROJECT-REFERENCE.md); nothing when neither.
     // Startup asks the player to confirm a found folder before saving it.
     [[nodiscard]] std::optional<opengold::GameFolder>
     locate_game_folder(opengold::GoldBoxGame game) const;
@@ -279,7 +279,7 @@ class Settings
     [[nodiscard]] godot::String game_folder(opengold::GoldBoxGame game) const;
     bool save_game_folder(opengold::GoldBoxGame game, const godot::String &directory);
     // The design an Unlimited Adventures game plays: a folder the construction
-    // kit made (NAME.DSN), kept under [games] as UA_DESIGN (docs/games/ua.md).
+    // kit made (NAME.DSN), kept under [games] as UA_DESIGN (docs/PROJECT-REFERENCE.md).
     [[nodiscard]] godot::String design_folder() const;
     bool save_design_folder(const godot::String &directory);
 

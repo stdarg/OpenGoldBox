@@ -1,5 +1,5 @@
 // The event loop of an Unlimited Adventures design and its kinds of event
-// (docs/games/ua.md, Events). The kit runs them in one call that waits for
+// (docs/PROJECT-REFERENCE.md, Events). The kit runs them in one call that waits for
 // the player inside; here a kind that waits for the player leaves a Pending
 // answer, and the loop goes on from where it stopped once it comes.
 #include "opengold/ua_session.h"
@@ -776,7 +776,7 @@ void UaSession::utilities_event(const EventRecord &event)
         quest_flags_[event[13]] = result ? 1 : 0;
     }
     // The designer's end of the adventure (bit 10h): the kit leaves it there;
-    // OpenGoldBox shows the game won (docs/games/ua.md, The end).
+    // OpenGoldBox shows the game won (docs/PROJECT-REFERENCE.md, The end).
     if (event[4] & 0x10)
     {
         party_lost_ = true;

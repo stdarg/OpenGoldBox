@@ -169,7 +169,7 @@ constexpr int spell_proof = 640, disease_proof = 676, halved_below_plus_three = 
               hurt_more_by_magical_fire = 768, eats_armor = 786, blow_proof = 793,
               gorgon_breath = 795, fire_less_by_the_die = 819, eye_rays = 717, rot_touch = 770,
               kit_rotting = original::kit_rotting;
-// The kit's items' own, while readied (docs/games/ua.md, Items' special
+// The kit's items' own, while readied (docs/PROJECT-REFERENCE.md, Items' special
 // effects): a ring of fire resistance, boots of speed, a giant-slaying sword
 // and a vorpal blade.
 constexpr int fire_resistance_ring = 661, speed_boots = 674, kit_giant_bane = 675, vorpal = 715;
@@ -1058,7 +1058,7 @@ class Session final : public rules::CombatSession
     }
 
     // Whether the fight plays Secret's rules where Pools of Darkness's
-    // reconstruction does as Secret's does (docs/ORIGINAL-RULES.md, Pools of
+    // reconstruction does as Secret's does (docs/CAMPAIGN-GUIDE.md, Pools of
     // Darkness); Treasures', on the same engine, is not checked yet.
     [[nodiscard]] bool secret_engine() const
     {
@@ -1461,7 +1461,7 @@ class Session final : public rules::CombatSession
     [[nodiscard]] bool ai_decides(const Fighter &f, int number, int least_priority,
                                   AreaAims &area_aims) const;
     bool ai_aim(Fighter &f);
-    // A party member's area spells (docs/ORIGINAL-RULES.md, Party area spells).
+    // A party member's area spells (docs/CAMPAIGN-GUIDE.md, Party area spells).
     class Forecast;
     [[nodiscard]] bool weighs_area_spell(const Fighter &f, int number) const;
     [[nodiscard]] std::optional<Cell> party_area_aim(const Fighter &f, int number) const;
@@ -1673,7 +1673,7 @@ bool Session::refuses_effect(const Fighter &target, int code, int element, int c
     const bool spell_effect = known && known->caster_class != SpellClass::item;
     immune = immune || (target.has(329) && known);
     // A dracolich shrugs off fear, enfeeblement and feeblemind (Curse's 133,
-    // which it checked too late to work, docs/ORIGINAL-RULES.md, Bugs).
+    // which it checked too late to work, docs/CAMPAIGN-GUIDE.md, Bugs).
     immune = immune || (target.has(333) && is({342, effect::enfeebled, 268}));
     immune = immune || (target.has(263) && spell_effect && known->level < 4);
     immune = immune || (target.has(310) && (element & 2));
@@ -1699,7 +1699,7 @@ bool Session::refuses_effect(const Fighter &target, int code, int element, int c
     immune = immune || (target.has(effect::disease_proof) && code == diseased);
     // A readied Periapt of Health keeps disease off its wearer, though the
     // original's handler for its effect (76) is empty (the user, 2026-12-01;
-    // docs/DEVIATIONS.md).
+    // docs/PROJECT-REFERENCE.md).
     immune = immune || (secret() && target.has(effect::disease_immunity) && code == diseased);
     // A Treasures stone guardian takes no effect at all (its 142, NullifyAttack),
     // and a stone golem none from a spell but Stone to Flesh (EffSlowAura).
@@ -1829,7 +1829,7 @@ Session::Defended Session::defended_harm(const Fighter &target, int damage, int 
         damage = 0;
     }
     // A shambling mound takes in electricity and grows: 1d8 Hit Points, past
-    // its maximum (Curse's added 8 and threw its 1d8 away, docs/ORIGINAL-RULES.md, Bugs).
+    // its maximum (Curse's added 8 and threw its 1d8 away, docs/CAMPAIGN-GUIDE.md, Bugs).
     if ((element & 4) && target.has(284) && damage > 0)
     {
         damage = 0;
@@ -1985,7 +1985,7 @@ void Session::bolt_walk(Cell origin, Cell aim, int length, bool bounce, const St
 // first leg after, its byte wrapping, so the turned bolt most often ended at
 // the first creature it met; and at the field's edge it struck the square
 // before again, hitting the creature it had just hit a second time (obvious
-// bugs, fixed: docs/ORIGINAL-RULES.md, Bugs).
+// bugs, fixed: docs/CAMPAIGN-GUIDE.md, Bugs).
 template <typename Strike>
 void Session::treasures_bolt_walk(Cell origin, Cell aim, int length, bool near_bounce_doubles,
                                   const Strike &strike) const

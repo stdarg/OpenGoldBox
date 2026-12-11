@@ -185,7 +185,7 @@ void named_folders_are_matched_by_their_files()
           "A named folder holding another game leaves the search to find this one");
 }
 
-// What startup does with a game's folder (docs/TECH.md, "Finding the games'
+// What startup does with a game's folder (docs/PROJECT-REFERENCE.md, "Finding the games'
 // folders"): a chosen folder still holding the game is played from; a found
 // one is shown for the player to confirm; with neither the player picks one.
 void the_chosen_folder_wins_while_it_holds_the_game()

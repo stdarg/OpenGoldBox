@@ -9,7 +9,7 @@
 #include "opengold/gold_box_game.h"
 
 // Finding a game's folder by its files (identify_game), wherever it is and
-// whatever it is called (docs/TECH.md, "Finding the games' folders"). The game,
+// whatever it is called (docs/PROJECT-REFERENCE.md, "Finding the games' folders"). The game,
 // the tools and the tests all look the same way.
 namespace opengold
 {

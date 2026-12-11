@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Draws what a spell looks like (docs/DEVIATIONS.md). The native table
+# Draws what a spell looks like (docs/PROJECT-REFERENCE.md). The native table
 # (spell_effects.h) names a travel drawing t_<name> and an arrival drawing
 # m_<name> for each spell. Every drawing is a pure function of its progress, so
 # nothing here keeps state between frames.

@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <string_view>
 
-// The Buck Rogers games' ground-combat arena (docs/games/countdown.md,
+// The Buck Rogers games' ground-combat arena (docs/PROJECT-REFERENCE.md,
 // "Ground fights in the campaign"): 50 by 25 cells, each holding one of the
 // 154 kinds of combat terrain (gdconsts.pas combatTerrain), laid from the
 // walls round the team's square indoors (combatst.pas BuildDungeonArena) or

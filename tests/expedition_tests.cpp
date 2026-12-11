@@ -3850,7 +3850,7 @@ void kutos_well_catacombs(Expedition &trip, const std::filesystem::path &folder,
           "Surrendering to Norris costs all money, keeps items and frees the party above");
 }
 
-// The Slums' set encounters with converted creatures (docs/audits/cluebook-check.md):
+// The Slums' set encounters with converted creatures (docs/PROJECT-REFERENCE.md):
 // the hobgoblins arguing over gold and the gathering of monster leaders are
 // fought, and the trolls and ogres reach combat with the treasure they guard.
 // Walks toward (x, y) for the event there. Some events move the party off the
@@ -4095,7 +4095,7 @@ void enter_pitt(Expedition &trip, const Answer &answer)
     step(town, party, 3, answer);
 }
 
-// The Pitt (docs/audits/podol-plaza.md, PODOL-1): the drunk buccaneer's
+// The Pitt (docs/PROJECT-REFERENCE.md, PODOL-1): the drunk buccaneer's
 // bribe, his duel with one member, the patrons' fight, heavy drinking and the
 // free-for-all, each played from the save made on entering the plaza.
 void podol_pitt(const std::filesystem::path &save, const std::filesystem::path &directory)
@@ -4540,7 +4540,7 @@ bool look_until(por::RolfTourSession &town, const std::shared_ptr<CampaignParty>
     return found();
 }
 
-// Sokal Keep (docs/audits/sokal-keep.md), by boat from New Phlan's docks:
+// Sokal Keep (docs/PROJECT-REFERENCE.md), by boat from New Phlan's docks:
 // the harbor master's free passage while the keep is haunted, the dead elf's
 // scroll read translated, the undead patrol sent off with SHESTNI, the
 // haunts' diary and gems for LUX, the frogs and the smithy's hammer, the
@@ -4847,7 +4847,7 @@ void travel_to(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> 
     throw std::runtime_error("The wilderness journey did not arrive");
 }
 
-// The Central Wilderness (docs/audits/central-wilderness.md): the harbor's
+// The Central Wilderness (docs/PROJECT-REFERENCE.md): the harbor's
 // western boat to the wilderness map once Sokal Keep is freed, its view and a
 // save there, the sea that stops a step, half a day a step, and the city's
 // western edge, whose south entrance leads into the Cadorna Textile House.
@@ -4932,7 +4932,7 @@ void central_wilderness(const std::filesystem::path &directory)
           "The city's western edge leads south into the Cadorna Textile House");
 }
 
-// Kovel Mansion (docs/audits/kovel-mansion.md), the thieves' guild on the
+// Kovel Mansion (docs/PROJECT-REFERENCE.md), the thieves' guild on the
 // city's northeast block: the harbor's boat to the bay and the city's eastern
 // edge, a save in the mansion, a trap the Rogue disarms, the jail's thugs, the
 // chase after the guild master, the ambush and the weapons' gas, the guild
@@ -5091,7 +5091,7 @@ void kovel_mansion(const std::filesystem::path &directory)
     play_kovel_mansion(trip, directory);
 }
 
-// The Temple of Bane (docs/audits/temple-of-bane.md): City Hall's summons to
+// The Temple of Bane (docs/PROJECT-REFERENCE.md): City Hall's summons to
 // Tyr's bishop, Dirten joining, the bay's boat and the city's eastern edge
 // south into the street before the orcs' mansion, the mansion's orcs, the
 // goblin slaves let go, the temple's guards, its three trapdoors found by
@@ -5229,7 +5229,7 @@ void temple_of_bane(const std::filesystem::path &directory)
     play_temple_of_bane(trip, directory);
 }
 
-// The nomad camp (docs/audits/nomad-camp.md), north of the city: entered
+// The nomad camp (docs/PROJECT-REFERENCE.md), north of the city: entered
 // from the wilderness map, the nomads met in peace, the headman's feast and
 // a night's lodging, the party staying to fight the kobolds, and the
 // headman's reward.
@@ -5346,7 +5346,7 @@ void nomad_camp(const std::filesystem::path &directory)
     play_nomad_camp(trip);
 }
 
-// The Pyramid (docs/audits/pyramid.md), in the poisoned valley west of the
+// The Pyramid (docs/PROJECT-REFERENCE.md), in the poisoned valley west of the
 // camp: the rowboat in the reeds and the secret door, the souls Yarash keeps,
 // the teleporters into his laboratories, the password, the pumping room's
 // slaves, the fountain's equipment destroyed, Yarash beaten, and the valley
@@ -5525,7 +5525,7 @@ void explore_cave(por::RolfTourSession &town, const std::shared_ptr<CampaignPart
             [&] { return town.snapshot().overland; });
 }
 
-// The western wilderness (docs/audits/western-wilderness.md): stepping west
+// The western wilderness (docs/PROJECT-REFERENCE.md): stepping west
 // off the central window, the anhkhegs, the dark cave a roaming roll finds,
 // and the way back east; its sites are western_sites's.
 void western_wilderness(const std::filesystem::path &directory)
@@ -5631,7 +5631,7 @@ void western_wilderness(const std::filesystem::path &directory)
     }
 }
 
-// The eastern wilderness (docs/audits/eastern-wilderness.md): the harbor's
+// The eastern wilderness (docs/PROJECT-REFERENCE.md): the harbor's
 // eastern boat, a kobold horde, the wyverns' cave a roaming
 // roll finds, and the boat home to New Phlan.
 void eastern_wilderness(const std::filesystem::path &directory)
@@ -5710,7 +5710,7 @@ void eastern_wilderness(const std::filesystem::path &directory)
           "The eastern wilderness's boat returns the party to New Phlan");
 }
 
-// The kobold caves (docs/audits/kobold-caves.md), by the eastern
+// The kobold caves (docs/PROJECT-REFERENCE.md), by the eastern
 // wilderness: the small cave, the king's hall and his envoys, Princess
 // Fatima, the efreeti in the brass bottle, the wyvern, the king's end and
 // the community's wealth, and the way out with Fatima taking her leave.
@@ -5818,7 +5818,7 @@ void kobold_caves(const std::filesystem::path &directory)
           "A narrow cave's fight takes the script's to-hit cells");
 }
 
-// The lizard men's keep (docs/audits/lizard-keep.md), the ruined castle in
+// The lizard men's keep (docs/PROJECT-REFERENCE.md), the ruined castle in
 // the eastern wilderness's quicksand: the old lizard man and his champion's
 // duel, the flooded lower level and a pool's lizard men, and the way out.
 void play_lizard_keep(Expedition &trip)
@@ -6013,7 +6013,7 @@ Expedition through_stojanow_gate(const std::filesystem::path &directory, int lev
     return trip;
 }
 
-// Stojanow Gate (docs/audits/stojanow-gate.md): Podol Plaza's north edge, the
+// Stojanow Gate (docs/PROJECT-REFERENCE.md): Podol Plaza's north edge, the
 // wagon bought and the toll paid, both towers' garrisons, the old town north
 // and back, the bugbears beyond the passage and the gate taken, and the way
 // back south to Podol Plaza.
@@ -6084,7 +6084,7 @@ void stojanow_gate(const std::filesystem::path &directory)
     play_stojanow_gate(trip, heard);
 }
 
-// Valjevo's old town (docs/audits/valjevo-old-town.md): through Stojanow
+// Valjevo's old town (docs/PROJECT-REFERENCE.md): through Stojanow
 // Gate, the washerwomen's disguise, the Temple of Bane's blessing and altar,
 // the smithy's fire giants, the castle north and back, and the way back to
 // the gate.
@@ -6276,7 +6276,7 @@ void raid_buccaneers_base(Expedition &trip, std::string &heard)
           "The party leaves the base with the Bivant heir");
 }
 
-// The western wilderness's sites (docs/audits/western-sites.md): the dragon
+// The western wilderness's sites (docs/PROJECT-REFERENCE.md): the dragon
 // Diogenes's cave, the Zhentil outpost and the Buccaneers' base.
 void play_western_sites(Expedition &trip)
 {
@@ -6311,7 +6311,7 @@ void western_sites(const std::filesystem::path &directory)
     play_western_sites(trip);
 }
 
-// Valjevo Castle (docs/audits/valjevo-castle.md): through Stojanow Gate and
+// Valjevo Castle (docs/PROJECT-REFERENCE.md): through Stojanow Gate and
 // the old town, the castle's inner gate opened with its password, Al-Hyam
 // Dazid's notes, the maze into the inner tower, the messenger and Genheeris,
 // Tyranthraxus beaten in his audience hall, and the way back to the city.
@@ -6565,7 +6565,7 @@ void valjevo_castle(const std::filesystem::path &directory)
     play_valjevo_castle(trip, heard);
 }
 
-// Valhingen Graveyard (docs/audits/valhingen-graveyard.md): the way in from
+// Valhingen Graveyard (docs/PROJECT-REFERENCE.md): the way in from
 // the city's north edge, the mystic who joins, the black marble crypt's coffin
 // sanctified, the vampire in its pit and, fled to its coffin, destroyed there,
 // and the way back out to the wilderness.
@@ -6693,7 +6693,7 @@ void valhingen_graveyard(const std::filesystem::path &directory)
     play_valhingen_graveyard(trip);
 }
 
-// Mendor's Library (docs/audits/mendors-library.md), east of the Cadorna
+// Mendor's Library (docs/PROJECT-REFERENCE.md), east of the Cadorna
 // Textile House: entered by the house's east edge and saved there, the
 // wizard-locked doors opened with Knock, a book of history found by looking in
 // the stacks, the basilisk fought for its treasure, the jar and the buried
@@ -6836,7 +6836,7 @@ void reload_cadorna_chain(const std::filesystem::path &save, const std::filesyst
           "Revisiting the chain's rooms after the reload repeats none of it");
 }
 
-// The Cadorna Textile House (docs/audits/cadorna-textile-house.md), south of
+// The Cadorna Textile House (docs/PROJECT-REFERENCE.md), south of
 // Podol Plaza: a save there, its exits to areas not in the game yet refused,
 // a fall down the dry well, the courtyard's drum, Grishnak and her treasure,
 // the ogre chief and Cadorna's box taken sealed, Skullcrusher unchained with
@@ -6980,7 +6980,7 @@ void cadorna_textile_house(Expedition &trip, const std::filesystem::path &folder
     check(town.snapshot().area_id == 18, "The textile house's north edge leads back to Podol Plaza");
 }
 
-// Podol Plaza's roaming group table, roll by roll (docs/audits/podol-plaza.md):
+// Podol Plaza's roaming group table, roll by roll (docs/PROJECT-REFERENCE.md):
 // from the save made on entering, each of the nine group rolls (0x9F86) is
 // forced by reseeding the script's dice, and the group met on the next plaza
 // step must be the one the script's tables give for that roll.
@@ -7060,7 +7060,7 @@ void podol_group_rolls(const std::filesystem::path &save, const std::filesystem:
     }
 }
 
-// Podol Plaza (docs/audits/podol-plaza.md), off the council's mission:
+// Podol Plaza (docs/PROJECT-REFERENCE.md), off the council's mission:
 // entered by Kuto's Well's west edge, Stojanow Gate north and back, a
 // roaming group met on the plaza, the robed orc fought for his holy symbols,
 // a camp made, and the way back east to Kuto's Well.
@@ -9304,7 +9304,7 @@ void record_route(const std::filesystem::path &directory, const std::filesystem:
 }
 
 // An override in data/encounters/overrides.json changes what a script loads
-// (dev_tools/docs/creature-stats-editor-interface.md), and the game refuses one
+// (dev_tools/combat_sprite_catalog/README.md), and the game refuses one
 // that does not match the player's script. The Slums orcs at (13,1) are one of
 // record 13 (ECL2:20 0x9E5E) and three of record 4 (0x9E65).
 void encounter_overrides(const std::filesystem::path &directory)

@@ -1,5 +1,5 @@
 // The Creature Stats Editor's importer (tools/creature_edits.cpp,
-// dev_tools/docs/creature-stats-editor-interface.md), on a copy of the
+// dev_tools/combat_sprite_catalog/README.md), on a copy of the
 // repository's files.
 #include "../tools/creature_edits.h"
 #include "test_support.h"
@@ -23,8 +23,8 @@ const std::vector<fs::path> imported_files{"data/rules/srd-5.2.1/combat.rules",
                                            "data/encounters/conversions.json",
                                            "data/companions/companions.json",
                                            "src/OpenGold.Rules.Srd5/src/srd5.cpp",
-                                           "docs/SAVES.md",
-                                           "docs/DEVIATIONS.md"};
+                                           "docs/CAMPAIGN-GUIDE.md",
+                                           "docs/PROJECT-REFERENCE.md"};
 
 // As the importer reads it: LF line ends, as stored, in a Windows checkout too.
 std::string read(const fs::path &path)
@@ -164,11 +164,11 @@ void hit_points_edit()
     check(repository.text("src/OpenGold.Rules.Srd5/src/srd5.cpp")
                       .find("\"0.6." + std::to_string(shipped_version() + 1) + "\"") !=
                   std::string::npos &&
-              repository.text("docs/SAVES.md")
+              repository.text("docs/CAMPAIGN-GUIDE.md")
                       .find("`opengold.srd5` 0.6." + std::to_string(shipped_version() + 1) + ",") !=
                   std::string::npos,
           "The rules version is raised in the code and in SAVES.md");
-    const auto deviations = unwrapped(repository.text("docs/DEVIATIONS.md"));
+    const auto deviations = unwrapped(repository.text("docs/PROJECT-REFERENCE.md"));
     const auto entry =
         deviations.find("- **castle-knight** (2026-11-04). Sturdier guards. Creature");
     check(entry != std::string::npos && entry < deviations.find("## Party and parley") &&
@@ -182,7 +182,7 @@ void hit_points_edit()
     const auto higher = repository.import(
         R"({"change": "hit_points", "definition": "castle-knight", "from": 60, "to": 65,
             "reason": "Sturdier still"})");
-    const auto replaced = unwrapped(repository.text("docs/DEVIATIONS.md"));
+    const auto replaced = unwrapped(repository.text("docs/PROJECT-REFERENCE.md"));
     check(higher.rules_version == shipped_version() + 2 &&
               replaced.find("Sturdier guards") == std::string::npos &&
               replaced.find("Sturdier still. Creature Stats Editor: Hit Points 60 to 65.") !=
@@ -257,7 +257,7 @@ void stat_line_and_conversion()
             "award_xp": 700}, "reason": "The guards fight as the tower's knights"})");
     check(report.edits.size() == 3 && report.rules_version == shipped_version() + 1,
           "A copied stat line, its Hit Points and a conversion to it import together");
-    const auto deviations = repository.text("docs/DEVIATIONS.md");
+    const auto deviations = repository.text("docs/PROJECT-REFERENCE.md");
     check(deviations.find("<!-- creature-edit new_stat_line tower-knight -->") !=
                   std::string::npos &&
               deviations.find("<!-- creature-edit conversion 7:85 -->") != std::string::npos,

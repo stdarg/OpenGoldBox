@@ -1,5 +1,5 @@
 #include "opengold/dark_queen_records.h"
-// Fights under the original rules (docs/ORIGINAL-RULES.md, plan step 4).
+// Fights under the original rules (docs/CAMPAIGN-GUIDE.md, plan step 4).
 #include "opengold/creature_catalog.h"
 #include "opengold/formats.h"
 #include "opengold/dice.h"
@@ -692,7 +692,7 @@ void move_as(Fight &fight, bool original)
     fight.session = fight.module->restore(fight.session->save());
 }
 
-// The Original movement option, on by default (docs/ORIGINAL-RULES.md). On, a
+// The Original movement option, on by default (docs/CAMPAIGN-GUIDE.md). On, a
 // fight moves as the original (Curse's cbtacts.pas CombatMoveCreature,
 // cbtmap.pas ProbeDirection, combatai.pas AiCanStep, combat.pas's move menu):
 // a square costs its terrain table's cost, a diagonal step may pass a wall's
@@ -1032,7 +1032,7 @@ void delayed_turns_keep_their_order()
 // A thief behind a defender that has stopped turning to face its attackers
 // backstabs: against its Armor Class from behind (cbtacts.pas, IsBackstab),
 // for (level - 1) div 4 + 2 times the damage, x2 to level 4, x3 to 8 and x4
-// from 9, with Pool's level div 4 + 2 fixed (docs/DEVIATIONS.md,
+// from 9, with Pool's level div 4 + 2 fixed (docs/PROJECT-REFERENCE.md,
 // BACKSTAB-1). Another in that place does not.
 void a_thief_backstabs_from_behind()
 {
@@ -7271,7 +7271,7 @@ void native_save_bonuses_follow_their_trigger_group()
     check(near(native_foe_sickened(magic_stone), plain), "A magic stone does not help the save");
 }
 
-// A party member's outlook for its Fireball (docs/ORIGINAL-RULES.md, Party
+// A party member's outlook for its Fireball (docs/CAMPAIGN-GUIDE.md, Party
 // area spells): each creature's 5d6, rolled once for all, weighed with its
 // save, the whole on a failed one and half on a made one; a friend's Hit
 // Points as they are, a foe's estimated from its Hit Dice (4.5 a die).
@@ -7476,7 +7476,7 @@ void a_quick_mage_weighs_a_wand_at_the_wands_level()
 
 // Secret's Dispel Magic tries each creature in its area once, as the rules
 // play it (the original tried its first target again and again:
-// docs/ORIGINAL-RULES.md, Bugs), and the outlook weighs each so: a friend's
+// docs/CAMPAIGN-GUIDE.md, Bugs), and the outlook weighs each so: a friend's
 // Haste lost is a cost, a held friend freed and a foe's Haste lost gains.
 void secret_dispel_outlook_weighs_each_creature()
 {
@@ -7615,7 +7615,7 @@ void the_ai_never_shares_a_square()
 
 // A monster whose turn leaves it stuck with no way to fight takes the
 // shortest way round walls (a departure from the original,
-// docs/DEVIATIONS.md): a kobold in a cup that opens away from the fighter
+// docs/PROJECT-REFERENCE.md): a kobold in a cup that opens away from the fighter
 // walks out of it and reaches him.
 void the_ai_walks_around_walls()
 {
@@ -8534,7 +8534,7 @@ void secret_heal_and_harm()
 
 // Secret's Periapt of Health: readied, its effect (76) keeps disease off its
 // wearer, from Cause Disease and from Harm, though the original's handler for
-// it is empty (the user, 2026-12-01; docs/DEVIATIONS.md). Put away, it does
+// it is empty (the user, 2026-12-01; docs/PROJECT-REFERENCE.md). Put away, it does
 // nothing.
 void secret_periapt_of_health_keeps_disease_off()
 {
@@ -11177,7 +11177,7 @@ void difficulty_changes_the_monsters()
 
 // Gateway's effects by the fight's numbers are Curse's, but for its own; Pools
 // of Darkness' and Treasures' are Secret's, but for those their engine moved
-// and its own (canonical_effect, docs/ORIGINAL-RULES.md).
+// and its own (canonical_effect, docs/CAMPAIGN-GUIDE.md).
 void later_games_effects_take_their_own_numbers()
 {
     constexpr auto gateway = GoldBoxGame::gateway_to_the_savage_frontier;
@@ -11384,7 +11384,7 @@ Fight gateway_fight(const original::Combatant &attacker, const original::Combata
     return fight;
 }
 
-// Gateway's two options (docs/CONFIGURATION.md), both off by default as its
+// Gateway's two options (docs/CAMPAIGN-GUIDE.md), both off by default as its
 // original plays: a ghoul's touch paralyzes an elf, and its stone golem
 // takes harm from any magic weapon. On, an elf is spared the ghoul, as the
 // AD&D 2nd edition rule has it, and only a weapon of +2 or better harms the
@@ -11855,7 +11855,7 @@ void write_view_fixture()
     check(bool(move_fixture), "The view's mid-move fixture is written");
 }
 
-// One of the kit's own effects (docs/games/ua.md, Monsters' effects), at its
+// One of the kit's own effects (docs/PROJECT-REFERENCE.md, Monsters' effects), at its
 // code past the kit's (kit_effect_offset).
 original::Effect kit_effect(int code, int strength = 0)
 {
@@ -12186,7 +12186,7 @@ void the_kits_mummy_rots()
 
 // The kit's monster types (+BFh): a ranger beside a ranger's foe adds its
 // level to the blow (105); a giant the kit does not call one takes it as it is.
-// The kit's items' effects while readied (docs/games/ua.md, Items' special
+// The kit's items' effects while readied (docs/PROJECT-REFERENCE.md, Items' special
 // effects): a vorpal blade beheads with a blow of a natural 17 or more but a
 // creature proof against it (115); a giant-slaying sword strikes its quarry
 // 1 better for 6d6 (75); a ring of fire resistance takes 2 a die off magical
@@ -12375,7 +12375,7 @@ void secret_boots_of_speed_guard_their_wearer()
 }
 
 // The kit's monsters where its effects differ from every game's
-// (docs/games/ua.md, Monsters' effects): the need of a +1 or +3 weapon, as
+// (docs/PROJECT-REFERENCE.md, Monsters' effects): the need of a +1 or +3 weapon, as
 // its +2 (103, 60); a ghoul's paralysing blow, never on an elf (224), and a
 // second blow's beside it (88); 2d6 of fire with a second blow (108); and
 // its terror, for those below 6 Hit Dice that fail a

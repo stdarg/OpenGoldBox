@@ -1,5 +1,5 @@
 #!/bin/sh
-# Keeps committed C++ in the style of docs/CODING_STYLE.md: clang-format layout
+# Keeps committed C++ in the style of docs/PROJECT-REFERENCE.md: clang-format layout
 # and clang-tidy's required braces, on the C++ files being committed.
 #
 # Install once per clone (worktrees share it):
@@ -16,7 +16,7 @@ fi
 
 for tool in clang-format git-clang-format; do
     if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "pre-commit: $tool not found; install LLVM 23 (docs/CODING_STYLE.md)." >&2
+        echo "pre-commit: $tool not found; install LLVM 23 (docs/PROJECT-REFERENCE.md)." >&2
         exit 1
     fi
 done
@@ -26,7 +26,7 @@ done
 major=$(clang-format --version | sed -n 's/.*version \([0-9][0-9]*\)\..*/\1/p')
 if [ "$major" != 23 ]; then
     echo "pre-commit: found clang-format $major; the style is pinned to LLVM 23" \
-        "(docs/CODING_STYLE.md)." >&2
+        "(docs/PROJECT-REFERENCE.md)." >&2
     exit 1
 fi
 
@@ -66,7 +66,7 @@ for dir in build build-game build/debug build/macos-universal build/linux; do
 done
 if [ -z "$build" ] || ! command -v clang-tidy >/dev/null 2>&1; then
     echo "pre-commit: braces NOT checked: this needs clang-tidy and a configured build" \
-        "(docs/CODING_STYLE.md)." >&2
+        "(docs/PROJECT-REFERENCE.md)." >&2
     exit 0
 fi
 
@@ -94,6 +94,6 @@ if [ -n "$unchecked" ]; then
 fi
 if [ "$missing_braces" -ne 0 ]; then
     echo "pre-commit: every if, else and loop body needs braces. Add them, or run" \
-        "'clang-tidy -p $build --fix <file>' (docs/CODING_STYLE.md), and commit again." >&2
+        "'clang-tidy -p $build --fix <file>' (docs/PROJECT-REFERENCE.md), and commit again." >&2
     exit 1
 fi

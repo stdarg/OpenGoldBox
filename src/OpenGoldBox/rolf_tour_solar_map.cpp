@@ -1,5 +1,5 @@
 // The Buck Rogers games' solar map on the exploration screen
-// (docs/games/countdown.md, "The solar map"): the map takes the 3D view's
+// (docs/PROJECT-REFERENCE.md, "The solar map"): the map takes the 3D view's
 // place; the side column shows the body's picture, the rocket's cell and
 // heading, the ship's fuel, the game clock and the map's menu with an
 // eight-way pad. The session flies the rocket and the scripts answer at a

@@ -18,7 +18,7 @@ The DOS probe runs the user's own copy of the original Pool of Radiance (PC
 1.3, `START.EXE` and `GAME.OVR`) headless and records what it does, so
 OpenGoldBox can be compared with the running original. It is a research tool
 only. The game never uses it, nothing it runs ships with OpenGoldBox, and it is
-built only on request. [TECH.md](../../docs/TECH.md) still holds: the game
+built only on request. [Technical architecture](../../docs/PROJECT-REFERENCE.md#docs-tech) still holds: the game
 reads the original data files and does not emulate the original program.
 
 
@@ -234,7 +234,7 @@ Recorded 2026-10-24 with `START.EXE` SHA-1
 - **Entry 0 runs before the step moves the party:** it sees the old square
   (with the new facing); entry 1 runs on the new square. OpenGoldBox's session
   binds the same squares.
-- **Starting positions** ([PLACE-1](../../docs/SRD-DECISIONS.md#place-1-2026-10-10-starting-positions-as-the-original-game-had-them)):
+- **Starting positions** ([PLACE-1](../../docs/SRD-CONTENT-REFERENCE.md#docs-srd-decisions-place-1-2026-10-10-starting-positions-as-the-original-game-had-them)):
   in sixteen fights, facing each of the four directions at distances 0, 1 and
   2, with parties of one to six and groups of 1 to 30 orcs, the original stood
   every combatant on the square OpenGoldBox's formation gives. This includes
@@ -249,7 +249,7 @@ Recorded 2026-10-24 with `START.EXE` SHA-1
   ignores SETUP MONSTER's distance there: 0, 1, 2 and 3 all stood the monsters
   at 2. OpenGoldBox's wilderness fights faced north and used SETUP MONSTER's
   distance; they now do as the original
-  ([PLACE-2](../../docs/SRD-DECISIONS.md#place-2-2026-10-25-wilderness-fights-face-the-step)).
+  ([PLACE-2](../../docs/SRD-CONTENT-REFERENCE.md#docs-srd-decisions-place-2-2026-10-25-wilderness-fights-face-the-step)).
   The probe could not make the original step diagonally: the keypad's
   9, Page Up and the top row's 9 reach the game through INT 16h and it ignores
   them, so how a diagonal step faces is not known from the probe.
@@ -266,7 +266,7 @@ Recorded 2026-10-24 with `START.EXE` SHA-1
   squares are free: in twelve fights (gnolls, trolls and basilisks in the
   Slums, minotaurs and displacer beasts in the wilderness, up to twelve of
   them) every monster started on OpenGoldBox's squares
-  ([FOOT-1](../../docs/SRD-DECISIONS.md#foot-1-2026-10-26-creatures-fill-the-squares-their-art-fills)).
+  ([FOOT-1](../../docs/SRD-CONTENT-REFERENCE.md#docs-srd-decisions-foot-1-2026-10-26-creatures-fill-the-squares-their-art-fills)).
   Changing `0x6E12` to stage another area's monsters on the wilderness map
   moves the party elsewhere instead, so no 2 by 2 monster was probed.
 - **Wilderness fields** (2026-11-06): the original grows a field from the
@@ -298,4 +298,4 @@ Recorded 2026-10-24 with `START.EXE` SHA-1
 - There is no mouse; the original does not use one.
 - Video is EGA only. CGA and Tandy modes are not emulated.
 
-[Historical decisions and verification](../../docs/DOCUMENTATION-HISTORY.md#dos-probe).
+[Historical decisions and verification](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/docs/DOCUMENTATION-HISTORY.md#dos-probe).

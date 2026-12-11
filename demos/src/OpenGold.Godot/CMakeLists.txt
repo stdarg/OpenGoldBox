@@ -43,7 +43,7 @@ add_custom_command(TARGET opengold_godot POST_BUILD
 if(OPENGOLD_BUILD_TESTS)
     # Search PATH first, then the usual per-platform install locations. Listing
     # only macOS bundles here meant the Godot checks silently did not register on
-    # Windows, which reads as "all checks passed" -- see docs/TECH.md 14.1.
+    # Windows, which reads as "all checks passed" -- see docs/PROJECT-REFERENCE.md 14.1.
     find_program(OPENGOLD_DEMO_GODOT
         NAMES godot godot4 Godot Godot_v4 godot_console
         PATHS

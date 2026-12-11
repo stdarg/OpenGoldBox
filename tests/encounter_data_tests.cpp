@@ -1,5 +1,5 @@
 // data/encounters, which the game reads
-// (dev_tools/docs/creature-stats-editor-interface.md).
+// (dev_tools/combat_sprite_catalog/README.md).
 #include "opengold/encounter_data.h"
 #include "opengold/srd5.h"
 #include "test_support.h"

@@ -2639,7 +2639,7 @@ std::uint64_t CampaignParty::purse_gold() const
 // The original lowered the chance for good at the first heavy item, so every
 // item after it went at the lower chance too: a slip, since the weight is
 // the item's own. Each item's chance is lowered by its own weight here
-// (docs/ORIGINAL-RULES.md, Bugs).
+// (docs/CAMPAIGN-GUIDE.md, Bugs).
 void CampaignParty::rob_items(MemberId id, unsigned chance_percent)
 {
     editable();

@@ -24,7 +24,7 @@
 - Every development machine (macOS, Linux, Windows) keeps the games, their
   manuals and their original source in `~/GoldBox`: `game_files/<GAME>`,
   `docs/<GAME>` and `original_src/<game>`. See
-  [docs/GAMES.md](docs/GAMES.md#where-the-developers-copies-live).
+  [docs/CAMPAIGN-GUIDE.md](docs/CAMPAIGN-GUIDE.md#docs-games-where-the-developers-copies-live).
 - For installed-data tests, set `OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"`; the
   games are too deep for the finder's own search.
 - Check this location before reporting game data as unavailable.
@@ -118,7 +118,7 @@ message is a comment on it.
 
 ## Technology decisions
 
-- Read docs/TECH.md and the relevant requirements before selecting
+- Read docs/PROJECT-REFERENCE.md#docs-tech and the relevant requirements before selecting
   an implementation approach.
 - Follow OpenGoldBox's established Godot 4.x, C++20, and GDExtension
   architecture and documented language boundaries.
@@ -151,12 +151,12 @@ message is a comment on it.
   there are no ammunition items (2026-10-23). Do not add ammunition stock
   requirements, selection, expenditure or recovery, or arrows and quarrels as
   items. Thrown weapons still use physical weapon inventory. See
-  `docs/AMMUNITION.md`. Reintroducing ammunition requires explicit approval.
+  `docs/FEATS-GUIDE.md#docs-ammunition`. Reintroducing ammunition requires explicit approval.
 
-- Start with `docs/SRD-COVERAGE.md` for what is already delivered, then follow
-  `docs/SRD-WORKFLOW.md`. Use `docs/SRD-REPO-MAP.md` for targeted navigation and
-  `docs/SRD-DECISIONS.md` for approvals; do not reload the whole history.
-- Follow `docs/SRD-MODEL-ROUTING.md` before each implementation batch and any
+- Start with `docs/RECOVERY-GUIDE.md#docs-srd-coverage` for what is already delivered, then follow
+  `docs/PROJECT-REFERENCE.md#docs-srd-workflow`. Use `docs/PROJECT-REFERENCE.md#docs-srd-repo-map` for targeted navigation and
+  `docs/SRD-CONTENT-REFERENCE.md#docs-srd-decisions` for approvals; do not reload the whole history.
+- Follow `docs/PROJECT-REFERENCE.md#docs-srd-model-routing` before each implementation batch and any
   authorized delegation. Record and visibly announce model/effort and reason;
   distinguish the requested model from the actual configured model. Re-read
   the recorded assignment after context resets. Escalate after two unsuccessful
@@ -183,13 +183,13 @@ message is a comment on it.
 - Search with `rg`, then read bounded sections. Reuse current evidence and
   snapshots; refresh affected issues when their state matters. Keep full logs
   outside conversation and return failures or summaries, not truncated dumps.
-- Use `docs/SRD-COVERAGE.md` as the completion record. Handoff holds only current
+- Use `docs/RECOVERY-GUIDE.md#docs-srd-coverage` as the completion record. Handoff holds only current
   state; feature docs hold mechanics/evidence. Link records instead of copying
   delivery narratives. Record tested revision, commands and material limitations.
 - Run focused checks during development; broader required checks on the final
   integrated changes. Never use stale binaries or weaken verification. Preserve
   released-save compatibility; no unapproved reduction in supported history.
-- Use the compact batch card in `docs/SRD-WORKFLOW.md`; record phase timings
+- Use the compact batch card in `docs/PROJECT-REFERENCE.md#docs-srd-workflow`; record phase timings
   and a checkpoint 60 minutes after starting, no later than 90 minutes.
   Measure delivered original requirements, not child-ticket count. Do not
   fabricate past timings or promise a speedup before measuring it.
@@ -215,7 +215,7 @@ message is a comment on it.
 ## Combat sprite generation
 
 - Before generating or regenerating monster combat sprites, read and follow
-  `dev_tools/combat_sprite_catalog/generation/README.md` and `rules.txt` in that
+  `dev_tools/combat_sprite_catalog/README.md#dev-tools-combat-sprite-catalog-generation-readme` and `rules.txt` in that
   directory. Use its prompt preparation and acceptance commands for each bipedal
   monster weapon set. These rules apply even when a later request only says
   "regenerate"; do not rely on conversational memory.

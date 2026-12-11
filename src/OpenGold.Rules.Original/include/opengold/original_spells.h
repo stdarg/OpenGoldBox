@@ -18,7 +18,7 @@ struct CharacterRecord;
 }
 
 // The original rules' spells as Pool of Radiance casts them, and Curse of the
-// Azure Bonds's besides (docs/ORIGINAL-RULES.md, "Combat", step 8).
+// Azure Bonds's besides (docs/CAMPAIGN-GUIDE.md, "Combat", step 8).
 namespace opengold::original
 {
 

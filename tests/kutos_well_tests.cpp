@@ -1,4 +1,4 @@
-// Kuto's Well (docs/audits/kutos-well.md): its creature conversions, the
+// Kuto's Well (docs/PROJECT-REFERENCE.md): its creature conversions, the
 // rules they need, its arrow traps and Norris the Gray's portrait.
 #include "opengold/campaign_party.h"
 #include "opengold/npc_portraits.h"

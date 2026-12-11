@@ -24,7 +24,7 @@ namespace opengold::original
 }
 
 // What a new character starts with where the game's maker chooses it: an
-// Unlimited Adventures design's game record (docs/games/ua.md).
+// Unlimited Adventures design's game record (docs/PROJECT-REFERENCE.md).
 struct StartingStock
 {
     // Shared among a character's classes, then trained to the levels it reaches.

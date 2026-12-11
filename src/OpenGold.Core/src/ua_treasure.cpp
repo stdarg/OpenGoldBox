@@ -1,5 +1,5 @@
 // The treasure menu of an Unlimited Adventures design, after a fight won or
-// a treasure event (docs/games/ua.md, The treasure menu; the reconstruction's
+// a treasure event (docs/PROJECT-REFERENCE.md, The treasure menu; the reconstruction's
 // postcmbt.c, loot_menu, loot_take and loot_items). The party has one purse
 // (DEVIATIONS.md), so the kit's Pool and Share have nothing to do and Take's
 // money all goes into it; the items go to the selected member, whom the

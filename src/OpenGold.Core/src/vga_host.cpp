@@ -1,5 +1,5 @@
 // The 256-color engine's script commands the session answers where its numbers
-// mean other commands in the other games (docs/games/darkness.md, Scripts).
+// mean other commands in the other games (docs/PROJECT-REFERENCE.md, Scripts).
 #include "opengold/rolf_tour.h"
 #include "opengold/ecl_party_host.h"
 #include "opengold/original_combat.h"
@@ -31,7 +31,7 @@ constexpr unsigned footstep_sound = 10, first_sound_effect = 2, last_sound_effec
                    last_played_sound_effect = 12, first_music_sound = 0x80;
 
 // The current character's record, from 401h: the bytes of its fields the
-// scripts read (docs/games/darkness.md, Creatures).
+// scripts read (docs/PROJECT-REFERENCE.md, Creatures).
 constexpr std::uint16_t record_cell = 0x401;
 constexpr std::size_t record_size = 510;
 
@@ -1493,7 +1493,7 @@ VgaHost::FixOutcome VgaHost::curse_fix_party(TourHost &tour, const Dice &dice)
     // slot of them; the longest member's. A party missing fewer Hit Points
     // than the members' minutes rests as many times less. The original
     // counts a member who cannot cast with the one before it, and never
-    // clears those minutes (docs/ORIGINAL-RULES.md, Bugs).
+    // clears those minutes (docs/CAMPAIGN-GUIDE.md, Bugs).
     unsigned light = 0, serious = 0, critical = 0, longest = 0, minutes = 0;
     unsigned first = 0, fourth = 0, fifth = 0;
     for (const auto id : members)

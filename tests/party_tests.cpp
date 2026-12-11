@@ -3009,7 +3009,7 @@ Bytes packed_text(std::string_view text)
 }
 
 // A training hall's YES: the script names its class word, then PROGRAM 0 lists
-// the hall's services until the party leaves (docs/TRAINING-HALL.md).
+// the hall's services until the party leaves (docs/RECOVERY-GUIDE.md).
 void training_hall_service()
 {
     auto party = std::make_shared<CampaignParty>(module());

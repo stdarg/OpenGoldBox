@@ -1,4 +1,4 @@
-# The reading census (docs/GAMES.md, phase 1): every file of each game whose
+# The reading census (docs/CAMPAIGN-GUIDE.md, phase 1): every file of each game whose
 # census is finished must decode. Each game's folder is the one the game finds
 # by its files (find_games.cmake, with CENSUS as the finder). Skipped when
 # none is found.
