@@ -7,10 +7,12 @@ const MIN_TEXT := 16.0
 var percent := 100
 var authored: Theme = preload("res://themes/opengold.tres")
 var active: Theme
-var _distance_field_font := _make_distance_field_font()
+var _distance_field_font: FontFile
 
 
 func _ready() -> void:
+    # Made here, after ApplicationLifecycle has given the font its symbol fallback.
+    _distance_field_font = _make_distance_field_font()
     percent = GameLifecycle.text_size_percent()
     get_tree().root.size_changed.connect(_apply)
     get_tree().root.size_changed.connect(update_aspect, CONNECT_DEFERRED)
