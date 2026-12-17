@@ -1224,6 +1224,14 @@ if(OPENGOLD_BUILD_TESTS)
     target_link_libraries(opengold_archive_loader_tests PRIVATE opengold_core)
     target_include_directories(opengold_archive_loader_tests PRIVATE src/OpenGold.Core/src)
     add_test(NAME opengold_archive_loader_tests COMMAND opengold_archive_loader_tests)
+    # Both Buck Rogers titles' wall sets load, drawn with their disk's BACK
+    # backdrops, beside a SKYGRND.DAX that is no archive.
+    add_executable(opengold_buck_rogers_walls_tests tests/buck_rogers_walls_tests.cpp)
+    target_link_libraries(opengold_buck_rogers_walls_tests PRIVATE opengold_core)
+    target_include_directories(opengold_buck_rogers_walls_tests PRIVATE src/OpenGold.Core/src)
+    add_test(NAME opengold_buck_rogers_walls_tests COMMAND opengold_buck_rogers_walls_tests)
+    set_tests_properties(opengold_buck_rogers_walls_tests PROPERTIES
+        SKIP_REGULAR_EXPRESSION "files are not here")
     add_executable(opengold_ecl_tests tests/ecl_tests.cpp)
     target_link_libraries(opengold_ecl_tests PRIVATE opengold_core)
     add_test(NAME opengold_ecl_tests COMMAND opengold_ecl_tests)
