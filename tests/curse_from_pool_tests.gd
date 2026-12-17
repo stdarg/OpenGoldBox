@@ -23,10 +23,11 @@ func _initialize() -> void:
 		if arg == "--pool-game": pool_game = true
 	call_deferred("run_checks")
 
-func require(condition: bool, message: String) -> void:
+func require(condition: bool, message: String) -> bool:
 	if not condition:
 		push_error(message)
 		quit(1)
+	return condition
 
 func settle() -> void:
 	for frame in range(8): await process_frame
@@ -104,6 +105,11 @@ func party_sheet(screen: Node) -> String:
 	var page: Control = screen.get_node("PartyPanel/CharacterSheet")
 	return page.sheet_text() if page.visible else screen.get_node("PartyPanel/Sheet").get_parsed_text()
 
+func require_readied_sword(screen: Node, character: String) -> void:
+	var items := rows(screen.get_node("PartyPanel/Inventory"))
+	require(items.size() == 1 and items[0].contains(" / ") and items[0].to_lower().contains("long sword"),
+		character + " brings a readied long sword: " + str(items))
+
 func run_checks() -> void:
 	place_pool_save()
 	change_scene_to_file("res://scenes/startup.tscn")
@@ -144,43 +150,43 @@ func run_checks() -> void:
 	var sheet: String = party_sheet(screen)
 	for text in ["Gareth", "Fighter 2 ", "2,001 XP"]:
 		require(sheet.contains(text), "The fighter's sheet shows " + text + ":\n" + sheet)
-	var items := rows(screen.get_node("PartyPanel/Inventory"))
-	require(items.size() == 1 and items[0].contains(" / ") and items[0].to_lower().contains("sword"),
-		"The fighter brings its long sword, readied: " + str(items))
+	require_readied_sword(screen, "Gareth")
 	# Imports cannot bypass the D&D creation budget through Modify.
 	var modify: Button = screen.get_node("PartyPanel/ActionRow1/Modify")
 	require(not modify.visible, "Imported characters cannot be freely edited")
 
-	# The original Pool of Radiance saved six characters alone and three
-	# games (its saved game A's NPC left out): saved game A's Dramene comes
-	# as a Pool of Radiance save's characters do.
+	# The staged DOS Pool files contain a character saved alone and save A's
+	# veteran and NPC. Only the two player characters should be listed.
 	await pick(saves, 1)
 	var pool_originals := rows(members)
-	require(pool_originals.size() == 24 and pool_originals[0] == "Dane Backrock / Fighter / Level 1"
-		and pool_originals[6] == "Dramene / Fighter / Level 6, saved game A",
-		"The original Pool of Radiance's characters show with their classes and levels: " + str(pool_originals))
-	await pick(members, 6)
+	if not require(pool_originals == ["Dane Backrock / Fighter / Level 1",
+			"Dramene / Fighter / Level 6, saved game A"],
+			"The DOS Pool characters appear with their classes and levels: " + str(pool_originals)):
+		return
+	await pick(members, 1)
 	await press(dialog, "Margin/Rows/Buttons/Add")
 	require(roster.item_count == 2 and status.text == "Brought into the party.", "Dramene joins the party: " + status.text)
 	sheet = party_sheet(screen)
 	for text in ["Dramene", "Fighter 6 ", "38,512 XP"]:
 		require(sheet.contains(text), "Dramene's sheet shows " + text + ":\n" + sheet)
+	require_readied_sword(screen, "Dramene")
 
-	# The original Curse saved two games of six, whose first member, Mathew,
-	# joins as he was saved.
+	# The staged Curse files have one character in each of saves A and B.
 	await pick(saves, 2)
 	var originals := rows(members)
-	require(originals.size() == 12 and originals[0] == "Mathew / Paladin / Level 5, saved game A"
-		and originals[6].ends_with(", saved game B"),
-		"The original Curse's saved games' twelve characters show with their classes and levels: " + str(originals))
+	if not require(originals == ["Mathew / Paladin / Level 5, saved game A",
+			"Livia / Paladin / Level 1, saved game B"],
+			"The DOS Curse characters appear with their classes and levels: " + str(originals)):
+		return
 	await pick(members, 0)
 	require(status.text == "Joins as it was saved: its levels, experience, spells, items and money.",
 		"A Curse character joins as it was saved: " + status.text)
 	await press(dialog, "Margin/Rows/Buttons/Add")
 	require(roster.item_count == 3, "Mathew joins the party")
 	sheet = party_sheet(screen)
-	for text in ["Mathew", "Paladin 5 "]:
+	for text in ["Mathew", "Paladin 5 ", "25,000 XP"]:
 		require(sheet.contains(text), "Mathew's sheet shows " + text + ":\n" + sheet)
+	require_readied_sword(screen, "Mathew")
 
 	# Three more of the Pool save make six player characters; then the
 	# cleric cannot come.

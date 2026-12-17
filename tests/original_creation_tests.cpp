@@ -2220,6 +2220,19 @@ void darkness_spells_in_camp()
           "Mind Blank lasts a day; Iron Skin goes on its caster for a round a level");
 }
 
+CampaignParty pool_party_with_veteran(const std::vector<por::ItemTemplate> &types)
+{
+    std::shared_ptr<const rules::CharacterRules> pool = original::character_rules();
+    CampaignParty first(original::rules_module({{}, types}), pool);
+    const auto id = first.add_pc(made_fighter(pool));
+    first.add_coins(Coin::gold, 3000);
+    first.award_experience(2001, "test:carried");
+    first.train_at_hall_level(id, TrainingHall::fighters, {});
+    const auto sword = carried(first, id, original_item(types, 36, 60));
+    first.equip(id, sword, rules::EquipmentOperation::equip);
+    return first;
+}
+
 // A Pool of Radiance character brought into Curse (its ConvertPoolRadPlayer):
 // its levels, Hit Points, experience and items come along, with 300
 // platinum; its money stays behind.
@@ -2236,15 +2249,8 @@ void a_pool_character_comes_to_curse()
     std::ifstream file(std::filesystem::path(game) / "ITEMS", std::ios::binary);
     const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file), {}};
     const auto types = *por::decode_item_templates(bytes);
-    std::shared_ptr<const rules::CharacterRules> pool = original::character_rules();
-    CampaignParty first(original::rules_module({{}, types}), pool);
-    const auto id = first.add_pc(made_fighter(pool));
-    first.add_coins(Coin::gold, 3000);
-    first.award_experience(2001, "test:carried");
-    first.train_at_hall_level(id, TrainingHall::fighters, {});
-    const auto sword = carried(first, id, original_item(types, 36, 60));
-    first.equip(id, sword, rules::EquipmentOperation::equip);
-    const auto &veteran = first.member(id);
+    const auto first = pool_party_with_veteran(types);
+    const auto &veteran = first.member(first.selected());
 
     const auto curse_game = GoldBoxGame::curse_of_the_azure_bonds;
     original::Content content;
@@ -2269,22 +2275,15 @@ void a_pool_character_comes_to_curse()
           "It brings 300 platinum and none of its gold");
     check(second.purse_gold() == 1500 && gold_value(second.state().wealth, srd_coin_rates) == 3000,
           "Under the original rules a platinum piece is worth 5 gold, under the SRD 10");
-    // The Pool of Radiance save the game's check brings characters from
-    // (opengold_godot_curse_from_pool): this fighter, a cleric and five
-    // fighters, one of them out of the party: seven, one more than Curse's
-    // party takes.
-    if (const char *fixture = std::getenv("OPENGOLD_POOL_SAVE_FIXTURE"))
-    {
-        (void)member_with(first, pool, "cleric", "Elmira");
-        for (const char *name : {"Brom", "Cassia", "Dain"})
-        {
-            (void)member_with(first, pool, "fighter", name);
-        }
-        first.remove(member_with(first, pool, "fighter", "Ferris"));
-        (void)member_with(first, pool, "fighter", "Hilda");
-        write_campaign_file(fixture,
-                            encode_campaign(first, nullptr, campaign_asset_identity(game)));
-    }
+}
+
+void write_save_bytes(const std::filesystem::path &path, std::span<const std::uint8_t> bytes)
+{
+    std::ofstream file(path, std::ios::binary);
+    file.write(reinterpret_cast<const char *>(bytes.data()),
+               static_cast<std::streamsize>(bytes.size()));
+    file.close();
+    check(bool(file), "Write the DOS save fixture " + path.string());
 }
 
 // A folder of saves for one check, removed after it.
@@ -2315,9 +2314,7 @@ class SaveFolder
 
     void write(const std::string &name, std::span<const std::uint8_t> bytes) const
     {
-        std::ofstream file(path_ / name, std::ios::binary);
-        file.write(reinterpret_cast<const char *>(bytes.data()),
-                   static_cast<std::streamsize>(bytes.size()));
+        write_save_bytes(path_ / name, bytes);
     }
 
   private:
@@ -2375,6 +2372,76 @@ std::array<std::uint8_t, 63> readied_item(std::uint8_t type, std::uint16_t weigh
 std::vector<por::ItemTemplate> item_types_of(const std::filesystem::path &folder, GoldBoxGame game)
 {
     return *por::decode_item_templates(file_bytes(folder / "ITEMS"), game);
+}
+
+// Curse's 422-byte DOS character layout (Types.TCreature and SaveChar),
+// with matching permanent and current ability scores.
+std::array<std::uint8_t, 422> curse_paladin_save(std::string_view name, std::uint8_t level,
+                                                 std::uint32_t experience, std::uint8_t hit_points)
+{
+    std::array<std::uint8_t, 422> record{};
+    record[0] = static_cast<std::uint8_t>(name.size());
+    std::ranges::copy(name, record.begin() + 1);
+    static constexpr std::array<std::uint8_t, 12> scores{17, 17, 10, 10, 13, 13,
+                                                         14, 14, 15, 15, 17, 17};
+    std::ranges::copy(scores, record.begin() + 16);
+    record[115] = 60 - 19; // THAC0 19.
+    record[116] = 7;       // Human.
+    record[117] = 3;       // Paladin.
+    record[118] = 25;      // Age.
+    record[120] = hit_points;
+    record[228] = 12; // Movement.
+    record[229] = level;
+    record[265 + 3] = level;
+    record[292] = 60 - 10; // AC 10.
+    for (std::size_t at = 0; at < 4; ++at)
+    {
+        record[295 + at] = static_cast<std::uint8_t>(experience >> (8 * at));
+    }
+    record[300] = hit_points;
+    record[406] = 1; // Enabled.
+    // The current combat values at the end of the record.
+    record[409] = record[115];
+    record[410] = record[292];
+    record[411] = record[292];
+    record[420] = hit_points;
+    record[421] = record[228];
+    return record;
+}
+
+void write_curse_import_fixtures(const std::filesystem::path &work)
+{
+    const auto pool_game = work / "games" / "POOLRAD";
+    const auto pool_saves = pool_game / "SAVE";
+    const auto curse_saves = work / "games" / "CURSE" / "SAVE";
+    std::filesystem::create_directories(pool_saves);
+    std::filesystem::create_directories(curse_saves);
+    constexpr std::size_t fighter = 2;
+    constexpr std::uint8_t long_sword = 36;
+
+    // A character saved alone, a veteran in save A, and an NPC that must
+    // stay out of the import list.
+    write_save_bytes(pool_saves / "DANE.CHA", pool_record("DANE BACKROCK", fighter, 1, 0, 10));
+    write_save_bytes(pool_saves / "CHRDATA1.SAV", pool_record("DRAMENE", fighter, 6, 38512, 36));
+    write_save_bytes(pool_saves / "CHRDATA1.ITM", readied_item(long_sword, 60));
+    write_save_bytes(pool_saves / "CHRDATA2.SAV", pool_record("SKUNK", fighter, 1, 0, 8, 0x80));
+    write_save_bytes(curse_saves / "CHRDATA1.SAV", curse_paladin_save("MATHEW", 5, 25000, 49));
+    write_save_bytes(curse_saves / "CHRDATA1.SWG", readied_item(long_sword, 60));
+    write_save_bytes(curse_saves / "CHRDATB1.SAV", curse_paladin_save("LIVIA", 1, 0, 10));
+
+    // The OpenGoldBox save exercises imports in the same dialog and supplies
+    // the extra members for the six-player-character limit check.
+    auto party = pool_party_with_veteran(item_types_of(pool_game, GoldBoxGame::pool_of_radiance));
+    std::shared_ptr<const rules::CharacterRules> pool = original::character_rules();
+    (void)member_with(party, pool, "cleric", "Elmira");
+    for (const auto *name : {"Brom", "Cassia", "Dain"})
+    {
+        (void)member_with(party, pool, "fighter", name);
+    }
+    party.remove(member_with(party, pool, "fighter", "Ferris"));
+    (void)member_with(party, pool, "fighter", "Hilda");
+    write_campaign_file(work / "pool-veterans.ogs",
+                        encode_campaign(party, nullptr, campaign_asset_identity(pool_game)));
 }
 
 // The characters the original games saved, as Curse's Add Character takes
@@ -6887,9 +6954,14 @@ int main(int argc, char **argv)
     {
         if (argc > 1)
         {
-            check(
-                argc == 4 && std::string_view(argv[1]) == "--write-scribe-fixtures",
-                "Usage: opengold_original_creation_tests [--write-scribe-fixtures DIRECTORY UA_DESIGN]");
+            if (argc == 3 && std::string_view(argv[1]) == "--write-curse-import-fixtures")
+            {
+                write_curse_import_fixtures(argv[2]);
+                return 0;
+            }
+            check(argc == 4 && std::string_view(argv[1]) == "--write-scribe-fixtures",
+                  "Usage: opengold_original_creation_tests [--write-curse-import-fixtures WORK | "
+                  "--write-scribe-fixtures DIRECTORY UA_DESIGN]");
             std::filesystem::create_directories(argv[2]);
             original_inventory_scrolls_use_each_games_table(argv[2], argv[3]);
             return 0;
