@@ -5,10 +5,40 @@
 namespace opengold::original::detail
 {
 
-// Buck Rogers ground combat (buck_rogers_combat.h; docs/games/countdown.md,
+// Buck Rogers ground combat (buck_rogers_combat.h; docs/PROJECT-REFERENCE.md,
 // its ground combat). The fight keeps its grid, turns and computer play; a
 // GroundFighter's rolls, damage, injuries, area weapons, clouds and commands
 // are its game's.
+
+// Both games dispatch MONSTER_SPECIAL after the computer has selected its
+// target and before moving or striking (combatai.pas AiMoveAttack).
+void Session::ground_monster_specials(Fighter &attacker)
+{
+    auto *target = find(attacker.lock);
+    if (!attacker.ground->has(ground_effect::spits_acid) || !target || !target->ground ||
+        !target->ground->creature().enabled || target->side == attacker.side ||
+        distance(attacker, *target) > 12)
+    {
+        return;
+    }
+    attacker.direction = direction_toward(attacker.cell, target->cell);
+    attacker.facing_left = target->cell.x < attacker.cell.x;
+    const int damage = acid_spit_damage(random_);
+    if (damage == 0)
+    {
+        log({"{name} spits acid and misses.", {{"name", attacker.name}}});
+        return;
+    }
+    log({"{name} spits acid.", {{"name", attacker.name}}});
+    // EffSpitAcid calls InflictDamage, then ProcessAttackResult inflicts the
+    // same amount again, even when the first application put the target down.
+    inflict_ground_damage(target->ground->creature(), damage, target->ground->dying_count);
+    log({"{attacker} hits {name} for {damage}.",
+         {{"attacker", attacker.name},
+          {"name", target->name},
+          {"damage", std::to_string(damage)}}});
+    ground_inflict(*target, damage);
+}
 
 // A participant of a Buck Rogers fight: its record and gear from its
 // profile, a party member's Hit Points as the game kept them, and the
@@ -110,16 +140,18 @@ void Session::ground_refresh(Fighter &f)
 {
     auto &creature = f.ground->creature();
     const auto numbers = ground_numbers_of(f);
-    const auto byte = [](int value)
-    {
-        return static_cast<std::uint8_t>(std::clamp(value, 0, 255));
-    };
-    creature.attack_bonus = byte(numbers.attack_bonus);
-    creature.armor_class = {byte(numbers.armor_class[0]), byte(numbers.armor_class[1])};
-    creature.armor_flags = numbers.armor_flags;
-    creature.current_movement = byte(numbers.movement);
-    creature.encumbrance = static_cast<std::uint16_t>(numbers.encumbrance);
+    apply_ground_numbers(creature, numbers);
     f.numbers = ground_combatant(*f.ground, numbers);
+}
+
+void Session::ground_recalculate_attacks(Fighter &f)
+{
+    auto &g = *f.ground;
+    const auto first = ground_attacks(g.creature(), g.gear.items, g.gear.types,
+                                      static_cast<int>(round_) - 1, g.has(ground_effect::dizzy))[0];
+    auto &left = f.attacks_left[0];
+    left = g.attacked ? std::min(left, first) : first;
+    ground_refresh(f);
 }
 
 // The tactics rolls (cbtacts.pas RollTactics): in the party's order, each
@@ -254,10 +286,11 @@ bool Session::ground_turn_starts(Fighter &f)
             log({message, {{"name", f.name}}});
         }
     }
-    const auto scared = std::ranges::find(g.effects, ground_effect::scared, &GroundEffect::code);
-    if (scared != g.effects.end())
+    const auto scared =
+        std::ranges::find(g.gear.effects, ground_effect::scared, &GroundEffect::code);
+    if (scared != g.gear.effects.end())
     {
-        g.effects.erase(scared);
+        g.gear.effects.erase(scared);
     }
     if (f.initiative <= 0)
     {
@@ -448,9 +481,9 @@ void Session::ground_attack(Fighter &attacker, Fighter &defender)
             {
                 const bool saved = roll_ground_save(d.creature(), ground_save::stun, 0,
                                                     d.has(ground_effect::blind), random_);
-                const bool stunned =
-                    give_ground_effect(d.effects, {ground_effect::stunned, stun_rounds(random_), 0},
-                                       saved, false, true);
+                const bool stunned = give_ground_effect(
+                    d.gear.effects, {ground_effect::stunned, stun_rounds(random_), 0}, saved, false,
+                    true);
                 log({stunned ? "{name} is stunned." : "{name} is unaffected.",
                      {{"name", defender.name}}});
                 continue;
@@ -468,7 +501,7 @@ void Session::ground_attack(Fighter &attacker, Fighter &defender)
             }
             const HitDefense defense{weapon_class, line.distance, line, defending.armor_flags,
                                      defender.hit_points};
-            damage = damage_after_defenses(damage, defense, d.effects, random_);
+            damage = damage_after_defenses(damage, defense, d.gear.effects, random_);
             log({"{attacker} hits {name} for {damage}.",
                  {{"attacker", attacker.name},
                   {"name", defender.name},
@@ -477,21 +510,21 @@ void Session::ground_attack(Fighter &attacker, Fighter &defender)
             if (phase == 1 && damage > 0 && defender.able())
             {
                 if (const auto dizzying = std::ranges::find(
-                        a.effects, ground_effect::dizzying_poison, &GroundEffect::code);
-                    dizzying != a.effects.end())
+                        a.gear.effects, ground_effect::dizzying_poison, &GroundEffect::code);
+                    dizzying != a.gear.effects.end())
                 {
                     const bool saved =
                         roll_ground_save(d.creature(), ground_save::gas, dizzying->strength,
                                          d.has(ground_effect::blind), random_);
-                    if (give_ground_effect(d.effects, {ground_effect::dizzy, 0, 0}, saved, false,
-                                           false))
+                    if (give_ground_effect(d.gear.effects, {ground_effect::dizzy, 0, 0}, saved,
+                                           false, false))
                     {
                         log({"{name} is poisoned and dizzy.", {{"name", defender.name}}});
                     }
                 }
-                if (const auto lethal = std::ranges::find(a.effects, ground_effect::lethal_poison,
-                                                          &GroundEffect::code);
-                    lethal != a.effects.end() &&
+                if (const auto lethal = std::ranges::find(
+                        a.gear.effects, ground_effect::lethal_poison, &GroundEffect::code);
+                    lethal != a.gear.effects.end() &&
                     !roll_ground_save(d.creature(), ground_save::gas, lethal->strength,
                                       d.has(ground_effect::blind), random_))
                 {
@@ -518,6 +551,102 @@ void Session::ground_attack(Fighter &attacker, Fighter &defender)
     }
 }
 
+// CombatLaunchProjectile.ScanProjectileArea. The native arena keeps the
+// underlying terrain when clouds or a downed combatant cover its picture.
+void Session::ground_blast_terrain(Cell cell)
+{
+    if (board_.buck_terrain.empty())
+    {
+        return;
+    }
+    const auto index = [&](Cell at)
+    {
+        return static_cast<std::size_t>(at.y * board_.width + at.x);
+    };
+    const auto set = [&](Cell at, std::uint8_t kind)
+    {
+        const auto where = index(at);
+        board_.buck_terrain[where] = kind;
+        board_.terrain[where] = combat_ground(kind);
+        board_.move_cost[where] = combat_terrain(kind).cost;
+    };
+    auto kind = combat_terrain(board_.buck_terrain[index(cell)]).blast_result;
+    if (kind == 0)
+    {
+        return;
+    }
+    if (kind >= 250)
+    {
+        if (roll(100) <= 25)
+        {
+            const std::uint8_t below = roll(100) <= 25 ? 147 : 153;
+            const Cell next{cell.x, cell.y + 1};
+            if (board_.contains(next))
+            {
+                set(next, below);
+            }
+            kind = 146;
+        }
+        else
+        {
+            static constexpr std::array<std::uint8_t, 3> residue{152, 149, 150};
+            kind = residue[kind - 250]; // Both shipped tables use 250 through 252.
+        }
+    }
+    set(cell, kind);
+}
+
+void Session::ground_scan_blast(Cell aim, int radius)
+{
+    // CbtActs walks the linked list once before the scan. If that creature
+    // is outside the final target list, no other Unkillable gets its leap.
+    const auto leaper = std::ranges::find_if(fighters_,
+                                             [](const Fighter &f)
+                                             {
+                                                 return f.able() && f.ground &&
+                                                        f.ground->creature().enabled != 0 &&
+                                                        f.ground->has(ground_effect::unkillable);
+                                             });
+    int best_distance = 255;
+    std::optional<Cell> escape;
+    for (int x = aim.x - 3; x <= aim.x + 3; ++x)
+    {
+        for (int y = aim.y - 3; y <= aim.y + 3; ++y)
+        {
+            const Cell cell{x, y};
+            if (!board_.contains(cell))
+            {
+                continue;
+            }
+            // ScanProjectileArea sets distMode = 1: WalkLine applies range
+            // and ignores walls. Ordinary BuildTargetList below restores mode 0.
+            if (within_blast(doubled_distance(aim, cell), radius))
+            {
+                ground_blast_terrain(cell);
+            }
+            else if (leaper != fighters_.end() && !standing_at(cell) &&
+                     !rules::blocks_movement(board_.at(cell)))
+            {
+                const int distance = doubled_distance(leaper->cell, cell);
+                if (distance < best_distance)
+                {
+                    best_distance = distance;
+                    escape = cell;
+                }
+            }
+        }
+    }
+    if (escape && std::ranges::any_of(squares_of(*leaper),
+                                      [&](Cell at)
+                                      {
+                                          return ground_walk(aim, at, radius, false).reached;
+                                      }))
+    {
+        leaper->cell = *escape;
+        log({"{name} leaps for cover!", {{"name", leaper->name}}});
+    }
+}
+
 // A missile or grenade fired at a square (cbtacts.pas
 // CombatLaunchProjectile). Its damage is rolled once; the rocket launcher
 // and plasma thrower, and a grenade launcher, must be readied again. A shot
@@ -528,7 +657,7 @@ void Session::ground_attack(Fighter &attacker, Fighter &defender)
 // spends a round, the last of a grenade bundle with it. The original put the
 // launcher away before it rolled, so the shot went as if unarmed, without
 // the weapon's range; and it threw away a stray shot's fourth landing; here
-// the shot is the weapon's and every landing counts (docs/games/countdown.md,
+// the shot is the weapon's and every landing counts (docs/PROJECT-REFERENCE.md,
 // Bugs).
 void Session::ground_launch(Fighter &attacker, Cell aim)
 {
@@ -576,6 +705,10 @@ void Session::ground_launch(Fighter &attacker, Cell aim)
     {
         aim = way.stop;
         log({"It hits chaff.", {}});
+    }
+    if (kind == 6 || kind == 10 || kind == 11)
+    {
+        ground_scan_blast(aim, shot.radius);
     }
     std::vector<std::pair<int, Fighter *>> reached;
     for (auto &f : fighters_)
@@ -645,7 +778,7 @@ void Session::ground_launch(Fighter &attacker, Cell aim)
         }
         if (target->able() && shot.effect > 0)
         {
-            const bool given = give_ground_effect(t.effects, {shot.effect, blast.minutes, 0},
+            const bool given = give_ground_effect(t.gear.effects, {shot.effect, blast.minutes, 0},
                                                   saved && shot.saved == SaveEffect::cancels,
                                                   dazzle, stun_grenade);
             log({given ? "{name} is affected." : "{name} is unaffected.",
@@ -690,7 +823,7 @@ void Session::ground_inflict(Fighter &target, int damage)
 void Session::ground_down(Fighter &f)
 {
     auto &creature = f.ground->creature();
-    remove_incapacitating(f.ground->effects);
+    remove_incapacitating(f.ground->gear.effects);
     creature.enabled = 0;
     f.hit_points = creature.hit_points;
     const auto status = status_of(creature);
@@ -719,7 +852,7 @@ void Session::ground_end_round()
         {
             set_status(creature, BuckRogersStatus::okay);
         }
-        age_ground_effects(f.ground->effects);
+        age_ground_effects(f.ground->gear.effects);
     }
     const auto before = ground_clouds_.size();
     std::erase_if(ground_clouds_,
@@ -741,17 +874,28 @@ void Session::ground_end_round()
     }
 }
 
-// The guards strike a creature that moves or lands near them (cbtacts.pas
-// GuardersAttack): each enemy guard not helpless, with a ranged weapon or
-// next to it, whose line reaches it within the weapon's range (any line, for
-// one flying on a jetpack), strikes once and stops guarding.
+// CountTargets sorts all visible combatants before keeping enemies. An ally
+// can therefore affect which of two equidistant guards fires first.
 void Session::ground_guards_strike(Fighter &mover)
 {
-    const bool flying = status_of(mover.ground->creature()) == BuckRogersStatus::using_jetpack;
-    for (auto &guard : fighters_)
+    if (std::ranges::none_of(fighters_,
+                             [&](const Fighter &f)
+                             {
+                                 return f.guarding && f.side != mover.side;
+                             }))
     {
-        if (!mover.able() || !guard.ground || !guard.guarding || guard.side == mover.side ||
-            !guard.able() || guard.helpless() || !sees(board_, guard, mover))
+        return;
+    }
+
+    const bool flying = status_of(mover.ground->creature()) == BuckRogersStatus::using_jetpack;
+    for (auto *target : ranked_targets(mover, 60))
+    {
+        if (!mover.able())
+        {
+            break;
+        }
+        auto &guard = *target;
+        if (!guard.guarding || guard.side == mover.side || !guard.able() || guard.helpless())
         {
             continue;
         }
@@ -782,8 +926,8 @@ void Session::ground_after_step(Fighter &mover)
     {
         if (const auto minutes = gassed(g.creature(), ground_numbers_of(mover).armor_flags,
                                         mover.helpless(), g.has(ground_effect::blind), random_);
-            minutes && give_ground_effect(g.effects, {ground_effect::helpless, *minutes, 0}, false,
-                                          false, false))
+            minutes && give_ground_effect(g.gear.effects, {ground_effect::helpless, *minutes, 0},
+                                          false, false, false))
         {
             log({"{name} is helpless.", {{"name", mover.name}}});
         }
@@ -813,7 +957,7 @@ void Session::ground_intimidate(Fighter &f)
         const bool saved = roll_ground_save(enemy.ground->creature(), ground_save::stun, 0,
                                             enemy.ground->has(ground_effect::blind), random_);
         const bool scared =
-            give_ground_effect(enemy.ground->effects, scared_effect(), saved, false, false);
+            give_ground_effect(enemy.ground->gear.effects, scared_effect(), saved, false, false);
         log({scared ? "{name} is intimidated." : "{name} is unaffected.", {{"name", enemy.name}}});
     }
 }
@@ -891,7 +1035,7 @@ void Session::ground_aid(Fighter &medic)
             log({"{name} is bandaged.", {{"name", patient.name}}});
             continue;
         }
-        std::erase_if(p.effects,
+        std::erase_if(p.gear.effects,
                       [](const GroundEffect &e)
                       {
                           return e.code == ground_effect::dizzy || e.code == ground_effect::stunned;
@@ -1147,12 +1291,7 @@ bool Session::ground_submit(Fighter &actor, const rules::Command &command)
         {
             end_actions(actor);
         }
-        const int first =
-            ground_attacks(creature, g.gear.items, g.gear.types, static_cast<int>(round_) - 1,
-                           g.has(ground_effect::dizzy))[0];
-        auto &left = actor.attacks_left[0];
-        left = g.attacked ? std::min(left, first) : first;
-        ground_refresh(actor);
+        ground_recalculate_attacks(actor);
     }
     else if (verb == "guard")
     {
@@ -1192,11 +1331,8 @@ void Session::write_ground(Writer &out) const
             continue;
         }
         const auto &g = *f.ground;
-        out(encode_ground_record(g.gear), g.effects.size());
-        for (const auto &e : g.effects)
-        {
-            out(e.code, e.minutes, e.strength);
-        }
+        // New records carry the live effects. Older checkpoints kept them after the record.
+        out(encode_ground_record(g.gear), 0U);
         out(g.dying_count, g.tie_break, g.to_hit, g.armor_class_bonus, g.flying, g.computer_plays,
             g.attacked);
     }
@@ -1240,7 +1376,7 @@ void Session::read_ground(Reader &in)
         }
         auto gear = decode_ground_record(in.text());
         const auto effects = in.as<std::size_t>();
-        if (!gear || effects > 64)
+        if (!gear || effects > 64 || (effects && !gear->effects.empty()))
         {
             invalid();
         }
@@ -1248,7 +1384,7 @@ void Session::read_ground(Reader &in)
         for (std::size_t n = 0; n < effects; ++n)
         {
             const int code = in.as<int>(), minutes = in.as<int>();
-            g.effects.push_back({code, minutes, in.as<int>()});
+            g.gear.effects.push_back({code, minutes, in.as<int>()});
         }
         g.dying_count = in.as<int>();
         g.tie_break = in.as<int>();

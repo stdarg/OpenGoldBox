@@ -64,11 +64,13 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"LabelGoldText27"
 text = "OPENGOLDBOX  /  Rolf's welcome"
+autowrap_mode = 3
 
 [node name="Menu" type="Button" parent="Layout/Page/Header"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(140, 36)
 layout_mode = 2
+size_flags_vertical = 0
 tooltip_text = "Save game, Load game, Options and Exit (Escape)."
 text = "Menu"
 
@@ -100,6 +102,7 @@ theme_type_variation = &"VBoxContainerGap10"
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"LabelText19"
+autowrap_mode = 3
 
 [node name="Top" type="Container" parent="Layout/Page/Body/Main"]
 layout_mode = 2
@@ -115,19 +118,28 @@ layout_mode = 2
 mouse_filter = 2
 metadata/aspect = 0.833333
 
-[node name="PartyList" type="ScrollContainer" parent="Layout/Page/Body/Main/Top"]
+[node name="PartyColumn" type="VBoxContainer" parent="Layout/Page/Body/Main/Top"]
+editor_description = "The party's cards with, under them, the command for the selected member."
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_type_variation = &"VBoxContainerGap8"
+
+[node name="PartyList" type="ScrollContainer" parent="Layout/Page/Body/Main/Top/PartyColumn"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(300, 0)
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="Rows" type="GridContainer" parent="Layout/Page/Body/Main/Top/PartyList"]
+[node name="Rows" type="GridContainer" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"GridContainerGap8"
 
-[node name="Member0" type="Button" parent="Layout/Page/Body/Main/Top/PartyList/Rows"]
+[node name="Member0" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -136,7 +148,7 @@ clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
 
-[node name="Member1" type="Button" parent="Layout/Page/Body/Main/Top/PartyList/Rows"]
+[node name="Member1" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -145,7 +157,7 @@ clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
 
-[node name="Member2" type="Button" parent="Layout/Page/Body/Main/Top/PartyList/Rows"]
+[node name="Member2" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -154,7 +166,7 @@ clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
 
-[node name="Member3" type="Button" parent="Layout/Page/Body/Main/Top/PartyList/Rows"]
+[node name="Member3" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -163,7 +175,7 @@ clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
 
-[node name="Member4" type="Button" parent="Layout/Page/Body/Main/Top/PartyList/Rows"]
+[node name="Member4" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -172,7 +184,7 @@ clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
 
-[node name="Member5" type="Button" parent="Layout/Page/Body/Main/Top/PartyList/Rows"]
+[node name="Member5" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -181,7 +193,7 @@ clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
 
-[node name="Member6" type="Button" parent="Layout/Page/Body/Main/Top/PartyList/Rows"]
+[node name="Member6" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -190,7 +202,7 @@ clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
 
-[node name="Member7" type="Button" parent="Layout/Page/Body/Main/Top/PartyList/Rows"]
+[node name="Member7" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -198,6 +210,20 @@ theme_type_variation = &"ButtonText16"
 clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
+
+[node name="MakeLeader" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 36)
+layout_mode = 2
+size_flags_horizontal = 0
+text = "Make leader"
+
+[node name="Moons" type="Label" parent="Layout/Page/Body/Main"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+theme_type_variation = &"LabelText19"
 
 [node name="DialogueBounds" type="MarginContainer" parent="Layout/Page/Body/Main"]
 unique_name_in_owner = true
@@ -369,6 +395,7 @@ theme_type_variation = &"LabelGoldText16"
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"LabelGoldText16"
+autowrap_mode = 3
 
 [node name="Legend" type="Label" parent="Layout/Page/Body/Side"]
 unique_name_in_owner = true
@@ -381,55 +408,82 @@ layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="Commands" type="GridContainer" parent="Layout/Page/Body/Side"]
+[node name="ToolsScroll" type="ScrollContainer" parent="Layout/Page/Body/Side"]
+unique_name_in_owner = true
 layout_mode = 2
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Commands" type="GridContainer" parent="Layout/Page/Body/Side/ToolsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
 mouse_filter = 2
 theme_type_variation = &"GridContainerGap6x4"
 columns = 3
 
-[node name="Cast" type="Button" parent="Layout/Page/Body/Side/Commands"]
+[node name="Cast" type="Button" parent="Layout/Page/Body/Side/ToolsScroll/Commands"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Cast a spell or use a feature outside combat."
+clip_text = true
+autowrap_mode = 3
 text = "Cast [M]"
 
-[node name="Search" type="Button" parent="Layout/Page/Body/Side/Commands"]
+[node name="Search" type="Button" parent="Layout/Page/Body/Side/ToolsScroll/Commands"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Search mode: each step searches the square, as Look does, and takes ten minutes more."
 toggle_mode = true
+clip_text = true
+autowrap_mode = 3
 text = "Search [S]"
 
-[node name="CommandGap" type="Control" parent="Layout/Page/Body/Side/Commands"]
+[node name="CommandGap" type="Control" parent="Layout/Page/Body/Side/ToolsScroll/Commands"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="Look" type="Button" parent="Layout/Page/Body/Side/Commands"]
+[node name="Look" type="Button" parent="Layout/Page/Body/Side/ToolsScroll/Commands"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+autowrap_mode = 3
 text = "Look [L]"
 
-[node name="Camp" type="Button" parent="Layout/Page/Body/Side/Commands"]
+[node name="Camp" type="Button" parent="Layout/Page/Body/Side/ToolsScroll/Commands"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Run the area's pre-camp check and attempt an eight-hour long rest."
+clip_text = true
+autowrap_mode = 3
 text = "Camp [C]"
 
-[node name="Inventory" type="Button" parent="Layout/Page/Body/Side/Commands"]
+[node name="Inventory" type="Button" parent="Layout/Page/Body/Side/ToolsScroll/Commands"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+autowrap_mode = 3
 text = "Inventory"
+
+[node name="QuestItems" type="Button" parent="Layout/Page/Body/Side/ToolsScroll/Commands"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+autowrap_mode = 3
+text = "Quest items [I]"
 
 [node name="Movement" type="Label" parent="Layout/Page/Body/Side"]
 unique_name_in_owner = true
@@ -443,40 +497,42 @@ layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"HBoxContainerGap6"
 
-[node name="Menu" type="VBoxContainer" parent="Layout/Page/Body/Side/SolarFlight"]
+[node name="RocketMenu" type="VBoxContainer" parent="Layout/Page/Body/Side/SolarFlight"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_type_variation = &"VBoxContainerGap8"
 
-[node name="RocketMove" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Menu"]
+[node name="RocketMove" type="Button" parent="Layout/Page/Body/Side/SolarFlight/RocketMenu"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 tooltip_text = "Move: the pad and the arrow keys fly the rocket until Done."
 text = "Move [M]"
 
-[node name="RocketView" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Menu"]
+[node name="RocketView" type="Button" parent="Layout/Page/Body/Side/SolarFlight/RocketMenu"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 tooltip_text = "The team's ship: its systems as they are now and whole."
 text = "Rocket [R]"
 
-[node name="RocketChange" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Menu"]
+[node name="RocketChange" type="Button" parent="Layout/Page/Body/Side/SolarFlight/RocketMenu"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 tooltip_text = "Change the game's settings: the difficulty and the other Options."
 text = "Change [C]"
 
-[node name="Pad" type="GridContainer" parent="Layout/Page/Body/Side/SolarFlight"]
+[node name="DirectionPad" type="GridContainer" parent="Layout/Page/Body/Side/SolarFlight"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"GridContainerGap6x4"
 columns = 3
 
-[node name="PadNorthwest" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Pad"]
+[node name="PadNorthwest" type="Button" parent="Layout/Page/Body/Side/SolarFlight/DirectionPad"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 34)
 layout_mode = 2
@@ -484,7 +540,7 @@ size_flags_horizontal = 3
 tooltip_text = "Fly north-west (Home, keypad 7)."
 text = "↖"
 
-[node name="PadNorth" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Pad"]
+[node name="PadNorth" type="Button" parent="Layout/Page/Body/Side/SolarFlight/DirectionPad"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 34)
 layout_mode = 2
@@ -492,7 +548,7 @@ size_flags_horizontal = 3
 tooltip_text = "Fly north (Up, keypad 8)."
 text = "↑"
 
-[node name="PadNortheast" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Pad"]
+[node name="PadNortheast" type="Button" parent="Layout/Page/Body/Side/SolarFlight/DirectionPad"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 34)
 layout_mode = 2
@@ -500,7 +556,7 @@ size_flags_horizontal = 3
 tooltip_text = "Fly north-east (Page Up, keypad 9)."
 text = "↗"
 
-[node name="PadWest" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Pad"]
+[node name="PadWest" type="Button" parent="Layout/Page/Body/Side/SolarFlight/DirectionPad"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 34)
 layout_mode = 2
@@ -508,7 +564,7 @@ size_flags_horizontal = 3
 tooltip_text = "Fly west (Left, keypad 4)."
 text = "←"
 
-[node name="PadCenter" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Pad"]
+[node name="PadCenter" type="Button" parent="Layout/Page/Body/Side/SolarFlight/DirectionPad"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 34)
 layout_mode = 2
@@ -517,7 +573,7 @@ disabled = true
 focus_mode = 0
 text = "○"
 
-[node name="PadEast" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Pad"]
+[node name="PadEast" type="Button" parent="Layout/Page/Body/Side/SolarFlight/DirectionPad"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 34)
 layout_mode = 2
@@ -525,7 +581,7 @@ size_flags_horizontal = 3
 tooltip_text = "Fly east (Right, keypad 6)."
 text = "→"
 
-[node name="PadSouthwest" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Pad"]
+[node name="PadSouthwest" type="Button" parent="Layout/Page/Body/Side/SolarFlight/DirectionPad"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 34)
 layout_mode = 2
@@ -533,7 +589,7 @@ size_flags_horizontal = 3
 tooltip_text = "Fly south-west (End, keypad 1)."
 text = "↙"
 
-[node name="PadSouth" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Pad"]
+[node name="PadSouth" type="Button" parent="Layout/Page/Body/Side/SolarFlight/DirectionPad"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 34)
 layout_mode = 2
@@ -541,7 +597,7 @@ size_flags_horizontal = 3
 tooltip_text = "Fly south (Down, keypad 2)."
 text = "↓"
 
-[node name="PadSoutheast" type="Button" parent="Layout/Page/Body/Side/SolarFlight/Pad"]
+[node name="PadSoutheast" type="Button" parent="Layout/Page/Body/Side/SolarFlight/DirectionPad"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 34)
 layout_mode = 2
@@ -549,31 +605,61 @@ size_flags_horizontal = 3
 tooltip_text = "Fly south-east (Page Down, keypad 3)."
 text = "↘"
 
-[node name="Turns" type="HBoxContainer" parent="Layout/Page/Body/Side"]
+[node name="Turns" type="GridContainer" parent="Layout/Page/Body/Side"]
 layout_mode = 2
 mouse_filter = 2
-theme_type_variation = &"HBoxContainerGap6"
+theme_type_variation = &"GridContainerGap6x4"
+columns = 3
 
-[node name="Left" type="Button" parent="Layout/Page/Body/Side/Turns"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
+[node name="AcrossFromStepLeft" type="Control" parent="Layout/Page/Body/Side/Turns"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "← Turn"
+mouse_filter = 2
 
 [node name="Forward" type="Button" parent="Layout/Page/Body/Side/Turns"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "↑ Step"
+autowrap_mode = 3
+tooltip_text = "Step forward with Up or numpad 8."
+clip_text = true
+text = "↑ Step\nNum 8"
+
+[node name="AcrossFromStepRight" type="Control" parent="Layout/Page/Body/Side/Turns"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Left" type="Button" parent="Layout/Page/Body/Side/Turns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+tooltip_text = "Turn left with Left or numpad 4."
+clip_text = true
+text = "← Turn\nNum 4"
+
+[node name="TurnAround" type="Button" parent="Layout/Page/Body/Side/Turns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+tooltip_text = "Turn around with Down or numpad 2."
+clip_text = true
+text = "↓ Turn around\nNum 2"
 
 [node name="Right" type="Button" parent="Layout/Page/Body/Side/Turns"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Turn →"
+autowrap_mode = 3
+tooltip_text = "Turn right with Right or numpad 6."
+clip_text = true
+text = "Turn →\nNum 6"
 
 [node name="Restart" type="Button" parent="Layout/Page/Body/Side"]
 unique_name_in_owner = true
@@ -586,6 +672,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"LabelMutedText14"
 text = "Arrow keys: move / turn   •   L: look   •   S: search   •   M: cast"
+autowrap_mode = 3
 
 [node name="InventoryPanel" parent="." instance=ExtResource("8_inventory_panel")]
 visible = false
@@ -608,6 +695,18 @@ offset_right = 400.0
 offset_bottom = 200.0
 grow_horizontal = 2
 grow_vertical = 2
+
+[node name="QuestInventory" type="AcceptDialog" parent="."]
+unique_name_in_owner = true
+title = "Quest items"
+visible = false
+transient = true
+exclusive = true
+ok_button_text = "Close"
+
+[node name="QuestItemList" type="ItemList" parent="QuestInventory"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 240)
 
 [node name="MemberSheet" parent="." instance=ExtResource("10_member_sheet")]
 

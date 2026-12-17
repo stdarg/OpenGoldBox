@@ -40,8 +40,8 @@ void a_new_game_plays_by_its_rules()
               original->identity() == opengold::original::identity() &&
               original->character_rules()->identity() == opengold::original::identity(),
           "A game under the original rules plays by their module and character rules");
-    check(new_game_rules == GameRules{},
-          "A new game plays by the SRD rules until the original rules can fight");
+    check(new_game_rules == GameRules{GameRules::Set::original, opengold::original::default_aging},
+          "A new game defaults to the original rules and their default aging");
 }
 
 void a_save_loads_under_its_own_rules()

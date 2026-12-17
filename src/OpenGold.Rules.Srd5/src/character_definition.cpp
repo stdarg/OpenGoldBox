@@ -45,7 +45,7 @@ int maximum_hit_points(const detail::ClassHistory &history, bool dwarf,
                     // A Manual of Bodily Health can raise Constitution to 30.
                     [](int n)
                     {
-                        return n < -4 || n > 10;
+                        return n < -5 || n > 10;
                     }))
     {
         throw std::runtime_error("Invalid HP advancement history");
@@ -109,7 +109,7 @@ Definition character_definition(std::string_view bytes,
         std::any_of(scores.begin(), scores.end(),
                     [](int n)
                     {
-                        return n < 3 || n > 20;
+                        return n < 1 || n > 30;
                     }))
     {
         throw std::runtime_error("Invalid character profile");

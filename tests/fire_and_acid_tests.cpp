@@ -1,4 +1,4 @@
-// SRD 5.2.1 Fire and Acid gear for every party (GEAR-1 in docs/SRD-DECISIONS.md):
+// SRD 5.2.1 Fire and Acid gear for every party (GEAR-1 in docs/SRD-CONTENT-REFERENCE.md):
 // the Torch is a Simple Melee weapon dealing 1 Fire damage that any carrier can
 // draw to strike; the original's Oil and the added Acid and Alchemist's Fire are
 // thrown and used up; and Fire keeps a downed troll from regenerating.

@@ -18,6 +18,8 @@
 #include "opengold/original.h"
 #include "opengold/original_content.h"
 #include "buck_rogers_training_player.h"
+#include "support/buck_rogers_treasure.h"
+#include "support/buck_rogers_grenade.h"
 #include "installed_games.h"
 #include "test_support.h"
 #include "tour_access.h"
@@ -296,7 +298,6 @@ Campaign imported_campaign(const std::filesystem::path &folder,
             *std::ranges::find(saved.party.roster, winners[index], &opengold::PartyMember::id);
         const auto id = opengold::bring_into_sequel(*party, from,
                                                     {.earlier = countdown,
-                                                     .earlier_folder = countdown_folder,
                                                      .sequel_folder = folder,
                                                      .source_wealth = saved.party.wealth,
                                                      .player_character = index,
@@ -640,11 +641,10 @@ std::optional<unsigned> best_route_gun(const og::GroundRecord &record,
     return best;
 }
 
-std::optional<opengold::rules::Command>
-ready_route_equipment(const opengold::rules::Snapshot &state,
-                      const std::vector<opengold::rules::Command> &offered, bool grenades,
-                      unsigned grenade_reserve, bool area_weapons, bool crowd_control,
-                      int party_to_hit, bool assassins_first = false)
+std::optional<opengold::rules::Command> ready_route_equipment(
+    const opengold::rules::Snapshot &state, const std::vector<opengold::rules::Command> &offered,
+    bool grenades, unsigned grenade_reserve, bool area_weapons, bool crowd_control,
+    int party_to_hit, bool assassins_first = false, bool use_mini_grenades = false)
 {
     const auto actor =
         std::ranges::find(state.combatants, state.actor, &opengold::rules::CombatantView::id);
@@ -695,6 +695,10 @@ ready_route_equipment(const opengold::rules::Snapshot &state,
     auto weapon = best_route_gun(*record, state, *actor, party_to_hit, assassins_first);
     if (grenades)
     {
+        if (const auto mini = find(32, grenade_reserve, true); use_mini_grenades && mini)
+        {
+            weapon = mini;
+        }
         if (const auto grenade = find(33, grenade_reserve, true))
         {
             weapon = grenade;
@@ -770,68 +774,6 @@ ready_route_equipment(const opengold::rules::Snapshot &state,
     return std::nullopt;
 }
 
-std::optional<opengold::rules::Command>
-grenade_route_order(const opengold::rules::Snapshot &state,
-                    const std::vector<opengold::rules::Command> &offered, int projectile = 6,
-                    int maximum_damage = 20)
-{
-    std::optional<opengold::rules::Command> best;
-    int score = 0;
-    const auto radius = og::projectile(projectile).radius;
-    for (const auto &order : offered)
-    {
-        if (order.verb != "launch")
-        {
-            continue;
-        }
-        int hits = 0;
-        bool safe = true;
-        for (const auto &unit : state.combatants)
-        {
-            if (unit.dead || unit.fled || !unit.conscious)
-            {
-                continue; // Native ground_launch reaches only able combatants.
-            }
-            const int dx = std::abs(unit.cell.x - order.destination.x),
-                      dy = std::abs(unit.cell.y - order.destination.y);
-            if (!og::within_blast(2 * std::max(dx, dy) + std::min(dx, dy), radius))
-            {
-                continue;
-            }
-            if (unit.side == opengold::rules::Side::party)
-            {
-                if (unit.hit_points <= 0 || projectile == 5 || projectile == 12 ||
-                    (!opengold::is_ally(unit.id) && unit.hit_points <= maximum_damage))
-                {
-                    safe = false;
-                    break;
-                }
-                hits -= 2 * std::min(unit.hit_points, 22);
-            }
-            else if (unit.hit_points > 0)
-            {
-                if (projectile == 12 && unit.status == "helpless")
-                {
-                    continue;
-                }
-                const auto record = og::buck_rogers_record_of(unit.persistent.resources);
-                if (projectile == 5 && record &&
-                    (record->creature.armor_flags & og::armor_bit::goggles))
-                {
-                    continue;
-                }
-                hits += std::min(unit.hit_points, 22);
-            }
-        }
-        if (safe && hits > score)
-        {
-            score = hits;
-            best = order;
-        }
-    }
-    return best;
-}
-
 // A healthy front-line warrior can move into throwing range before
 // choosing a real offered launch. This preview does not move the game actor.
 std::optional<opengold::rules::Command>
@@ -887,7 +829,7 @@ grenade_firing_move(const opengold::rules::Snapshot &state,
                                                           og::projectile(projectile).radius);
                               });
                       });
-        const auto shot = grenade_route_order(predicted, targets, projectile);
+        const auto shot = opengold::test::grenade_route_order(predicted, targets, projectile);
         if (!shot)
         {
             continue;
@@ -944,32 +886,41 @@ std::optional<AmmunitionNeed> ammunition_need(const Campaign &campaign)
         }
         const auto preference =
             og::career_from_record(record->creature.career) == og::Profession::warrior
-                ? std::array{18U, 7U, 11U, 13U, 9U}
-                : std::array{18U, 11U, 9U, 13U, 7U};
+                ? std::array{18U, 17U, 7U, 11U, 13U, 9U}
+                : std::array{18U, 17U, 11U, 9U, 13U, 7U};
         for (const unsigned type : preference)
         {
+            if (type == 17 && !campaign.carries_comatose)
+                continue;
             const auto item = std::ranges::find(record->items, type, &br::Item::type);
             if (item == record->items.end())
             {
                 continue;
             }
-            if (item->quantity < (type == 18 ? 10 : 100))
+            if (item->quantity < (type >= 17 ? 10 : 100))
             {
                 const auto fill = og::ammunition_offer(*item, record->types, true);
                 const auto clip = og::ammunition_offer(*item, record->types, false);
-                if (fill.cost <= record->creature.credits || clip.cost <= record->creature.credits)
+                if (fill.rounds && (fill.cost <= record->creature.credits ||
+                                    clip.cost <= record->creature.credits))
                 {
                     return AmmunitionNeed{slot, static_cast<unsigned>(item - record->items.begin()),
                                           fill.cost <= record->creature.credits};
                 }
             }
-            if (type != 18)
+            if (type < 17)
             {
                 break; // Fill the real launcher, then the preferred regular gun.
             }
         }
     }
     return std::nullopt;
+}
+
+bool wants_plasma(const Campaign &campaign, const std::string &name)
+{
+    return name == "Shade" || name == "Gears" ||
+           (campaign.carries_comatose && (name == "Merc" || name == "Runner"));
 }
 
 bool plasma_supplies_ready(const Campaign &campaign)
@@ -982,7 +933,7 @@ bool plasma_supplies_ready(const Campaign &campaign)
             continue;
         }
         const auto record = og::buck_rogers_record_of(campaign.party->game_record(id));
-        if (record && (record->creature.name == "Shade" || record->creature.name == "Gears") &&
+        if (record && wants_plasma(campaign, record->creature.name) &&
             std::ranges::any_of(record->items,
                                 [](const auto &item)
                                 {
@@ -992,7 +943,7 @@ bool plasma_supplies_ready(const Campaign &campaign)
             ++equipped;
         }
     }
-    return equipped == 2;
+    return equipped == (campaign.carries_comatose ? 4U : 2U);
 }
 
 // The offered member best at `skill`, the first of equals, whom a player
@@ -1164,6 +1115,10 @@ bool settle_route(Campaign &campaign, const std::filesystem::path &folder, unsig
         }
         if (s.phase == TourPhase::awaiting_continue)
         {
+            if (opengold::test::confirm_buck_treasure_exit(campaign.session))
+            {
+                continue;
+            }
             if (s.script_id == 114 && campaign.terminal_party_save.empty() &&
                 campaign.session.script_variable(opengold::por::EclAddress{0x4C0F}) == 8 &&
                 opengold::test::TourAccess::machine(campaign.session).address() == 0x9E08)
@@ -1275,9 +1230,7 @@ bool settle_route(Campaign &campaign, const std::filesystem::path &folder, unsig
                     }
                     const auto type =
                         s.script_id == 20 && campaign.hielo_supplies &&
-                                (record->creature.name == "Shade" ||
-                                 record->creature.name == "Gears") &&
-                                !owns(17)
+                                wants_plasma(campaign, record->creature.name) && !owns(17)
                             ? 17U
                         : s.script_id == 64 && record->creature.name == "Doc" && !owns(16) ? 16U
                         : !owns(21) && !owns(22) && !owns(23) && !owns(24)                 ? 21U
@@ -1351,6 +1304,11 @@ bool settle_route(Campaign &campaign, const std::filesystem::path &folder, unsig
                     }
                 }
             }
+            else if (sale_buyer && sale_sent &&
+                     s.dialogue.find("Will you sell?") != std::string::npos)
+            {
+                wanted = "Yes";
+            }
             else if (std::ranges::find(s.choices, "Back") != s.choices.end() && sale_buyer)
             {
                 if (sale_sent)
@@ -1410,6 +1368,7 @@ bool settle_route(Campaign &campaign, const std::filesystem::path &folder, unsig
                                               : ammo_type == 7  ? "Bolt Gun"
                                               : ammo_type == 13 ? "Laser Rifle"
                                               : ammo_type == 10 ? "Rocket Pistol"
+                                              : ammo_type == 17 ? "Plasma Thrwr"
                                               : ammo_type == 18 ? "Rocket Lnchr."
                                                                 : "Laser Pistol";
                     std::vector<std::string> offers;
@@ -2340,10 +2299,19 @@ bool settle_route(Campaign &campaign, const std::filesystem::path &folder, unsig
                 {
                     continue;
                 }
+                const auto actor_gear = member
+                                            ? og::buck_rogers_record_of(actor->persistent.resources)
+                                            : std::optional<og::GroundRecord>{};
                 if (member && campaign.prison_rearming && actor->name != "Doc" &&
-                    actor->name != "Jock")
+                    actor->name != "Jock" &&
+                    std::ranges::any_of(actor_gear->items,
+                                        [](const auto &item)
+                                        {
+                                            return (item.type == 17 || item.type == 18) &&
+                                                   item.quantity > 0;
+                                        }))
                 {
-                    const auto gear = og::buck_rogers_record_of(actor->persistent.resources);
+                    const auto &gear = actor_gear;
                     auto rocket = std::ranges::find(gear->items, 17U, &br::Item::type);
                     if (rocket == gear->items.end() || !rocket->quantity)
                     {
@@ -2444,7 +2412,23 @@ bool settle_route(Campaign &campaign, const std::filesystem::path &folder, unsig
                                                    line.find("throws a grenade") !=
                                                        std::string::npos;
                                         });
+                const bool museum_assault =
+                    campaign.carries_comatose && s.script_id == 34 &&
+                    std::ranges::any_of(state.combatants,
+                                        [](const auto &unit)
+                                        {
+                                            return unit.name.starts_with("RAM WARRIOR");
+                                        }) &&
+                    campaign.session.pending_encounter()->enemies.size() >= 8;
+                const bool prison_robots =
+                    campaign.carries_comatose && s.script_id == 36 &&
+                    (assault_robots || campaign.session.pending_encounter()->enemies.size() >= 8);
+                const bool purge_rescue = campaign.carries_comatose && s.script_id == 65;
+                const bool airlock_defense =
+                    campaign.carries_comatose && s.script_id == 82 &&
+                    campaign.session.pending_encounter()->enemies.size() >= 10;
                 const bool explosives_clear =
+                    airlock_defense || prison_robots || museum_assault || purge_rescue ||
                     !assault_robots ||
                     ((s.script_id == 80 || s.script_id == 114) && !robots_deployed_chaff);
                 // Save two actual carried grenades per member after Loa's
@@ -2459,33 +2443,47 @@ bool settle_route(Campaign &campaign, const std::filesystem::path &folder, unsig
                     s.script_id == 34 &&
                     s.dialogue.find("CHADE SPRAWLS AT HER FEET") != std::string::npos;
                 const bool reserve_grenade =
-                    !specimens && !museum_rescue &&
+                    !museum_assault && !specimens && !museum_rescue &&
                     (s.script_id == 34 ||
                      ((s.script_id == 32 || s.script_id == 33 || s.script_id == 37) &&
                       (campaign.session.script_variable(opengold::por::EclAddress{0x4C58}) &
                        0x40)));
-                const auto actor_gear = member
-                                            ? og::buck_rogers_record_of(actor->persistent.resources)
-                                            : std::optional<og::GroundRecord>{};
                 const bool reserve_doc_launcher =
                     actor_gear && actor->name == "Doc" &&
                     og::readied_in_slot(actor_gear->items, actor_gear->types,
                                         og::gear_slot::grenade_launcher)
                         .has_value();
                 const auto equipment =
-                    member ? ready_route_equipment(
-                                 state, offered,
-                                 explosives_clear && !reserve_doc_launcher &&
-                                     (!avoid_grenades.contains(state.actor) ||
-                                      avoid_grenades.at(state.actor) != state.round),
-                                 reserve_grenade ? 2U : (specimens && s.script_id == 34 ? 1U : 0U),
-                                 (s.script_id == 80 || s.script_id == 81 || s.script_id == 84 ||
-                                  s.script_id == 114) &&
-                                     actor->name != "Doc" &&
-                                     (campaign.session.pending_encounter()->enemies.size() >= 10 ||
-                                      (campaign.prison_rearming && actor->name == "Jock")),
-                                 false, og::party_to_hit(level), s.script_id == 114)
-                           : std::nullopt;
+                    member
+                        ? ready_route_equipment(
+                              state, offered,
+                              explosives_clear && !reserve_doc_launcher &&
+                                  (!avoid_grenades.contains(state.actor) ||
+                                   avoid_grenades.at(state.actor) != state.round),
+                              reserve_grenade ? 2U : (specimens && s.script_id == 34 ? 1U : 0U),
+                              (airlock_defense || prison_robots || museum_assault || purge_rescue ||
+                               (campaign.carries_comatose &&
+                                (s.script_id == 37 || s.script_id == 50)) ||
+                               s.script_id == 80 || s.script_id == 81 || s.script_id == 84 ||
+                               (s.script_id >= 96 && s.script_id <= 98) || s.script_id == 114) &&
+                                  actor->name != "Doc" &&
+                                  (prison_robots || purge_rescue ||
+                                   (campaign.carries_comatose && s.script_id >= 96 &&
+                                    s.script_id <= 98 &&
+                                    campaign.session.pending_encounter()->enemies.size() >= 6) ||
+                                   campaign.session.pending_encounter()->enemies.size() >= 10 ||
+                                   (s.script_id == 114 &&
+                                    ((campaign.carries_comatose && assault_robots) ||
+                                     std::ranges::any_of(state.combatants,
+                                                         [](const auto &unit)
+                                                         {
+                                                             return unit.name.starts_with(
+                                                                 "SID REFUGE");
+                                                         }))) ||
+                                   (campaign.prison_rearming && actor->name == "Jock")),
+                              false, og::party_to_hit(level), s.script_id == 114,
+                              campaign.carries_comatose)
+                        : std::nullopt;
                 if (equipment)
                 {
                     command = *equipment;
@@ -2581,7 +2579,7 @@ bool settle_route(Campaign &campaign, const std::filesystem::path &folder, unsig
                                                 : std::nullopt;
                         if (weapon && og::projectile_kind(native->items[*weapon]) != 0)
                         {
-                            if (const auto grenade = grenade_route_order(
+                            if (const auto grenade = opengold::test::grenade_route_order(
                                     state, offered, og::projectile_kind(native->items[*weapon]),
                                     native->types[native->items[*weapon].type].dice_count *
                                             native->types[native->items[*weapon].type].dice_sides +
@@ -2626,22 +2624,72 @@ bool settle_route(Campaign &campaign, const std::filesystem::path &folder, unsig
                                                 member.hit_points <= 0;
                                      })))
             {
-                const auto lines = outcome.log();
-                for (std::size_t line = 0; line < lines.size(); ++line)
+                for (const auto &line : outcome.log())
                 {
-                    std::cout << "Actual fight log: " << lines[line] << '\n';
+                    std::cout << "Actual fight log: " << line << '\n';
                 }
             }
             check(outcome.outcome != opengold::rules::Outcome::ongoing,
                   "Matrix's real fight terminates");
-            if (outcome.outcome == opengold::rules::Outcome::defeat)
+            // A team may win a firefight yet lose its only medic or pilot.
+            // Replay a newly crippling victory before committing it, just as
+            // a player can reload after seeing the casualty list.
+            const bool lost_member = std::ranges::any_of(
+                outcome.combatants,
+                [&](const auto &member)
+                {
+                    if (member.side != opengold::rules::Side::party || opengold::is_ally(member.id))
+                    {
+                        return false;
+                    }
+                    const auto initial = std::ranges::find(party_before_fight.roster, member.id,
+                                                           &opengold::PartyMember::id);
+                    const auto prior = initial == party_before_fight.roster.end()
+                                           ? std::optional<og::GroundRecord>{}
+                                           : og::buck_rogers_record_of(initial->vitals.resources);
+                    const auto after = og::buck_rogers_record_of(member.persistent.resources);
+                    const auto lost = [](const br::Creature &c)
+                    {
+                        const auto status = og::status_of(c);
+                        return status == og::BuckRogersStatus::comatose ||
+                               status == og::BuckRogersStatus::dead ||
+                               status == og::BuckRogersStatus::gone;
+                    };
+                    if (campaign.carries_comatose && s.script_id < 48 && s.script_id != 36 &&
+                        after && og::status_of(after->creature) == og::BuckRogersStatus::comatose)
+                    {
+                        return false;
+                    }
+                    return prior && after && !lost(prior->creature) && lost(after->creature);
+                });
+            const bool wounded_before_refuge =
+                campaign.carries_comatose && s.script_id == 114 && assault_robots &&
+                std::ranges::any_of(outcome.combatants,
+                                    [](const auto &unit)
+                                    {
+                                        return unit.side == opengold::rules::Side::party &&
+                                               !opengold::is_ally(unit.id) &&
+                                               unit.hit_points * 3 < unit.max_hit_points;
+                                    });
+            if (outcome.outcome == opengold::rules::Outcome::defeat ||
+                (outcome.outcome == opengold::rules::Outcome::victory && wounded_before_refuge &&
+                 fight_reloads < 50) ||
+                (outcome.outcome == opengold::rules::Outcome::victory && lost_member &&
+                 fight_reloads < 12))
             {
                 // A player reloads a lost fight and fights it again with the
                 // dice that come next; the fight itself is never changed.
-                check(++fight_reloads <= 20, "A lost fight is won within 20 reloads");
-                ++campaign.reloaded_defeats;
+                const auto limit = campaign.session.pending_encounter()->champion ||
+                                           s.script_id == 82 || s.script_id == 114 ||
+                                           (s.script_id >= 96 && s.script_id <= 98)
+                                       ? 128U
+                                       : 20U;
+                check(++fight_reloads <= limit,
+                      "The actual fight must be won within its reload bound");
+                const bool defeated = outcome.outcome == opengold::rules::Outcome::defeat;
+                campaign.reloaded_defeats += defeated;
                 campaign.party->restore(party_before_fight);
-                std::cout << "Lost fight reloaded (" << fight_reloads << ").\n";
+                std::cout << (defeated ? "Lost fight" : "Victory with a casualty") << " reloaded (" << fight_reloads << ").\n";
                 continue;
             }
             fight_reloads = 0;
@@ -2745,11 +2793,13 @@ bool walk_route(Campaign &campaign, const std::filesystem::path &folder, unsigne
         {
             return true;
         }
-        if (campaign.malcoln_visit &&
-            (campaign.session.snapshot().script_id == 81 ||
-             campaign.session.snapshot().script_id == 84) &&
+        const bool on_malcoln = campaign.malcoln_visit && (controller == 81 || controller == 84);
+        const bool on_robot_ship = controller >= 96 && controller <= 98;
+        const bool recovering_imports =
+            campaign.carries_comatose && (controller == 36 || controller == 50 || controller == 65);
+        if ((on_malcoln || on_robot_ship || recovering_imports) &&
             campaign.session.snapshot().phase == TourPhase::completed &&
-            !ordinary_recovery_camp(campaign, folder, fights, false))
+            !ordinary_recovery_camp(campaign, folder, fights, on_robot_ship))
         {
             return false;
         }
@@ -4450,9 +4500,10 @@ bool play_earned_route(Campaign &campaign, const std::filesystem::path &folder,
         {
             return false;
         }
-        check(plasma_supplies_ready(campaign) && campaign.session.snapshot().script_id == 19 &&
-                  campaign.session.snapshot().solar_map,
-              "Real obsolete-armor sales and advanced-shop purchases prepare two plasma throwers");
+        check(
+            plasma_supplies_ready(campaign) && campaign.session.snapshot().script_id == 19 &&
+                campaign.session.snapshot().solar_map,
+            "Real obsolete-armor sales and advanced-shop purchases prepare the planned plasma throwers");
         campaign.hielo_supplies = false;
         saved_campaign_round_trips(campaign, folder, false);
         if (!fly_route(campaign, folder, fights, 2))
@@ -4905,6 +4956,11 @@ bool play_earned_route(Campaign &campaign, const std::filesystem::path &folder,
              step < 160;
              ++step)
         {
+            if (campaign.carries_comatose &&
+                !ordinary_recovery_camp(campaign, folder, fights, true))
+            {
+                return false;
+            }
             check(campaign.session.explore(opengold::por::ExplorationCommand::forward),
                   "Take an actual step through the prison envirocell");
             if (!settle_route(campaign, folder, fights))
@@ -6196,6 +6252,10 @@ bool play_genuine_opening(const std::filesystem::path &folder, bool require_full
               "Matrix's real opening runs without unsupported events: " + s.diagnostic);
         if (s.phase == TourPhase::awaiting_continue)
         {
+            if (opengold::test::confirm_buck_treasure_exit(campaign.session))
+            {
+                continue;
+            }
             check(!s.choices.empty(), "Matrix's pending menu offers an actual player choice");
             std::size_t pick = 0;
             if (s.dialogue.find("The booty:") != std::string::npos)
@@ -6249,6 +6309,20 @@ bool play_genuine_opening(const std::filesystem::path &folder, bool require_full
                              std::to_string(s.solar_map) + ", text " + s.dialogue.substr(0, 160));
 }
 
+// These installed setup walks read the first choice or leave a service.
+void read_page_or_exit(opengold::por::RolfTourSession &session, const std::string &why)
+{
+    if (opengold::test::confirm_buck_treasure_exit(session))
+    {
+        return;
+    }
+    const auto &s = session.snapshot();
+    const auto exit = std::ranges::find(s.choices, "Exit");
+    const auto pick =
+        exit == s.choices.end() ? 0U : static_cast<unsigned>(exit - s.choices.begin());
+    check(session.choose(s.continue_ticket, pick), why);
+}
+
 // Isolated compatibility/host regression, separate from the earned route.
 void dock_scratch_resumes_an_older_save(const std::filesystem::path &folder)
 {
@@ -6265,12 +6339,8 @@ void dock_scratch_resumes_an_older_save(const std::filesystem::path &folder)
         }
         if (state.phase == TourPhase::awaiting_continue)
         {
-            const auto exit = std::ranges::find(state.choices, "Exit");
-            const auto pick = exit == state.choices.end()
-                                  ? 0U
-                                  : static_cast<unsigned>(exit - state.choices.begin());
-            check(campaign.session.choose(state.continue_ticket, pick),
-                  "Read the actual opening before the isolated legacy dock regression");
+            read_page_or_exit(campaign.session,
+                              "Read the actual opening before the isolated legacy dock regression");
         }
         else
         {
@@ -6346,12 +6416,7 @@ void venus_distant_encounter_protocol(const std::filesystem::path &folder)
               "Read the actual opening before inspecting the Venus encounter");
         if (state.phase == TourPhase::awaiting_continue)
         {
-            const auto exit = std::ranges::find(state.choices, "Exit");
-            const auto pick = exit == state.choices.end()
-                                  ? 0U
-                                  : static_cast<unsigned>(exit - state.choices.begin());
-            check(campaign.session.choose(state.continue_ticket, pick),
-                  "Read the actual opening pages");
+            read_page_or_exit(campaign.session, "Read the actual opening pages");
         }
     }
     check(campaign.session.can_leave(), "The actual opening reaches ordinary idle exploration");
@@ -6418,12 +6483,7 @@ void venus_arrival_save_protocol(const std::filesystem::path &folder)
             }
             if (state.phase == TourPhase::awaiting_continue)
             {
-                const auto exit = std::ranges::find(state.choices, "Exit");
-                const auto pick = exit == state.choices.end()
-                                      ? 0U
-                                      : static_cast<unsigned>(exit - state.choices.begin());
-                check(campaign.session.choose(state.continue_ticket, pick),
-                      "Read actual Venus arrival pages");
+                read_page_or_exit(campaign.session, "Read actual Venus arrival pages");
             }
             else
             {
@@ -6494,7 +6554,8 @@ void venus_arrival_save_protocol(const std::filesystem::path &folder)
 
 // An isolated installed-program regression. The full earned route reaches
 // this same controller through the real assignment and Solar arrival.
-void installed_wilderness_save_protocol(const std::filesystem::path &folder)
+void installed_wilderness_save_protocol(const std::filesystem::path &folder,
+                                        const std::filesystem::path &view_fixture = {})
 {
     auto campaign = fresh_campaign(folder);
     const auto read_pages = [&](Campaign &reading)
@@ -6516,12 +6577,7 @@ void installed_wilderness_save_protocol(const std::filesystem::path &folder)
             }
             if (state.phase == TourPhase::awaiting_continue)
             {
-                const auto exit = std::ranges::find(state.choices, "Exit");
-                const auto pick = exit == state.choices.end()
-                                      ? 0U
-                                      : static_cast<unsigned>(exit - state.choices.begin());
-                check(reading.session.choose(state.continue_ticket, pick),
-                      "Read the actual installed wilderness setup");
+                read_page_or_exit(reading.session, "Read the actual installed wilderness setup");
             }
             else
             {
@@ -6539,6 +6595,13 @@ void installed_wilderness_save_protocol(const std::filesystem::path &folder)
     const auto world = opengold::test::TourAccess::program(campaign.session, 32);
     opengold::test::TourAccess::run_from(campaign.session, 32, world->entries().at(4));
     read_pages(campaign);
+    if (!view_fixture.empty())
+    {
+        opengold::write_campaign_file(
+            view_fixture, opengold::encode_campaign(*campaign.party, &campaign.session,
+                                                    opengold::campaign_asset_identity(folder), matrix));
+        return;
+    }
     retained_wilderness_save_checks(campaign, folder);
     const auto y = campaign.session.script_variable(opengold::por::EclAddress{0x4BC4});
     check(campaign.session.explore(opengold::por::ExplorationCommand::north),
@@ -6711,6 +6774,77 @@ void retained_ship_wall_refreshes_before_the_next_command(const std::filesystem:
 }
 
 // Installed-source failure protocol only; never an earned campaign win.
+// Buck's rescue in the prison (ECL1:80 89A0h ADD NPC), as the DOS game adds
+// anyone to a team of fewer than eight, whatever its members are
+// (saveload.pas AddCreatureToParty; #898): with both NPC positions taken Buck
+// joins last in the team's order and is the selected member, as
+// AddCharToParty appends him (#914); a team of eight takes no one, and his
+// story goes on with the team and its selected member as they were.
+void bucks_rescue_joins_any_team_below_eight(const std::filesystem::path &folder)
+{
+    for (const bool eight : {false, true})
+    {
+        auto campaign = fresh_campaign(folder);
+        auto &party = *campaign.party;
+        auto &session = campaign.session;
+        const auto read_to_rest = [&](const std::string &what)
+        {
+            for (unsigned step = 0; step < 1000; ++step)
+            {
+                session.advance(100);
+                const auto &state = session.snapshot();
+                check(state.phase != TourPhase::faulted, what + " runs: " + state.diagnostic);
+                if (state.phase == TourPhase::completed)
+                {
+                    return;
+                }
+                if (state.phase == TourPhase::awaiting_continue)
+                {
+                    read_page_or_exit(session, what + " goes on");
+                }
+            }
+            throw std::runtime_error(what + " does not stop");
+        };
+        read_to_rest("Matrix's opening");
+        const auto prison = opengold::test::TourAccess::program(session, 80);
+        opengold::test::TourAccess::run_from(session, 80, prison->entries().at(4));
+        read_to_rest("The prison's initialization");
+        const auto model = party.state().slots[0];
+        for (const auto *source : {"check:first-npc", "check:second-npc"})
+        {
+            auto record = og::buck_rogers_record_of(party.game_record(model)).value();
+            record.creature.npc = 0x80 | 50;
+            const auto id = party.recruit(source,
+                                          opengold::Character(*party.character_rules(),
+                                                              og::buck_rogers_draft(record),
+                                                              opengold::por::CharacterAppearance{}),
+                                          50);
+            party.keep_game_record(id, og::encode_ground_record(record));
+        }
+        if (!eight)
+        {
+            party.remove(party.state().slots[2]);
+        }
+        opengold::test::TourAccess::select_character(session, opengold::PartySlot{1});
+        const auto before = party.state().slots;
+        opengold::test::TourAccess::run_from(session, 80, 0x89A0);
+        read_to_rest("Buck's rescue");
+        const auto buck = std::ranges::find(party.state().roster, std::string{"buck-rogers:57"},
+                                            &opengold::PartyMember::npc_source);
+        if (eight)
+        {
+            check(party.state().slots == before && buck == party.state().roster.end(),
+                  "A team of eight takes Buck in no position");
+            check(opengold::test::TourAccess::selected_character(session).index == 1,
+                  "The refused ADD NPC keeps the selected member");
+            continue;
+        }
+        check(buck != party.state().roster.end() && party.state().slots[7] == buck->id &&
+                  party.state().selected_slot.index == 7,
+              "Buck joins last in the team's order, selected");
+    }
+}
+
 void authored_solo_loss_preserves_the_rest_of_the_team(const std::filesystem::path &folder)
 {
     for (const bool solo : {true, false})
@@ -6733,12 +6867,8 @@ void authored_solo_loss_preserves_the_rest_of_the_team(const std::filesystem::pa
                 }
                 if (state.phase == TourPhase::awaiting_continue)
                 {
-                    const auto exit = std::ranges::find(state.choices, "Exit");
-                    const auto pick = exit == state.choices.end()
-                                          ? 0U
-                                          : static_cast<unsigned>(exit - state.choices.begin());
-                    check(campaign.session.choose(state.continue_ticket, pick),
-                          "Read the installed protocol's actual setup pages");
+                    read_page_or_exit(campaign.session,
+                                      "Read the installed protocol's actual setup pages");
                     continue;
                 }
                 check(state.phase == TourPhase::running,
@@ -6822,6 +6952,10 @@ void authored_solo_loss_preserves_the_rest_of_the_team(const std::filesystem::pa
         }
         check(campaign.session.snapshot().phase != TourPhase::defeated,
               "A lost solo bout does not destroy the healthy PCs waiting outside it");
+        const auto report = campaign.session.snapshot();
+        check(report.choices == std::vector<std::string>{"Continue"} &&
+                  campaign.session.choose(report.continue_ticket, 0),
+              "The solo bout's medical report precedes the script's defeat branch");
         check(campaign.session.script_variable(opengold::por::EclAddress{0x7EC7}) == 0x80,
               "The script hears the real solo defeat, never a fabricated victory");
         bool dropped = false;
@@ -6887,6 +7021,11 @@ int main(int argc, char **argv)
             std::cout << "Matrix Cubed's files are not here.\n";
             return 0;
         }
+        if (const char *view_fixture = std::getenv("OPENGOLD_MATRIX_WILDERNESS_SAVE"))
+        {
+            installed_wilderness_save_protocol(folder, view_fixture);
+            return 0;
+        }
         if (argc > 1 && std::string_view(argv[1]) == "--buck-solo-loss-protocol")
         {
             authored_solo_loss_preserves_the_rest_of_the_team(folder);
@@ -6933,6 +7072,7 @@ int main(int argc, char **argv)
             every_game_writes_the_save_version(folder);
             retained_ship_wall_refreshes_before_the_next_command(folder);
             authored_solo_loss_preserves_the_rest_of_the_team(folder);
+            bucks_rescue_joins_any_team_below_eight(folder);
             actual_program_two_is_a_saved_terminal_win(folder);
             std::cout << "Authored Matrix ending protocol roundtrip passed (diagnostic only).\n";
         }

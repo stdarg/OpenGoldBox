@@ -4,7 +4,7 @@
 // What a town session reads of the original files (RolfTourSession::load):
 // the town and its districts, and the creatures their scripts stage.
 
-#include "opengold/buck_rogers_records.h"
+#include "opengold/buck_rogers_combat.h"
 #include "opengold/campaign_encounter.h"
 #include "opengold/character.h"
 #include "opengold/creature_catalog.h"
@@ -53,7 +53,7 @@ struct PhlanResources
     std::map<unsigned, std::vector<Equipment>> treasure;
     // The 256-color engine's item definitions (ITEM0), by number from 1, which
     // its TREASURE and STORE name; and each of its stores' definitions, as
-    // its program lists them (docs/games/darkness.md, Shops and treasure).
+    // its program lists them (docs/PROJECT-REFERENCE.md, Shops and treasure).
     std::map<unsigned, Equipment> item_definitions;
     std::vector<std::vector<std::uint8_t>> stores;
 
@@ -123,6 +123,10 @@ struct PhlanResources
     std::map<unsigned, WallTiles> symbol_sets;
     std::vector<std::uint8_t> combat_archive;
     std::vector<Image> terrain_art;
+    // On the town only: Pools of Darkness's and Treasures' indoor battlefield
+    // tiles, by DUNGCOM record. A Treasures fight draws the record its script
+    // names in cell 52h, when it names one (vga_dungeon_tile_sets).
+    std::map<unsigned, std::vector<Image>> dungeon_tile_sets;
     // On the town only: the wilderness from START.EXE, SQRPACI's 256 overland
     // tiles, the party's overland icon and the wilderness battlefield art
     // (WILDCOM, then RANDCOM). Null without START.EXE.
@@ -139,6 +143,10 @@ struct PhlanResources
     // Gateway's: the terrains and grounds its fights on the overland are
     // built from (gateway_wilderness).
     std::optional<GatewayWilderness> gateway_wilderness;
+    // Treasures': the terrains and grounds its fights on the overland are
+    // built from (treasures_wilderness), drawn with wilderness_art (WILDCOM
+    // record 0's 39 frames).
+    std::optional<GatewayWilderness> treasures_wilderness;
     // On the town only: the original's closing story from GAME.OVR, one string
     // per page. Empty without that file.
     std::vector<std::string> closing_story;
@@ -152,11 +160,12 @@ struct PhlanResources
     // On the town only: the Buck Rogers games' creatures as LOAD MONSTER and
     // ADD NPC take them (MON0CHA's records with MON0ITM's items of the same
     // number), the item templates TREASURE and SHOP copy (ITEM0, template n
-    // at [n - 1]) and ITEMS' rows (docs/games/countdown.md, "The census").
+    // at [n - 1]) and ITEMS' rows (docs/PROJECT-REFERENCE.md, "The census").
     struct BuckRogersCreature
     {
         buck_rogers::Creature creature;
         std::vector<buck_rogers::Item> items;
+        std::vector<original::GroundEffect> effects{};
     };
 
     std::map<unsigned, BuckRogersCreature> buck_rogers_creatures;

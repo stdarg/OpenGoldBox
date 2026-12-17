@@ -90,10 +90,10 @@ func run_checks() -> void:
             var click := InputEventMouseButton.new()
             click.button_index = MOUSE_BUTTON_LEFT; click.pressed = pressed
             click.position = canvas.get_global_transform_with_canvas() * ((Vector2(cell) + Vector2(0.5, 0.5)) * tile)
-            root.push_input(click)
+            root.push_input(click, true)
         for frame in range(4): await process_frame
         require(combat.selected_character_cell() == cell, "Actual mouse input stops on the downed enemy, then steps to a free square")
-    require(combat.get_node("LogStack/LogHeader").text.contains("Move 10 ft | Action ready"), "UI reports twenty feet spent and preserves the Action")
+    require(combat.get_node("%LogHeader").text.contains("Move 10 ft | Action ready"), "UI reports twenty feet spent and preserves the Action")
     restore_files()
     print("Opportunity view checks passed: remaining movement, pending reaction, save/load, unconscious transit")
     quit(0)

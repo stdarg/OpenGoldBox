@@ -3,14 +3,17 @@ extends RichTextLabel
 # The portrait, beside and below text of the last render_with_portrait(), laid
 # out again when the label's width changes; empty after a plain render().
 var portrait_sections: Array = []
+var _plain_source := ""
 
 
 func _ready() -> void:
     resized.connect(_on_resized)
+    theme_changed.connect(_refresh_text, CONNECT_DEFERRED)
 
 
 func render(source: String) -> void:
     portrait_sections = []
+    _plain_source = source
     text = themed(source)
 
 
@@ -45,6 +48,16 @@ func lay_out_portrait() -> void:
     pop()
     pop()
     append_text(themed(portrait_sections[2]))
+
+
+func _refresh_text() -> void:
+    if not portrait_sections.is_empty():
+        lay_out_portrait()
+    elif not _plain_source.is_empty():
+        # Parsed again from empty: a table otherwise keeps the column widths
+        # of the old font size and breaks its numbers across lines.
+        text = ""
+        text = themed(_plain_source)
 
 
 func _on_resized() -> void:

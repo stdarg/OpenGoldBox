@@ -60,7 +60,7 @@ struct StoredCurrentStats
 
 // A creature or character record of any Gold Box game, decoded into the same
 // fields: Pool of Radiance's 285 bytes (decode_character) or Curse of the Azure
-// Bonds' 422 (curse::decode_creature, docs/games/curse.md).
+// Bonds' 422 (curse::decode_creature, docs/PROJECT-REFERENCE.md).
 struct CharacterRecord
 {
     GoldBoxGame game{GoldBoxGame::pool_of_radiance};
@@ -96,7 +96,7 @@ struct CharacterRecord
         undead_level{};
     std::array<std::uint8_t, 8> thief_skills{};
     // Secret of the Silver Blades and Pools of Darkness judge a creature by
-    // flag bits where the earlier games read its type (docs/games/secret.md):
+    // flag bits where the earlier games read its type (docs/PROJECT-REFERENCE.md):
     // what kind of creature it is to effects and spells (secret::creature_type
     // bits), what its foes' weapons and spells may do to it (secret::target
     // bits), and its magic resistance in percent. Zero in the other games.
@@ -138,6 +138,9 @@ struct ItemRecord
     std::uint16_t weight{}, value{};
     std::uint8_t stack_size{};
     std::array<std::uint8_t, 3> effect_codes{};
+
+    // Encode the named fields when building a record from another game format.
+    void write_item_fields() noexcept;
 
     [[nodiscard]] bool readied() const noexcept
     {

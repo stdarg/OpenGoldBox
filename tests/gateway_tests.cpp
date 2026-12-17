@@ -1,4 +1,4 @@
-// Gateway to the Savage Frontier's campaign (docs/games/gateway.md): its
+// Gateway to the Savage Frontier's campaign (docs/PROJECT-REFERENCE.md): its
 // opening plays on the real files when Gateway's folder is found
 // (installed_games.h).
 #include "opengold/campaign_party.h"
@@ -354,10 +354,11 @@ void the_record_holds_skills_levels_and_status()
 }
 
 // Krevish joins as his record stands (AddCreatureToParty), with its 3,005
-// experience. A party of four player characters has him fifth in its list
-// though he stands in the first companion's place: the scripts' scan of the
-// party for his name (ECL2:1 0x9D1E) finds him, and once he is down after
-// the thugs' fight (0x97F4) he leaves the party (0x9D5F).
+// experience, and is the current character (AddCharToParty). A party of
+// four player characters has him fifth in its list though he stands in the
+// first companion's place: the scripts' scan of the party for his name
+// (ECL2:1 0x9D1E) finds him, and once he is down after the thugs' fight
+// (0x97F4) he leaves the party (0x9D5F).
 void krevish_is_found_and_leaves_when_down()
 {
     auto town = gateway_town({"fighter", "thief", "cleric", "fighter"});
@@ -375,7 +376,11 @@ void krevish_is_found_and_leaves_when_down()
     check(town->party->member(krevish).experience == 3005,
           "Krevish joins with his record's experience: " +
               std::to_string(town->party->member(krevish).experience));
+    check(TourAccess::selected_character(town->session).index == 6,
+          "Krevish is the current character");
     set_hit_points(*town->party, krevish, 0);
+    // The fight's event starts with his record as he left the fight.
+    TourAccess::reload_selected_record(town->session);
     TourAccess::run_from(town->session, 1, 0x97F4);
     play_on(*town);
     check(member_named(*town->party, "Krevish") == opengold::MemberId{},

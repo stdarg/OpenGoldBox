@@ -1,6 +1,7 @@
 #ifndef OPENGOLD_DEATH_KNIGHTS_RULES_H
 #define OPENGOLD_DEATH_KNIGHTS_RULES_H
 
+#include "opengold/krynn_calendar.h"
 #include "opengold/original_rules.h"
 #include "opengold/original_spells.h"
 
@@ -23,11 +24,10 @@ void learn_druid_spells(rules::CharacterSheet::Original &numbers, GoldBoxGame ga
 [[nodiscard]] int death_knights_level_limit(Race race, ClassSlot slot);
 [[nodiscard]] std::optional<int> death_knights_experience_for_level(ClassSlot slot, int level,
                                                                     KrynnOrders orders = {});
-[[nodiscard]] std::uint64_t death_knights_calendar_day(std::uint64_t minutes) noexcept;
-[[nodiscard]] int death_knights_moon_allowance(const rules::CharacterSheet::Original &numbers);
-void death_knights_calendar(rules::CharacterSheet::Original &numbers, std::uint64_t days);
-[[nodiscard]] int death_knights_caster_level(const ClassLevels &levels, SpellClass caster, int robe,
-                                             int phase);
+[[nodiscard]] int krynn_moon_allowance(const rules::CharacterSheet::Original &numbers);
+void krynn_calendar(rules::CharacterSheet::Original &numbers, std::uint64_t days);
+[[nodiscard]] int ega_krynn_caster_level(const ClassLevels &levels, SpellClass caster, int robe,
+                                         int phase, GoldBoxGame game);
 [[nodiscard]] int death_knights_thac0(const ClassLevels &levels);
 [[nodiscard]] std::array<int, 5> death_knights_saving_throws(const ClassLevels &levels);
 void recalculate_death_knights_numbers(rules::CharacterSheet::Original &numbers,

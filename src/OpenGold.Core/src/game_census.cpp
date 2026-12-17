@@ -186,7 +186,7 @@ void check_combat_icon(const GameFile &file, const DaxRecord &record)
 }
 
 // Gateway to the Savage Frontier's pictures carry a color header
-// (docs/games/gateway.md); every frame is drawn to be sure its colors read.
+// (docs/PROJECT-REFERENCE.md); every frame is drawn to be sure its colors read.
 void check_color_header_picture(const Bytes &bytes)
 {
     if (const auto picture = gateway::decode_picture(bytes))
@@ -329,7 +329,7 @@ void check_wall_art(GoldBoxGame game, const std::map<std::string, GameFile> &by_
     }
     // The original draws every wall from one space of symbols: the shared ones,
     // then the three slots' tiles, 70 a slot. Secret of the Silver Blades'
-    // walls also use the tiles of the sets loaded beside them (docs/games/secret.md),
+    // walls also use the tiles of the sets loaded beside them (docs/PROJECT-REFERENCE.md),
     // which this record alone cannot name, so the slots it leaves free are blank.
     constexpr std::size_t symbol_space = 1 + 45 + 3 * 70;
     tiles.resize(std::max(tiles.size(), symbol_space));
@@ -339,7 +339,7 @@ void check_wall_art(GoldBoxGame game, const std::map<std::string, GameFile> &by_
 
 // Pools of Darkness and Treasures draw in 256 colors: their pictures, tiles and
 // icons share one layout, their PIC and SPRIT animations another
-// (docs/games/darkness.md).
+// (docs/PROJECT-REFERENCE.md).
 bool uses_vga_pictures(GoldBoxGame game)
 {
     return game == GoldBoxGame::pools_of_darkness ||
@@ -436,7 +436,7 @@ bool is_film_file(const GameFile &file)
 }
 
 // Pools of Darkness' opening and ending films: each a control file (.ACF) and
-// its frames (.BMA), played by VACE.EXE (docs/games/darkness.md, "The opening and ending films").
+// its frames (.BMA), played by VACE.EXE (docs/PROJECT-REFERENCE.md, "The opening and ending films").
 // One piece a film.
 void add_film_row(GameCensus &census, const std::map<std::string, GameFile> &by_name,
                   const std::vector<GameFile> &film_files)
@@ -470,7 +470,7 @@ void add_film_row(GameCensus &census, const std::map<std::string, GameFile> &by_
     census.rows.push_back(std::move(row).take());
 }
 
-// Matrix Cubed's music through the Audio Interface Library (docs/games/matrix-cubed.md,
+// Matrix Cubed's music through the Audio Interface Library (docs/PROJECT-REFERENCE.md,
 // "Files"): the XMI songs, the drivers, the global timbre library, and the
 // bank and catalog the library was made from.
 bool is_ail_file(const GameFile &file)
@@ -648,7 +648,7 @@ void add_ail_rows(GameCensus &census, const std::map<std::string, GameFile> &by_
 
 // Files in a game's folder that are not the game's: the original never opens
 // them. Matrix Cubed's copy holds two scrambled text fragments and an empty
-// folder (docs/games/matrix-cubed.md, "Files").
+// folder (docs/PROJECT-REFERENCE.md, "Files").
 bool is_foreign_file(GoldBoxGame game, std::string_view name)
 {
     return game == GoldBoxGame::matrix_cubed &&
@@ -741,7 +741,7 @@ void add_vga_decoders(std::map<std::string, FamilyDecoder, std::less<>> &decoder
 
 // A Buck Rogers combat tile set: a picture of 24 by 24 tiles. The game
 // copies a fixed count of tiles from it (combatst.pas, Load24x24Set), more
-// than LOTEK, MARSCOM and VENUSCOM hold (docs/games/countdown.md).
+// than LOTEK, MARSCOM and VENUSCOM hold (docs/PROJECT-REFERENCE.md).
 void check_combat_tiles(const Bytes &bytes)
 {
     const auto picture = decode_vga_picture(bytes);
@@ -751,7 +751,7 @@ void check_combat_tiles(const Bytes &bytes)
 
 // The Buck Rogers games draw in 256 colors as Pools of Darkness does, with
 // their font in 8X8D1 and their own records, icons and ships
-// (docs/games/countdown.md).
+// (docs/PROJECT-REFERENCE.md).
 void add_buck_rogers_decoders(std::map<std::string, FamilyDecoder, std::less<>> &decoders)
 {
     const auto tiles_and_font = [](const GameFile &file, const DaxRecord &record)

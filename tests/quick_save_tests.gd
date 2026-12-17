@@ -112,7 +112,7 @@ func confirm_quick_load() -> void:
 
 # The fight screen's header, where it says what the player must do now.
 func fight_header() -> String:
-	return current_scene.get_node("CampaignCombat/LogStack/LogHeader").text
+	return current_scene.get_node("CampaignCombat/%LogHeader").text
 
 # In a fight F5 and F9 neither save nor load, and the fight's own screen says
 # so: the exploration screen is not in view then. Every game fights on the

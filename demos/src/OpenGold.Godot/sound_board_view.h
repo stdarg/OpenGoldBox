@@ -3,6 +3,11 @@
 #include "opengold/sound_player.h"
 #include <godot_cpp/classes/control.hpp>
 
+namespace godot
+{
+class AudioStreamPlayer;
+}
+
 class SoundBoardView : public godot::Control
 {
     GDCLASS(SoundBoardView, godot::Control)
@@ -27,5 +32,8 @@ class SoundBoardView : public godot::Control
     void volume(double value);
     void mute(bool value);
     void refresh_buttons();
+    void advance_playback_check(double delta);
+    void check_controls_and_begin_teardown(godot::AudioStreamPlayer &player);
+    void finish_teardown_check(double delta);
 };
 #endif

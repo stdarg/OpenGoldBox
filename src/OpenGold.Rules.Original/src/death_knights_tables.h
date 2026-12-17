@@ -3,7 +3,7 @@
 
 #include <array>
 
-// Numeric rule facts from GDConsts; see docs/games/death-knights.md.
+// Numeric rule facts from GDConsts; see docs/PROJECT-REFERENCE.md.
 namespace opengold::original::death_knights_data
 {
 struct Progression

@@ -1,0 +1,74 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/character_sheet.gd" id="sheet"]
+
+[node name="CharacterSheet" type="MarginContainer"]
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
+script = ExtResource("sheet")
+
+[node name="Layout" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+follow_focus = true
+horizontal_scroll_mode = 3
+
+[node name="Page" type="MarginContainer" parent="Layout/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
+
+[node name="Body" type="VBoxContainer" parent="Layout/Scroll/Page"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="StripFrame" type="MarginContainer" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
+
+[node name="Strip" type="MarginContainer" parent="Layout/StripFrame"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="StripRows" type="VBoxContainer" parent="Layout/StripFrame/Strip"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="StripHead" type="VBoxContainer" parent="Layout/StripFrame/Strip/StripRows"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="StripScroll" type="ScrollContainer" parent="Layout/StripFrame/Strip/StripRows"]
+unique_name_in_owner = true
+layout_mode = 2
+follow_focus = true
+horizontal_scroll_mode = 3
+
+[node name="StripPage" type="MarginContainer" parent="Layout/StripFrame/Strip/StripRows/StripScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
+
+[node name="StripItems" type="VBoxContainer" parent="Layout/StripFrame/Strip/StripRows/StripScroll/StripPage"]
+unique_name_in_owner = true
+layout_mode = 2

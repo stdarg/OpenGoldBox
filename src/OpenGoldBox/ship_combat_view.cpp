@@ -68,12 +68,6 @@ constexpr std::array<const char *, 6> career_names{N_("Rocket Jock"), N_("Medic"
                                                    N_("Engineer"),    N_("Rogue"), N_("Scout")};
 constexpr std::array<const char *, 2> gender_names{N_("Male"), N_("Female")};
 
-// The ship types (gdconsts.pas shipTypeNames), by the record's type byte.
-constexpr std::array<const char *, 11> ship_type_names{
-    N_("Fighter"),         N_("Asterover"),      N_("Scout cruiser"),   N_("Light freighter"),
-    N_("Heavy freighter"), N_("Medium cruiser"), N_("Light transport"), N_("Heavy transport"),
-    N_("Heavy cruiser"),   N_("Space liner"),    N_("Battler")};
-
 // A member's status, by original::BuckRogersStatus.
 constexpr std::array<const char *, 15> status_names{N_("No status"),
                                                     N_("Okay"),
@@ -130,6 +124,20 @@ constexpr int scanner_range = 8;
 [[nodiscard]] const char *named(std::span<const char *const> names, std::size_t index)
 {
     return index < names.size() ? names[index] : "?";
+}
+
+// gdconsts.pas shipTypeNames starts at one. Its fighter is a spacecraft.
+[[nodiscard]] String ship_type_name(std::size_t type)
+{
+    if (type == 1)
+    {
+        return i18n::in_context("Fighter", "ship type");
+    }
+    static constexpr std::array<const char *, 10> other_types{
+        N_("Asterover"),      N_("Scout cruiser"),   N_("Light freighter"), N_("Heavy freighter"),
+        N_("Medium cruiser"), N_("Light transport"), N_("Heavy transport"), N_("Heavy cruiser"),
+        N_("Space liner"),    N_("Battler")};
+    return type >= 2 ? i18n::text(named(other_types, type - 2)) : String("?");
 }
 
 // The record keeps the career from 1, Rocketjock (buck_rogers_rules.h
@@ -297,9 +305,9 @@ void ShipCombatView::play(por::RolfTourSession &session)
         fight.icons.push_back(texture_of(art.image));
     }
     auto *played = &session;
-    fight.finish = [played]() -> const por::ShipFightAftermath *
+    fight.finish = [played](std::optional<bool> use) -> const por::ShipFightAftermath *
     {
-        if (!played->finish_ship_combat(played->snapshot().continue_ticket))
+        if (!played->finish_ship_combat(played->snapshot().continue_ticket, use))
         {
             throw std::runtime_error("The script did not take the ship fight's end");
         }
@@ -384,10 +392,18 @@ bool ShipCombatView::stage_check(const String &folder, const String &save_path,
                                    });
             fight.combat = &*check_->combat;
             auto *check = check_.get();
-            fight.finish = [check, game]() -> const por::ShipFightAftermath *
+            fight.finish = [check, game](std::optional<bool> use) -> const por::ShipFightAftermath *
             {
-                check->aftermath = por::follow_ship_fight(game, check->combat->end(),
-                                                          check->options, *check->dice);
+                if (!check->aftermath)
+                {
+                    check->aftermath = por::follow_ship_fight(game, check->combat->end(),
+                                                              check->options, *check->dice);
+                }
+                else if (use)
+                {
+                    por::answer_ship_antidote(game, *check->aftermath, check->options, *check->dice,
+                                              *use);
+                }
                 return &*check->aftermath;
             };
             begin(std::move(fight), picture_shrinks);
@@ -430,7 +446,7 @@ void ShipCombatView::begin(Fight fight, bool picture_shrinks)
     picture_shrinks_ = picture_shrinks;
     aftermath_ = nullptr;
     choice_ = Choice::none;
-    sensed_ = enemy_retreating_ = finished_ = done_ = false;
+    enemy_retreating_ = finished_ = done_ = false;
     required_node<RichTextLabel>(*this, "Margin/Columns/Main/Log").clear();
     // The enemy ship of type n is picture n - 1 (saveload.pas LoadShipData).
     const auto picture = std::clamp<std::size_t>(fight_->enemy_type, 1, por::enemy_ship_types) - 1;
@@ -500,10 +516,22 @@ bool ShipCombatView::acting_pilot() const
     return combat.acting_member() && combat.pilot() == combat.acting_member();
 }
 
-bool ShipCombatView::enemy_figures_shown() const
+String
+ShipCombatView::ship_detail_line(ShipSide side,
+                                 const std::optional<original::ShipSensorFigures> &figures) const
 {
-    const auto &party = fight_->combat->ship(ShipSide::party);
-    return sensed_ && party.system_status[static_cast<std::size_t>(ShipSystem::sensors)] > 0;
+    const auto value = [&](int original::ShipSensorFigures::*field)
+    {
+        return figures ? String::num_int64((*figures).*field) : String("?");
+    };
+    return i18n::format(
+        N_("{ship}: {tons} tons, Armor Class {armor}, crew {crew}, speed {speed}, reaction {reaction}."),
+        {{"ship", side_name(side)},
+         {"tons", fight_->combat->ship(side).tonnage},
+         {"armor", value(&original::ShipSensorFigures::armor_class)},
+         {"crew", value(&original::ShipSensorFigures::crew)},
+         {"speed", value(&original::ShipSensorFigures::speed)},
+         {"reaction", value(&original::ShipSensorFigures::reaction)}});
 }
 
 String ShipCombatView::member_name(std::size_t member) const
@@ -544,9 +572,8 @@ void ShipCombatView::show_scene()
         .set_text(i18n::format(N_("Range: {range}"), {{"range", std::max(combat.range(), 0)}}));
     required_node<Label>(*this, path(lines + "ShipName"))
         .set_text(String::utf8(enemy.name.c_str()));
-    const auto type = enemy.type >= 1 ? static_cast<std::size_t>(enemy.type - 1) : 99;
     required_node<Label>(*this, path(lines + "ShipKind"))
-        .set_text(i18n::text(named(ship_type_names, type)));
+        .set_text(ship_type_name(enemy.type));
     place_picture();
 }
 
@@ -632,15 +659,17 @@ void ShipCombatView::show_ship(bool enemy_side)
     const auto &combat = *fight_->combat;
     const auto side = enemy_side ? ShipSide::enemy : ShipSide::party;
     const auto &ship = combat.ship(side);
+    const auto figures = combat.sensor_figures(side);
     const std::string rows = std::string("Margin/Columns/Main/Ships/") +
                              (enemy_side ? "Enemy" : "Party") + "/Margin/Rows/";
     required_node<Label>(*this, path(rows + "Header/Name"))
         .set_text(enemy_side ? i18n::format(N_("Enemy: {ship}"), {{"ship", side_name(side)}})
                              : i18n::format(N_("Your ship: {ship}"), {{"ship", side_name(side)}}));
     required_node<Label>(*this, path(rows + "Header/Facts"))
-        .set_text(i18n::format(
-            N_("{tons} tons · speed {speed}"),
-            {{"tons", ship.tonnage}, {"speed", original::ship_speed(ship, combat.boosts(side))}}));
+        .set_text(
+            i18n::format(N_("{tons} tons · speed {speed}"),
+                         {{"tons", ship.tonnage},
+                          {"speed", figures ? String::num_int64(figures->speed) : String("?")}}));
     // The enemy's meters light green, the team's light cyan, as the
     // original draws them (charhlp.pas DrawSystemMeter).
     const auto normal = palette(*this, enemy_side ? "character_palette_10" : "party");
@@ -701,32 +730,28 @@ void ShipCombatView::show_ship(bool enemy_side)
     // sensors have read it (charhlp.pas VALUE_SENSED).
     auto &weapons = required_node<GridContainer>(*this, path(rows + "Weapons"));
     clear_children(weapons);
-    for (const char *heading :
-         {N_("Weapons"), N_("By"), N_("Up"), N_("Rounds"), N_("Reloads"), N_("Range")})
+    for (const auto &heading :
+         {i18n::text(N_("Weapons")), i18n::text(N_("By")), i18n::in_context("Up", "ship weapons"),
+          i18n::text(N_("Rounds")), i18n::text(N_("Reloads")), i18n::in_context("Range", "ship weapons")})
     {
-        presentation::attach_child(weapons, new_label(i18n::text(heading), "LabelMutedText14"));
+        presentation::attach_child(weapons, new_label(heading, "LabelMutedText14"));
     }
-    const bool figures = !enemy_side || enemy_figures_shown();
-    for (const auto &mount : ship.weapons)
+    for (std::size_t slot = 0; slot < ship.weapons.size(); ++slot)
     {
+        const auto &mount = ship.weapons[slot];
         const int kind = kind_of(mount);
         if (kind == 0 || mount.maximum == 0)
         {
             continue;
         }
         const auto facts = original::ship_weapon_facts(fight_->game, kind);
-        const bool lasers = facts.reload_rounds == 0;
         const auto unknown = String("?");
         const std::array<String, 6> cells{
             weapon_name(kind),
             i18n::text((mount.kind & original::ship_crew_mount) != 0 ? N_("Crew") : N_("Pilot")),
             String::num_int64(mount.status) + "/" + String::num_int64(mount.maximum),
-            lasers    ? String::utf8("—")
-            : figures ? String::num_int64(mount.ammunition)
-                      : unknown,
-            lasers    ? String::utf8("—")
-            : figures ? String::num_int64(mount.reloads)
-                      : unknown,
+            figures ? String::num_int64(figures->mounts[slot].ammunition) : unknown,
+            figures ? String::num_int64(figures->mounts[slot].reloads) : unknown,
             String::num_int64(facts.maximum_range)};
         const auto color = mount.status == 0              ? destroyed
                            : mount.status < mount.maximum ? damaged
@@ -796,7 +821,8 @@ void ShipCombatView::show_crew()
                           i18n::text(named(gender_names, character.gender)),
                       "LabelText13");
         kind->add_theme_color_override("font_color", palette(*this, "score_neutral"));
-        kind->set_clip_text(true);
+        kind->set_name("Details");
+        kind->set("autowrap_mode", 3); // TextServer::AUTOWRAP_WORD_SMART
         presentation::attach_child(*text, std::move(kind));
         const auto status = original::status_of(character);
         String health = i18n::format(
@@ -879,6 +905,7 @@ void ShipCombatView::show_choice()
     const auto &combat = *fight_->combat;
     auto &question = required_node<Label>(*this, "Margin/Columns/Main/Choice/Question");
     auto &answers = required_node<HBoxContainer>(*this, "Margin/Columns/Main/Choice/Answers");
+    ++choice_revision_;
     clear_children(answers);
     offered_.clear();
     std::vector<String> labels;
@@ -896,7 +923,13 @@ void ShipCombatView::show_choice()
     };
     if (finished_)
     {
-        if (!done_)
+        if (aftermath_ && aftermath_->medical_care && aftermath_->medical_care->offer())
+        {
+            asked = i18n::render(
+                por::antidote_question(*aftermath_->medical_care->offer(), aftermath_->end.crew));
+            labels = {i18n::text(N_("Yes")), i18n::text(N_("No"))};
+        }
+        else if (!done_)
         {
             labels.push_back(i18n::text(N_("Continue")));
         }
@@ -970,9 +1003,13 @@ void ShipCombatView::show_choice()
         // Deferred: answering builds the answers again, this button with them.
         button->connect("pressed",
                         presentation::guarded(this, &ShipCombatView::choice_pressed)
-                            .bind(static_cast<std::int64_t>(index)),
+                            .bind(static_cast<std::int64_t>(index), choice_revision_),
                         Object::CONNECT_DEFERRED);
-        presentation::attach_child(answers, std::move(button));
+        auto *attached = presentation::attach_child(answers, std::move(button));
+        if (index == 0 && finished_ && aftermath_ && aftermath_->medical_care)
+        {
+            attached->grab_focus();
+        }
     }
 }
 
@@ -980,14 +1017,14 @@ void ShipCombatView::show_status()
 {
     const auto &combat = *fight_->combat;
     const auto &party = combat.ship(ShipSide::party);
-    const auto &enemy = combat.ship(ShipSide::enemy);
+    const auto enemy = combat.sensor_figures(ShipSide::enemy);
     required_node<Label>(*this, "Margin/Columns/Main/Status")
         .set_text(i18n::format(
             N_("Range {range} · Your speed {speed}, boosts {boosts} of 2 · Enemy speed {enemy}"),
             {{"range", std::max(combat.range(), 0)},
              {"speed", original::ship_speed(party, combat.boosts(ShipSide::party))},
              {"boosts", combat.boosts(ShipSide::party)},
-             {"enemy", original::ship_speed(enemy, combat.boosts(ShipSide::enemy))}}));
+             {"enemy", enemy ? String::num_int64(enemy->speed) : String("?")}}));
 }
 
 void ShipCombatView::order_pressed(std::int64_t action_number)
@@ -1023,9 +1060,9 @@ void ShipCombatView::order_pressed(std::int64_t action_number)
     refresh();
 }
 
-void ShipCombatView::choice_pressed(std::int64_t index)
+void ShipCombatView::choice_pressed(std::int64_t index, std::int64_t revision)
 {
-    if (!fight_)
+    if (!fight_ || revision != choice_revision_)
     {
         return;
     }
@@ -1033,7 +1070,17 @@ void ShipCombatView::choice_pressed(std::int64_t index)
     const auto chosen = static_cast<std::size_t>(index);
     if (finished_)
     {
-        done_ = true;
+        if (aftermath_ && aftermath_->medical_care && aftermath_->medical_care->offer())
+        {
+            if (chosen < 2)
+            {
+                finish_fight(chosen == 0);
+            }
+        }
+        else
+        {
+            done_ = true;
+        }
         refresh();
         return;
     }
@@ -1054,19 +1101,10 @@ void ShipCombatView::choice_pressed(std::int64_t index)
     const auto choice = std::exchange(choice_, Choice::none);
     if (choice == Choice::view)
     {
-        const auto &ship = combat.ship(ShipSide::party);
         if (chosen == 0)
         {
-            log_line(
-                i18n::format(
-                    N_("{ship}: {tons} tons, Armor Class {armor}, crew {crew}, speed {speed}, reaction {reaction}."),
-                    {{"ship", side_name(ShipSide::party)},
-                     {"tons", ship.tonnage},
-                     {"armor", ship.armor_class},
-                     {"crew", ship.crew},
-                     {"speed", original::ship_speed(ship, combat.boosts(ShipSide::party))},
-                     {"reaction", ship.reaction}}),
-                palette(*this, "party"));
+            log_line(ship_detail_line(ShipSide::party, combat.sensor_figures(ShipSide::party)),
+                     palette(*this, "party"));
         }
         else if (chosen == 1 && combat.acting_member())
         {
@@ -1109,10 +1147,6 @@ void ShipCombatView::take_events()
 {
     for (const auto &event : fight_->combat->take_events())
     {
-        if (event.kind == ShipEventKind::sensors && event.success)
-        {
-            sensed_ = true;
-        }
         if (event.side == ShipSide::enemy &&
             (event.kind == ShipEventKind::close || event.kind == ShipEventKind::withdraw))
         {
@@ -1124,6 +1158,10 @@ void ShipCombatView::take_events()
         {
             log_line(text, color);
         }
+        if (event.kind == ShipEventKind::sensors)
+        {
+            log_line(ship_detail_line(ShipSide::enemy, event.scan), palette(*this, "gold"));
+        }
     }
     if (fight_->combat->over() && !finished_)
     {
@@ -1131,12 +1169,16 @@ void ShipCombatView::take_events()
     }
 }
 
-void ShipCombatView::finish_fight()
+void ShipCombatView::finish_fight(std::optional<bool> use_antidote)
 {
     finished_ = true;
     choice_ = Choice::none;
     const auto end = fight_->combat->end();
-    aftermath_ = fight_->finish();
+    aftermath_ = fight_->finish(use_antidote);
+    if (aftermath_ && aftermath_->medical_care)
+    {
+        return;
+    }
     if (end.boarded)
     {
         log_line(
@@ -1154,37 +1196,15 @@ void ShipCombatView::finish_fight()
     }
     if (const auto &treatment = aftermath_->treatment)
     {
-        const auto crew = aftermath_->end.crew;
-        const auto name = [&crew](std::size_t member)
+        const auto messages = por::treatment_messages(*treatment, aftermath_->end.crew);
+        for (std::size_t index = 0; index < messages.size(); ++index)
         {
-            return member < crew.size() ? String::utf8(crew[member].character.name.c_str())
-                                        : String("?");
-        };
-        for (const auto &line : treatment->lines)
-        {
-            using Kind = original::TreatmentLine::Kind;
-            switch (line.kind)
-            {
-            case Kind::wounds_healed:
-                log_line(i18n::format(N_("{helper} heals {patient} for {points}."),
-                                      {{"helper", name(line.helper)},
-                                       {"patient", name(line.patient)},
-                                       {"points", line.hit_points}}),
-                         palette(*this, "party"));
-                break;
-            case Kind::poison_cured:
-            case Kind::antidote_used:
-                log_line(
-                    i18n::format(N_("{helper} cures {patient}'s poison."),
-                                 {{"helper", name(line.helper)}, {"patient", name(line.patient)}}),
-                    palette(*this, "party"));
-                break;
-            case Kind::coma:
-                log_line(i18n::format(N_("{patient} falls into a coma."),
-                                      {{"patient", name(line.patient)}}),
-                         palette(*this, "score_negative"));
-                break;
-            }
+            const bool summary = index == treatment->lines.size();
+            const bool coma =
+                !summary && treatment->lines[index].kind == original::TreatmentLine::Kind::coma;
+            log_line(i18n::render(messages[index]), palette(*this, summary ? "gold"
+                                                                   : coma  ? "score_negative"
+                                                                           : "party"));
         }
     }
     if (const auto &repairs = aftermath_->repairs)

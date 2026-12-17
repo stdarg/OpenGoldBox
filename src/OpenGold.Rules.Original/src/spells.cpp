@@ -1,6 +1,8 @@
 #include "opengold/original_spells.h"
+#include "opengold/original_combat.h"
 #include "death_knights_spell_table.h"
 #include "dark_queen_spell_table.h"
+#include "kit_spell_ai.h"
 #include <cctype>
 #include <map>
 
@@ -234,7 +236,7 @@ constexpr std::array<NumberedSpell, 18> darkness_spells{{
      {"Power Word Blind", SpellClass::magic_user, 8, 0, 1, 0, 0, 10, 0, 0, 4, 0, 1, 1, 3, true, 0}},
     {324, {"Meteor Swarm", SpellClass::magic_user, 9, 4, 1, 0, 0, 8, 0, 2, 4, 0, 1, 9, 3, true, 0}},
     {325,
-     {"Power Word Kill", SpellClass::magic_user, 9, 0, 1, 0, 0, 9, 0, 0, 4, 0, 1, 1, 6, true, 0}},
+     {"Power Word Kill", SpellClass::magic_user, 9, 0, 1, 0, 0, 9, 0, 0, 4, 0, 1, 1, 6, true, 0, 4}},
     {326,
      {"Monster Summoning", SpellClass::magic_user, 9, 9, 0, 0, 0, 0, 0, 0, 4, 0, 1, 9, 0, true, 0}},
 }};
@@ -245,7 +247,7 @@ constexpr std::array<NumberedSpell, 18> darkness_spells{{
 // 10' Radius aimed beside the caster and reaching 6 squares around.
 constexpr std::array<NumberedSpell, 4> gateway_rows{{
     {35, {"Strength", SpellClass::magic_user, 2, 0, 0, 0, 60, 0, 2, 0, 4, 38, 2, 10, 0, false, 0}},
-    {42, {"Prayer", SpellClass::cleric, 3, 0, 0, 0, 1, 3, 1, 0, 4, 49, 2, 6, 6, false, 0}},
+    {42, {"Prayer", SpellClass::cleric, 3, 0, 0, 0, 1, 3, 4, 0, 4, 49, 2, 6, 6, false, 0}},
     {45, {"Blink", SpellClass::magic_user, 3, 0, 0, 0, 1, 0, 1, 0, 4, 37, 2, 1, 2, false, 0}},
     {50,
      {"Invisibility, 10' Radius", SpellClass::magic_user, 3, 1, 0, 0, 0, 14, 4, 0, 4, 25, 2, 3, 1,
@@ -322,17 +324,34 @@ constexpr std::array<int, 30> curse_castable{158, 166, 167, 168, 169, 170, 171, 
 
 // Pools of Darkness's table of 126 spells, which Treasures shares and
 // Unlimited Adventures' kit keeps, its spells numbered as Pools of
-// Darkness's from 1 to 126 (its spelltab.c, docs/games/ua.md, Monsters'
+// Darkness's from 1 to 126 (its spelltab.c, docs/PROJECT-REFERENCE.md, Monsters'
 // spells).
 [[nodiscard]] constexpr bool darkness_table(GoldBoxGame game) noexcept
 {
     return vga_engine(game) || game == GoldBoxGame::unlimited_adventures;
 }
 
+// CKIT's spellfx.c installs seven class-3 spells at the old item positions.
+// charview.c translates the codes on charged items to its separate final rows.
+constexpr std::array kit_item_codes{57, 59, 60, 61, 62, 63, 64, 65, 95, 97, 99};
+constexpr std::array kit_item_spells{57, 59, 60,  61,  62, native_elixir_youth,
+                                     64, 65, 195, 197, 199};
+constexpr std::array kit_gift_codes{57, 59, 60, 61, 62, 63, 64};
 } // namespace
 
 int canonical_spell(int number, GoldBoxGame game) noexcept
 {
+    if (game == GoldBoxGame::unlimited_adventures)
+    {
+        if (const auto gift = std::ranges::find(kit_gift_codes, number);
+            gift != kit_gift_codes.end())
+            return 501 + static_cast<int>(gift - kit_gift_codes.begin());
+        if (number >= 127 && number <= 137)
+            return kit_item_spells[static_cast<std::size_t>(number - 127)];
+        if (number < 1 || number > 137 || number == 65 || number == 95 || number == 97 ||
+            number == 99)
+            return 0; // No spell function is installed for these positions.
+    }
     if (game == GoldBoxGame::dark_queen_of_krynn)
     {
         return number >= 1 && number <= static_cast<int>(dark_queen_data::spells.size())
@@ -367,6 +386,14 @@ int canonical_spell(int number, GoldBoxGame game) noexcept
 
 int canonical_item_power(int number, GoldBoxGame game) noexcept
 {
+    if (game == GoldBoxGame::unlimited_adventures)
+    {
+        number &= 127;
+        const auto code = std::ranges::find(kit_item_codes, number);
+        return code == kit_item_codes.end()
+                   ? canonical_spell(number, game)
+                   : kit_item_spells[static_cast<std::size_t>(code - kit_item_codes.begin())];
+    }
     if (game == GoldBoxGame::dark_queen_of_krynn)
     {
         // charview.c, use_item: these item powers share stored numbers
@@ -391,6 +418,14 @@ int canonical_item_power(int number, GoldBoxGame game) noexcept
 
 int native_spell(int number, GoldBoxGame game) noexcept
 {
+    if (game == GoldBoxGame::unlimited_adventures)
+    {
+        if (number >= 501 && number <= 507)
+            return kit_gift_codes[static_cast<std::size_t>(number - 501)];
+        const auto power = std::ranges::find(kit_item_spells, number);
+        if (power != kit_item_spells.end())
+            return 127 + static_cast<int>(power - kit_item_spells.begin());
+    }
     if (game == GoldBoxGame::dark_queen_of_krynn)
     {
         if (number > 0)
@@ -424,6 +459,26 @@ int native_spell(int number, GoldBoxGame game) noexcept
            : number > secret_spell_offset ? number - secret_spell_offset
            : number > curse_spell_offset  ? number - curse_spell_offset
                                           : number;
+}
+
+int kit_saved_spell(int number, bool charged_item, bool writing) noexcept
+{
+    if (!number)
+        return 0;
+    // The save field already distinguishes a memorized spell or scroll from a
+    // charged item. Preserve its original integer encoding in every version.
+    constexpr auto old_table = GoldBoxGame::pools_of_darkness;
+    constexpr auto kit = GoldBoxGame::unlimited_adventures;
+    if (writing)
+    {
+        const int native = native_spell(number, kit);
+        const int stored = charged_item && native >= 127 && native <= 137
+                               ? kit_item_codes[static_cast<std::size_t>(native - 127)]
+                               : native;
+        return canonical_spell(stored, old_table);
+    }
+    const int stored = native_spell(number, old_table);
+    return charged_item ? canonical_item_power(stored, kit) : canonical_spell(stored, kit);
 }
 
 std::vector<int> castable_spells(GoldBoxGame game)
@@ -682,8 +737,49 @@ const Spell *spell(int number) noexcept
     return nullptr;
 }
 
-const Spell *spell(int number, GoldBoxGame game) noexcept
+namespace
 {
+const Spell *title_spell(int number, GoldBoxGame game) noexcept
+{
+    if (number == 290 && (game == GoldBoxGame::pools_of_darkness ||
+                          game == GoldBoxGame::treasures_of_the_savage_frontier ||
+                          game == GoldBoxGame::unlimited_adventures))
+    {
+        static const Spell ward = []
+        {
+            auto row = *spell(290);
+            row.minutes_fixed = 4;
+            row.minutes_per_level = 1;
+            row.camp_target = 2;
+            row.effect = barkskin_spell_effect(GoldBoxGame::pools_of_darkness);
+            return row;
+        }();
+        static const Spell kit_ward = []
+        {
+            auto row = ward;
+            row.effect = barkskin_spell_effect(GoldBoxGame::unlimited_adventures);
+            return row;
+        }();
+        return game == GoldBoxGame::unlimited_adventures ? &kit_ward : &ward;
+    }
+    if (number == 180 && game == GoldBoxGame::champions_of_krynn)
+    {
+        // Spell 80 dispatches an empty procedure even though the table names effect 69.
+        static const Spell no_effect = []
+        {
+            auto row = *spell(180);
+            row.effect = 0;
+            return row;
+        }();
+        return &no_effect;
+    }
+    if (game == GoldBoxGame::unlimited_adventures &&
+        ((number >= 501 && number <= 507) ||
+         std::ranges::find(kit_item_spells, number) != kit_item_spells.end()))
+    {
+        // CKIT shares these DQK rows, including the self-only elixir handler.
+        return title_spell(number, GoldBoxGame::dark_queen_of_krynn);
+    }
     if (game == GoldBoxGame::dark_queen_of_krynn)
     {
         static const auto changed = []
@@ -749,6 +845,12 @@ const Spell *spell(int number, GoldBoxGame game) noexcept
                     continue;
                 }
                 auto value = *base;
+                if (native.canonical == 180)
+                {
+                    // The Death Knights dispatch table assigns native effect 69 to paralyzing
+                    // touch.
+                    value.effect = canonical_effect(69, GoldBoxGame::death_knights_of_krynn);
+                }
                 // Deity gifts use the existing separate level-zero allowance.
                 value.level = native.castClass == 2 ? 0 : native.level;
                 value.range_fixed = native.range;
@@ -779,7 +881,32 @@ const Spell *spell(int number, GoldBoxGame game) noexcept
         }
         return nullptr;
     }
-    if (vga_engine(game))
+    // These kit rows have the same overrides as the VGA campaigns (spelltab.c).
+    // Use the canonical numbers here, as in treasures_changes.
+    static constexpr std::array kit_shared_rows{10, 47, 55, 183, 186, 187, 194, 200, 236};
+    if (game == GoldBoxGame::secret_of_the_silver_blades ||
+        game == GoldBoxGame::champions_of_krynn || game == GoldBoxGame::unlimited_adventures)
+    {
+        // Native rows 25 and 26: a save negates Silence and Slow Poison is camp only.
+        static const Spell silence = []
+        {
+            auto row = spells[24];
+            row.save_result = 1;
+            return row;
+        }();
+        static const Spell slow_poison = []
+        {
+            auto row = spells[25];
+            row.when = 0;
+            return row;
+        }();
+        if (number == 25)
+            return &silence;
+        if (number == 26)
+            return &slow_poison;
+    }
+    if (vga_engine(game) || (game == GoldBoxGame::unlimited_adventures &&
+                             std::ranges::find(kit_shared_rows, number) != kit_shared_rows.end()))
     {
         static const auto changed = []
         {
@@ -792,6 +919,10 @@ const Spell *spell(int number, GoldBoxGame game) noexcept
                 row.range_per_level = change.range_per_level;
                 row.minutes_fixed = change.minutes_fixed;
                 row.minutes_per_level = change.minutes_per_level;
+                if (change.number == 42)
+                {
+                    row.camp_target = 4;
+                }
                 row.save_result = change.save_result;
                 row.when = change.when;
                 row.ai_priority = change.ai_priority;
@@ -806,6 +937,17 @@ const Spell *spell(int number, GoldBoxGame game) noexcept
                 return &entry.spell;
             }
         }
+    }
+    if (number == 312 && darkness_table(game))
+    {
+        // Full Globe has area zero (caster) in all three native spell tables.
+        static const Spell globe = []
+        {
+            auto row = *spell(312);
+            row.area = 0;
+            return row;
+        }();
+        return &globe;
     }
     // Secret's, the 256-color engine's and the kit's Lightning Bolt reaches 4
     // squares a level, not 1 (their spell tables, row 51; the kit's
@@ -845,7 +987,85 @@ const Spell *spell(int number, GoldBoxGame game) noexcept
             }
         }
     }
+    if (number == 42 && game != GoldBoxGame::pool_of_radiance && !is_buck_rogers(game))
+    {
+        static const Spell party_prayer = []
+        {
+            auto row = *spell(42);
+            row.camp_target = 4;
+            return row;
+        }();
+        return &party_prayer;
+    }
     return spell(number);
+}
+
+// AI priorities in native spell-ID order (each campaign's gdconsts.pas).
+// Curse and Gateway have the same 100 priority bytes.
+constexpr std::array<unsigned char, 100> curse_priorities{
+    1, 3, 1, 2, 0, 1, 1, 0, 2, 4, 0, 0, 0, 0, 4, 1, 1, 0, 2, 2, 2, 0, 6, 1, 4,
+    0, 0, 1, 1, 2, 0, 3, 2, 5, 0, 2, 0, 3, 0, 4, 3, 5, 0, 5, 2, 2, 7, 3, 6, 1,
+    6, 1, 2, 3, 4, 0, 3, 1, 1, 7, 7, 1, 2, 7, 6, 5, 0, 6, 2, 4, 2, 6, 3, 6, 1,
+    7, 1, 3, 4, 1, 6, 7, 0, 6, 8, 4, 7, 5, 0, 0, 5, 6, 6, 7, 1, 1, 1, 1, 1, 4,
+};
+constexpr std::array<unsigned char, 117> secret_priorities{
+    1, 1, 0, 1, 0, 1, 1, 0, 2, 5, 0, 0, 0, 0, 5, 1, 1, 0, 2, 2, 4, 0, 7, 0, 2, 0, 0, 1, 1, 2,
+    0, 3, 1, 4, 0, 2, 0, 3, 0, 4, 1, 5, 0, 2, 4, 1, 7, 5, 6, 1, 7, 1, 2, 3, 4, 0, 3, 0, 2, 7,
+    6, 0, 0, 7, 5, 3, 0, 6, 1, 4, 2, 4, 5, 6, 0, 7, 1, 1, 1, 1, 6, 7, 0, 6, 7, 4, 7, 6, 0, 0,
+    5, 6, 5, 7, 1, 5, 1, 2, 1, 4, 1, 2, 1, 0, 1, 4, 3, 0, 3, 3, 8, 3, 2, 7, 9, 3, 3,
+};
+constexpr std::array<unsigned char, 107> champions_priorities{
+    1, 1, 0, 1, 0, 1, 1, 0, 2, 5, 0, 0, 0, 0, 5, 1, 1, 0, 2, 2, 4, 0, 7, 0, 2, 0, 0,
+    1, 1, 2, 0, 3, 1, 4, 0, 2, 0, 3, 0, 4, 1, 5, 0, 2, 4, 1, 7, 5, 6, 1, 7, 1, 2, 3,
+    4, 0, 3, 0, 2, 7, 6, 0, 0, 7, 5, 3, 0, 6, 1, 4, 2, 4, 0, 6, 0, 7, 1, 1, 1, 1, 6,
+    7, 0, 6, 7, 4, 7, 6, 0, 0, 5, 6, 5, 7, 1, 1, 1, 1, 1, 4, 1, 2, 1, 0, 1, 4, 3,
+};
+
+template <GoldBoxGame Game, const auto &Priorities> const Spell *weighted_spell(int number) noexcept
+{
+    static const auto rows = []
+    {
+        std::array<Spell, Priorities.size()> weighted{};
+        for (std::size_t index = 0; index < weighted.size(); ++index)
+        {
+            const int canonical = canonical_spell(static_cast<int>(index + 1), Game);
+            if (const auto *base = title_spell(canonical, Game))
+            {
+                weighted[index] = *base;
+                weighted[index].ai_priority = Priorities[index];
+            }
+        }
+        return weighted;
+    }();
+    const int native = native_spell(number, Game);
+    if (native > 0 && native <= static_cast<int>(rows.size()) &&
+        canonical_spell(native, Game) == number)
+    {
+        const auto &row = rows[static_cast<std::size_t>(native - 1)];
+        return row.name.empty() ? nullptr : &row;
+    }
+    return title_spell(number, Game);
+}
+} // namespace
+
+const Spell *spell(int number, GoldBoxGame game) noexcept
+{
+    using G = GoldBoxGame;
+    switch (game)
+    {
+    case G::curse_of_the_azure_bonds:
+        return weighted_spell<G::curse_of_the_azure_bonds, curse_priorities>(number);
+    case G::gateway_to_the_savage_frontier:
+        return weighted_spell<G::gateway_to_the_savage_frontier, curse_priorities>(number);
+    case G::secret_of_the_silver_blades:
+        return weighted_spell<G::secret_of_the_silver_blades, secret_priorities>(number);
+    case G::champions_of_krynn:
+        return weighted_spell<G::champions_of_krynn, champions_priorities>(number);
+    case G::unlimited_adventures:
+        return weighted_spell<G::unlimited_adventures, kit_ai::priorities>(number);
+    default:
+        return title_spell(number, game);
+    }
 }
 
 } // namespace opengold::original

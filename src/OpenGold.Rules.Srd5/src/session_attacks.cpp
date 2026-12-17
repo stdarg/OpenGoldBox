@@ -1292,8 +1292,7 @@ detail::RollModifiers Session::attack_modifiers(const Actor &a, const Actor &tar
     // Blur: attack rolls against the creature have Disadvantage, unless the
     // attacker has Truesight (True Seeing, or Witch Sight within 30 feet).
     if (detail::has_effect(target.effects, detail::EffectKind::blur) &&
-        !detail::has_effect(a.effects, detail::EffectKind::true_seeing) &&
-        !(def(a).witch_sight && distance(a, target) <= 30))
+        !has_truesight(a, def(a), target))
     {
         result.disadvantage = true;
     }
@@ -1450,7 +1449,8 @@ void Session::apply_hit(Actor &a, Actor &target, const ResolvedAttack &resolved)
         {"actor", a.source.name},          {"target", target.source.name},
         {"roll", std::to_string(natural)}, {"bonus", std::to_string(bonus)},
         {"ac", std::to_string(armor)},     {"disadvantage", modifier_label, true}};
-    if (!(!spell && natural >= def(a).critical_from) && !attack_hits(natural, bonus, armor))
+    const bool weapon_critical = !spell && natural >= def(a).critical_from;
+    if (!weapon_critical && !attack_hits(natural, bonus, armor))
     {
         log(message + " misses.",
             {"{actor} -> {target}: d20 {roll} + {bonus} vs AC {ac}{disadvantage} misses.",
@@ -1765,16 +1765,19 @@ bool Session::attack(Actor &a, Actor &target, AttackRange range,
         log("Seeking Spell rerolls the missed attack.",
             {"Seeking Spell rerolls the missed attack.", {}});
     }
+    const auto is_critical_roll = [&](int roll)
+    {
+        return roll == 20 || (!spell && roll >= d.critical_from);
+    };
     // Heroic Inspiration rolls a missed attack again.
-    if (natural != 20 && !(!spell && natural >= d.critical_from) &&
-        !attack_hits(natural, bonus, armor_class(target)))
+    if (!is_critical_roll(natural) && !attack_hits(natural, bonus, armor_class(target)))
     {
         if (const auto again = heroic_reroll(a))
         {
             natural = *again;
         }
     }
-    const bool automatic = natural == 20 || (!spell && natural >= d.critical_from);
+    const bool automatic = is_critical_roll(natural);
     bool hit = automatic || attack_hits(natural, bonus, armor_class(target));
     // Bardic Inspiration may rescue a miss; Cutting Words may spoil a hit.
     if (!hit && natural != 1)

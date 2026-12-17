@@ -2,10 +2,17 @@
 #define OPENGOLD_DARK_QUEEN_RULES_H
 
 #include "death_knights_rules.h"
+#include "opengold/pool_radiance.h"
 
 namespace opengold::original
 {
 struct Effect;
+
+// hero.c has_ready_8c inspects the actual readied item's magic-effect byte.
+[[nodiscard]] inline bool dark_queen_petrification_eyes(const por::ItemRecord &item)
+{
+    return item.effect_codes[1] == 0x8c;
+}
 // Ordinary green fire shares the same native defenses in combat and on the road.
 [[nodiscard]] int dark_queen_green_fire_damage(int damage, std::vector<Effect> &effects,
                                                RandomState &random);
@@ -15,11 +22,12 @@ struct Effect;
 [[nodiscard]] AbilityLimits dark_queen_ability_limits(Race race, Gender gender);
 [[nodiscard]] rules::AbilityArray<int> dark_queen_class_minimums(Profession profession);
 [[nodiscard]] std::span<const Profession> dark_queen_professions(Race race);
-[[nodiscard]] bool dark_queen_alignment_allowed(Profession profession, Alignment alignment);
+[[nodiscard]] bool dark_queen_alignment_allowed(Race race, Profession profession,
+                                                Alignment alignment);
 [[nodiscard]] int dark_queen_level_limit(Race race, ClassSlot slot, KrynnOrders orders = {});
 [[nodiscard]] std::optional<int> dark_queen_experience_for_level(ClassSlot slot, int level,
                                                                  KrynnOrders orders = {});
-[[nodiscard]] int dark_queen_starting_age(Race race, Profession profession, RandomState &random);
+[[nodiscard]] StartingAgeDice dark_queen_starting_age_dice(Race race, Profession profession);
 [[nodiscard]] KrynnSpellRows dark_queen_base_slots(const ClassLevels &levels, int wisdom,
                                                    int intelligence, KrynnOrders orders);
 [[nodiscard]] int dark_queen_caster_level(const ClassLevels &levels, SpellClass caster, int robe,

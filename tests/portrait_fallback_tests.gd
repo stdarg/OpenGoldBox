@@ -51,7 +51,7 @@ func choose_new_art(creation: Control, folder: String) -> void:
     await settle()
     creation.get_node("GameMenu/Menu/Options").pressed.emit()
     await settle()
-    var choose: Button = creation.get_node("GameMenu/Options/Interface/NewArtChoose")
+    var choose: Button = creation.get_node("GameMenu/Options/Interface/Page/Choices/NewArtChoose")
     require(not choose.disabled, "The new art folder can be chosen on the party screen")
     creation.get_node("GameMenu/Options/Interface/NewArtDialog").dir_selected.emit(folder)
     await settle()
@@ -72,7 +72,7 @@ func run_checks() -> void:
     var creation := current_scene as Control
     require(creation.has_node("PartyPanel"), "Original character assets load")
     await choose_new_art(creation, broken_art)
-    var folder: Label = creation.get_node("GameMenu/Options/Interface/NewArtFolder")
+    var folder: Label = creation.get_node("GameMenu/Options/Interface/Page/Choices/NewArtFolder")
     require(folder.text == broken_art, "Options shows the chosen new art folder: " + folder.text)
     creation.get_node("Party").pressed.emit()
     creation.get_node("PartyPanel/Pool").pressed.emit()
@@ -100,7 +100,7 @@ func run_checks() -> void:
     await settle()
     # A folder that is not the new art is refused with its reason.
     await choose_new_art(creation, not_art)
-    var note: Label = creation.get_node("GameMenu/Options/Interface/NewArtNote")
+    var note: Label = creation.get_node("GameMenu/Options/Interface/Page/NewArtNote")
     require(folder.text == broken_art and note.text.contains("new-art-pack.json"),
             "A folder that is not the new art is refused: " + folder.text + " / " + note.text)
     # The real new art shows the new portrait at once.
@@ -109,7 +109,7 @@ func run_checks() -> void:
             "Choosing the new art folder shows its portrait at once: " + shown_portrait(creation))
     # The Options screen's Portraits: Original shows every character's original
     # portrait at once.
-    var option: OptionButton = creation.get_node("GameMenu/Options/Interface/PortraitArt")
+    var option: OptionButton = creation.get_node("GameMenu/Options/Interface/Page/Choices/PortraitArt")
     option.select(1)
     option.item_selected.emit(1)
     await settle()

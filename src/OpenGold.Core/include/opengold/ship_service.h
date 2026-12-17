@@ -31,7 +31,8 @@ class ShipService
     [[nodiscard]] original::ShipCombat &open(TownServiceHost &host, const PhlanResources *town,
                                              const original::ShipCombatOptions &options);
     // See RolfTourSession::finish_ship_combat.
-    bool finish_ship_combat(TownServiceHost &host, std::uint64_t ticket);
+    bool finish_ship_combat(TownServiceHost &host, std::uint64_t ticket,
+                            std::optional<bool> use_antidote);
 
     // The fight SHIP COMBAT opened, what followed it and a boarded ship;
     // null before the first SHIP COMBAT.

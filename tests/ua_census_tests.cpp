@@ -1,4 +1,4 @@
-// Unlimited Adventures' files as the census reads them (docs/games/ua.md):
+// Unlimited Adventures' files as the census reads them (docs/PROJECT-REFERENCE.md):
 // resource libraries, glyphs in the VGA's four planes, the kit's records and
 // the common formats of its art, sounds and music. The real files are read
 // when the kit's folder is found (installed_games.h).

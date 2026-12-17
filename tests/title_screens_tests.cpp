@@ -1,5 +1,5 @@
 // Each game's title pictures, drawn from its own TITLE.DAX as its original's
-// Intro unit shows them (docs/GAMES.md, phase 3 step 1.7).
+// Intro unit shows them (docs/CAMPAIGN-GUIDE.md, phase 3 step 1.7).
 #include "opengold/title_screens.h"
 #include "opengold/gateway_formats.h"
 #include "opengold/vace_film.h"

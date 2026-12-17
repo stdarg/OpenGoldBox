@@ -48,13 +48,13 @@ func run_checks() -> void:
         current_scene.set_process(false)
         for size in [Vector2i(1120, 800), Vector2i(1920, 1080)]:
             root.size = size; await settle(); await load_fixture()
-            var choices: OptionButton = current_scene.get_node("ThrownWeapon")
-            var button: Button = current_scene.get_node("Throw")
+            var choices: OptionButton = current_scene.get_node("ThrownWeapon" if demo else "%ThrownWeapon")
+            var button: Button = current_scene.get_node("Throw" if demo else "%Throw")
             require(choices.visible and choices.item_count == 7 and not button.disabled, "All seven carried weapon types have legal controls")
             require(not ("×" in choices.get_item_text(0)) and not (("stow" if locale == "en" else "guardar") in choices.get_item_text(0)), "Thrown weapons list by name, like ammunition, with no count or stowing")
             require(not current_scene.get_node("Save").visible and not current_scene.get_node("Load").visible, "No combat saving controls added")
-            require(button.get_global_rect().end.y <= root.size.y and choices.get_global_rect().end.x <= button.get_global_rect().position.x, "Controls fit without overlap")
-            require(current_scene.get_node("LogStack/Log").get_global_rect().end.y <= current_scene.get_node("Footer").position.y, "Combat log remains above footer")
+            require(button.get_global_rect().end.y <= root.get_visible_rect().size.y and choices.get_global_rect().end.x <= button.get_global_rect().position.x, "Controls fit without overlap")
+            require(current_scene.get_node("LogStack/Log" if demo else "%Log").get_global_rect().end.y <= current_scene.get_node("Footer" if demo else "%Footer").global_position.y, "Combat log remains above footer")
             if not demo:
                 require(button.get_rect().end.x <= current_scene.get_node("BattlefieldScroll").get_rect().end.x, "Thrown controls stay inside combat column")
             await capture("choices-" + locale + "-" + str(size.x))

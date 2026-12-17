@@ -6,7 +6,7 @@
 namespace opengold::original::detail
 {
 
-// A party member's area spells (docs/ORIGINAL-RULES.md, Party area spells;
+// A party member's area spells (docs/CAMPAIGN-GUIDE.md, Party area spells;
 // the user's decision, 2026-11-21): a computer-run member of the party, or a
 // creature the computer plays on the party's side, weighs what an area spell
 // would likely do to its own side against what it would likely do to the
@@ -42,8 +42,16 @@ class Session::Forecast
         return std::ranges::find(area_spells, number) != area_spells.end();
     }
 
-    [[nodiscard]] rules::AreaOutlook outlook(Cell aim)
+    [[nodiscard]] std::optional<rules::AreaOutlook> outlook(Cell aim)
     {
+        const int area = spell_.area & 15;
+        // A pending cast previews only destinations the player could confirm.
+        // Other callers can evaluate a hypothetical burst before choosing a spell.
+        if (caster_.aiming == number_ && area >= 8 && area <= 14 &&
+            !can_aim_at_ground(session_.board_, caster_.cell, aim, spell_range(spell_, level_)))
+        {
+            return std::nullopt;
+        }
         const auto reach = reach_at(aim);
         return summed(reach, scenarios(reach));
     }
@@ -141,6 +149,11 @@ class Session::Forecast
     static constexpr int burst_way = 0, bolt_way = 1, mark_way = 2, meteor_path_way = 3,
                          meteor_burst_way = 4;
 
+    double save_chance(const Fighter &target, int save, int modifier,
+                       const Fighter *caster = nullptr, int element = 0) const
+    {
+        return session_.save_chance(target, save, modifier, caster, element, spell_.save_type == 4);
+    }
     const Session &session_;
     const Fighter &caster_;
     int number_, level_;
@@ -296,13 +309,14 @@ class Session::Forecast
     // The chance the target's immunities nullify an effect the spell adds
     // (refuses_effect), at a caster level.
     [[nodiscard]] double refusal(const Fighter &target, int code, int caster_level,
-                                 const Spell &known) const
+                                 const Spell &known, bool check_resistance = true) const
     {
         double chance = 0;
         each_way<bool>(
             [&](auto &&dice)
             {
-                return session_.refuses_effect(target, code, 0, caster_level, &known, dice);
+                return session_.refuses_effect(target, code, 0, caster_level, &known, dice,
+                                               check_resistance);
             },
             [&](double way, bool refused)
             {
@@ -316,9 +330,9 @@ class Session::Forecast
     // save negates; then its immunities may.
     [[nodiscard]] double effect_takes(const Fighter &target, int code, int save_modifier) const
     {
-        const double save = spell_.save_result == 1 ? session_.save_chance(target, spell_.save_type,
-                                                                           save_modifier, &caster_)
-                                                    : 0.0;
+        const double save = spell_.save_result == 1
+                                ? save_chance(target, spell_.save_type, save_modifier, &caster_)
+                                : 0.0;
         return (1 - save) * (1 - refusal(target, code, level_, spell_));
     }
 
@@ -387,9 +401,7 @@ class Session::Forecast
             for (int x = 0; x < board.width; ++x)
             {
                 const Cell cell{x, y};
-                if (!rules::blocks_movement(board.at(cell)) &&
-                    doubled_distance(caster_.cell, cell) / 2 <= range &&
-                    clear_line(board, caster_.cell, cell))
+                if (can_aim_at_ground(board, caster_.cell, cell, range))
                 {
                     aims.push_back(cell);
                 }
@@ -637,10 +649,9 @@ class Session::Forecast
             const auto &target = fighter(hit.id);
             const bool whole = number_ == 198 && target.numbers.creature_type == plant;
             save_results.push_back(whole ? 0 : spell_.save_result);
-            saves.push_back(
-                save_results.back() != 0
-                    ? session_.save_chance(target, spell_.save_type, 0, &caster_, element)
-                    : 0.0);
+            saves.push_back(save_results.back() != 0
+                                ? save_chance(target, spell_.save_type, 0, &caster_, element)
+                                : 0.0);
         }
         std::vector<Scenario> scenarios;
         for (const auto &roll : rolls)
@@ -687,7 +698,7 @@ class Session::Forecast
         std::vector<double> saves;
         for (const auto &hit : reach.hits)
         {
-            saves.push_back(session_.save_chance(fighter(hit.id), 4, 0, nullptr, bolt_element));
+            saves.push_back(save_chance(fighter(hit.id), 4, 0, nullptr, bolt_element));
         }
         std::vector<Scenario> scenarios;
         for (const auto &[chance, total] : rolls)
@@ -719,8 +730,7 @@ class Session::Forecast
         {
             const auto &target = fighter(hit.id);
             const bool burst = hit.way == meteor_burst_way;
-            const double save =
-                burst ? session_.save_chance(target, 4, 0, &caster_, fire_and_magic) : 0.0;
+            const double save = burst ? save_chance(target, 4, 0, &caster_, fire_and_magic) : 0.0;
             Fate fate;
             fate.loss =
                 struck_by_dice(target, meteor_dice, save, burst ? 2 : 0, fire_and_magic, number_);
@@ -861,7 +871,7 @@ class Session::Forecast
             for (const auto id : session_.outdoors_ ? targets : std::vector<EntityId>{})
             {
                 const auto &target = fighter(id);
-                const double save = session_.save_chance(target, 4, 0, &caster_);
+                const double save = save_chance(target, 4, 0, &caster_);
                 fate_of(id, disabled_by((1 - save) *
                                         (1 - refusal(target, effect::held_still, level_, spell_))));
             }
@@ -871,7 +881,7 @@ class Session::Forecast
             for (const auto id : targets)
             {
                 const auto &target = fighter(id);
-                const double save = session_.save_chance(target, 4, 0, &caster_);
+                const double save = save_chance(target, 4, 0, &caster_);
                 fate_of(id, disabled_by((1 - save) *
                                         (1 - refusal(target, effect::fear, level_, spell_))));
             }
@@ -882,7 +892,7 @@ class Session::Forecast
                 if (take == MassCharmTake::tried)
                 {
                     const auto &target = fighter(id);
-                    const double save = session_.save_chance(target, 4, -2, &caster_);
+                    const double save = save_chance(target, 4, -2, &caster_);
                     fate_of(id, disabled_by((1 - save) *
                                             (1 - refusal(target, effect::charm, level_, spell_))));
                 }
@@ -900,12 +910,7 @@ class Session::Forecast
             for (const auto id : session_.slain_by_word(targets, known_most_hit_points()))
             {
                 const auto &target = fighter(id);
-                const auto *images = target.find_effect(effect::mirror_image);
-                const double turned =
-                    target.has(effect::iron_golem) ? 1.0
-                    : images ? static_cast<double>(images->strength) / (images->strength + 1)
-                             : 0.0;
-                fate_of(id, slain(target, 1 - turned));
+                fate_of(id, slain(target, target.has(effect::iron_golem) ? 0.0 : 1.0));
             }
             break;
         case 41:
@@ -922,21 +927,17 @@ class Session::Forecast
     }
 
     // The chance a stinking cloud laid on a creature leaves it helpless with
-    // nausea (breathe_stinking_cloud, breathe_darkness_stench).
+    // nausea (breathe_stinking_cloud).
     [[nodiscard]] double sickening(const Fighter &f) const
     {
-        const bool spared =
-            session_.darkness()
-                ? f.numbers.undead_level > 0 || f.has(effect::nausea) ||
-                      (f.numbers.traits & (trait::unliving | trait::poison_proof)) != 0
-                : f.has(effect::coughing) || f.has(effect::nausea) || f.has(effect::animated) ||
-                      f.has(111) || f.has(125) || session_.breathes_clouds_freely(f);
-        if (spared)
+        if (session_.spared_stinking_cloud(f))
         {
             return 0;
         }
-        const double save = session_.save_chance(f, 0, 0);
-        return (1 - save) * (1 - refusal(f, effect::nausea, 0, *session_.game_spell(34)));
+        const double save = save_chance(f, 0, 0);
+        const int level = session_.later_spell_clouds() ? level_ : 0;
+        return (1 - save) * (1 - refusal(f, effect::nausea, level, *session_.game_spell(34),
+                                         !session_.treasures() || f.id != caster_.id));
     }
 
     // What a cloudkill laid on a creature does (breathe_cloudkill,
@@ -944,7 +945,7 @@ class Session::Forecast
     [[nodiscard]] Fate poisoning(const Fighter &f)
     {
         const int level = f.numbers.level;
-        if (session_.darkness())
+        if (session_.later_spell_clouds())
         {
             if ((f.numbers.traits & trait::poison_proof) != 0)
             {
@@ -962,7 +963,7 @@ class Session::Forecast
         {
             return {};
         }
-        const double save = level >= 5 ? session_.save_chance(f, 0, level == 5 ? -4 : 0) : 0.0;
+        const double save = level >= 5 ? save_chance(f, 0, level == 5 ? -4 : 0) : 0.0;
         return slain(f, 1 - save);
     }
 
@@ -983,7 +984,7 @@ class Session::Forecast
                     resisted += resists ? way : 0;
                 });
         }
-        const double cut = (1 - resisted) * (1 - session_.save_chance(f, 4, 0, &caster_));
+        const double cut = (1 - resisted) * (1 - save_chance(f, 4, 0, &caster_));
         Fate fate;
         fate.loss = struck_by_dice(f, blade_dice, 0, 0, 0, number_);
         for (auto &chance : fate.loss)

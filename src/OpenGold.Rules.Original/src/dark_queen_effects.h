@@ -17,7 +17,7 @@ inline constexpr int disruption = offset + 147, dragon_slayer = offset + 214;
 inline constexpr int disruption_double_trait = 0x1000;
 // Native immunity bit 2, which creation gives every hero: a charm or hold
 // may take it, and the computer rates it so (cbaction.c, rank_target).
-inline constexpr int mind_spell_trait = 0x2000;
+
 inline constexpr int underwater_weapons = offset + 149;
 inline constexpr int free_action = offset + 150;
 inline constexpr int green_fire = offset + 196, green_fire_touch = offset + 201;
@@ -26,7 +26,7 @@ inline constexpr int spore_burst = offset + 182, spore_touch = offset + 184,
                      meteor_explosion = offset + 189;
 inline constexpr int disarming_body = offset + 187, baldric_breath = offset + 202,
                      constricting_touch = offset + 208;
-inline constexpr int enchanted_draconian = offset + 191;
+inline constexpr int enchanted_draconian = offset + 191, blazing_aurak = offset + 213;
 inline constexpr int mummy_touch = offset + 170, rot_recovery = offset + 215;
 inline constexpr int cold_harms_more = offset + 192, mundane_blows_fail = offset + 197,
                      resists_fire = offset + 205, venom_touch = offset + 206,

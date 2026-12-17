@@ -107,6 +107,8 @@ func run_checks() -> void:
 	for i in range(6):
 		await drag(current_scene.get_node("Dice" + str(i)).get_global_rect().get_center(), current_scene.get_node("Score" + str(i)).get_global_rect().get_center())
 	await press("Next")
+	await preload("creation_points.gd").finish(self)
+	await settle()
 	await choose("Choices", "Cleric")
 	await press("Next")
 	await pick(1, "medicine")
@@ -147,7 +149,7 @@ func run_checks() -> void:
 	await press("Back")
 	await press("Next")
 	await press("Next")
-	require(current_scene.get_node("PageTitle").text == "Combat appearance", "Combat appearance follows Spell Choices")
+	require(current_scene.get_node("PageTitle").text == "Combat icon", "Combat icon follows Spell Choices")
 	await press("Back")
 	require(sacred.button_pressed, "Back retains selection")
 	await press("Back")
@@ -191,6 +193,6 @@ func run_checks() -> void:
 	await press("Modifiers")
 	var sheet: String = current_scene.get_node("ModifiersModal/Text").text
 	require(sheet.contains("Sacred Flame") and sheet.contains("Guidance") and sheet.contains("Pending Cleric choices: 0 cantrips, 0 prepared spells."), "Created character sheet shows all four choices and nothing pending")
-	require(current_scene.get_node("Description").get_parsed_text().contains("Cleric class"), "Created sheet shows the class skill source")
+	require(current_scene.get_node("Sheet").sheet_text().contains("Cleric class"), "Created sheet shows the class skill source")
 	print("Cleric cantrip creator checks passed")
 	quit(0)

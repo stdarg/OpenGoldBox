@@ -24,13 +24,13 @@ func run() -> void:
     change_scene_to_file("res://scenes/level_up_lab.tscn")
     await settle(6)
     var lab := current_scene
-    var klass: OptionButton = lab.get_node("Class")
-    var race: OptionButton = lab.get_node("Race")
-    var gender: OptionButton = lab.get_node("Gender")
-    var level: OptionButton = lab.get_node("CurrentLevel")
-    var create: Button = lab.get_node("CreateCharacter")
-    var open: Button = lab.get_node("OpenLevelUp")
-    var status: Label = lab.get_node("Status")
+    var klass: OptionButton = lab.get_node("%Class")
+    var race: OptionButton = lab.get_node("%Race")
+    var gender: OptionButton = lab.get_node("%Gender")
+    var level: OptionButton = lab.get_node("%CurrentLevel")
+    var create: Button = lab.get_node("%CreateCharacter")
+    var open: Button = lab.get_node("%OpenLevelUp")
+    var status: Label = lab.get_node("%Status")
     check(klass.item_count == 12, "Expected all twelve classes")
     check(race.item_count == 9, "Expected all nine races")
     check(gender.item_count == 3, "Expected all three genders")
@@ -62,11 +62,11 @@ func run() -> void:
         await settle()
         var dialog: Window = lab.get_node("LevelUp")
         check(dialog.visible, "Open Level-Up shows the production dialog")
-        var before: String = (lab.get_node("Summary") as Label).text
+        var before: String = (lab.get_node("%Summary") as Label).text
         (dialog.get_node("Cancel") as Button).pressed.emit()
         await settle()
         check(not dialog.visible, "Cancel closes the dialog")
-        check((lab.get_node("Summary") as Label).text == before,
+        check((lab.get_node("%Summary") as Label).text == before,
               "Cancel leaves the character unchanged")
         open.pressed.emit()
         await settle()
@@ -102,7 +102,7 @@ func run() -> void:
         for page in range(3):
             if next.disabled or not dialog.visible: break
             next.pressed.emit(); await settle()
-        check((lab.get_node("Summary") as Label).text.contains("Level 2"), id + " reaches level 2")
+        check((lab.get_node("%Summary") as Label).text.contains("Level 2"), id + " reaches level 2")
         var sheet := lab.get_node_or_null("CharacterSheet") as Window
         if sheet and sheet.visible: (sheet.get_node("Close") as Button).pressed.emit(); await settle()
         if dialog.visible: (dialog.get_node("Cancel") as Button).pressed.emit(); await settle()
@@ -141,7 +141,7 @@ func run() -> void:
     for page in range(4):
         if onward.disabled or not lessons_dialog.visible: break
         onward.pressed.emit(); await settle()
-    check((lab.get_node("Summary") as Label).text.contains("Level 2"), "The Warlock with Skilled reaches level 2")
+    check((lab.get_node("%Summary") as Label).text.contains("Level 2"), "The Warlock with Skilled reaches level 2")
     var lessons_sheet := lab.get_node_or_null("CharacterSheet") as Window
     if lessons_sheet and lessons_sheet.visible: (lessons_sheet.get_node("Close") as Button).pressed.emit(); await settle()
     if lessons_dialog.visible: (lessons_dialog.get_node("Cancel") as Button).pressed.emit(); await settle()
@@ -231,10 +231,10 @@ func run() -> void:
                     if not pressed_one: break
             if forward.disabled: break
             forward.pressed.emit(); await settle()
-        check(not multi.visible and (lab.get_node("Summary") as Label).text.contains(
+        check(not multi.visible and (lab.get_node("%Summary") as Label).text.contains(
                   "Fighter 3 / " + entry.capitalize() + " 1"),
               "The Fighter becomes Fighter 3 / " + entry.capitalize() + " 1: " +
-              (lab.get_node("Summary") as Label).text + " " + (multi.get_node("Error") as Label).text)
+              (lab.get_node("%Summary") as Label).text + " " + (multi.get_node("Error") as Label).text)
         var after := lab.get_node_or_null("CharacterSheet") as Window
         if after and after.visible: (after.get_node("Close") as Button).pressed.emit(); await settle()
         if multi.visible: (multi.get_node("Cancel") as Button).pressed.emit(); await settle()
@@ -247,7 +247,7 @@ func run() -> void:
             var confirm: Button = lab.get_node("LevelUp/Confirm")
             check(not confirm.disabled, "Fighter has a valid default advancement")
             if not confirm.disabled: confirm.pressed.emit(); await settle()
-            check((lab.get_node("Summary") as Label).text.contains("Level 2"),
+            check((lab.get_node("%Summary") as Label).text.contains("Level 2"),
                   "Confirm applies a level and refreshes the review screen")
             var sheet: Window = lab.get_node("CharacterSheet")
             check(sheet.visible, "Completed level-up opens the character sheet")
@@ -255,9 +255,9 @@ func run() -> void:
                   "Character sheet shows the attained level")
             (sheet.get_node("Close") as Button).pressed.emit(); await settle()
             check(not sheet.visible, "Character sheet closes")
-            check((lab.get_node("CurrentLevelLabel") as Label).text == "Starting level",
+            check((lab.get_node("%CurrentLevelLabel") as Label).text == "Starting level",
                   "Creation level selector is labeled as a starting value")
-            (lab.get_node("SaveCharacter") as Button).pressed.emit(); await settle()
+            (lab.get_node("%SaveCharacter") as Button).pressed.emit(); await settle()
             var slots: Window = lab.get_node("SaveSlots")
             check(slots.visible, "Save Character opens named slots")
             (slots.get_node("Name") as LineEdit).text = "Fighter route"
@@ -266,9 +266,9 @@ func run() -> void:
             change_scene_to_file("res://scenes/level_up_lab.tscn")
             await settle(6)
             lab = current_scene
-            check((lab.get_node("SaveCharacter") as Button).disabled,
+            check((lab.get_node("%SaveCharacter") as Button).disabled,
                   "Fresh review scene starts without a character")
-            (lab.get_node("LoadCharacter") as Button).pressed.emit(); await settle()
+            (lab.get_node("%LoadCharacter") as Button).pressed.emit(); await settle()
             slots = lab.get_node("SaveSlots")
             var list: ItemList = slots.get_node("Slots")
             check(list.item_count == 1, "Separate review directory contains the saved character")
@@ -278,9 +278,9 @@ func run() -> void:
                 check(slots.visible, "Loading asks before discarding current state")
                 (slots.get_node("Action") as Button).pressed.emit(); await settle()
                 check(not slots.visible, "Confirmed character load completes")
-                check((lab.get_node("Summary") as Label).text.contains("Level 2"),
+                check((lab.get_node("%Summary") as Label).text.contains("Level 2"),
                       "Reloaded character retains its attained level")
-                (lab.get_node("ViewCharacter") as Button).pressed.emit(); await settle()
+                (lab.get_node("%ViewCharacter") as Button).pressed.emit(); await settle()
                 sheet = lab.get_node("CharacterSheet")
                 check((sheet.get_node("Text") as RichTextLabel).text.contains("Level 2"),
                       "Reloaded full sheet shows the attained level")

@@ -1,5 +1,5 @@
 // The doors of an Unlimited Adventures dungeon as the kit opens them
-// (docs/games/ua.md, Locked doors; the reconstruction's move.c): a step into a
+// (docs/PROJECT-REFERENCE.md, Locked doors; the reconstruction's move.c): a step into a
 // locked door asks "Blocked:" and offers Bash, Pick and Knock; a secret door
 // says so as the party goes through it.
 #include "opengold/ua_session.h"

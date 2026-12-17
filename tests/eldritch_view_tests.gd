@@ -33,14 +33,14 @@ func run_checks() -> void:
         await settle()
         current_scene.set_process(false)
         await load_fixture("known")
-        var spells: OptionButton = current_scene.get_node("ActionChoices/Spells/Cantrip")
-        var cast: Button = current_scene.get_node("ActionChoices/Spells/CastCantrip")
+        var spells: OptionButton = current_scene.get_node("%ActionChoices/Spells/Cantrip")
+        var cast: Button = current_scene.get_node("%ActionChoices/Spells/CastCantrip")
         require(spells.item_count == 1 and spells.get_item_metadata(0) == "eldritch_blast", "Only the learned Eldritch Blast is listed")
         require(spells.get_item_text(0) == ("Eldritch Blast" if locale == "en" else "Descarga sobrenatural"), "Localized spell choice")
         require(not cast.disabled, "Ordinary Warlock can cast its learned cantrip")
         for size in [Vector2i(1120, 800), Vector2i(1920, 1080)]:
             root.size = size; await settle()
-            require(cast.get_global_rect().end.x < root.size.x - 300, "Translated controls fit")
+            require(cast.get_global_rect().end.x < root.get_visible_rect().size.x - 300, "Translated controls fit")
             require(spells.get_global_rect().end.x + 8 <= cast.global_position.x, "Localized dropdown and Cast never overlap")
             if not captures.is_empty():
                 DirAccess.make_dir_recursive_absolute(captures)
@@ -57,7 +57,7 @@ func run_checks() -> void:
             root.push_input(event, true)
         await settle()
         require(cast.disabled and current_scene.selected_character_id() == 1, "Legal ally click casts without changing selection")
-        require(current_scene.get_node("LogStack/Log").get_parsed_text().contains("d20"), "Actual selected cast resolves an attack")
+        require(current_scene.get_node("%Log").get_parsed_text().contains("d20"), "Actual selected cast resolves an attack")
         cast.release_focus()
         await load_fixture("blocked")
         require(cast.disabled, "Untrained armor disables casting")
@@ -73,7 +73,7 @@ func run_checks() -> void:
         await settle()
         for size in [Vector2i(1120, 800), Vector2i(1920, 1080)]:
             root.size = size; await settle()
-            require(spells.get_global_rect().end.x + 8 <= cast.global_position.x and cast.get_global_rect().end.x < root.size.x - 300, "Poison controls fit")
+            require(spells.get_global_rect().end.x + 8 <= cast.global_position.x and cast.get_global_rect().end.x < root.get_visible_rect().size.x - 300, "Poison controls fit")
             if not captures.is_empty():
                 await RenderingServer.frame_post_draw
                 require(root.get_texture().get_image().save_png(captures.path_join("warlock-poison-" + locale + "-" + str(size.x) + ".png")) == OK, "Poison controls captured")
@@ -84,7 +84,7 @@ func run_checks() -> void:
             event.button_index = MOUSE_BUTTON_LEFT; event.pressed = down; event.position = point
             root.push_input(event, true)
         await settle()
-        require(cast.disabled and current_scene.selected_character_id() == 1 and current_scene.get_node("LogStack/Log").get_parsed_text().contains("+ 6"), "Chosen Poison Spray casts at ally with Charisma without changing selection")
+        require(cast.disabled and current_scene.selected_character_id() == 1 and current_scene.get_node("%Log").get_parsed_text().contains("+ 6"), "Chosen Poison Spray casts at ally with Charisma without changing selection")
         cast.release_focus()
         require(not current_scene.get_node("Save").visible and not current_scene.get_node("Load").visible, "No player combat saving")
     restore_files()

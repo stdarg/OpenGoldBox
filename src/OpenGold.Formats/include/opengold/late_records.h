@@ -9,7 +9,7 @@
 
 // The records Pools of Darkness and Treasures of the Savage Frontier share:
 // 510-byte creatures (MON1CHA.DAX) and 17-byte items (MON1ITM.DAX, ITEM0.DAX).
-// The fields: docs/games/darkness.md and docs/games/treasure.md.
+// The fields: docs/PROJECT-REFERENCE.md and docs/PROJECT-REFERENCE.md.
 namespace opengold::late
 {
 

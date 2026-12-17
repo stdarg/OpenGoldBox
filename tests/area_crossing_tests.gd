@@ -70,6 +70,24 @@ func step_forward() -> bool:
     require(false, "The step's messages end")
     return false
 
+func check_turn_around() -> void:
+    var event := InputEventKey.new()
+    event.keycode = KEY_KP_2
+    event.pressed = true
+    root.push_input(event, true)
+    await settle()
+    require_at("New Phlan", "0, 4", "West")
+    var back: Button = town().get_node("%TurnAround")
+    require(back.is_visible_in_tree() and not back.disabled, "Turn around is available in the town")
+    for pressed in [true, false]:
+        var click := InputEventMouseButton.new()
+        click.button_index = MOUSE_BUTTON_LEFT
+        click.pressed = pressed
+        click.position = back.get_global_rect().get_center()
+        root.push_input(click, true)
+        await settle()
+    require_at("New Phlan", "0, 4", "East")
+
 func in_combat() -> bool:
     return current_scene.has_node("CampaignCombat") and current_scene.get_node("CampaignCombat").is_visible_in_tree()
 
@@ -104,6 +122,7 @@ func run_checks() -> void:
     var crossed := false
     for attempt in range(8):
         await explore_fixture()
+        if attempt == 0: await check_turn_around()
         await face("West")
         crossed = await step_forward()
         if crossed: break

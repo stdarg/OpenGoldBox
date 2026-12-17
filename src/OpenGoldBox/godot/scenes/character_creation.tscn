@@ -1,8 +1,18 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=23 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/creation_attributes.tscn" id="attributes"]
+[ext_resource type="PackedScene" path="res://scenes/creation_sheet.tscn" id="classic_sheet"]
+[ext_resource type="PackedScene" path="res://scenes/character_sheet.tscn" id="character_sheet"]
+[ext_resource type="Script" path="res://scenes/creation_character_sheet.gd" id="creation_character_sheet"]
+[ext_resource type="Script" path="res://scenes/sheet_dialog_footer.gd" id="sheet_dialog_footer"]
+[ext_resource type="Script" path="res://scenes/pool_sheet_layout.gd" id="pool_sheet_layout"]
 
 [ext_resource type="AnimationLibrary" path="res://scenes/creation_layout.tres" id="1_creation_layout"]
 
 [ext_resource type="Script" path="res://scenes/creation_column_layout.gd" id="2_column_layout"]
+[ext_resource type="Script" path="res://scenes/creation_alignment_layout.gd" id="alignment_layout"]
+
+[ext_resource type="Script" path="res://scenes/creation_class_layout.gd" id="class_layout"]
 
 [ext_resource type="Script" path="res://scenes/window_layout.gd" id="3_window_layout"]
 
@@ -25,6 +35,10 @@
 [ext_resource type="Script" path="res://scenes/portrait_preview.gd" id="93_portrait_preview"]
 [ext_resource type="PackedScene" path="res://scenes/original_portrait_parts.tscn" id="95_original_parts"]
 [ext_resource type="PackedScene" path="res://scenes/game_folder_questions.tscn" id="92_folder_questions"]
+
+[ext_resource type="Script" path="res://scenes/large_text_form.gd" id="large_text"]
+
+[ext_resource type="Script" path="res://scenes/creation_steps.gd" id="creation_steps"]
 
 [node name="CharacterCreation" type="CharacterCreationView"]
 texture_filter = 1
@@ -49,6 +63,12 @@ script = ExtResource("6_creation_canvas")
 [node name="ColumnLayout" type="Node" parent="."]
 script = ExtResource("2_column_layout")
 
+[node name="AlignmentLayout" type="Node" parent="."]
+script = ExtResource("alignment_layout")
+
+[node name="ClassLayout" type="Node" parent="."]
+script = ExtResource("class_layout")
+
 [node name="Steps" type="Label" parent="."]
 anchor_bottom = 1
 offset_left = 24
@@ -57,6 +77,16 @@ offset_top = 40
 offset_bottom = -124
 metadata/layout_reference = Rect2(24, 40, 230, 916)
 theme_type_variation = &"LabelText17"
+
+[node name="StepList" type="VBoxContainer" parent="."]
+anchor_bottom = 1
+offset_left = 24
+offset_right = 254
+offset_top = 24
+offset_bottom = -212
+metadata/layout_reference = Rect2(24, 24, 230, 844)
+mouse_filter = 2
+script = ExtResource("creation_steps")
 
 [node name="PageTitle" type="Label" parent="."]
 anchor_right = 1
@@ -76,6 +106,44 @@ offset_bottom = 132
 metadata/layout_reference = Rect2(288, 84, 1588, 48)
 theme_type_variation = &"LabelText16"
 autowrap_mode = 2
+
+[node name="AttributesArea" type="Control" parent="."]
+visible = false
+anchor_right = 1
+anchor_bottom = 1
+offset_left = 288
+offset_right = -44
+offset_top = 140
+offset_bottom = -96
+metadata/layout_reference = Rect2(288, 140, 1588, 844)
+mouse_filter = 2
+
+[node name="Attributes" parent="." instance=ExtResource("attributes")]
+visible = false
+
+[node name="SheetArea" type="Control" parent="."]
+visible = false
+anchor_right = 1
+anchor_bottom = 1
+offset_left = 288
+offset_right = -44
+offset_top = 148
+offset_bottom = -146
+metadata/layout_reference = Rect2(288, 148, 1588, 786)
+mouse_filter = 2
+
+[node name="Sheet" parent="." instance=ExtResource("classic_sheet")]
+visible = false
+
+[node name="OriginalSheet" type="Control" parent="."]
+visible = false
+script = ExtResource("creation_character_sheet")
+
+[node name="Sheet" parent="OriginalSheet" instance=ExtResource("character_sheet")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 
 [node name="Choices" type="ItemList" parent="."]
 anchor_right = 1
@@ -249,6 +317,26 @@ theme_type_variation = &"LabelText22"
 autowrap_mode = 2
 auto_translate_mode = 2
 
+[node name="CharacterName" type="Label" parent="."]
+visible = false
+offset_left = 288
+offset_right = 888
+offset_top = 24
+offset_bottom = 56
+theme_type_variation = &"CreationStep"
+autowrap_mode = 3
+auto_translate_mode = 2
+
+[node name="CharacterIdentity" type="Label" parent="."]
+visible = false
+offset_left = 900
+offset_right = 1500
+offset_top = 24
+offset_bottom = 56
+theme_type_variation = &"CreationStepsRules"
+autowrap_mode = 3
+auto_translate_mode = 2
+
 [node name="PortraitFilters" type="Label" parent="."]
 offset_left = 420
 offset_right = 500
@@ -286,58 +374,60 @@ tooltip_text = "Portrait race"
 
 [node name="CombatHeadPrevious" type="Button" parent="."]
 offset_left = 288
-offset_right = 376
+offset_right = 408
 offset_top = 150
-offset_bottom = 186
-metadata/layout_reference = Rect2(288, 150, 88, 36)
-text = "< Head"
+offset_bottom = 190
+metadata/layout_reference = Rect2(288, 150, 120, 40)
+text = "◀ Head"
 
 [node name="CombatHeadNext" type="Button" parent="."]
-offset_left = 444
-offset_right = 532
+offset_left = 616
+offset_right = 736
 offset_top = 150
-offset_bottom = 186
-metadata/layout_reference = Rect2(444, 150, 88, 36)
-text = "Head >"
+offset_bottom = 190
+metadata/layout_reference = Rect2(616, 150, 120, 40)
+text = "Head ▶"
 
 [node name="CombatHeadLabel" type="Label" parent="."]
 horizontal_alignment = 1
-offset_left = 382
-offset_right = 438
-offset_top = 154
-offset_bottom = 184
-metadata/layout_reference = Rect2(382, 154, 56, 30)
+vertical_alignment = 1
+offset_left = 412
+offset_right = 612
+offset_top = 150
+offset_bottom = 190
+metadata/layout_reference = Rect2(412, 150, 200, 40)
 
 [node name="BodyPrevious" type="Button" parent="."]
-offset_left = 556
-offset_right = 644
+offset_left = 760
+offset_right = 880
 offset_top = 150
-offset_bottom = 186
-metadata/layout_reference = Rect2(556, 150, 88, 36)
-text = "< Body"
+offset_bottom = 190
+metadata/layout_reference = Rect2(760, 150, 120, 40)
+text = "◀ Body"
 
 [node name="BodyNext" type="Button" parent="."]
-offset_left = 712
-offset_right = 800
+offset_left = 1088
+offset_right = 1208
 offset_top = 150
-offset_bottom = 186
-metadata/layout_reference = Rect2(712, 150, 88, 36)
-text = "Body >"
+offset_bottom = 190
+metadata/layout_reference = Rect2(1088, 150, 120, 40)
+text = "Body ▶"
 
 [node name="BodyLabel" type="Label" parent="."]
 horizontal_alignment = 1
-offset_left = 650
-offset_right = 706
-offset_top = 154
-offset_bottom = 184
-metadata/layout_reference = Rect2(650, 154, 56, 30)
+vertical_alignment = 1
+offset_left = 884
+offset_right = 1084
+offset_top = 150
+offset_bottom = 190
+metadata/layout_reference = Rect2(884, 150, 200, 40)
 
 [node name="Size" type="OptionButton" parent="."]
-offset_left = 824
-offset_right = 994
+offset_left = 1232
+offset_right = 1402
 offset_top = 150
-offset_bottom = 186
-metadata/layout_reference = Rect2(824, 150, 170, 36)
+offset_bottom = 190
+metadata/layout_reference = Rect2(1232, 150, 170, 40)
 
 [node name="ColorTitle" type="Label" parent="."]
 anchor_right = 1
@@ -378,6 +468,7 @@ offset_right = -24
 offset_top = -64
 offset_bottom = -26
 metadata/layout_reference = Rect2(1706, 1016, 190, 38)
+grow_horizontal = 0
 text = "Next"
 
 [node name="Restart" type="Button" parent="."]
@@ -400,6 +491,7 @@ offset_top = -66
 offset_bottom = -26
 metadata/layout_reference = Rect2(428, 1014, 1268, 40)
 autowrap_mode = 2
+horizontal_alignment = 2
 
 [node name="ReadyLabel" type="Label" parent="."]
 vertical_alignment = 1
@@ -455,7 +547,7 @@ offset_right = -44
 offset_top = 268
 offset_bottom = 305
 metadata/layout_reference = Rect2(1824, 268, 52, 37)
-theme_type_variation = &"RichTextLabelText16"
+theme_type_variation = &"CreationDie"
 bbcode_enabled = true
 scroll_active = false
 
@@ -484,7 +576,7 @@ offset_right = -44
 offset_top = 315
 offset_bottom = 352
 metadata/layout_reference = Rect2(1824, 315, 52, 37)
-theme_type_variation = &"RichTextLabelText16"
+theme_type_variation = &"CreationDie"
 bbcode_enabled = true
 scroll_active = false
 
@@ -513,7 +605,7 @@ offset_right = -44
 offset_top = 362
 offset_bottom = 399
 metadata/layout_reference = Rect2(1824, 362, 52, 37)
-theme_type_variation = &"RichTextLabelText16"
+theme_type_variation = &"CreationDie"
 bbcode_enabled = true
 scroll_active = false
 
@@ -542,7 +634,7 @@ offset_right = -44
 offset_top = 409
 offset_bottom = 446
 metadata/layout_reference = Rect2(1824, 409, 52, 37)
-theme_type_variation = &"RichTextLabelText16"
+theme_type_variation = &"CreationDie"
 bbcode_enabled = true
 scroll_active = false
 
@@ -571,7 +663,7 @@ offset_right = -44
 offset_top = 456
 offset_bottom = 493
 metadata/layout_reference = Rect2(1824, 456, 52, 37)
-theme_type_variation = &"RichTextLabelText16"
+theme_type_variation = &"CreationDie"
 bbcode_enabled = true
 scroll_active = false
 
@@ -600,7 +692,7 @@ offset_right = -44
 offset_top = 503
 offset_bottom = 540
 metadata/layout_reference = Rect2(1824, 503, 52, 37)
-theme_type_variation = &"RichTextLabelText16"
+theme_type_variation = &"CreationDie"
 bbcode_enabled = true
 scroll_active = false
 
@@ -994,7 +1086,7 @@ offset_top = 232
 offset_bottom = 389
 metadata/layout_reference = Rect2(514, 232, 1362, 157)
 theme_type_variation = &"CreationHint"
-text = "Drag to the attribute of your choice."
+text = "Drag a roll to an attribute, or choose a roll and then the attribute."
 autowrap_mode = 2
 
 [node name="BaseHeader" type="Label" parent="."]
@@ -1423,6 +1515,16 @@ metadata/layout_reference = Rect2(24, 24, 1872, 980)
 theme_type_variation = &"RichTextLabelText17"
 bbcode_enabled = true
 
+[node name="Sheet" parent="TownSheet" instance=ExtResource("character_sheet")]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24
+offset_top = 24
+offset_right = -24
+offset_bottom = -68
+metadata/layout_reference = Rect2(24, 24, 1872, 988)
+
 [node name="Close" type="Button" parent="TownSheet"]
 anchor_left = 1.0
 anchor_right = 1.0
@@ -1459,6 +1561,28 @@ offset_bottom = -20
 metadata/layout_reference = Rect2(1406, 1024, 190, 36)
 text = "Change portrait…"
 
+[node name="CrewGear" type="Button" parent="TownSheet"]
+visible = false
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24
+offset_top = -56
+offset_right = 164
+offset_bottom = -20
+metadata/layout_reference = Rect2(24, 1024, 140, 36)
+text = "Gear"
+
+[node name="TradeCredits" type="Button" parent="TownSheet"]
+visible = false
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 174
+offset_top = -56
+offset_right = 374
+offset_bottom = -20
+metadata/layout_reference = Rect2(174, 1024, 200, 36)
+text = "Trade credits"
+
 [node name="GearPreferenceLabel" type="Label" parent="TownSheet"]
 anchor_top = 1.0
 anchor_bottom = 1.0
@@ -1477,6 +1601,9 @@ offset_top = -56
 offset_right = 444
 offset_bottom = -20
 metadata/layout_reference = Rect2(174, 1024, 270, 36)
+
+[node name="SheetFooter" type="Node" parent="TownSheet"]
+script = ExtResource("sheet_dialog_footer")
 
 [node name="List" type="ItemList" parent="PoolModal"]
 anchor_bottom = 1.0
@@ -1549,6 +1676,19 @@ metadata/layout_reference = Rect2(400, 270, 88, 88)
 expand_mode = 1
 stretch_mode = 5
 texture_filter = 1
+
+[node name="Sheet" parent="PoolModal" instance=ExtResource("character_sheet")]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 300
+offset_top = 64
+offset_right = -20
+offset_bottom = -90
+metadata/layout_reference = Rect2(300, 64, 1600, 926)
+
+[node name="SheetLayout" type="Node" parent="PoolModal"]
+script = ExtResource("pool_sheet_layout")
 
 [node name="FromPoolModal" type="EarlierGameDialog" parent="."]
 visible = false
@@ -1630,10 +1770,24 @@ custom_minimum_size = Vector2(150, 40)
 layout_mode = 2
 text = "Add to party"
 
+[node name="Load" type="Button" parent="FromPoolModal/Margin/Rows/Buttons"]
+visible = false
+custom_minimum_size = Vector2(150, 40)
+layout_mode = 2
+disabled = true
+text = "Load party"
+
 [node name="Close" type="Button" parent="FromPoolModal/Margin/Rows/Buttons"]
 custom_minimum_size = Vector2(130, 40)
 layout_mode = 2
 text = "Close"
+
+[node name="Replace" type="ConfirmationDialog" parent="FromPoolModal"]
+visible = false
+transient = true
+exclusive = true
+title = "Replace party"
+ok_button_text = "Replace party"
 
 [node name="ModifyModal" type="ModifyCharacterDialog" parent="."]
 visible = false
@@ -2392,22 +2546,22 @@ theme_override_constants/h_separation = 24
 theme_override_constants/v_separation = 6
 
 [node name="AttributeHeader" type="Label" parent="BuckRogersRoll/Table"]
-theme_type_variation = &"LabelText16"
+theme_type_variation = &"AttributeColumn"
 text = "Attribute"
 
 [node name="ScoreHeader" type="Label" parent="BuckRogersRoll/Table"]
-theme_type_variation = &"LabelText16"
+theme_type_variation = &"AttributeColumn"
 text = "Score"
 horizontal_alignment = 1
 
 [node name="RaceHeader" type="Label" parent="BuckRogersRoll/Table"]
-theme_type_variation = &"LabelText14"
-text = "Race"
+theme_type_variation = &"AttributeColumn"
+text = "Race (included)"
 horizontal_alignment = 1
 auto_translate_mode = 2
 
 [node name="MinimumHeader" type="Label" parent="BuckRogersRoll/Table"]
-theme_type_variation = &"LabelText14"
+theme_type_variation = &"AttributeColumn"
 horizontal_alignment = 1
 auto_translate_mode = 2
 
@@ -2440,6 +2594,7 @@ autowrap_mode = 2
 auto_translate_mode = 2
 
 [node name="Scroll" type="ScrollContainer" parent="Specializations"]
+custom_minimum_size = Vector2(0, 540)
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
@@ -2464,12 +2619,13 @@ theme_type_variation = &"LabelText16"
 autowrap_mode = 2
 auto_translate_mode = 2
 
-[node name="Groups" type="HBoxContainer" parent="Skills"]
-theme_override_constants/separation = 6
+[node name="Groups" type="HFlowContainer" parent="Skills"]
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
 
 [node name="Scroll" type="ScrollContainer" parent="Skills"]
+custom_minimum_size = Vector2(0, 540)
 size_flags_vertical = 3
-horizontal_scroll_mode = 0
 follow_focus = true
 
 [node name="Rows" type="GridContainer" parent="Skills/Scroll"]
@@ -2483,12 +2639,58 @@ theme_type_variation = &"LabelText16"
 autowrap_mode = 2
 auto_translate_mode = 2
 
-[node name="UnspentSkills" type="ConfirmationDialog" parent="."]
+[node name="UnspentSkills" type="Window" parent="."]
 title = "Skills"
-initial_position = 2
-dialog_autowrap = true
-ok_button_text = "Leave"
-cancel_button_text = "Stay"
+visible = false
+transient = true
+exclusive = true
+unresizable = true
+size = Vector2i(560, 160)
+min_size = Vector2i(560, 120)
+
+[node name="Background" type="Panel" parent="UnspentSkills"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"DialogSurface"
+
+[node name="Rows" type="VBoxContainer" parent="UnspentSkills"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 32.0
+offset_top = 28.0
+offset_right = -32.0
+offset_bottom = -28.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 16
+
+[node name="Text" type="Label" parent="UnspentSkills/Rows"]
+autowrap_mode = 3
+auto_translate_mode = 2
+
+[node name="Buttons" type="HBoxContainer" parent="UnspentSkills/Rows"]
+size_flags_vertical = 10
+alignment = 2
+theme_type_variation = &"HBoxContainerGap16"
+
+[node name="Stay" type="Button" parent="UnspentSkills/Rows/Buttons"]
+custom_minimum_size = Vector2(130, 36)
+text = "Stay"
+
+[node name="Leave" type="Button" parent="UnspentSkills/Rows/Buttons"]
+custom_minimum_size = Vector2(130, 36)
+text = "Leave"
+
+[node name="LargeTextForm" type="Control" parent="UnspentSkills"]
+script = ExtResource("large_text")
+always_reflow = true
+fit_dialog = true
+rows = PackedStringArray("Rows")
 
 [node name="BodyIcons" type="HBoxContainer" parent="."]
 visible = false
@@ -2535,3 +2737,7 @@ libraries = {
 }
 
 [node name="FolderQuestions" parent="." instance=ExtResource("92_folder_questions")]
+
+[node name="LargeTextForm" type="Control" parent="."]
+script = ExtResource("large_text")
+rows = PackedStringArray("CharacterName", "CharacterIdentity", "PageTitle", "Instructions", "AttributesArea", "NameLabel Name GenderLabel Gender", "RaceSelection", "BackgroundLabel Background BonusLabel Bonus", "Choices", "RacePortraitBounds", "Description", "SheetArea", "SpeciesChoices", "Columns", "DiceHeader DiceHint", "BaseHeader BonusHeader TotalHeader", "Ability0 Dice0 Score0 BonusScore0 TotalScore0 Warning0", "Ability1 Dice1 Score1 BonusScore1 TotalScore1 Warning1", "Ability2 Dice2 Score2 BonusScore2 TotalScore2 Warning2", "Ability3 Dice3 Score3 BonusScore3 TotalScore3 Warning3", "Ability4 Dice4 Score4 BonusScore4 TotalScore4 Warning4", "Ability5 Dice5 Score5 BonusScore5 TotalScore5 Warning5", "Roll ModifyRoll", "SwapHint", "TargetsTitle", "Targets", "TargetHint", "TrainingFixedTitle", "TrainingFixed", "Training", "SpellChoices", "BuckRogersRoll", "Specializations", "Skills", "BodyIcons", "PortraitIdentity", "PortraitFilters PortraitGender PortraitClass PortraitRace", "PortraitPreview", "PortraitScroll", "OriginalParts", "CombatHeadPrevious CombatHeadLabel CombatHeadNext", "BodyPrevious BodyLabel BodyNext", "Size", "ColorTitle Color1Title Color2Title", "Part0 Color0_0 Color1_0", "Part1 Color0_1 Color1_1", "Part2 Color0_2 Color1_2", "Part3 Color0_3 Color1_3", "Part4 Color0_4 Color1_4", "Part5 Color0_5 Color1_5", "PaletteHint", "Palette0 Palette1 Palette2 Palette3 Palette4 Palette5 Palette6 Palette7 Palette8 Palette9 Palette10 Palette11 Palette12 Palette13 Palette14 Palette15", "ReadyLabel ReadyBounds ActionLabel ActionBounds", "Modifiers SavingThrows", "Status", "Back Next AddParty", "Steps", "StepList", "Party ReturnParty Restart", "Footer")

@@ -76,6 +76,7 @@ func run_checks() -> void:
 	require(TranslationServer.translate_plural("{count} item", "{count} items", 1) == "{count} objeto", "Spanish singular missing")
 	require(TranslationServer.translate_plural("{count} item", "{count} items", 2) == "{count} objetos", "Spanish plural missing")
 	require(TranslationServer.translate("A missing original message", "por/test/dialogue") == "A missing original message", "Source fallback failed")
+	require(TranslationServer.translate("Drop", "party roster") == "Retirar del grupo" and TranslationServer.translate("Drop") == "Soltar", "Removing a character and dropping an item need different Spanish verbs")
 	# Gateway's vault's Withdraw takes money out; the ship combat's retreats.
 	require(TranslationServer.translate("Withdraw", "vault") == "Retirar", "The vault's Withdraw is not its own")
 	require(TranslationServer.translate("Withdraw") == "Retirarse", "The ship combat's Withdraw changed")
@@ -116,6 +117,8 @@ func run_checks() -> void:
 	for i in range(6):
 		await drag(current_scene.get_node("Dice" + str(i)).get_global_rect().get_center(), current_scene.get_node("Score" + str(i)).get_global_rect().get_center())
 	await press("Next")
+	await preload("creation_points.gd").finish(self)
+	await settle()
 	var choices: ItemList = current_scene.get_node("Choices")
 	var eligible := -1
 	for i in range(choices.item_count):
@@ -166,9 +169,9 @@ func run_checks() -> void:
 	await press("Next")
 	await press("Next")
 	await press("Next")
-	var sheet: String = current_scene.get_node("Description").text
-	require(sheet.contains("Mira {level} [lb]b]"), "Name braces or BBCode were interpreted")
-	require(sheet.contains("Nivel 1") and sheet.contains("Dados de Golpe") and sheet.contains("Salvación"), "Character sheet not translated")
+	var sheet: String = current_scene.get_node("Sheet").sheet_text()
+	require(sheet.contains("Mira {level} [b]"), "Name braces or BBCode were interpreted")
+	require(sheet.contains("Nivel 1") and sheet.contains("Dados de golpe") and sheet.contains("Salvación"), "Character sheet not translated")
 	require(sheet.contains("Entrenamiento") and sheet.contains("Acrobacias"), "Sheet training not translated")
 	await capture("spanish-sheet")
 	await press("Modifiers")

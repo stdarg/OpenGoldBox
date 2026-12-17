@@ -44,7 +44,7 @@ func scratch_repository(repository: String) -> String:
 	DirAccess.remove_absolute(scratch.path_join("edits.json")) # a previous run's
 	for folder in ["data/rules", "data/encounters", "data/companions", "data/monsters"]:
 		copy_tree(repository, scratch, folder)
-	for file in ["src/OpenGold.Rules.Srd5/src/srd5.cpp", "docs/SAVES.md", "docs/DEVIATIONS.md"]:
+	for file in ["src/OpenGold.Rules.Srd5/src/srd5.cpp", "docs/CAMPAIGN-GUIDE.md", "docs/PROJECT-REFERENCE.md"]:
 		copy_file(repository, scratch, file)
 	return scratch
 

@@ -3,7 +3,7 @@
 
 // The 256-color engine's script commands the tour answers where their
 // numbers mean other commands in the other games (vga_host.cpp,
-// darkness_area_map.cpp; docs/games/darkness.md, Scripts), with Treasures'
+// darkness_area_map.cpp; docs/PROJECT-REFERENCE.md, Scripts), with Treasures'
 // overland, camp and romance. It reaches the tour through TourHost
 // (tour_host.h), lent for each call.
 
@@ -122,7 +122,7 @@ class VgaHost
     // Its PLAY SOUND: a sound effect, or music from 80h up.
     void vga_play_sound(TourHost &tour, unsigned sound);
     // Its scripts read the current character's record byte for byte from
-    // 401h (docs/games/darkness.md, Script memory): the record's fields, last
+    // 401h (docs/PROJECT-REFERENCE.md, Script memory): the record's fields, last
     // in the reply so that they stand.
     void add_vga_record(const TourHost &tour, PartySlot slot, EclHostReply &reply) const;
     // Its TREASURE: platinum, gems, jewelry and item definitions, handed out
@@ -187,11 +187,11 @@ class VgaHost
     // A romance text (the LUCK file's entries 101 to 117) with the names and
     // pronouns of the people in it, in capitals; its pages apart.
     [[nodiscard]] std::string romance_text(TourHost &tour, unsigned entry);
-    // Secret's Fix (its own CampFixMenu): its memorized cures rolled, then
+    // Secret and Death Knights' two-pass Fix (CampFixMenu): its memorized cures rolled, then
     // after the rest one roll for each cure slot, spent on the party in
     // order; the cures it counts applied after each of its two rests.
     [[nodiscard]] FixOutcome secret_fix_party(TourHost &tour, const Dice &dice);
-    // Curse's Fix (its CampFixMenu): its memorized cures rolled, then after
+    // Curse and Champions' wound-only Fix (CampFixMenu): its memorized cures rolled, then after
     // the rest one roll for each cleric slot of levels 1, 4 and 5, spent on
     // the party in order; it cures nothing else.
     [[nodiscard]] FixOutcome curse_fix_party(TourHost &tour, const Dice &dice);

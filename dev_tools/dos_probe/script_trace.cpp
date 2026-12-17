@@ -19,12 +19,11 @@ struct VariableArea
 {
     std::uint16_t first, last; // script addresses
     std::uint16_t offset;      // data-segment offset of `first`
-    bool words;
+    std::uint32_t bytes_per_cell;
 };
 
-constexpr VariableArea variable_areas[]{{0x4A00, 0x4EFF, 0x8700, true},
-                                        {0x6D00, 0x6EFF, 0x9100, true},
-                                        {0x9700, 0x98FF, 0x9500, false}};
+constexpr VariableArea variable_areas[]{
+    {0x4A00, 0x4EFF, 0x8700, 2}, {0x6D00, 0x6EFF, 0x9100, 2}, {0x9700, 0x98FF, 0x9500, 1}};
 
 std::string hex(unsigned value, int width = 4)
 {
@@ -82,11 +81,12 @@ std::optional<ScriptLocation> find_script(const Machine &machine,
 
 ScriptTrace::ScriptTrace(Machine &machine, const ScriptLocation &location,
                          const std::filesystem::path &file, bool bytes)
-    : machine_(machine), base_(std::uint32_t{location.data_segment} * 16), out_(file), bytes_(bytes)
+    : machine_(machine), base_(std::uint32_t{location.data_segment} * 16), out_(file),
+      bytes_(bytes), watches_(machine)
 {
     out_ << "# " << location.archive << " record " << location.record << ", data segment "
          << hex(location.data_segment) << '\n';
-    machine_.watch(base_ + script_origin, base_ + script_limit - 1,
+    watches_.watch(base_ + script_origin, base_ + script_limit - 1,
                    [this](std::uint32_t linear, std::uint8_t value, bool written)
                    {
                        const auto address = static_cast<std::uint16_t>(linear - base_);
@@ -103,7 +103,7 @@ ScriptTrace::ScriptTrace(Machine &machine, const ScriptLocation &location,
     {
         const auto cells = static_cast<std::uint32_t>(area.last - area.first + 1);
         const auto start = base_ + area.offset;
-        machine_.watch(start, start + (area.words ? 2 * cells : cells) - 1,
+        watches_.watch(start, start + area.bytes_per_cell * cells - 1,
                        [this, area, start](std::uint32_t linear, std::uint8_t value, bool written)
                        {
                            if (!written)
@@ -111,7 +111,7 @@ ScriptTrace::ScriptTrace(Machine &machine, const ScriptLocation &location,
                                return;
                            }
                            const auto index = linear - start;
-                           if (!area.words)
+                           if (area.bytes_per_cell == 1)
                            {
                                write(static_cast<std::uint16_t>(area.first + index), value);
                                return;
@@ -132,7 +132,6 @@ ScriptTrace::ScriptTrace(Machine &machine, const ScriptLocation &location,
 ScriptTrace::~ScriptTrace()
 {
     flush_reads();
-    machine_.clear_watches();
 }
 
 void ScriptTrace::read(std::uint16_t address, std::uint8_t value)

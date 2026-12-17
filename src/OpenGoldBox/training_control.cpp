@@ -38,6 +38,7 @@ godot::String training_source(std::string_view id)
     }
     return training_string(id);
 }
+} // namespace
 
 godot::String training_sources(const std::vector<opengold::rules::FeatureGrant> &grants)
 {
@@ -52,7 +53,6 @@ godot::String training_sources(const std::vector<opengold::rules::FeatureGrant> 
     }
     return result;
 }
-} // namespace
 
 godot::String training_summary(const opengold::rules::TrainingProfile &profile, bool fixed)
 {

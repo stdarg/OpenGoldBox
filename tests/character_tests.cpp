@@ -4,6 +4,7 @@
 #include "installed_games.h"
 #include "test_support.h"
 #include <algorithm>
+#include <cstdint>
 #include <set>
 #include <iostream>
 #include <stdexcept>
@@ -47,6 +48,99 @@ concept SwapsScores = requires (CharacterCreator &creator, Ability first, Abilit
     creator.swap_scores(first, second);
 };
 static_assert(SwapsScores<rules::Ability> && !SwapsScores<unsigned>);
+
+void assigned_points()
+{
+    using namespace rules;
+    CharacterCreator c(srd5::character_rules(), 42);
+    c.enable_attribute_points(Difficulty::easy);
+    c.name("Mira");
+    c.next();
+    c.next();
+    c.roll();
+    const auto str = Ability::strength;
+    check(!c.preview_point(str, ModifyStep::raise), "Assign all six rolls first");
+    for (unsigned i = 0; i < 6; ++i)
+        c.assign_roll(i, all_abilities[i]);
+    const auto dice = c.draft().rolls;
+    const auto base = c.sheet().scores[str];
+    for (int i = 0; i < 6; ++i)
+        c.adjust_point(str, ModifyStep::raise);
+    check(c.sheet().scores[str] == base + 6 && c.draft().rolls == dice && c.allocation_complete(),
+          "Assigned totals keep the dice and add the budget");
+    // Points keep every score from 3 to 20 (SRD 5.2.1, pages 5 and 20).
+    auto hand = c.unadjusted_roll();
+    hand.rolls[0].dice = {6, 6, 6, 6};
+    check(!c.rules().allocate_points(hand, {6, 0, 0, 0, 0, 0}) &&
+              !c.rules().allocate_points(hand, {3, 0, 0, 0, 0, 0}),
+          "Points cannot raise a score above 20");
+    const auto highest = c.rules().allocate_points(hand, {2, 0, 0, 0, 0, 0});
+    check(highest &&
+              c.rules().evaluate(*highest, NameRequirement::required).scores[str] == 20,
+          "Points can raise a score to 20");
+    // A character saved before the limit, with Strength 24, still loads.
+    auto saved = *highest;
+    saved.rules_data = "attributes-v1 6 0 0 0 0 0";
+    check(c.rules().evaluate(saved, NameRequirement::required).scores[str] == 24,
+          "A saved draft with points beyond 20 still evaluates");
+    hand.rolls[0] = {{2, 1, 1, 1}, 3};
+    check(!c.rules().allocate_points(hand, {-2, 0, 0, 0, 0, 0}),
+          "Points cannot lower a score below 3");
+    const auto lowest = c.rules().allocate_points(hand, {-1, 0, 0, 0, 0, 0});
+    check(lowest &&
+              c.rules().evaluate(*lowest, NameRequirement::required).scores[str] == 3,
+          "Points can lower a score to 3");
+    c.next();
+    c.back();
+    check(c.points_left() == 0 && c.sheet().scores[str] == base + 6,
+          "Back preserves the allocation");
+    c.swap_scores(str, Ability::dexterity);
+    check(c.points_left() == 6 && c.draft().rules_data.empty(),
+          "Reassignment starts from the new scores");
+}
+
+// A required deduction stops at 3: the lowered score cannot go further, and
+// the page shows it by offering no lower step.
+void deductions_stop_at_three()
+{
+    using namespace rules;
+    for (std::uint64_t seed = 1; seed < 5000; ++seed)
+    {
+        CharacterCreator c(srd5::character_rules(), seed);
+        c.enable_attribute_points(Difficulty::nightmare);
+        c.name("Mira");
+        c.next();
+        c.next();
+        c.roll();
+        const auto &rolls = c.draft().rolls;
+        const auto low = std::find_if(rolls.begin(), rolls.end(),
+                                      [](const AbilityRoll &roll)
+                                      {
+                                          return roll.total() <= 4;
+                                      });
+        if (low == rolls.end())
+            continue;
+        // The lowest roll goes to Strength, which no background raises.
+        const auto low_index = static_cast<unsigned>(low - rolls.begin());
+        c.assign_roll(low_index, Ability::strength);
+        for (unsigned i = 0, ability = 1; i < 6; ++i)
+            if (i != low_index)
+                c.assign_roll(i, all_abilities[ability++]);
+        const auto str = Ability::strength;
+        while (c.preview_point(str, ModifyStep::lower))
+            c.adjust_point(str, ModifyStep::lower);
+        check(c.sheet().scores[str] == 3 && c.points_left() < 0,
+              "A Nightmare deduction stops at 3 with points still to deduct");
+        rejects(
+            [&]
+            {
+                c.adjust_point(str, ModifyStep::lower);
+            },
+            "No score goes below 3");
+        return;
+    }
+    check(false, "No seed rolled a score of 4 or less");
+}
 
 void creation_tests()
 {
@@ -1472,6 +1566,8 @@ int main()
 {
     try
     {
+        assigned_points();
+        deductions_stop_at_three();
         creation_tests();
         starting_gold_tests();
         inventory_tests();

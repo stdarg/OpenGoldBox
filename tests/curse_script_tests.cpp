@@ -1,5 +1,5 @@
 // Curse of the Azure Bonds' script commands as its original scripts use them
-// (docs/audits/curse-cluebook.md): each event is played from the player's own
+// (docs/PROJECT-REFERENCE.md): each event is played from the player's own
 // files where they are here (installed_games.h), else from a script made for
 // the check.
 #include "opengold/campaign_party.h"
@@ -728,6 +728,11 @@ void the_commander_judges_the_class(const std::filesystem::path &folder)
     check(judged("paladin", "lawful_good") == fighter + 15, "A paladin pleases the Commander");
     check(judged("thief", "neutral") == judged("fighter", "neutral") - 15,
           "A thief displeases the Commander");
+    // The alignment byte +D8h (0x8B87, 0x8B97): Lawful Good +10, Chaotic Evil -10.
+    const int neutral = judged("fighter", "neutral");
+    check(fighter == neutral + 10 && judged("fighter", "chaotic_evil") == neutral - 10 &&
+              judged("fighter", "lawful_evil") == neutral,
+          "The Commander favours the Lawful Good and distrusts the Chaotic Evil");
 }
 
 // Status (+100h): 80h for a member who cannot act. The Salamander Cavern's

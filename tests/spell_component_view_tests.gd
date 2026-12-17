@@ -36,7 +36,7 @@ func run_checks() -> void:
     for caster in ["cleric", "wizard"]:
         for shield in [true, false]:
             await load_fixture(caster + ("-shield" if shield else "-free"))
-            var spells := [("FireBolt" if legacy else "ActionChoices/Spells/CastCantrip"), "MagicMissile", "ScorchingRay"] if caster == "wizard" else ["CureWounds"]
+            var spells := [("FireBolt" if legacy else "%ActionChoices/Spells/CastCantrip"), "MagicMissile", "ScorchingRay"] if caster == "wizard" else ["CureWounds"]
             for button in spells:
                 require(not combat.get_node(button).disabled, "Full hands never disable casting: " + button)
             if not legacy:
@@ -60,7 +60,7 @@ func run_checks() -> void:
         require(combat.selected_character_id() == 1, "Caster is selected")
         combat.get_node("HealingWord").pressed.emit()
         await key(KEY_SPACE)
-        require(combat.get_node("HealingWord").disabled and not combat.get_node("ActionChoices/Dash").disabled, "Keyboard casts Healing Word using Bonus Action and retains Action")
+        require(combat.get_node("HealingWord").disabled and not combat.get_node("%ActionChoices/Dash").disabled, "Keyboard casts Healing Word using Bonus Action and retains Action")
     restore_files()
     print("Spell component view checks passed: legacy spell controls and internal continuation" if legacy else "Spell component view checks passed: full hands cast, keyboard action cycle and internal continuation")
     quit(0)

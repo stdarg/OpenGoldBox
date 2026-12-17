@@ -14,7 +14,7 @@ void setup_nick(godot::Node &root, const godot::Callable &open, const godot::Cal
                 const godot::Callable &input)
 {
     using namespace godot;
-    auto *button = &required_node<Button>(root, "Nick");
+    auto *button = &required_node<Button>(root, "%Nick");
     button->set_text(i18n::text(N_("Nick attack")));
     button->hide();
     button->connect("pressed", open);
@@ -41,7 +41,7 @@ void refresh_nick(godot::Node &root, const opengold::rules::CombatantView *actor
                   bool available_turn)
 {
     using namespace godot;
-    auto *button = &required_node<Button>(root, "Nick");
+    auto *button = &required_node<Button>(root, "%Nick");
     button->set_visible(actor && actor->nick_mastery);
     bool available = false;
     if (actor)

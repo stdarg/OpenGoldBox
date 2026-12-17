@@ -25,14 +25,14 @@ func run_checks() -> void:
         TranslationServer.set_locale(locale)
         var f = FileAccess.open(slot, FileAccess.WRITE); f.store_buffer(FileAccess.get_file_as_bytes(fixture)); f.close()
         change_scene_to_file("res://scenes/character_creation.tscn"); await settle(); await press("Party"); await load_fixture_slot(SLOT)
-        var before: String = current_scene.get_node("PartyPanel/Sheet").text
+        var before: String = current_scene.get_node("PartyPanel/Sheet").get_parsed_text()
         await press("PartyPanel/Roster/Advance1"); await allocate_points()
         var level: Window = current_scene.get_node("LevelUp")
         await capture("asi-" + klass + "-" + locale, level)
         level.close_requested.emit(); await settle()
-        require(not level.visible and current_scene.get_node("PartyPanel/Sheet").text == before, "Closing the dialog preserves character and advancement")
+        require(not level.visible and current_scene.get_node("PartyPanel/Sheet").get_parsed_text() == before, "Closing the dialog preserves character and advancement")
         await press("PartyPanel/Roster/Advance1"); await allocate_points(); await press("LevelUp/Cancel")
-        require(current_scene.get_node("PartyPanel/Sheet").text == before, "Cancel preserves source records and wounds")
+        require(current_scene.get_node("PartyPanel/Sheet").get_parsed_text() == before, "Cancel preserves source records and wounds")
         await press("PartyPanel/Roster/Advance1"); await allocate_points()
         level.get_node("Confirm").grab_focus(); await key(level, KEY_ENTER)
         if klass in ["wizard", "cleric", "paladin", "ranger"]:

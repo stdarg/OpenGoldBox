@@ -44,7 +44,7 @@ func run_checks() -> void:
             var roster: ItemList = current_scene.get_node("PartyPanel/Roster")
             roster.select(member); roster.item_selected.emit(member); await settle()
             var inventory: ItemList = current_scene.get_node("PartyPanel/Inventory")
-            var before: String = current_scene.get_node("PartyPanel/Sheet").text
+            var before: String = current_scene.get_node("PartyPanel/Sheet").get_parsed_text()
             inventory.select(1); await press("PartyPanel/ActionRow1/Equip")
             var dialog: Window = current_scene.get_node("EquipmentChoice")
             var hand: OptionButton = dialog.get_node("Hand")
@@ -53,9 +53,9 @@ func run_checks() -> void:
             require(hand.focus_mode == Control.FOCUS_ALL and dialog.get_node("Equip").focus_mode == Control.FOCUS_ALL, "Keyboard access")
             await capture("hands-blocked-" + locale, dialog)
             await key(dialog, KEY_ESCAPE)
-            require(not dialog.visible and current_scene.get_node("PartyPanel/Sheet").text == before, "Escape preserves inventory, wounds and equipment")
+            require(not dialog.visible and current_scene.get_node("PartyPanel/Sheet").get_parsed_text() == before, "Escape preserves inventory, wounds and equipment")
             inventory.select(1); await press("PartyPanel/ActionRow1/Equip"); await press("EquipmentChoice/Cancel")
-            require(current_scene.get_node("PartyPanel/Sheet").text == before, "Cancel preserves all state")
+            require(current_scene.get_node("PartyPanel/Sheet").get_parsed_text() == before, "Cancel preserves all state")
             inventory.select(1); await press("PartyPanel/ActionRow1/Equip"); await press("EquipmentChoice/Equip")
             require(not dialog.visible and inventory.item_count == 5, "Main hand splits exactly one stack unit")
             inventory.select(1); await press("PartyPanel/ActionRow1/Equip")
@@ -67,7 +67,7 @@ func run_checks() -> void:
             var main_label := "Main hand" if locale == "en" else "Mano principal"
             var other_label := "Other hand" if locale == "en" else "Otra mano"
             require(main_label in inventory.get_item_text(4) and other_label in inventory.get_item_text(5), "Inventory identifies both hands")
-            var sheet: String = current_scene.get_node("PartyPanel/Sheet").text
+            var sheet: String = current_scene.get_node("PartyPanel/Sheet").get_parsed_text()
             require(main_label in sheet and other_label in sheet, "Character sheet identifies both hands")
         await press("PartyPanel/Save"); current_scene.get_node("SaveSlots/Name").text = SLOT
         await press("SaveSlots/Action"); await press("SaveSlots/Action")

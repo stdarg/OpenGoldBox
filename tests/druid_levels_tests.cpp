@@ -430,7 +430,7 @@ void reincarnate_checks()
         1);
     for (unsigned turns = 0; turns < 40 && !unit(*c, 5).dead; ++turns)
     {
-        if (!(c->snapshot().actor == 98 && submit(*c, "melee", 5)))
+        if (c->snapshot().actor != 98 || !submit(*c, "melee", 5))
         {
             check(submit(*c, "end") || submit(*c, "decline"), "Pass the turn");
         }

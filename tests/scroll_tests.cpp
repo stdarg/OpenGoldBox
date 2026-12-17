@@ -308,11 +308,12 @@ void stand_ins()
     check(party.scroll_actions(id, fireball).empty() && party.copyable_spells(id, fireball).empty(),
           "A hidden scroll offers nothing");
     party.read_scroll(id, both, id, "0:read_magic");
-    check(!party.member(id).character.inventory().find(both) &&
-              rules::parse_scroll_key(rules_definition(
-                                          party.member(id),
-                                          party.member(id).character.inventory().find(fireball)->get()))
-                  ->unidentified == false,
+    const auto &reader = party.member(id);
+    const auto &inventory = reader.character.inventory();
+    const auto fireball_scroll = inventory.find(fireball);
+    check(fireball_scroll.has_value(), "Read Magic preserves the Fireball scroll");
+    const auto revealed = rules::parse_scroll_key(rules_definition(reader, fireball_scroll->get()));
+    check(!inventory.find(both) && revealed && !revealed->unidentified,
           "Read Magic reveals the reader's scrolls, and its scroll is used up");
 
     CampaignParty traps(module());

@@ -111,7 +111,7 @@ void item_keys()
           "Keys are written as they are read");
 }
 
-// The original's records, as docs/MAGIC_ITEMS.md lists them.
+// The original's records, as docs/FEATS-GUIDE.md lists them.
 void conversion()
 {
     check(equipment_conversion(original(36, 1, {0, 162, 36})) == "longsword+1", "Long Sword +1");

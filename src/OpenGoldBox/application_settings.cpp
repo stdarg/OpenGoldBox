@@ -236,6 +236,31 @@ String saved_language()
     return read("interface", "language");
 }
 
+int text_size_percent()
+{
+    Ref<ConfigFile> config;
+    config.instantiate();
+    if (config->load(path()) == OK)
+    {
+        const Variant value = config->get_value("interface", "text_size", 100);
+        if (value.get_type() == Variant::INT)
+        {
+            const int64_t percent = value;
+            if (percent >= 100 && percent <= 200 && percent % 25 == 0)
+            {
+                return static_cast<int>(percent);
+            }
+        }
+    }
+    return 100;
+}
+
+bool save_text_size(int percent)
+{
+    return percent >= 100 && percent <= 200 && percent % 25 == 0 &&
+           save("interface", "text_size", percent);
+}
+
 int combat_zoom_percent()
 {
     Ref<ConfigFile> config;
@@ -543,7 +568,8 @@ std::chrono::seconds game_time(const char *setting, opengold::GoldBoxGame game,
         return original;
     }
     const std::string folder(opengold::game_folder(game));
-    const Variant value = config->get_value(setting, folder.c_str(), Variant());
+    const Variant value =
+        config->get_value(setting, folder.c_str(), static_cast<int>(original.count()));
     const auto seconds = static_cast<int>(value);
     const bool number = value.get_type() == Variant::INT;
     if (!number || std::find(choices.begin(), choices.end(), seconds) == choices.end())
@@ -814,7 +840,11 @@ bool restore_monster_abilities()
 
 bool valid_language(const String &locale)
 {
-    return locale == "en" || locale == "es";
+    return std::ranges::any_of(languages,
+                               [&](const Language &language)
+                               {
+                                   return locale == language.code;
+                               });
 }
 
 String Settings::game_path() const
@@ -838,7 +868,8 @@ String Settings::language() const
     {
         return saved;
     }
-    return OS::get_singleton()->get_locale_language().to_lower() == "es" ? "es" : "en";
+    const auto system = OS::get_singleton()->get_locale_language().to_lower();
+    return valid_language(system) ? system : String("en");
 }
 
 bool Settings::save_game_path(const String &directory)

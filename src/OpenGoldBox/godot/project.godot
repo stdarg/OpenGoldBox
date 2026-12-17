@@ -24,6 +24,7 @@ config/features=PackedStringArray("4.7")
 
 Screenshots="*res://scenes/screenshots.tscn"
 ApplicationLifecycle="*res://scenes/game_lifecycle.tscn"
+DisplayLayout="*res://scenes/display_layout.gd"
 
 [display]
 
@@ -31,6 +32,8 @@ window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/size/window_width_override=1920
 window/size/window_height_override=1080
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [gui]
 
@@ -39,7 +42,7 @@ timers/tooltip_delay_sec=1.0
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://locale/en.po", "res://locale/es.po", "res://locale/campaign.es.po")
+locale/translations=PackedStringArray("res://locale/en.po", "res://locale/es.po", "res://locale/campaign.es.po", "res://locale/fr.po", "res://locale/campaign.fr.po")
 locale/fallback="en"
 
 [opengold]

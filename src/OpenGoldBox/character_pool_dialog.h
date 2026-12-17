@@ -3,6 +3,7 @@
 #include "dialog_host.h"
 #include "portrait_catalog.h"
 #include "opengold/campaign_party.h"
+#include <godot_cpp/classes/input_event.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <cstdint>
 #include <exception>
@@ -43,6 +44,8 @@ class CharacterPoolDialog : public godot::Window
     void select(std::int64_t index);
     void add();
     void close();
+    // Escape closes the pool.
+    void _unhandled_input(const godot::Ref<godot::InputEvent> &event) override;
     // Shows a failed handler's error; called by presentation::run_guarded.
     void report_failure(const std::exception &failure);
 
@@ -65,5 +68,14 @@ class CharacterPoolDialog : public godot::Window
     std::vector<opengold::Character> pool_;
     std::vector<unsigned> pool_added_;
     unsigned pool_index_{};
+    // The campaign view's size, which the window is fitted to.
+    godot::Vector2 view_size_;
+    // What had keyboard focus when the pool opened, which gets it back.
+    godot::ObjectID opener_;
+
+    // Draws the chosen character: a D&D character under the original rules
+    // on the character sheet of character_sheet.tscn, which carries its
+    // portrait; the SRD's and Buck Rogers's as text beside their portrait.
+    void show_character(const opengold::Character &character);
 };
 #endif

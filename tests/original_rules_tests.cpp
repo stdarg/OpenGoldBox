@@ -1,12 +1,16 @@
-// The original rules' tables and creation (docs/ORIGINAL-RULES.md).
+// The original rules' tables and creation (docs/CAMPAIGN-GUIDE.md).
 #include "opengold/original.h"
+#include "opengold/ability_tables.h"
+#include "opengold/original_class_facts.h"
 #include "opengold/original_spells.h"
+#include "opengold/sheet_display.h"
 #include "game_rule_sets.h"
 #include "forwarding_module.h"
 #include "test_support.h"
 #include <algorithm>
 #include <initializer_list>
 #include <iostream>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -306,7 +310,7 @@ void thief_skill_chances()
           "A character without thief levels has no chances");
     // Curse's thieves rise to level 12 and Secret's to 18. Secret's table gives
     // humans the half-orc's adjustments; OpenGoldBox gives them none
-    // (docs/ORIGINAL-RULES.md, Bugs).
+    // (docs/CAMPAIGN-GUIDE.md, Bugs).
     const auto secret = opengold::GoldBoxGame::secret_of_the_silver_blades;
     check(thief_skills(Race::human, 12, 13, curse) ==
                   std::array<int, 8>{100, 77, 75, 94, 77, 35, 99, 65} &&
@@ -467,6 +471,66 @@ void training()
     check(training_hit_points(Profession::fighter, 3, 18, darkness_game, fourteenth, trained) == 3,
           "A Pools of Darkness fighter's level 14 adds 3 and no bonus");
 
+    const auto kit = opengold::GoldBoxGame::unlimited_adventures;
+
+    struct KitHitDice
+    {
+        ClassSlot slot;
+        int first_fixed_level, fixed_gain, constitution_bonus_at_18;
+    };
+
+    for (const auto row :
+         {KitHitDice{ClassSlot::cleric, 10, 2, 2}, KitHitDice{ClassSlot::fighter, 10, 3, 4},
+          KitHitDice{ClassSlot::paladin, 10, 3, 4}, KitHitDice{ClassSlot::ranger, 11, 2, 4},
+          KitHitDice{ClassSlot::magic_user, 12, 1, 2}, KitHitDice{ClassSlot::thief, 11, 2, 2}})
+    {
+        const auto profession = static_cast<Profession>(row.slot);
+        const std::array rising{row.slot};
+        ClassLevels row_levels{};
+        level_in(row_levels, row.slot) = row.first_fixed_level - 1;
+        check(training_hit_points(profession, 4, 18, kit, row_levels, rising) ==
+                  4 + row.constitution_bonus_at_18,
+              "The kit counts Constitution for the final rolled Hit Die");
+        for (const int level : {row.first_fixed_level, row.first_fixed_level + 1})
+        {
+            level_in(row_levels, row.slot) = level;
+            for (const int constitution : {10, 15, 18})
+            {
+                const auto seed = random.value;
+                const int fixed = roll_training_hit_dice(row_levels, rising, kit, random);
+                check(random.value == seed && fixed == row.fixed_gain &&
+                          training_hit_points(profession, fixed, constitution, kit, row_levels,
+                                              rising) == fixed,
+                      "The kit grants a fixed level without rolling or adding Constitution");
+            }
+        }
+    }
+
+    // DOS processes fighter before thief. A fixed fighter gain may be
+    // increased by a thief roll; a fixed thief gain replaces the fighter roll.
+    ClassLevels mixed{};
+    level_in(mixed, ClassSlot::fighter) = 10;
+    level_in(mixed, ClassSlot::thief) = 10;
+    RandomState expected_dice{47}, mixed_dice = expected_dice;
+    const auto thief_roll =
+        roll_training_hit_dice(mixed, std::array{ClassSlot::thief}, kit, expected_dice);
+    const auto fixed_then_roll = roll_training_hit_dice(mixed, fighter_thief, kit, mixed_dice);
+    check(fixed_then_roll == 3 + thief_roll &&
+              training_hit_points(Profession::fighter_thief, fixed_then_roll, 18, kit, mixed,
+                                  fighter_thief) == fixed_then_roll / 2 + 1,
+          "A fixed fighter and rolled thief share the sum and only the thief's Constitution bonus");
+    level_in(mixed, ClassSlot::fighter) = 9;
+    level_in(mixed, ClassSlot::thief) = 11;
+    const auto roll_then_fixed = roll_training_hit_dice(mixed, fighter_thief, kit, mixed_dice);
+    check(
+        roll_then_fixed == 2 && training_hit_points(Profession::fighter_thief, roll_then_fixed, 18,
+                                                    kit, mixed, fighter_thief) == 3,
+        "A later fixed thief replaces the fighter die but retains the fighter's Constitution bonus");
+    level_in(mixed, ClassSlot::fighter) = 10;
+    check(roll_training_hit_dice(mixed, fighter_thief, kit, mixed_dice) == 2 &&
+              training_hit_points(Profession::fighter_thief, 2, 18, kit, mixed, fighter_thief) == 1,
+          "Two fixed classes use the last fixed gain divided by both classes");
+
     opengold::rules::AbilityArray<int> scores{16, 10, 10, 10, 10, 10};
     check(experience_share(Profession::fighter, scores, 100) == 110,
           "A fighter of 16 Strength earns a tenth more");
@@ -563,7 +627,7 @@ void paladins_and_rangers_cast()
 }
 
 // Pools of Darkness's spells of levels 8 and 9 and its other new ones
-// (docs/ORIGINAL-RULES.md, Pools of Darkness): a magic-user's slots of
+// (docs/CAMPAIGN-GUIDE.md, Pools of Darkness): a magic-user's slots of
 // them from level 16 with Intelligence 16 and 18, a paladin's and a ranger's
 // slots past Secret's 15, and who knows the new spells.
 void darkness_high_level_spells()
@@ -817,6 +881,153 @@ void constitution_and_age()
         });
 }
 
+// Each class's Constitution adjustment adds up to the bonus the game gives a
+// level, in every game, for every profession and Constitution.
+void constitution_adjustments_by_class()
+{
+    for (const auto game : opengold::gold_box_games)
+    {
+        for (unsigned number = 0; number <= static_cast<unsigned>(Profession::knight); ++number)
+        {
+            const auto profession = static_cast<Profession>(number);
+            for (int constitution = 3; constitution <= 25; ++constitution)
+            {
+                const auto shares =
+                    constitution_hit_point_adjustments(profession, constitution, game);
+                int total = 0;
+                for (const int share : shares)
+                {
+                    total += share;
+                }
+                check(shares.size() == classes_of(profession).size() &&
+                          total == constitution_hit_point_bonus(profession, constitution, game),
+                      std::string(opengold::game_title(game)) + ": profession " +
+                          std::to_string(number) + " at Constitution " +
+                          std::to_string(constitution) + " shares its bonus by class");
+            }
+        }
+    }
+    check(constitution_hit_point_adjustments(Profession::fighter, 17) == std::vector<int>{3} &&
+              constitution_hit_point_adjustments(Profession::fighter, 18) == std::vector<int>{4} &&
+              constitution_hit_point_adjustments(Profession::thief, 18) == std::vector<int>{2} &&
+              constitution_hit_point_adjustments(Profession::cleric, 3) == std::vector<int>{-2},
+          "A fighter's adjustment is the Players Handbook's: +3 at 17 and +4 at 18");
+    check(constitution_hit_point_adjustments(Profession::fighter_thief, 18, curse) ==
+                  std::vector<int>{2, 2} &&
+              constitution_hit_point_adjustments(Profession::fighter_thief, 18,
+                                                 opengold::GoldBoxGame::secret_of_the_silver_blades) ==
+                  std::vector<int>{4, 2},
+          "Curse keeps the fighter's extra for a fighter alone; Secret gives it to a "
+          "fighter/thief's fighter class");
+}
+
+// The Players Handbook's columns the games never read, row by row as OSRIC
+// 2.2 restates them (chapter I).
+void classic_ability_tables()
+{
+    const std::array<std::array<int, 4>, 15> strength{{{3, 0, 1, 0},
+                                                       {5, 0, 1, 0},
+                                                       {7, 0, 1, 0},
+                                                       {8, 0, 2, 1},
+                                                       {11, 0, 2, 2},
+                                                       {12, 0, 2, 4},
+                                                       {15, 0, 2, 7},
+                                                       {16, 0, 3, 10},
+                                                       {17, 0, 3, 13},
+                                                       {18, 0, 3, 16},
+                                                       {18, 50, 3, 20},
+                                                       {18, 51, 4, 25},
+                                                       {18, 90, 4, 30},
+                                                       {18, 99, 4, 35},
+                                                       {18, 100, 5, 40}}};
+    for (const auto &[score, exceptional, doors, bars] : strength)
+    {
+        check(strength_feats(score, exceptional) == StrengthFeats{doors, bars},
+              "Strength " + std::to_string(score) + "/" + std::to_string(exceptional) +
+                  " opens doors and bends bars as the Players Handbook says");
+    }
+    check(!strength_feats(19, 0) && !strength_feats(2, 0),
+          "The Players Handbook's Strength table runs from 3 to 18/00");
+    const std::array<int, 17> languages{0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 6, 7, 8};
+    const std::array<int, 17> magic_defense{-3, -2, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5};
+    const std::array<Survival, 17> survival{{{35, 40},
+                                             {40, 45},
+                                             {45, 50},
+                                             {50, 55},
+                                             {55, 60},
+                                             {60, 65},
+                                             {65, 70},
+                                             {70, 75},
+                                             {75, 80},
+                                             {80, 85},
+                                             {85, 90},
+                                             {88, 92},
+                                             {91, 94},
+                                             {95, 96},
+                                             {97, 98},
+                                             {99, 100},
+                                             {99, 100}}};
+    const std::array<Following, 17> following{{{1, -30},
+                                               {1, -25},
+                                               {2, -20},
+                                               {2, -15},
+                                               {3, -10},
+                                               {3, -5},
+                                               {4, 0},
+                                               {4, 0},
+                                               {4, 0},
+                                               {5, 0},
+                                               {5, 0},
+                                               {6, 5},
+                                               {7, 15},
+                                               {8, 20},
+                                               {10, 30},
+                                               {15, 40},
+                                               {20, 50}}};
+    for (int score = 3; score <= 19; ++score)
+    {
+        const auto row = static_cast<std::size_t>(score - 3);
+        check(additional_languages(score) == languages[row] &&
+                  magic_defense_adjustment(score) == magic_defense[row] &&
+                  constitution_survival(score) == survival[row] &&
+                  charisma_following(score) == following[row],
+              "Score " + std::to_string(score) + " has the Players Handbook's languages, magic "
+                                                 "defense, survival and following");
+    }
+    check(!additional_languages(2) && !additional_languages(20) && !constitution_survival(20) &&
+              !charisma_following(20),
+          "The tables end at 19");
+    check(!spell_learning(8) && spell_learning(9) == SpellLearning{35, 4, 6} &&
+              spell_learning(12) == SpellLearning{45, 5, 7} &&
+              spell_learning(14) == SpellLearning{55, 6, 9} &&
+              spell_learning(16) == SpellLearning{65, 7, 11} &&
+              spell_learning(17) == SpellLearning{75, 8, 14} &&
+              spell_learning(18) == SpellLearning{85, 9, 18} && !spell_learning(19),
+          "A magic-user's Intelligence sets the chance to know a spell and how many it knows");
+    check(!spell_failure_percent(12) && spell_failure_percent(13) == 0 &&
+              spell_failure_percent(18) == 0,
+          "A cleric's spells never fail from Wisdom 13");
+    check(wisdom_bonus_spells(12) == std::array<int, 4>{} &&
+              wisdom_bonus_spells(13) == std::array<int, 4>{1, 0, 0, 0} &&
+              wisdom_bonus_spells(15) == std::array<int, 4>{2, 1, 0, 0} &&
+              wisdom_bonus_spells(18) == std::array<int, 4>{2, 2, 1, 1},
+          "Wisdom's bonus spells add up as the Players Handbook's table does");
+    // A twelfth-level cleric casts spells of levels 1 to 4 in the Realms
+    // games, so its slots show the whole of Wisdom's bonus.
+    const auto plain = spell_slots(ClassSlot::cleric, 12, 12, 9, pool);
+    for (int wisdom = 3; wisdom <= 18; ++wisdom)
+    {
+        const auto slots = spell_slots(ClassSlot::cleric, 12, wisdom, 9, pool);
+        const auto bonus = wisdom_bonus_spells(wisdom);
+        for (std::size_t level = 0; level < bonus.size(); ++level)
+        {
+            check(slots[level] - plain[level] == bonus[level],
+                  "The game's slots for Wisdom " + std::to_string(wisdom) +
+                      " match the bonus spells at level " + std::to_string(level + 1));
+        }
+    }
+}
+
 opengold::rules::CharacterDraft draft(std::string race, std::string profession,
                                       std::string alignment)
 {
@@ -1047,9 +1258,204 @@ void creation_behind_the_rules_interface()
             rules->roll_in_place(forbidden, random);
         });
 }
+
+// The originals gave a female a lower Strength limit than a male (a human's
+// 18/50 against 18/00). OpenGoldBox gives every gender the male limits, in
+// every D&D game.
+void every_gender_has_the_same_limits()
+{
+    using opengold::GoldBoxGame;
+    static constexpr std::array<Race, 7> krynn_races{Race::silvanesti_elf, Race::qualinesti_elf,
+                                              Race::krynn_half_elf, Race::mountain_dwarf,
+                                              Race::hill_dwarf,     Race::kender,
+                                              Race::krynn_human};
+    for (const auto game : {GoldBoxGame::pool_of_radiance, GoldBoxGame::curse_of_the_azure_bonds,
+                            GoldBoxGame::secret_of_the_silver_blades,
+                            GoldBoxGame::gateway_to_the_savage_frontier,
+                            GoldBoxGame::pools_of_darkness,
+                            GoldBoxGame::treasures_of_the_savage_frontier,
+                            GoldBoxGame::unlimited_adventures, GoldBoxGame::champions_of_krynn,
+                            GoldBoxGame::death_knights_of_krynn, GoldBoxGame::dark_queen_of_krynn})
+    {
+        const auto game_name = " in game " + std::to_string(static_cast<unsigned>(game));
+        const std::span<const Race> races =
+            opengold::krynn_game(game) ? std::span<const Race>(krynn_races) : every_race;
+        for (const auto race : races)
+        {
+            const auto male = ability_limits(race, Gender::male, game);
+            for (const auto gender : {Gender::female, Gender::nonbinary})
+            {
+                const auto limits = ability_limits(race, gender, game);
+                check(limits.minimum == male.minimum && limits.maximum == male.maximum &&
+                          limits.exceptional_strength_maximum == male.exceptional_strength_maximum,
+                      "Every gender has a male's ability limits" + game_name);
+            }
+        }
+    }
+    const auto human = ability_limits(Race::human, Gender::female, GoldBoxGame::pool_of_radiance);
+    const auto krynn_human =
+        ability_limits(Race::krynn_human, Gender::female, GoldBoxGame::champions_of_krynn);
+    check(human.exceptional_strength_maximum == 100 &&
+              krynn_human.exceptional_strength_maximum == 100,
+          "A female human may reach 18/00, in the Realms and on Krynn");
+    const auto base = ability_limits(Race::half_orc, Gender::female);
+    check(base.maximum[Ability::strength] == 18 && base.exceptional_strength_maximum == 100,
+          "Without a game, a female half-orc may reach 18/00");
+
+    RolledCharacter rolled;
+    rolled.strength_percentile = 90;
+    for (const auto gender : {Gender::male, Gender::female, Gender::nonbinary})
+    {
+        check(exceptional_strength(Race::half_orc, gender, Profession::fighter, rolled, 18) == 90,
+              "A half-orc fighter of any gender keeps a rolled 18/90");
+    }
+}
+
+// AD&D's rule, which OpenGoldBox follows in place of the originals' limits by
+// race: every race's fighters reach Strength 18/00 but a halfling's and, on
+// Krynn, a kender's.
+void every_fighter_but_a_halfling_reaches_full_exceptional_strength()
+{
+    using opengold::GoldBoxGame;
+    constexpr int full = 100;
+    RolledCharacter rolled;
+    rolled.strength_percentile = full;
+    for (const auto game : {GoldBoxGame::pool_of_radiance, GoldBoxGame::curse_of_the_azure_bonds,
+                            GoldBoxGame::secret_of_the_silver_blades,
+                            GoldBoxGame::gateway_to_the_savage_frontier,
+                            GoldBoxGame::pools_of_darkness,
+                            GoldBoxGame::treasures_of_the_savage_frontier,
+                            GoldBoxGame::unlimited_adventures})
+    {
+        const auto game_name = " in game " + std::to_string(static_cast<unsigned>(game));
+        for (const auto race : {Race::dwarf, Race::elf, Race::gnome, Race::half_elf,
+                                Race::half_orc, Race::human})
+        {
+            const auto limits = ability_limits(race, Gender::male, game);
+            check(limits.maximum[Ability::strength] == 18 &&
+                      limits.exceptional_strength_maximum == full,
+                  "Every race but the halfling may reach 18/00" + game_name);
+            check(exceptional_strength(race, Gender::female, Profession::fighter, rolled, 18,
+                                       game) == full,
+                  "Its fighter keeps a rolled 18/00" + game_name);
+        }
+        const auto halfling = ability_limits(Race::halfling, Gender::male, game);
+        check(halfling.maximum[Ability::strength] == 17 &&
+                  halfling.exceptional_strength_maximum == 0,
+              "A halfling stops at Strength 17" + game_name);
+        check(exceptional_strength(Race::halfling, Gender::male, Profession::fighter, rolled, 17,
+                                   game) == 0 &&
+                  exceptional_strength(Race::halfling, Gender::male, Profession::fighter, rolled,
+                                       18, game) == 0,
+              "A halfling fighter has no exceptional Strength" + game_name);
+        for (const auto &[race, profession] :
+             {std::pair{Race::dwarf, Profession::fighter_thief},
+              std::pair{Race::elf, Profession::fighter_magic_user},
+              std::pair{Race::half_elf, Profession::cleric_fighter_magic_user},
+              std::pair{Race::gnome, Profession::fighter_thief},
+              std::pair{Race::half_orc, Profession::cleric_fighter}})
+        {
+            check(exceptional_strength(race, Gender::male, profession, rolled, 18, game) == full,
+                  "A multi-class fighter keeps a rolled 18/00" + game_name);
+        }
+        check(exceptional_strength(Race::dwarf, Gender::male, Profession::thief, rolled, 18,
+                                   game) == 0,
+              "A class without a fighter's training still rolls none" + game_name);
+    }
+    for (const auto game : {GoldBoxGame::champions_of_krynn, GoldBoxGame::death_knights_of_krynn,
+                            GoldBoxGame::dark_queen_of_krynn})
+    {
+        const auto game_name = " in game " + std::to_string(static_cast<unsigned>(game));
+        for (const auto race : {Race::silvanesti_elf, Race::qualinesti_elf, Race::krynn_half_elf,
+                                Race::mountain_dwarf, Race::hill_dwarf, Race::krynn_human})
+        {
+            const auto limits = ability_limits(race, Gender::male, game);
+            check(limits.maximum[Ability::strength] == 18 &&
+                      limits.exceptional_strength_maximum == full,
+                  "Every Krynn race but the kender may reach 18/00" + game_name);
+            check(exceptional_strength(race, Gender::male, Profession::fighter, rolled, 18,
+                                       game) == full,
+                  "Its fighter keeps a rolled 18/00" + game_name);
+        }
+        const auto kender = ability_limits(Race::kender, Gender::male, game);
+        check(kender.maximum[Ability::strength] == 16 && kender.exceptional_strength_maximum == 0,
+              "A kender stops at Strength 16" + game_name);
+        check(exceptional_strength(Race::kender, Gender::male, Profession::fighter, rolled, 18,
+                                   game) == 0,
+              "A kender fighter has no exceptional Strength" + game_name);
+        check(exceptional_strength(Race::qualinesti_elf, Gender::male,
+                                   Profession::fighter_magic_user, rolled, 18, game) == full,
+              "A Krynn multi-class fighter keeps a rolled 18/00" + game_name);
+    }
+}
+
+// Creation offers a third gender under the original D&D rules, whose
+// character shows as Nonbinary, but not in the Buck Rogers games.
+void nonbinary_creation()
+{
+    using opengold::GoldBoxGame;
+    using opengold::rules::CreationField;
+    for (const auto game : {GoldBoxGame::pool_of_radiance, GoldBoxGame::champions_of_krynn,
+                            GoldBoxGame::dark_queen_of_krynn, GoldBoxGame::unlimited_adventures})
+    {
+        const auto genders = character_rules(default_aging, game)->choices(CreationField::gender);
+        check(genders.size() == 3 && genders[2].id == "nonbinary" &&
+                  genders[2].label == "Nonbinary" &&
+                  std::ranges::all_of(genders,
+                                      [](const auto &gender)
+                                      {
+                                          return gender.description ==
+                                                 "Gender has no effect on ability scores.";
+                                      }),
+              "The original D&D rules offer a non-binary gender in game " +
+                  std::to_string(static_cast<unsigned>(game)));
+    }
+    for (const auto game : {GoldBoxGame::countdown_to_doomsday, GoldBoxGame::matrix_cubed})
+    {
+        const auto rules = character_rules(default_aging, game);
+        const auto genders = rules->choices(CreationField::gender);
+        check(genders.size() == 2 && std::ranges::none_of(genders,
+                                                          [](const auto &gender)
+                                                          {
+                                                              return gender.id == "nonbinary";
+                                                          }),
+              "The Buck Rogers games keep their two genders");
+        check(!rules->allows({}, CreationField::gender, "nonbinary"),
+              "The Buck Rogers games refuse a non-binary character");
+    }
+
+    const auto rules = character_rules();
+    auto fighter = draft("human", "fighter", "neutral");
+    check(rules->allows(fighter, CreationField::gender, "nonbinary"),
+          "The original rules accept a non-binary character");
+    fighter.gender = "nonbinary";
+    RandomState random{3};
+    rules->roll_in_place(fighter, random);
+    check(rules->evaluate(fighter, opengold::rules::NameRequirement::required).gender ==
+              "Nonbinary",
+          "A non-binary character's sheet shows Nonbinary");
+}
+
+// The gender byte OpenGoldBox writes into the original's records for its
+// scripts, and the possessive its texts print.
+void gender_in_the_original_records()
+{
+    check(static_cast<unsigned>(gender_from_id("male")) == 0 &&
+              static_cast<unsigned>(gender_from_id("female")) == 1 &&
+              static_cast<unsigned>(gender_from_id("nonbinary")) == 2,
+          "The records hold 0 for male, 1 for female and 2 for non-binary");
+    check(gender_from_label("Male") == Gender::male &&
+              gender_from_label("Female") == Gender::female &&
+              gender_from_label("Nonbinary") == Gender::nonbinary,
+          "A sheet's gender names its gender");
+    check(possessive_pronoun(Gender::male) == "HIS" &&
+              possessive_pronoun(Gender::female) == "HER" &&
+              possessive_pronoun(Gender::nonbinary) == "THEIR",
+          "The original's texts say THEIR for a non-binary character");
+}
 } // namespace
 
-// Combat's tables (docs/ORIGINAL-RULES.md, plan step 4), from the original's.
+// Combat's tables (docs/CAMPAIGN-GUIDE.md, plan step 4), from the original's.
 void combat_tables()
 {
     check(strength_scale(17, 0) == 17 && strength_scale(18, 0) == 18 &&
@@ -1101,7 +1507,7 @@ void every_game_has_a_rule_set()
     {
         const auto &rules = rule_set(game);
         check(rules.professions_for && rules.ability_limits && rules.class_minimums &&
-                  rules.starting_items && rules.starting_age && rules.thac0 &&
+                  rules.starting_items && rules.starting_age_dice && rules.thac0 &&
                   rules.saving_throws && rules.experience_for_level && rules.known_spells &&
                   rules.racial_level_limit && rules.spell_slots && rules.caster_slots,
               std::string(opengold::game_title(game)) + " has a whole rule set");
@@ -1203,10 +1609,172 @@ void readied_items_change_scores()
           "Secret's ring doubles fifth-level slots, Death Knights' none");
 }
 
+// What a sheet shows of the module's numbers (rules::SheetDisplayRules), for
+// issue 862's illustrated elf fighter / magic-user / thief of levels 4 / 4 / 5
+// in Pool of Radiance, with nothing readied.
+void the_sheet_display_reads_the_engines_numbers()
+{
+    using opengold::rules::AdvancementState;
+    using opengold::rules::SavingThrow;
+    const auto module = rules_module();
+    const auto *display = module->sheet_display();
+    check(display != nullptr, "The original rules explain a sheet's numbers");
+    const opengold::test::ForwardingModule wrapped(rules_module());
+    check(wrapped.sheet_display() != nullptr, "A wrapped module still explains them");
+
+    opengold::rules::CharacterSheet sheet;
+    sheet.identity = identity(pool);
+    sheet.name = "Mira";
+    sheet.gender = "Female";
+    sheet.hit_points = 24;
+    sheet.base = sheet.scores = {16, 18, 14, 17, 12, 16};
+    sheet.original = opengold::rules::CharacterSheet::Original{};
+    auto &numbers = *sheet.original;
+    numbers.race = static_cast<int>(Race::elf);
+    numbers.profession = static_cast<int>(Profession::fighter_magic_user_thief);
+    numbers.class_levels = {0, 0, 4, 0, 0, 4, 5, 0};
+    numbers.thac0 = thac0(numbers.class_levels, pool);
+    numbers.saving_throws = saving_throws(numbers.class_levels, pool);
+    numbers.thief_skills = thief_skills(Race::elf, 5, 18, pool);
+    numbers.magic_user_slots = spell_slots(ClassSlot::magic_user, 4, 12, 17, pool);
+    numbers.age = 180;
+
+    const auto rows = display->advancement(sheet, 11'250);
+    check(rows.size() == 3 && rows[0].class_id == "fighter" && rows[0].level == 4 &&
+              rows[0].next_level_experience == 18'001U && rows[0].experience_needed == 6'751U &&
+              rows[1].class_id == "magic_user" && rows[1].level == 4 &&
+              rows[1].next_level_experience == 22'501U && rows[1].experience_needed == 11'251U &&
+              rows[2].class_id == "thief" && rows[2].level == 5 &&
+              rows[2].next_level_experience == 20'001U && rows[2].experience_needed == 8'751U,
+          "At 11,250 the fighter, magic-user and thief need 6,751, 11,251 and 8,751");
+    for (const auto &row : rows)
+    {
+        check(row.state == AdvancementState::needs_experience, "None of the three is ready");
+    }
+    check(display->advancement(sheet, 18'001)[0].state == AdvancementState::ready &&
+              display->advancement(sheet, 18'001)[0].experience_needed == 0U &&
+              module->classes_to_train(sheet, 18'001) == std::vector<std::string>{"fighter"},
+          "At 18,001 the fighter is ready, as a hall finds it");
+    // An elf fighter of Strength 16 stops at level 5 (racial_level_limit).
+    numbers.class_levels[2] = 5;
+    check(display->advancement(sheet, 1'000'000)[0].state == AdvancementState::race_limit &&
+              !display->advancement(sheet, 1'000'000)[0].next_level_experience,
+          "At its race's limit the fighter gains no more");
+    numbers.class_levels[2] = 4;
+    check(class_level_cap(ClassSlot::fighter, opengold::GoldBoxGame::gateway_to_the_savage_frontier) == 8 &&
+              !class_level_cap(ClassSlot::fighter, pool),
+          "Gateway caps a fighter at 8; Pool of Radiance has no cap of its own");
+
+    // The stored order is paralysis, petrification, wand, breath, spell; the
+    // sheet lists the wand before petrification.
+    numbers.saving_throws = {11, 12, 13, 14, 15};
+    const auto saves = display->saving_throws(sheet, {}, {});
+    const std::array expected{std::pair{SavingThrow::paralysis_poison_death, 11},
+                              std::pair{SavingThrow::rod_staff_wand, 13},
+                              std::pair{SavingThrow::petrification_polymorph, 12},
+                              std::pair{SavingThrow::breath_weapon, 14},
+                              std::pair{SavingThrow::spell, 15}};
+    for (std::size_t at = 0; at < saves.size(); ++at)
+    {
+        check(saves[at].kind == expected[at].first && saves[at].base == expected[at].second &&
+                  saves[at].roll_bonus == 0 && saves[at].target == expected[at].second,
+              "Each save is matched by its meaning");
+    }
+    auto wise = sheet;
+    wise.base[Ability::wisdom] = wise.scores[Ability::wisdom] = 18;
+    const auto wise_saves = display->saving_throws(wise, {}, {});
+    for (std::size_t at = 0; at < saves.size(); ++at)
+    {
+        check(wise_saves[at].target == saves[at].target &&
+                  wise_saves[at].roll_bonus == saves[at].roll_bonus,
+              "Wisdom alone changes no saving throw");
+    }
+
+    const auto parts = display->armor_class_parts(sheet, {});
+    check(parts.armor == 10 && parts.dexterity == -4 && parts.armor_class == 6 &&
+              !parts.armor_item && !parts.shield_item &&
+              parts.armor_class == module->character_profile(sheet, {}).armor_class,
+          "Unarmored, Dexterity 18 makes Armor Class 6, the profile's");
+    const auto attack = display->attack_display(sheet, {});
+    check(attack.base_thac0 == 17 && attack.thac0 == 17 && attack.hit_bonuses.empty() &&
+              !attack.weapon && attack.attacks_per_two_rounds == 2 &&
+              attack.small_medium.count == 1 && attack.small_medium.sides == 2 &&
+              attack.small_medium.modifier == 1 && attack.damage_bonus == 1 && !attack.range,
+          "Bare-handed it strikes once a round at THAC0 17 for 1d2 + 1");
+    // With two +1 bonuses the THAC0 is 15: 5 against AC 10, 15 against AC 0,
+    // and 20 from AC -5 down, since a natural 20 always hits.
+    check(minimum_attack_roll(15, 10, 0) == 5 && minimum_attack_roll(15, 0, 0) == 15 &&
+              minimum_attack_roll(15, -5, 0) == 20 && minimum_attack_roll(15, -10, 0) == 20 &&
+              attack_hits(20, 15, -10, 0) && !attack_hits(19, 15, -10, 0),
+          "THAC0 15 needs 5, 15 and 20 against AC 10, 0 and -10");
+    check(display->movement(sheet, {}, {}) == 12, "Unburdened it moves 12");
+    const auto skills = display->thief_skills(sheet, {});
+    check(skills && *skills == numbers.thief_skills && (*skills)[0] == 65 && (*skills)[7] == 25,
+          "A thief's chances are the sheet's as worn");
+    const std::vector<std::string> memorized{"magic_user:magic_missile", "magic_user:sleep",
+                                             "magic_user:magic_missile#2"};
+    const auto lists = display->spell_lists(sheet, {}, memorized);
+    check(lists.size() == 1 && lists[0].class_id == "magic_user" && lists[0].levels.size() == 2 &&
+              lists[0].levels[0].used == 3 && lists[0].levels[0].capacity == 3 &&
+              lists[0].levels[0].spells.size() == 2 && lists[0].levels[0].spells[0].copies == 2 &&
+              lists[0].levels[1].level == 2 && lists[0].levels[1].used == 0 &&
+              lists[0].levels[1].capacity == 2 && lists[0].levels[1].spells.empty(),
+          "Memorized spells group by level with copies; an empty level keeps its slots, and the "
+          "third level, which it cannot cast, is left out");
+    numbers.class_levels = {0, 0, 4, 0, 0, 0, 0, 0};
+    numbers.magic_user_slots = {};
+    numbers.thief_skills = {};
+    check(display->spell_lists(sheet, {}, {}).empty() && !display->thief_skills(sheet, {}),
+          "A fighter has no spell list and no thief skills");
+}
+
+// The owner's rule (CAMPAIGN-GUIDE, the Strength spell): every fighter type,
+// a fighter, paladin, ranger or Krynn knight, alone or in a multi-class,
+// rolls the Strength spell's d8 and goes on into exceptional Strength, in
+// every game.
+void the_strength_spell_favours_every_fighter_type()
+{
+    const auto die_and_reach = [](ClassSlot slot, opengold::GoldBoxGame game)
+    {
+        ClassLevels levels{};
+        level_in(levels, slot) = 3;
+        return std::pair{strength_spell_die(levels, game),
+                         strengthened(17, 0, levels, game, 3).second};
+    };
+    for (const auto game : {opengold::GoldBoxGame::pool_of_radiance, opengold::GoldBoxGame::curse_of_the_azure_bonds,
+                            opengold::GoldBoxGame::secret_of_the_silver_blades,
+                            opengold::GoldBoxGame::champions_of_krynn})
+    {
+        for (const auto slot : {ClassSlot::fighter, ClassSlot::paladin, ClassSlot::ranger})
+        {
+            check(die_and_reach(slot, game) == std::pair{8, 20},
+                  "Every fighter type rolls the Strength spell's d8 into exceptional Strength");
+        }
+    }
+    for (const auto game : {opengold::GoldBoxGame::champions_of_krynn, opengold::GoldBoxGame::death_knights_of_krynn,
+                            opengold::GoldBoxGame::dark_queen_of_krynn})
+    {
+        check(die_and_reach(ClassSlot::monk, game) == std::pair{8, 20},
+              "A Krynn knight rolls the Strength spell's d8 into exceptional Strength");
+    }
+    ClassLevels fighter_mage{};
+    level_in(fighter_mage, ClassSlot::fighter) = 2;
+    level_in(fighter_mage, ClassSlot::magic_user) = 2;
+    check(strength_spell_die(fighter_mage, opengold::GoldBoxGame::pool_of_radiance) == 8,
+          "A multi-class fighter rolls the d8");
+    check(die_and_reach(ClassSlot::magic_user, opengold::GoldBoxGame::dark_queen_of_krynn) ==
+              std::pair{4, 0},
+          "A magic-user rolls a d4 and stops at 18");
+    check(die_and_reach(ClassSlot::thief, opengold::GoldBoxGame::pool_of_radiance) == std::pair{6, 0},
+          "A thief rolls a d6 and stops at 18");
+}
+
 int main()
 {
     try
     {
+        the_sheet_display_reads_the_engines_numbers();
+        the_strength_spell_favours_every_fighter_type();
         readied_items_change_scores();
         forwarding_preserves_krynn_equipment_rules();
         every_offered_profession_fits_its_race();
@@ -1226,7 +1794,13 @@ int main()
         spell_lookup_preserves_original_order();
         dexterity_bonuses();
         constitution_and_age();
+        constitution_adjustments_by_class();
+        classic_ability_tables();
         creation_behind_the_rules_interface();
+        every_gender_has_the_same_limits();
+        every_fighter_but_a_halfling_reaches_full_exceptional_strength();
+        nonbinary_creation();
+        gender_in_the_original_records();
         curse_tables_and_creation();
         combat_tables();
         every_game_has_a_rule_set();

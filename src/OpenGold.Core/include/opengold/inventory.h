@@ -52,6 +52,7 @@ class Inventory
     // Each addition creates a separate stack with an inventory-local ID.
     // References from items()/find() must be reacquired after mutation.
     std::uint64_t add(NewItem item);
+    std::uint64_t add_after(std::uint64_t previous, NewItem item);
     void remove(std::uint64_t id, std::uint32_t quantity = 1);
     // An item that becomes known under a new name, such as an identified sword.
     void rename(std::uint64_t id, std::string name);
@@ -59,6 +60,8 @@ class Inventory
     void redefine(std::uint64_t id, std::string definition_id);
     // A new count for an item, such as a recharged wand's charges.
     void set_quantity(std::uint64_t id, std::uint32_t quantity);
+    // A linked scroll promoted to an independent item keeps the bundle's row and ID.
+    void replace(std::uint64_t id, NewItem item);
 
   private:
     template <bool Reading> friend struct opengold::SaveCodec;

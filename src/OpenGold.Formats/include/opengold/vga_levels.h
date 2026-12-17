@@ -4,7 +4,7 @@
 
 // The VGA's colour levels, 0 to 63 a channel, and the 8-bit values the game
 // draws them with. Every decoder widens and narrows through these two so one
-// level is one colour whichever game's picture it comes from (docs/TECH.md,
+// level is one colour whichever game's picture it comes from (docs/PROJECT-REFERENCE.md,
 // "VGA colour levels").
 namespace opengold::format
 {

@@ -445,7 +445,7 @@ std::optional<SoundSample> decode_later_sound_sample(unsigned id,
     {
         return std::nullopt;
     }
-    // Fixed (docs/DEVIATIONS.md): the original played an Amiga sound file
+    // Fixed (docs/PROJECT-REFERENCE.md): the original played an Amiga sound file
     // whole at 9000 a second, its header heard as a click.
     if (has_flipped_text(record, 0, "FORM") && has_flipped_text(record, 8, "8SVX"))
     {

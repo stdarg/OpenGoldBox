@@ -1,0 +1,700 @@
+#include "installed_games.h"
+#include "opengold/campaign_save.h"
+#include "opengold/campaign_session.h"
+#include "opengold/character_creator.h"
+#include "opengold/dice.h"
+#include "opengold/ecl_address.h"
+#include "opengold/original.h"
+#include "opengold/vault_service.h"
+#include "opengold/original_content.h"
+#include "original_creation_support.h"
+#include "repository_data.h"
+#include "test_support.h"
+#include "tour_access.h"
+
+#include <fstream>
+#include <iostream>
+
+namespace
+{
+using namespace opengold;
+using test::check;
+
+std::shared_ptr<const por::EclProgram> service_script(GoldBoxGame game, bool temple)
+{
+    const auto memory = por::ecl_memory(game);
+    const auto target = memory.origin + 21;
+    const auto flag =
+        por::game_address(temple ? por::ecl_temple_service : por::ecl_shop_service, game).location;
+    std::vector<std::uint8_t> bytes(memory.record_header_size, 0);
+    for (int n = 0; n < 5; ++n)
+        bytes.insert(bytes.end(), {1, 1, static_cast<std::uint8_t>(target),
+                                   static_cast<std::uint8_t>(target >> 8)});
+    // SAVE 1 into the native service flag, COMBAT without monsters, END.
+    bytes.insert(bytes.end(), {0, 9, 0, 1, 1, static_cast<std::uint8_t>(flag),
+                               static_cast<std::uint8_t>(flag >> 8), 36, 0});
+    return std::make_shared<por::EclProgram>(
+        por::EclProgram::decode(bytes, "shop or temple", game));
+}
+
+void settle(por::RolfTourSession &site)
+{
+    for (unsigned n = 0; n < 100 && site.snapshot().phase == por::TourPhase::running; ++n)
+        site.advance(.5);
+}
+
+void choose(por::RolfTourSession &site, std::string label)
+{
+    const auto &choices = site.snapshot().choices;
+    const auto item = std::ranges::find(choices, label);
+    check(item != choices.end(), "The menu offers " + label + ": " + site.snapshot().dialogue);
+    check(site.choose(site.snapshot().continue_ticket,
+                      static_cast<std::size_t>(item - choices.begin())),
+          "The party chooses " + label);
+}
+
+void a_readied_bag_holds_pools_packed_gear()
+{
+    constexpr auto game = GoldBoxGame::pool_of_radiance;
+    const auto folder = test::installed_game_folder(game);
+    if (folder.empty())
+    {
+        return;
+    }
+    auto world = load_campaign(folder, game, {&repository_encounters()});
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::default_aging, game);
+    auto party = std::make_shared<CampaignParty>(
+        original::rules_module(load_original_content(folder, game)), creation);
+    CharacterCreator creator(creation, 25);
+    creator.select(rules::CreationField::race, "human");
+    creator.select(rules::CreationField::character_class, "fighter");
+    creator.name("Carrier");
+    test::walk_original_creation(creator);
+    auto draft = creator.create_character().creation_data();
+    auto scores = creator.sheet().scores;
+    scores[rules::Ability::strength] = 10;
+    creation->set_rolled_scores(draft, scores);
+    const auto id = party->add_pc(Character(*creation, draft, {}));
+    world.campaign_party(party);
+    party->add_coins(Coin::gold, 5);
+    // Pool gdconsts.pas template 18, the Bag of Holding.
+    por::Equipment bag;
+    bag.stored.type = 73;
+    bag.stored.name_components = {186, 167, 73};
+    bag.stored.value = 25000;
+    bag.stored.weight = 150;
+    bag.base = world.resources()->item_templates.at(bag.stored.type);
+    bag.stored.write_item_fields();
+    party->take_item(id, bag);
+    const auto bag_id = party->member(id).character.inventory().items().back().id;
+    const auto item = [&](unsigned weight)
+    {
+        auto result = bag;
+        result.stored.name_components[0] = 0;
+        result.stored.weight = static_cast<std::uint16_t>(weight);
+        result.stored.write_item_fields();
+        return result;
+    };
+    party->take_item(id, item(1300));
+    const auto packed = party->checkpoint();
+    check(party->carrying_capacity(id) == 150 && party->carried_weight(id) == 14500,
+          "Strength 10 carries 1,500 native weight units");
+    test::rejects(
+        [&]
+        {
+            party->purchase(id, item(100), 5);
+        });
+    check(party->purse_gold() == 5 && party->member(id).character.inventory().items().size() == 2,
+          "An unaffordable load takes no payment and creates no record");
+    test::TourAccess::offer_loot(world, {.items = {item(100)}, .reward_id = "holding:reward"});
+    check(!world.take_treasure(world.snapshot().continue_ticket, 0) &&
+              world.treasure_pile().size() == 1,
+          "The overweight item remains on the ground");
+    (void)party->equip(id, bag_id);
+    check(party->carried_weight(id) == 1500 &&
+              world.take_treasure(world.snapshot().continue_ticket, 0) &&
+              world.treasure_pile().empty(),
+          "Readying the bag permits the same original loot and keeps the readied-weight floor");
+    party->purchase(id, item(100), 5);
+    check(party->purse_gold() == 0, "The same weight can also be bought while the bag is readied");
+    party->restore(packed);
+    (void)party->equip(id, bag_id);
+    test::rejects(
+        [&]
+        {
+            party->take_item(id, item(1351));
+        });
+    party->take_item(id, item(1350));
+    // Each addition fits at the time it is taken, until the 5,000-unit allowance fills.
+    for (unsigned n = 0; n < 3; ++n)
+    {
+        party->take_item(id, item(1000));
+    }
+    check(party->carried_weight(id) == 8000,
+          "The bag discounts at most 5,000 units of packed gear");
+}
+
+void acquisitions_respect_the_native_record_cap(GoldBoxGame game, por::RolfTourSession &world,
+                                                const std::shared_ptr<CampaignParty> &owner,
+                                                MemberId id)
+{
+    auto &party = *owner;
+    const auto snapshot = party.checkpoint();
+    por::Equipment item;
+    item.stored.type = 36;
+    item.stored.name_components[2] = 36;
+    item.stored.value = 1;
+    item.stored.weight = 1;
+    item.base = world.resources()->item_templates.at(36);
+    item.stored.write_item_fields();
+    auto arrows = item;
+    arrows.stored.name_components[2] = 22;
+    arrows.stored.stack_size = 10;
+    arrows.stored.write_item_fields();
+    world.campaign_party(owner);
+    party.set_wealth({0, 0, 0, 100, 100, 0, 0});
+    for (unsigned i = 0; i < 14; ++i)
+        party.take_item(id, item);
+    party.take_item(id, arrows);
+    test::TourAccess::offer_shop_stock(world, {item});
+    check(world.buy(world.snapshot().continue_ticket, 0), "The shop supplies the sixteenth record");
+    const auto full = party.checkpoint();
+    const auto items = [&]
+    {
+        return party.member(id).character.inventory().items();
+    };
+    check(items().size() == 16 && !world.buy(world.snapshot().continue_ticket, 0) &&
+              party.state().wealth == full.wealth && items().size() == 16,
+          std::string(game_title(game)) +
+              " rejects a seventeenth separate shop record without charging");
+    test::TourAccess::offer_loot(world, {.items = {item}, .reward_id = "pack:ordinary"});
+    check(!world.take_treasure(world.snapshot().continue_ticket, 0) &&
+              world.treasure_pile().size() == 1,
+          "Full-pack rejection leaves the original item in the treasure pile");
+    party.drop(id, items().front().id);
+    check(world.take_treasure(world.snapshot().continue_ticket, 0) && world.treasure_pile().empty(),
+          "After releasing a slot the same treasure can be collected");
+    party.restore(full);
+    const bool joins = game == GoldBoxGame::pools_of_darkness ||
+                       game == GoldBoxGame::treasures_of_the_savage_frontier ||
+                       game == GoldBoxGame::death_knights_of_krynn ||
+                       game == GoldBoxGame::dark_queen_of_krynn;
+    test::TourAccess::offer_shop_stock(world, {arrows});
+    check(world.buy(world.snapshot().continue_ticket, 0) == joins && items().size() == 16,
+          "Only the later games join an incoming compatible shop stack in a full pack");
+    if (joins)
+    {
+        check(items().back().quantity == 20 &&
+                  party.member(id).item_sources.at(items().back().id).stored.stack_size == 20,
+              "Native and campaign quantities both contain the merged shop record");
+        arrows.stored.stack_size = 250;
+        arrows.stored.write_item_fields();
+        test::TourAccess::offer_loot(world, {.items = {arrows}, .reward_id = "pack:overflow"});
+        check(world.take_treasure(world.snapshot().continue_ticket, 0) && items().size() == 17 &&
+                  items()[15].quantity + items()[16].quantity == 270 &&
+                  (items()[15].quantity == 255 || items()[16].quantity == 255),
+              "The native duplicate exception at sixteen keeps both records of a 255 overflow");
+        const auto saved = encode_campaign(party, nullptr, "full pack", game);
+        party.restore(decode_campaign(saved, *party.character_rules(), party.rule_module(),
+                                      "full pack", nullptr)
+                          .party);
+        check(items().size() == 17, "A legitimately oversized pack survives loading");
+    }
+    else
+    {
+        check(party.state().wealth == full.wealth, "Earlier shop retains the full pack's money");
+    }
+    party.restore(snapshot);
+}
+
+void split_join_and_trade_native_items(GoldBoxGame game, por::RolfTourSession &world,
+                                       CampaignParty &party, MemberId first)
+{
+    const auto initial = party.checkpoint();
+    const auto &creation = *party.character_rules();
+    const auto recipient = party.add_pc(party.member(first).character);
+    auto gear = [&](unsigned count)
+    {
+        por::Equipment item;
+        item.stored.type = 36;
+        item.stored.name_components[2] = 36;
+        item.stored.weight = 1;
+        item.stored.value = 1;
+        item.stored.stack_size = static_cast<std::uint8_t>(count);
+        item.base = world.resources()->item_templates.at(36);
+        item.stored.write_item_fields();
+        return item;
+    };
+    for (unsigned count : {5U, 42U})
+    {
+        const auto before = party.checkpoint();
+        party.take_item(first, gear(count));
+        const auto stack = party.member(first).character.inventory().items().back().id;
+        (void)party.equip(first, stack);
+        party.take_item(first, gear(0)); // An unrelated pack entry after the split stack.
+        const auto half = party.halve_item(first, stack);
+        const auto entries = party.member(first).character.inventory().items();
+        check(entries[0].id == stack && entries[0].quantity == count - count / 2 &&
+                  entries[1].id == half && entries[1].quantity == count / 2 &&
+                  party.member(first).equipped == std::vector<std::uint64_t>{stack} &&
+                  party.member(first).item_sources.at(half).stored.readied_raw == 0,
+              "Halve leaves the original readied and places its new half immediately after it");
+        test::rejects(
+            [&]
+            {
+                party.trade_item(first, stack, recipient);
+            });
+        test::rejects(
+            [&]
+            {
+                party.trade_item(first, half, first);
+            });
+        party.trade_item(first, half, recipient);
+        check(!party.member(first).character.inventory().find(half) &&
+                  party.member(recipient).character.inventory().items().back().quantity ==
+                      count / 2,
+              "A companion receives exactly the selected half");
+        const auto saved = encode_campaign(party, nullptr, "pack trade", game);
+        party.restore(
+            decode_campaign(saved, creation, party.rule_module(), "pack trade", nullptr).party);
+        const auto moved = party.member(recipient).character.inventory().items().back().id;
+        party.trade_item(recipient, moved, first);
+        party.join_like_items(first, stack);
+        check(party.member(first).item_sources.at(stack).stored.stack_size == count &&
+                  party.member(first).character.inventory().find(stack)->get().quantity == count,
+              "Joining the returned half restores its selected native record");
+        party.restore(before);
+    }
+    party.take_item(first, gear(1));
+    auto item = party.member(first).character.inventory().items().back().id;
+    test::rejects(
+        [&]
+        {
+            party.halve_item(first, item);
+        });
+    auto charged = gear(0);
+    charged.stored.effect_codes = {7, 3, 0};
+    charged.stored.hidden_name_words = 3;
+    charged.stored.cursed_raw =
+        1; // Packed cursed gear may be traded under the DOS availability check.
+    charged.stored.write_item_fields();
+    party.take_item(first, charged);
+    item = party.member(first).character.inventory().items().back().id;
+    for (unsigned n = 0; n < 16; ++n)
+        party.take_item(recipient, gear(0));
+    const auto before = encode_campaign(party, nullptr, "rejected trade", game);
+    test::rejects(
+        [&]
+        {
+            party.trade_item(first, item, recipient);
+        });
+    check(before == encode_campaign(party, nullptr, "rejected trade", game),
+          "A rejected trade cannot change either inventory or its serial numbers");
+    party.drop(recipient, party.member(recipient).character.inventory().items().back().id);
+    party.trade_item(first, item, recipient);
+    const auto kept = party.member(recipient).character.inventory().items().back().id;
+    check(party.member(recipient).item_sources.at(kept).stored.raw == charged.stored.raw,
+          "A traded native record keeps its charges, identification and packed curse");
+    const auto npc = party.recruit("test:native-trade", party.member(first).character, 90);
+    party.take_item(npc, gear(5));
+    const auto theirs = party.member(npc).character.inventory().items().back().id;
+    test::rejects(
+        [&]
+        {
+            party.trade_item(npc, theirs, first);
+        });
+    auto fallen = party.checkpoint();
+    auto &ally = *std::ranges::find(fallen.roster, npc, &PartyMember::id);
+    ally.vitals.hit_points = 0;
+    party.restore(std::move(fallen));
+    party.trade_item(npc, theirs, first);
+    while (party.member(first).character.inventory().items().size() < 16)
+        party.take_item(first, gear(0));
+    item = party.member(first).character.inventory().items()[1].id;
+    test::rejects(
+        [&]
+        {
+            party.halve_item(first, item);
+        });
+    party.restore(initial);
+}
+
+void linked_scrolls(GoldBoxGame game, por::RolfTourSession &world, CampaignParty &party,
+                    MemberId donor)
+{
+    const auto initial = party.checkpoint();
+    const auto recipient = party.add_pc(party.member(donor).character);
+    por::Equipment bundle;
+    bundle.base = world.resources()->item_templates.at(73);
+    bundle.stored.type = 73;
+    bundle.stored.stack_size = 3;
+    bundle.stored.weight = 3;
+    bundle.stored.value = 6;
+    bundle.stored.stored_name = "Bundle of 3 Scrolls";
+    for (unsigned n = 1; n <= 3; ++n)
+    {
+        auto &child = bundle.bundle_scrolls.emplace_back();
+        child.stored.type = n == 2 ? 40 : 39;
+        child.stored.value = static_cast<std::uint16_t>(n);
+        child.stored.effect_codes = {static_cast<std::uint8_t>(n), 3, 0};
+        child.stored.stored_name = "Scroll " + std::to_string(n);
+        child.base = world.resources()->item_templates.at(child.stored.type);
+        child.stored.write_item_fields();
+    }
+    bundle.stored.write_item_fields();
+    party.take_item(donor, bundle, ItemAcquisition::native_import);
+    const auto original = party.member(donor).character.inventory().items().back().id;
+    const auto packed = party.checkpoint();
+    auto full = packed;
+    for (auto &member : full.roster)
+        if (member.id == recipient)
+        {
+            auto inventory = member.character.inventory();
+            for (unsigned n = 0; n < 16; ++n)
+            {
+                const auto id = inventory.add({"packed", "Packed", 1, -1});
+                (void)id;
+            }
+            member.character.replace_inventory(std::move(inventory));
+        }
+    party.restore(std::move(full));
+    test::rejects(
+        [&]
+        {
+            party.trade_item(donor, original, recipient);
+        });
+    check(party.member(donor).item_sources.at(original).bundle_scrolls.size() == 3,
+          "A rejected transfer leaves all linked scrolls in place");
+    party.restore(packed);
+    party.trade_item(donor, original, recipient);
+    check(!party.member(donor).item_sources.contains(original),
+          "The donor releases its complete scroll chain");
+    const auto save = encode_campaign(party, nullptr, "bundle", game);
+    party.restore(
+        decode_campaign(save, *party.character_rules(), party.rule_module(), "bundle", nullptr)
+            .party);
+    const auto received = party.member(recipient).character.inventory().items().back().id;
+    const auto &linked = party.member(recipient).item_sources.at(received).bundle_scrolls;
+    check(linked.size() == 3 && linked[0].stored.raw == bundle.bundle_scrolls[0].stored.raw &&
+              linked[1].stored.raw == bundle.bundle_scrolls[1].stored.raw &&
+              linked[2].stored.raw == bundle.bundle_scrolls[2].stored.raw,
+          "Trade and campaign reload preserve the three independent native records in order");
+    por::VaultContents vault;
+    vault.items.push_back(party.member(recipient).item_sources.at(received));
+    const auto restored_vault = por::decode_vault(por::encode_vault(vault));
+    check(restored_vault.items.front().bundle_scrolls[1].stored.raw == linked[1].stored.raw,
+          "A separate vault file preserves its linked scroll records");
+    const auto first = party.halve_item(recipient, received);
+    const auto &holder = party.member(recipient);
+    check(
+        holder.item_sources.at(first).stored.raw == bundle.bundle_scrolls[0].stored.raw &&
+            holder.item_sources.at(received).stored.value == 5 &&
+            holder.item_sources.at(received).stored.weight == 2 &&
+            holder.item_sources.at(received).bundle_scrolls.size() == 2,
+        "Halving three unbundles the first scroll and retains the other two at their combined value");
+    const auto second = party.halve_item(recipient, received);
+    check(
+        party.member(recipient).item_sources.at(second).stored.type == 40 &&
+            party.member(recipient).item_sources.at(received).stored.type == 39 &&
+            party.member(recipient).item_sources.at(received).bundle_scrolls.empty(),
+        "Halving two promotes both underlying scrolls and retains the selected inventory identity");
+    party.restore(initial);
+}
+
+void legacy_scroll_counts(por::RolfTourSession &world, CampaignParty &party, MemberId recipient)
+{
+    constexpr auto game = GoldBoxGame::secret_of_the_silver_blades;
+    const auto initial = party.checkpoint();
+    std::vector<std::uint64_t> ids;
+    for (unsigned type : {39, 40})
+    {
+        por::Equipment item;
+        item.base = world.resources()->item_templates.at(type);
+        check(item.base.worn_location == 10, "Secret stores both scroll types in slot ten");
+        item.stored.type = static_cast<std::uint8_t>(type);
+        item.stored.stored_name = "Scroll";
+        item.stored.effect_codes = {3, 2, 0};
+        item.stored.write_item_fields();
+        party.take_item(recipient, item);
+        ids.push_back(party.member(recipient).character.inventory().items().back().id);
+    }
+    auto historical = party.checkpoint();
+    for (auto &member : historical.roster)
+        if (member.id == recipient)
+        {
+            auto inventory = member.character.inventory();
+            for (const auto id : ids)
+                inventory.set_quantity(id, 3);
+            member.character.replace_inventory(std::move(inventory));
+        }
+    party.restore(std::move(historical));
+    const auto current = encode_campaign(party, nullptr, "scrolls", game);
+    for (unsigned version : {59, 60, 61, 62})
+    {
+        auto old = current;
+        old.replace(old.find(' ') + 1, 2, std::to_string(version));
+        const auto loaded =
+            decode_campaign(old, *party.character_rules(), party.rule_module(), "scrolls", nullptr);
+        const auto owner = std::ranges::find(loaded.party.roster, recipient, &PartyMember::id);
+        for (const auto id : ids)
+            check(
+                owner->character.inventory().find(id)->get().quantity == 1 &&
+                    owner->item_sources.at(id).stored.effect_codes[1] == 2,
+                "Earlier saves restore the physical scroll count without removing the second spell");
+    }
+    party.restore(initial);
+}
+
+void write_control_fixture(GoldBoxGame game, const std::filesystem::path &folder,
+                           const std::filesystem::path &fixture_folder, por::RolfTourSession &world,
+                           const std::shared_ptr<CampaignParty> &party, MemberId donor)
+{
+    por::Equipment stack;
+    stack.stored.type = 36;
+    stack.stored.stored_name = "Trade stack";
+    stack.stored.stack_size = 5;
+    stack.stored.weight = 1;
+    stack.stored.write_item_fields();
+    stack.base = world.resources()->item_templates.at(stack.stored.type);
+    party->take_item(donor, stack);
+    std::filesystem::create_directories(fixture_folder);
+    world.campaign_party(party);
+    if (game == GoldBoxGame::death_knights_of_krynn || game == GoldBoxGame::dark_queen_of_krynn)
+    {
+        // Use a native END in Gargath or Palanthas. The UI fixture requires
+        // free exploration, without a fight or a campaign award.
+        const unsigned script = game == GoldBoxGame::death_knights_of_krynn ? 36 : 4;
+        const auto &program = *world.resources()->programs.at(script);
+        const auto walk = por::walk_reachable(program);
+        const auto end = std::ranges::find(walk.instructions, 0, &por::EclInstruction::opcode);
+        check(end != walk.instructions.end(), "The installed district script reaches END");
+        test::TourAccess::inspect_instruction(world, script, end->address);
+    }
+    for (unsigned step = 0; !world.can_leave() && step < 500; ++step)
+    {
+        const auto &shown = world.snapshot();
+        if (shown.phase == por::TourPhase::running)
+            world.advance(1);
+        else if (shown.phase == por::TourPhase::awaiting_continue)
+            world.continue_dialogue(shown.continue_ticket);
+        else if (shown.phase == por::TourPhase::treasure)
+            world.leave_treasure(shown.continue_ticket);
+        else if (shown.phase == por::TourPhase::shopping)
+            world.leave_shop(shown.continue_ticket);
+        else if (shown.phase == por::TourPhase::awaiting_input && !shown.choices.empty())
+            world.choose(shown.continue_ticket, 0);
+        else
+            break;
+    }
+    check(world.can_leave(), std::string(game_title(game)) + " reaches free exploration " +
+                                 std::to_string(static_cast<int>(world.snapshot().phase)) + " " +
+                                 world.snapshot().dialogue);
+    const auto saved = encode_campaign(*party, &world, campaign_asset_identity(folder), game);
+    std::ofstream out(fixture_folder / (std::string(game_folder(game)) + ".ogs"), std::ios::binary);
+    out << saved;
+    check(out.good(), "The Godot inventory fixture is written");
+}
+
+void appraisal(GoldBoxGame game, const std::filesystem::path &fixture_folder)
+{
+    const auto folder = test::installed_game_folder(game);
+    if (folder.empty())
+    {
+        if (!fixture_folder.empty())
+            std::filesystem::remove(fixture_folder / (std::string(game_folder(game)) + ".ogs"));
+        return;
+    }
+    auto world = load_campaign(folder, game, {&repository_encounters()});
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::default_aging, game);
+    auto party = std::make_shared<CampaignParty>(
+        original::rules_module(load_original_content(folder, game)), creation);
+    CharacterCreator creator(creation, 25);
+    creator.select(rules::CreationField::race, krynn_game(game) ? "krynn_human" : "human");
+    creator.select(rules::CreationField::character_class, "fighter");
+    creator.name("Appraiser");
+    test::walk_original_creation(creator);
+    const auto buyer = party->add_pc(creator.create_character());
+    if (!fixture_folder.empty())
+    {
+        party->add_pc(creator.create_character());
+        write_control_fixture(game, folder, fixture_folder, world, party, buyer);
+        return;
+    }
+    acquisitions_respect_the_native_record_cap(game, world, party, buyer);
+    split_join_and_trade_native_items(game, world, *party, buyer);
+    if (game == GoldBoxGame::dark_queen_of_krynn ||
+        game == GoldBoxGame::secret_of_the_silver_blades)
+        linked_scrolls(game, world, *party, buyer);
+    if (game == GoldBoxGame::secret_of_the_silver_blades)
+        legacy_scroll_counts(world, *party, buyer);
+    const auto original = party->checkpoint();
+    const bool early = game == GoldBoxGame::pool_of_radiance ||
+                       game == GoldBoxGame::curse_of_the_azure_bonds ||
+                       game == GoldBoxGame::gateway_to_the_savage_frontier;
+    const auto resources = std::make_shared<por::PhlanResources>(*world.resources());
+    resources->opening_script.reset();
+    for (const bool temple : {false, true})
+    {
+        party->restore(original);
+        party->set_wealth({0, 0, 0, 0, 0, 1, 1});
+        por::RolfTourSession site({}, service_script(game, temple), {},
+                                  por::ecl_memory(game).origin + 20, {}, resources);
+        site.campaign_party(party);
+        settle(site);
+        if (krynn_game(game))
+        {
+            // Retained dungeon map for Champions, Gargath for Death Knights,
+            // or the first installed Dark Queen 3D district.
+            const auto map = game == GoldBoxGame::champions_of_krynn ? 49U
+                             : game == GoldBoxGame::death_knights_of_krynn ? 36U
+                             : resources->districts.upper_bound(0)->first;
+            test::TourAccess::enter_indoor_map(site, map);
+        }
+        check(site.explore(por::ExplorationCommand::look), "The native service event starts");
+        settle(site);
+        if (temple)
+        {
+            const auto &choices = site.snapshot().choices;
+            const bool offers =
+                std::ranges::find(choices, "Appraise gems and jewelry") != choices.end();
+            check(offers == !vga_engine(game),
+                  std::string(game_title(game)) +
+                      " temple availability: " + site.snapshot().dialogue);
+            if (!offers)
+                continue;
+            choose(site, "Appraise gems and jewelry");
+        }
+        else
+        {
+            check(site.snapshot().phase == por::TourPhase::shopping && site.appraises() &&
+                      site.appraise_at_shop(site.snapshot().continue_ticket),
+                  std::string(game_title(game)) +
+                      " opens the appraisal counter: " + site.snapshot().dialogue);
+            choose(site, "Back");
+            check(party->state().wealth[5] == 1 && party->state().wealth[6] == 1 &&
+                      site.appraise_at_shop(site.snapshot().continue_ticket),
+                  "Backing out leaves the purse intact");
+        }
+        auto random = party->state().random_state;
+        const int roll = roll_die(random, 100);
+        const unsigned value = (roll <= 25   ? 10
+                                : roll <= 50 ? 50
+                                : roll <= 70 ? 100
+                                : roll <= 90 ? 500
+                                : roll <= 99 ? 1000
+                                             : 5000) /
+                               (early ? 1 : 2);
+        const unsigned payout =
+            early || game == GoldBoxGame::secret_of_the_silver_blades ? value / 5 : value;
+        choose(site, "Appraise a gem");
+        choose(site, "Sell for " + std::to_string(payout) + (krynn_game(game) ? " steel" : " pp"));
+        check(party->state().wealth[4] == payout && party->state().wealth[5] == 0,
+              "The native sale amount is paid");
+        choose(site, "Appraise a piece of jewelry");
+        const auto statement = site.snapshot().dialogue;
+        const auto at = statement.find("valued at ");
+        check(at != std::string::npos, "The appraiser quotes a value");
+        const auto jewel = std::stoul(statement.substr(at + 10));
+        const unsigned tier = roll_die(random, 100);
+        const std::array<std::array<unsigned, 3>, 7> jewelry{{{10, 100, 900},
+                                                              {20, 200, 1000},
+                                                              {40, 300, 1500},
+                                                              {50, 500, 2500},
+                                                              {70, 1000, 5000},
+                                                              {90, 2000, 6000},
+                                                              {100, 2000, 10000}}};
+        const auto &band = *std::ranges::find_if(jewelry,
+                                                 [&](const auto &row)
+                                                 {
+                                                     return tier <= row[0];
+                                                 });
+        const unsigned scale = early ? 1 : 2;
+        check(jewel == band[1] / scale + roll_die(random, band[2] / scale) - 1,
+              "The native jewelry table and random range determine the quote");
+
+        choose(site, "Keep");
+        const auto &member = party->member(buyer);
+        const auto kept = member.character.inventory().items().back();
+        const auto &record = member.item_sources.at(kept.id).stored;
+        check(kept.name.find("Jewelry") != std::string::npos && record.type == (early ? 70 : 47) &&
+                  record.name_components[2] == (early ? 214 : 123) && record.weight == 1 &&
+                  record.value == jewel * (game == GoldBoxGame::dark_queen_of_krynn ? 2 : 1),
+              std::string(game_title(game)) + " keeps the appraised native jewelry: " + kept.name);
+        check(party->state().wealth[6] == 0 &&
+                  site.snapshot().choices == std::vector<std::string>{"Back"},
+              "After the last item only Back remains");
+        const auto data = encode_campaign(*party, nullptr, "appraisal", game);
+        party->restore(
+            decode_campaign(data, *creation, party->rule_module(), "appraisal", nullptr).party);
+        check(party->member(buyer).character.inventory().items().back() == kept &&
+                  party->member(buyer).item_sources.at(kept.id).stored.value ==
+                      jewel * (game == GoldBoxGame::dark_queen_of_krynn ? 2 : 1),
+              "The appraised item's identity and value survive reloading");
+        if (!temple)
+        {
+            choose(site, "Back");
+            const auto gemstone = party->member(buyer).item_sources.at(kept.id);
+            const auto after_jewel = party->checkpoint();
+            auto ballast = gemstone;
+            const auto capacity = party->carrying_capacity(buyer) * 100;
+            ballast.stored.weight =
+                static_cast<std::uint16_t>((capacity - party->carried_weight(buyer)) / 10);
+            ballast.stored.write_item_fields();
+            party->take_item(buyer, ballast);
+            check(capacity - party->carried_weight(buyer) < 10,
+                  "No capacity remains for another coin of weight: capacity=" +
+                      std::to_string(capacity) +
+                      " weight=" + std::to_string(party->carried_weight(buyer)) +
+                      " ballast=" + std::to_string(ballast.stored.weight));
+            party->add_coins(Coin::gems, 1);
+            check(site.appraise_at_shop(site.snapshot().continue_ticket),
+                  "The laden party asks for an appraisal");
+            choose(site, "Appraise a gem");
+            check(site.snapshot().choices.size() == 1 &&
+                      site.snapshot().choices.front().starts_with("Sell for "),
+                  "A laden member can only sell");
+            choose(site, site.snapshot().choices.front());
+            choose(site, "Back");
+            party->restore(after_jewel);
+            while (party->member(buyer).character.inventory().items().size() < 16)
+                party->take_item(buyer, gemstone);
+            party->add_coins(Coin::gems, 1);
+            check(site.appraise_at_shop(site.snapshot().continue_ticket),
+                  "Reopen the shop's appraisal");
+            choose(site, "Appraise a gem");
+            check(site.snapshot().choices.size() == 1 &&
+                      site.snapshot().choices.front().starts_with("Sell for "),
+                  "A full pack can only sell");
+            choose(site, site.snapshot().choices.front());
+            choose(site, "Back");
+        }
+    }
+    std::cout << game_title(game) << " appraisal passed.\n";
+}
+} // namespace
+
+int main(int argc, char **argv)
+{
+    try
+    {
+        std::filesystem::path fixture_folder;
+        if (argc > 1)
+        {
+            check(argc == 3 && std::string_view(argv[1]) == "--write-control-fixtures",
+                  "Usage: opengold_original_inventory_tests [--write-control-fixtures DIRECTORY]");
+            fixture_folder = argv[2];
+        }
+        else
+            a_readied_bag_holds_pools_packed_gear();
+        for (const auto game : gold_box_games)
+            if (!is_buck_rogers(game) && game != GoldBoxGame::unlimited_adventures)
+                appraisal(game, fixture_folder);
+    }
+    catch (const std::exception &error)
+    {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

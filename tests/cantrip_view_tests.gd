@@ -118,6 +118,8 @@ func run_checks() -> void:
 	for i in range(6):
 		await drag(current_scene.get_node("Dice" + str(i)).get_global_rect().get_center(), current_scene.get_node("Score" + str(i)).get_global_rect().get_center())
 	await press("Next")
+	await preload("creation_points.gd").finish(self)
+	await settle()
 	await choose("Choices", "Wizard")
 	await press("Next")
 	var fixed: RichTextLabel = current_scene.get_node("TrainingFixed")
@@ -181,7 +183,7 @@ func run_checks() -> void:
 	require(not current_scene.get_node("SpellChoices/Rows/Pending").visible, "No missing starting cantrip remains")
 	await capture("cantrip-choices-1120")
 	await press("Next")
-	require(current_scene.get_node("PageTitle").text == "Combat appearance", "Combat appearance follows Spell Choices")
+	require(current_scene.get_node("PageTitle").text == "Combat icon", "Combat icon follows Spell Choices")
 	await press("Back")
 	require(fire.button_pressed and poison.button_pressed and frost.button_pressed, "Back retains all three selections")
 	await press("Back")
@@ -209,6 +211,7 @@ func run_checks() -> void:
 	var sheet: String = current_scene.get_node("ModifiersModal/Text").text
 	require(sheet.contains("Poison Spray") and sheet.contains("Fire Bolt") and sheet.contains("Ray of Frost"), "Created character sheet shows all three choices")
 	for label in ["Arcana", "History", "Sage background", "Nature +", "Wizard class"]:
-		require(current_scene.get_node("Description").get_parsed_text().contains(label), "Created character sheet retains Sage training: " + label)
+		require(current_scene.get_node("Sheet").sheet_text().contains(label), "Created character sheet retains Sage training: " + label)
+	require(RegEx.create_from_string("\\bArmor Class \\d+").search(current_scene.get_node("Sheet").sheet_text()) != null, "Created character sheet shows the Armor Class")
 	print("Cantrip creator checks passed")
 	quit(0)

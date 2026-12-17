@@ -9,6 +9,13 @@
 
 namespace opengold::por
 {
+void RolfTourSession::join_scrolls(MemberId reader, std::uint64_t item)
+{
+    if (!campaign_ || !town_ || town_->item_templates.size() <= 73)
+        throw std::runtime_error("Scroll bundle template unavailable");
+    campaign_->join_scrolls(reader, item, town_->item_templates[73]);
+}
+
 bool TreasureService::awaits(const std::string &reward_id) const
 {
     return std::any_of(pending_loot_.begin(), pending_loot_.end(),
@@ -121,7 +128,7 @@ bool TreasureService::take_treasure(TownServiceHost &host, std::uint64_t ticket,
     const auto before = host.held_items();
     try
     {
-        campaign->take_item(taker, treasure_pile_[item]);
+        campaign->take_item(taker, treasure_pile_[item], ItemAcquisition::shop_or_loot);
     }
     catch (const std::exception &e)
     {
@@ -266,6 +273,11 @@ PendingLoot RolfTourSession::encounter_loot(unsigned area, std::vector<unsigned>
                                            });
             used != spent.end())
         {
+            if (used->equipment_destroyed)
+            {
+                spent.erase(used);
+                continue; // Its coins were included above; none of its equipment survived.
+            }
             for (const auto &[index, left] : used->uses_left)
             {
                 if (index >= gear.size() || !gear[index])
@@ -278,9 +290,9 @@ PendingLoot RolfTourSession::encounter_loot(unsigned area, std::vector<unsigned>
         }
         for (auto &item : gear)
         {
-            // There is no ammunition: a monster's arrows are not left behind,
-            // nor a Gateway giant's boulders.
-            if (item && !opengold::original_item::is_ammunition(game(), item->stored.type) &&
+            if (item &&
+                (keeps_native_ammunition() ||
+                 !opengold::original_item::is_ammunition(game(), item->stored.type)) &&
                 !opengold::original_item::never_left_as_loot(game(), item->stored.type))
             {
                 loot.items.push_back(std::move(*item));
@@ -342,8 +354,8 @@ void RolfTourSession::stage_treasure(const EclRequest &request)
         }
         for (auto item : found->second)
         {
-            // There is no ammunition, so a list's arrows and quarrels are not found.
-            if (opengold::original_item::is_ammunition(game(), item.stored.type))
+            if (!keeps_native_ammunition() &&
+                opengold::original_item::is_ammunition(game(), item.stored.type))
             {
                 continue;
             }
@@ -359,7 +371,7 @@ void RolfTourSession::stage_treasure(const EclRequest &request)
             return machine_.host_random(request.id, sides) + 1;
         };
         for (auto &item :
-             random_treasure(game(), items - 128, roll, town_->item_templates, town_->item_words))
+             random_treasure(game(), items - 128, roll, town_->item_templates, town_->item_words, uses_original_pool_rules()))
         {
             item.index = loot.items.size();
             loot.items.push_back(std::move(item));
@@ -403,17 +415,16 @@ void RolfTourSession::award_staged_treasure(bool with_experience)
     {
         loot.reward_id = first_award + ":award:" + std::to_string(award);
     }
-    // Pool's COMBAT runs its post-combat award even with no monsters. The
+    // Realms and Krynn COMBAT run its post-combat award even with no monsters. The
     // script's treasure therefore earns experience too, whether it stands
     // alone or accompanies a fight (EclCombat, DetermineLootExp). Keep its
     // claim beside this particular script-authorized treasure award.
-    if (with_experience && game() == GoldBoxGame::pool_of_radiance && plays_original_records())
+    if (with_experience && (realms_game(game()) || krynn_game(game())) && plays_original_records())
     {
         const auto experience = encounters_.treasure_experience(*this, loot);
         if (experience)
         {
-            campaign_->award_experience(encounters_.experience_share(*this, experience),
-                                        loot.reward_id + ":experience");
+            encounters_.award_experience(*this, experience, loot.reward_id + ":experience");
         }
     }
     treasure_service_.add_loot(std::move(loot));

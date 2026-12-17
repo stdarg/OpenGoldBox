@@ -36,6 +36,17 @@ std::uint64_t Inventory::add(NewItem item)
     return next_id_++;
 }
 
+std::uint64_t Inventory::add_after(std::uint64_t previous, NewItem item)
+{
+    const auto position = std::ranges::find(items_, previous, &InventoryItem::id);
+    if (position == items_.end())
+        throw std::runtime_error("Unknown inventory item");
+    const auto index = position - items_.begin() + 1;
+    const auto id = add(std::move(item));
+    std::rotate(items_.begin() + index, items_.end() - 1, items_.end());
+    return id;
+}
+
 void Inventory::rename(std::uint64_t id, std::string name)
 {
     const auto it = std::find_if(items_.begin(), items_.end(),
@@ -62,6 +73,15 @@ void Inventory::redefine(std::uint64_t id, std::string definition_id)
         throw std::runtime_error("Unknown item or empty definition");
     }
     it->definition_id = std::move(definition_id);
+}
+
+void Inventory::replace(std::uint64_t id, NewItem item)
+{
+    const auto found = std::ranges::find(items_, id, &InventoryItem::id);
+    if (found == items_.end() || !item.quantity || item.name.empty() || item.definition_id.empty())
+        throw std::runtime_error("Invalid inventory replacement");
+    *found = {id, std::move(item.definition_id), std::move(item.name), item.quantity,
+              item.original_type};
 }
 
 void Inventory::set_quantity(std::uint64_t id, std::uint32_t quantity)

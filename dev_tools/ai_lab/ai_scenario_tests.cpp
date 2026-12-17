@@ -1,5 +1,5 @@
 // A scenario pack keeps a fight as the game built it, and replaying one is
-// repeatable from its seed, whichever levels play it (dev_tools/docs/ai-lab.md).
+// repeatable from its seed, whichever levels play it (dev_tools/ai_lab/README.md).
 #include "ai_scenario.h"
 #include "opengold/campaign_party.h"
 #include "opengold/campaign_save.h"

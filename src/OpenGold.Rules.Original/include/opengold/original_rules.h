@@ -14,7 +14,7 @@
 
 // The original Gold Box rules: AD&D 1st edition as Pool of Radiance applied
 // them, and Curse of the Azure Bonds after it with its own tables where the
-// two differ, each game named by the GoldBoxGame it is (docs/ORIGINAL-RULES.md).
+// two differ, each game named by the GoldBoxGame it is (docs/CAMPAIGN-GUIDE.md).
 // The tables are the originals'; the code is OpenGoldBox's own.
 namespace opengold::original
 {
@@ -48,11 +48,23 @@ enum class Race : unsigned
     lowlander
 };
 
+// Each value is the gender byte OpenGoldBox writes into the original's
+// records for its scripts. The originals themselves know only male and female.
 enum class Gender : unsigned
 {
     male,
-    female
+    female,
+    nonbinary
 };
+
+// The gender a creation choice's id names ("male", "female" or "nonbinary"),
+// and the gender a character sheet shows ("Male", "Female" or "Nonbinary").
+// Any other text is male.
+[[nodiscard]] Gender gender_from_id(std::string_view id) noexcept;
+[[nodiscard]] Gender gender_from_label(std::string_view label) noexcept;
+
+// The possessive the original's texts print for a character: HIS, HER or THEIR.
+[[nodiscard]] std::string_view possessive_pronoun(Gender gender) noexcept;
 
 // The classes a character can hold levels in, in the original's order.
 enum class ClassSlot : unsigned
@@ -173,8 +185,10 @@ void recalculate_champions_numbers(rules::CharacterSheet::Original &numbers,
 [[nodiscard]] std::span<const Profession> professions_for(Race race, GoldBoxGame game);
 [[nodiscard]] std::span<const Alignment> alignments_for(Profession profession);
 
-// The lowest and highest score a race may have. Strength, and the exceptional
-// Strength an 18 may carry, depend on gender.
+// The lowest and highest score a race may have, with the exceptional
+// Strength an 18 may carry. Gender changes none of them: every gender has the
+// limits the originals gave a male. Exceptional Strength follows AD&D: 100
+// (18/00) for every race but the halfling and the kender, which have none.
 struct AbilityLimits
 {
     rules::AbilityArray<int> minimum, maximum;
@@ -184,7 +198,7 @@ struct AbilityLimits
 [[nodiscard]] AbilityLimits ability_limits(Race race, Gender gender);
 [[nodiscard]] AbilityLimits ability_limits(Race race, Gender gender, GoldBoxGame game);
 // What the race adds to each 3d6 roll. The original's creation never applied
-// these (a bug, docs/ORIGINAL-RULES.md); OpenGoldBox does.
+// these (a bug, docs/CAMPAIGN-GUIDE.md); OpenGoldBox does.
 [[nodiscard]] rules::AbilityArray<int> racial_adjustments(Race race);
 // The classes a human may change to (Curse's and Gateway's classcal.pas,
 // ChangeClass, from the party menu at a training hall): one that never
@@ -195,6 +209,14 @@ struct AbilityLimits
 // Whether the character is one who may change class at all: a human that
 // never changed, in a game with the change of class.
 [[nodiscard]] bool changes_class(const rules::CharacterSheet &sheet);
+[[nodiscard]] bool changes_class(const rules::CharacterSheet &sheet,
+                                 const rules::VitalState &state);
+[[nodiscard]] std::string_view class_slot_label(ClassSlot slot) noexcept;
+
+// DOS Add Character counts positive current ranger levels in occupied positions,
+// including companions and multiclass rangers. Pool has no such admission test.
+[[nodiscard]] bool ranger_party_full(const rules::CharacterSheet &candidate,
+                                     std::span<const rules::CharacterSheet *const> active);
 // The change of class to `slot`, for the party to keep
 // (CampaignParty::keep_class_change): its experience goes to 0, its class's
 // level is kept as its earlier level, and it is a level 1 of the new class.
@@ -253,7 +275,10 @@ struct RolledCharacter
     // Curse's character starts trained up to its starting experience: the
     // Hit Die of each class (classes_of order) at each level from 2 to the
     // highest that experience reaches (starting_reach), rolled at creation.
+    // A zero in a UA design marks a fixed gain for which no die was rolled.
     std::vector<int> training_hit_dice;
+    // Earlier Dark Queen creation rolls used a different cleric die and deity table.
+    bool legacy_dark_queen_creation{};
 };
 
 // Rolls a new character as the game's creation does, the racial adjustments
@@ -345,9 +370,29 @@ ability_scores(Race race, Gender gender, Profession profession, const RolledChar
 // A new character's age (chargen.pas): its race's and class's dice, a
 // multi-class one the most its cleric's, magic-user's or fighter's allow.
 // Gateway gives a half-elf ranger 26+3d8 and Pools of Darkness 22; Curse and
-// Secret have no row for one, and a half-elf fighter's stands in (docs/ORIGINAL-RULES.md, Bugs).
+// Secret have no row for one, and a half-elf fighter's stands in (docs/CAMPAIGN-GUIDE.md, Bugs).
 [[nodiscard]] int starting_age(Race race, Profession profession, RandomState &random,
                                GoldBoxGame game = GoldBoxGame::pool_of_radiance);
+// The dice behind that age: `base` years and `count` dice of `sides`. A
+// multi-class character's dice are not rolled: it takes the most they allow.
+struct StartingAgeDice
+{
+    int base{}, count{}, sides{};
+    bool rolled{true};
+
+    [[nodiscard]] constexpr int youngest() const noexcept
+    {
+        return base + count * (rolled ? 1 : sides);
+    }
+
+    [[nodiscard]] constexpr int oldest() const noexcept
+    {
+        return base + count * sides;
+    }
+};
+
+[[nodiscard]] StartingAgeDice starting_age_dice(Race race, Profession profession,
+                                                GoldBoxGame game = GoldBoxGame::pool_of_radiance);
 // The Hit Points every level of every class adds for this Constitution, before
 // a multi-class character's total is divided among its classes (ConHpBonus).
 // Curse and Secret give fighters, paladins and rangers more from 17 up;
@@ -356,6 +401,11 @@ ability_scores(Race race, Gender gender, Profession profession, const RolledChar
 [[nodiscard]] int constitution_hit_point_bonus(Profession profession, int constitution,
                                                GoldBoxGame game = GoldBoxGame::pool_of_radiance,
                                                bool first_level = false);
+// Each class's share of that bonus at a level past the first, in classes_of
+// order: the Hit Point adjustment a character sheet lists for each class.
+// They add up to constitution_hit_point_bonus without first_level.
+[[nodiscard]] std::vector<int> constitution_hit_point_adjustments(
+    Profession profession, int constitution, GoldBoxGame game = GoldBoxGame::pool_of_radiance);
 
 // How many points better (or, below zero, worse) Dexterity makes Armor Class.
 // It is lost against an attack from behind.
@@ -396,6 +446,9 @@ enum class ThiefSkillItem
 [[nodiscard]] std::array<int, 8> thief_skills(Race race, int thief_level, int dexterity,
                                               GoldBoxGame game = GoldBoxGame::pool_of_radiance,
                                               ThiefSkillItem item = ThiefSkillItem::none);
+
+// What the race adds to each thief skill's chance, in ThiefSkill order.
+[[nodiscard]] std::array<int, 8> thief_race_adjustments_of(Race race);
 
 [[nodiscard]] constexpr int skill_chance(const std::array<int, 8> &skills,
                                          ThiefSkill skill) noexcept
@@ -445,9 +498,10 @@ enum class ThiefSkillItem
 // of all the profession's classes, divided among them, at least 1. From
 // Secret on, the bonus is only the trained classes' (at these levels after
 // training), none past a class's Hit Dice, divided apart from the roll.
+// Old UA histories replay the Constitution awards already on their sheets.
 [[nodiscard]] int training_hit_points(Profession profession, int rolled, int constitution,
                                       GoldBoxGame game, const ClassLevels &trained_levels,
-                                      std::span<const ClassSlot> trained);
+                                      std::span<const ClassSlot> trained, bool legacy_ua = false);
 // What training adds to the Hit Points rolled: the roll divided among the
 // classes, at least 1 (chargen.pas, TrainingMenu).
 [[nodiscard]] int training_rolled_hit_points(Profession profession, int rolled);
@@ -468,7 +522,7 @@ enum class ThiefSkillItem
 // Modify Character (each game's chargen.pas, ModifyCharacterMenu; the kit's
 // modify.c): a new character's scores and Hit Points, changed a step at a
 // time within its race's, class's and Hit Dice's limits
-// (docs/ORIGINAL-RULES.md, Modify Character).
+// (docs/CAMPAIGN-GUIDE.md, Modify Character).
 
 // What Modify changes: the six scores, exceptional Strength (1 to 100, on a
 // Strength of 18) and the maximum Hit Points.
@@ -524,6 +578,12 @@ struct ModifiedCharacter
 [[nodiscard]] int experience_share(Profession profession, const rules::AbilityArray<int> &scores,
                                    int award, GoldBoxGame game = GoldBoxGame::pool_of_radiance);
 
+// Whether a single-class character's experience bonus rests on `ability`,
+// one of its prime abilities: with every other score at 18, dropping it to 3
+// loses the bonus. A multi-class character's never does.
+[[nodiscard]] bool experience_bonus_ability(Profession profession, rules::Ability ability,
+                                            GoldBoxGame game);
+
 // The spells a character knows (chargen.pas, CreateCharacterMenu): a cleric
 // every cleric spell of a level it has slots for, and so a paladin from level
 // 9; a ranger from level 8 every druid spell of a level it has slots for, and
@@ -555,7 +615,7 @@ struct CasterSlots
 [[nodiscard]] CasterSlots caster_slots(const ClassLevels &levels, int wisdom, int intelligence,
                                        GoldBoxGame game);
 
-// Combat (docs/ORIGINAL-RULES.md, plan step 4).
+// Combat (docs/CAMPAIGN-GUIDE.md, plan step 4).
 
 // Strength on the original's 0 to 30 scale its tables use: up to 17 as it is,
 // 18 by its exceptional percentage as 18 (none) to 23 (18/00), and 19 to 25
@@ -573,10 +633,11 @@ struct CasterSlots
 // 18/01, 18/51, 18/76, 18/91 and 18/00 at levels 1 to 6; Curse and the games
 // after it go on to 19, 20, 21 and 22 at levels 7 to 10.
 [[nodiscard]] std::pair<int, int> enlarged_strength(int caster_level, GoldBoxGame game) noexcept;
-// The die the Strength spell adds (SpellStrength): a d8 for a fighter (and,
-// from Curse on, a paladin or ranger), a d6 for a cleric or thief, else a d4.
+// The die the Strength spell adds (SpellStrength): a d8 for any fighter type
+// (fighter, paladin, ranger or Krynn knight, also in a multi-class), a d6 for
+// a cleric or thief, else a d4.
 [[nodiscard]] int strength_spell_die(const ClassLevels &levels, GoldBoxGame game) noexcept;
-// The Strength the Strength spell gives for the roll: above 18 a warrior's
+// The Strength the Strength spell gives for the roll: above 18 a fighter type's
 // turns into 10 points of exceptional Strength a point, to 18/00, and anyone
 // else's stops at 18.
 [[nodiscard]] std::pair<int, int> strengthened(int strength, int exceptional_strength,
@@ -588,11 +649,20 @@ struct CasterSlots
 [[nodiscard]] int strength_damage_bonus(int strength, int exceptional_strength) noexcept;
 // How many coins' weight Strength lets a creature carry before it slows
 // (charhlp.pas, WeightAllowance); below zero for a weak one.
+// Pool, charhlp.pas: the first name word identifies a Bag of Holding.
+inline constexpr std::uint8_t holding_word = 186;
+
+[[nodiscard]] constexpr std::uint64_t bag_of_holding_load(std::uint64_t total,
+                                                          std::uint64_t readied) noexcept
+{
+    constexpr std::uint64_t allowance = 5000; // native coins of weight
+    return total > readied + allowance ? total - allowance : readied;
+}
 [[nodiscard]] int weight_allowance(int strength, int exceptional_strength) noexcept;
 // A creature's movement under this load, in coins' weight: up to 512 over its
 // allowance changes nothing, then 9, 6 to 1,024 over and 3 beyond. A load only
 // slows (charhlp.pas, EncumbranceAdjust); armor slows only by its weight in
-// the load (the user, 2026-11-12, docs/DEVIATIONS.md).
+// the load (the user, 2026-11-12, docs/PROJECT-REFERENCE.md).
 [[nodiscard]] int encumbered_movement(int movement, int load, int allowance) noexcept;
 // The attacks a rate per two rounds gives this round: an odd round, as the
 // original counts them, rounds a half attack up and an even round down.
@@ -603,7 +673,7 @@ struct CasterSlots
 [[nodiscard]] bool attack_hits(int natural_roll, int thac0, int armor_class, int modifier) noexcept;
 // A hit's damage from its dice and modifier. The original summed them in a
 // byte, so a total below zero wrapped to more than 250; it is 0 here
-// (docs/DEVIATIONS.md, the user, 2026-11-12).
+// (docs/PROJECT-REFERENCE.md, the user, 2026-11-12).
 [[nodiscard]] int hit_damage(int dice_total, int modifier) noexcept;
 
 // The game's difficulty levels, easiest first, as its settings order them.

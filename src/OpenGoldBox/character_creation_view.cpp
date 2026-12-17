@@ -8,7 +8,11 @@
 #include "game_lifecycle.h"
 #include <godot_cpp/classes/texture_rect.hpp>
 #include "character_creation_view.h"
+#include "character_sheet_data.h"
+#include "character_sheet_model.h"
 #include "character_sheet_text.h"
+#include "creation_race_page.h"
+#include "creation_sheet.h"
 #include "character_text.h"
 #include "modify_character_dialog.h"
 #include "opengold/srd5.h"
@@ -62,7 +66,7 @@ constexpr std::array<const char *, 11> steps{N_("Name, Race & Gender"),
                                              N_("Class"),
                                              N_("Training"),
                                              N_("Spell Choices"),
-                                             N_("Combat appearance"),
+                                             N_("Combat icon"),
                                              N_("Portrait"),
                                              N_("Character sheet"),
                                              N_("Skills"),
@@ -142,11 +146,27 @@ void CharacterCreationView::respond_to_notification(int what)
     }
 }
 
+void CharacterCreationView::text_size_changed(std::int64_t)
+{
+    layout();
+}
+
 void CharacterCreationView::_ready()
 {
     i18n::prepare_ui(*this);
     attach_game_menu();
     ready_ = true;
+    required_node<Control>(*this, "Attributes")
+        .connect("adjust", presentation::guarded(this, &CharacterCreationView::adjust_attribute));
+    required_node<Control>(*this, "Attributes")
+        .connect("store", presentation::guarded(this, &CharacterCreationView::store_attributes));
+    required_node<Control>(*this, "Attributes")
+        .connect("restore",
+                 presentation::guarded(this, &CharacterCreationView::restore_attributes));
+    // Larger text can stack the page, which moves the step list below it.
+    required_node<Node>(*this, "/root/DisplayLayout")
+        .connect("text_size_changed",
+                 presentation::guarded(this, &CharacterCreationView::text_size_changed));
     // All node pointers here and below are borrowed from the owning scene tree.
     required_node<Button>(*this, "Next")
         .connect("pressed", presentation::guarded(this, &CharacterCreationView::next));
@@ -202,8 +222,11 @@ void CharacterCreationView::_ready()
         required_node<Control>(*this, gs("Dice" + std::to_string(i)))
             .set_default_cursor_shape(Control::CURSOR_DRAG);
         required_node<Control>(*this, gs("Dice" + std::to_string(i)))
-            .set_tooltip_text(
-                i18n::text(N_("Drag this rolled result onto an attribute to assign it.")));
+            .set_tooltip_text(i18n::text(
+                N_("Drag this rolled result onto an attribute, or choose it and then the attribute.")));
+        required_node<Control>(*this, gs("Dice" + std::to_string(i)))
+            .connect("gui_input",
+                     presentation::guarded(this, &CharacterCreationView::dice_input).bind(i));
         for (const char *stem : {"Ability", "Score", "BonusScore", "TotalScore"})
         {
             required_node<Control>(*this, gs(std::string(stem) + std::to_string(i)))
@@ -218,6 +241,8 @@ void CharacterCreationView::_ready()
             presentation::guarded(this, &CharacterCreationView::can_drop_roll).bind(i),
             presentation::guarded(this, &CharacterCreationView::drop_roll).bind(i));
         score->set_default_cursor_shape(Control::CURSOR_DRAG);
+        score->connect("pressed",
+                       presentation::guarded(this, &CharacterCreationView::score_selected).bind(i));
         score->set_tooltip_text(
             i18n::text(N_("Drop a roll here. Drag a filled box onto another ability to swap.")));
     }
@@ -328,28 +353,52 @@ void CharacterCreationView::_ready()
 
 void CharacterCreationView::layout()
 {
-    auto &creation_layout = required_node<Node>(*this, "CreationLayout");
-    creation_layout.call("play", "normal");
-    creation_layout.call("advance", 0);
-
-    if (creator_)
+    auto &form = required_node<Node>(*this, "LargeTextForm");
+    const bool stacked = bool(form.call("handles_layout"));
+    // Stacked, the step list falls below the page, so the original D&D
+    // games also name the character at the top of the page.
+    const bool heading = stacked && creator_ && original_dnd();
+    required_node<Label>(*this, "CharacterName")
+        .set_visible(heading && !steps_name().is_empty());
+    required_node<Label>(*this, "CharacterIdentity")
+        .set_visible(heading && !steps_identity().is_empty());
+    const bool on_alignment = creator_ && creator_->step() == CreationStep::alignment;
+    if (stacked)
     {
-        if (creator_->step() == CreationStep::race)
-        {
-            creation_layout.call("play", "race");
-        }
-        else if (creator_->step() == CreationStep::attributes)
-        {
-            creation_layout.call("play", "attributes");
-        }
-        else if (creator_->step() == CreationStep::sheet)
-        {
-            creation_layout.call("play", "sheet");
-        }
-        creation_layout.call("advance", 0);
+        required_node<Node>(*this, "CreationLayout").call("stop", true);
+        required_node<Node>(*this, "AlignmentLayout").call("apply_layout", on_alignment, true);
+        form.call("request_layout");
     }
+    else
+    {
+        auto &creation_layout = required_node<Node>(*this, "CreationLayout");
+        creation_layout.call("play", "normal");
+        creation_layout.call("advance", 0);
 
-    required_node<Node>(*this, "ColumnLayout").call("apply_layout");
+        if (creator_)
+        {
+            if (creator_->step() == CreationStep::race)
+            {
+                creation_layout.call("play", "race");
+            }
+            else if (creator_->step() == CreationStep::attributes)
+            {
+                creation_layout.call("play", "attributes");
+            }
+            else if (creator_->step() == CreationStep::sheet)
+            {
+                creation_layout.call("play", "sheet");
+            }
+            creation_layout.call("advance", 0);
+        }
+
+        required_node<Node>(*this, "ColumnLayout").call("apply_layout");
+        required_node<Node>(*this, "AlignmentLayout").call("apply_layout", on_alignment, false);
+        if (explains_classes())
+        {
+            required_node<Node>(*this, "ClassLayout").call("apply_layout");
+        }
+    }
 
     required_node<Node>(*this, "ModifiersModal/WindowLayout").call("fit", Vector2i(get_size()));
     required_node<Node>(*this, "SavingThrowsModal/WindowLayout").call("fit", Vector2i(get_size()));
@@ -504,6 +553,30 @@ void CharacterCreationView::refresh()
         keep_spending_current();
     }
     const auto step = creator_->step();
+    // A stacked page scrolls; each step opens at its top, not where the step
+    // before it was left.
+    if (shown_step_ != step)
+    {
+        shown_step_ = step;
+        required_node<Node>(*this, "LargeTextForm").call("show_top");
+    }
+    const bool point_page = step == CreationStep::attributes && !buck_rogers() &&
+                            (rolls_in_place() || adjusting_assigned_);
+    auto &attributes = required_node<Control>(*this, "Attributes");
+    if (!point_page && attributes.is_visible())
+        attributes.call("leave");
+    // The D&D games' sheet is a classic character sheet; Buck Rogers keeps
+    // its text sheet.
+    // The original D&D games' is the character sheet the party's members have.
+    const bool shows_sheet = step == CreationStep::sheet && !buck_rogers();
+    const bool original_sheet = shows_sheet && original_dnd();
+    const bool classic_sheet = shows_sheet && !original_sheet;
+    auto &sheet_page = required_node<Control>(*this, "Sheet");
+    if (!classic_sheet && sheet_page.is_visible())
+        sheet_page.call("leave");
+    auto &original_sheet_page = required_node<Control>(*this, "OriginalSheet");
+    if (!original_sheet && original_sheet_page.is_visible())
+        original_sheet_page.call("leave");
     const auto &d = creator_->draft();
     const auto &a = creator_->appearance();
     const auto show = [&](const String &node, bool visible)
@@ -521,9 +594,13 @@ void CharacterCreationView::refresh()
     {
         show(n, choosing);
     }
+    if (!explains_classes())
+    {
+        required_node<Node>(*this, "ClassLayout").call("leave");
+    }
     show("GenderLabel", step == CreationStep::race);
     show("Gender", step == CreationStep::race);
-    show("Description", choosing || step == CreationStep::sheet);
+    show("Description", choosing || (step == CreationStep::sheet && !shows_sheet));
     // The SRD's modifiers and ability saves; the original's sheet shows its own.
     show("Modifiers", step == CreationStep::sheet && !in_place);
     show("SavingThrows", step == CreationStep::sheet && !in_place);
@@ -544,7 +621,7 @@ void CharacterCreationView::refresh()
     }
     const auto faith_choices = creator_->rules().choices(CreationField::background);
     const bool choosing_deity =
-        stats && in_place &&
+        step == CreationStep::alignment && in_place &&
         std::ranges::any_of(faith_choices,
                             [&](const auto &choice)
                             {
@@ -575,9 +652,9 @@ void CharacterCreationView::refresh()
     {
         required_node<Label>(*this, "BackgroundLabel").set_text(i18n::text(N_("Background")));
     }
-    show("Instructions", !stats || in_place);
-    // Unlimited Adventures' roll offers Modify beside Reroll (create.c).
-    show("ModifyRoll", stats && in_place && creator_->rules().modify_while_made() && d.rolled);
+    show("Instructions", true);
+    show("ModifyRoll", buck_rogers() && stats && in_place &&
+                           creator_->rules().modify_while_made() && d.rolled);
     for (unsigned i = 0; i < 6; ++i)
     {
         show(gs("Warning" + std::to_string(i)),
@@ -606,14 +683,16 @@ void CharacterCreationView::refresh()
     {
         show(n, portrait && new_portraits);
     }
-    show("PortraitIdentity", portrait);
+    // The original D&D games name the character in the step list instead.
+    show("PortraitIdentity", portrait && !original_dnd());
     show("OriginalParts", portrait && !new_portraits);
     for (const auto *n : {"OriginalParts/HeadPrevious", "OriginalParts/HeadNext",
                           "OriginalParts/BodyPrevious", "OriginalParts/BodyNext"})
     {
         required_node<Button>(*this, n).set_disabled(added_to_party_);
     }
-    show("PortraitPreview", portrait || step == CreationStep::sheet);
+    // The original rules' sheet shows the portrait itself.
+    show("PortraitPreview", portrait || (step == CreationStep::sheet && !original_sheet));
     if (!portrait)
     {
         show("PortraitZoom", false);
@@ -657,13 +736,20 @@ void CharacterCreationView::refresh()
     for (const auto page : creator_->pages())
     {
         progress += (page == step ? "> " : "  ") + std::to_string(++ordinal) + ". " +
-                    i18n::utf8(page == CreationStep::combat_icon ? N_("Combat icon")
-                               : page == CreationStep::character_class && buck_rogers()
+                    i18n::utf8(page == CreationStep::character_class && buck_rogers()
                                    ? N_("Career")
                                    : steps[static_cast<unsigned>(page)]) +
                     "\n\n";
     }
     required_node<Label>(*this, "Steps").set_text(gs(progress));
+    // Buck Rogers keeps its plain list; the D&D games number the steps on a line.
+    required_node<Label>(*this, "Steps").set_visible(buck_rogers());
+    auto &step_list = required_node<Control>(*this, "StepList");
+    step_list.set_visible(!buck_rogers());
+    step_list.call("show_steps", steps_title(), steps_rules(), gs(progress), steps_name(),
+                   steps_identity());
+    required_node<Label>(*this, "CharacterName").set_text(steps_name());
+    required_node<Label>(*this, "CharacterIdentity").set_text(steps_identity());
     // A character in the party is no longer the one these pages edit.
     required_node<Button>(*this, "Back")
         .set_disabled(step == CreationStep::race || added_to_party_);
@@ -689,10 +775,12 @@ void CharacterCreationView::refresh()
     if (choosing)
     {
         const auto field = choice_field(step);
-        const auto choices = creator_->rules().choices(field);
+        const auto choices = listed_choices(field);
         auto *list = &required_node<ItemList>(*this, "Choices");
         list->clear();
-        required_node<RichTextLabel>(*this, "Description").set_text("");
+        // Rendered empty, so a change of text size does not bring back the
+        // Alignment step's text on another step.
+        required_node<RichTextLabel>(*this, "Description").call("render", String());
         for (unsigned i = 0; i < choices.size(); ++i)
         {
             list->add_item(i18n::text(choices[i].label));
@@ -718,30 +806,24 @@ void CharacterCreationView::refresh()
                 list->select(i);
                 required_node<RichTextLabel>(*this, "Description")
                     .set_text(i18n::text(choices[i].description));
+                if (step == CreationStep::race && !buck_rogers())
+                {
+                    show_race_page(choices[i]);
+                }
             }
         }
-        if (step == CreationStep::character_class && !in_place)
+        if (step == CreationStep::alignment)
         {
-            auto &description = required_node<RichTextLabel>(*this, "Description");
-            description.append_text(
-                (description.get_text().is_empty() ? String() : String("\n\n")) +
-                i18n::text(
-                    "To start in a class, your scores must reach its minimums. Classes in gray do not qualify; go Back to change your scores or bonuses.") +
-                "\n\n" +
-                i18n::text(
-                    "Multiclassing: you start in one class. Each time you gain a level, you may take it in a new class instead, if you have 13 or more in that class's primary ability and in those of every class you already have. Your total level sets your experience needs and Proficiency Bonus. A new class brings its level-1 features and some of its training, but not its saving throws."));
+            required_node<RichTextLabel>(*this, "Description")
+                .call("render", alignment_page_text());
         }
-        if (step == CreationStep::character_class && in_place && !buck_rogers())
+        if (explains_classes())
         {
-            auto &description = required_node<RichTextLabel>(*this, "Description");
-            description.append_text(
-                (description.get_text().is_empty() ? String() : String("\n\n")) +
-                i18n::text(
-                    "Multi-class: a non-human may start in two or three classes at once, such as Fighter/Thief, using the abilities of each. Every experience award is split evenly among the classes, so each rises more slowly than a single class would; Hit Points are averaged over the classes. Your race limits the level each class can reach. The combinations your race allows are in the list."));
+            show_class_step();
         }
         instructions =
             step == CreationStep::character_class && in_place
-                ? N_("Choose a class. Classes in gray are not open to your race.")
+                ? N_("Choose a class. The list shows the classes open to your race.")
             : step == CreationStep::alignment && in_place
                 ? N_("Choose an alignment. Alignments in gray are not open to your class.")
             : step == CreationStep::character_class
@@ -814,6 +896,10 @@ void CharacterCreationView::refresh()
         required_node<Label>(*this, "SwapHint")
             .set_text(i18n::text(
                 N_("Fill all six boxes to continue.\nAssigned scores include bonuses.")));
+        instructions =
+            point_page
+                ? N_("Adjust your scores within the point budget, then continue.")
+                : N_("Choose a background and its bonuses, then assign each roll to an attribute.");
     }
     // The finished character's sheet, or one worked out from the draft.
     std::optional<CharacterSheet> drafted;
@@ -832,6 +918,8 @@ void CharacterCreationView::refresh()
     }
     if (stats && !in_place)
     {
+        // The assignment page shows only the dice and background adjustment.
+        const auto assigned = creator_->unadjusted_roll();
         for (unsigned i = 0; i < 6; ++i)
         {
             const auto ability = rules::all_abilities[i];
@@ -840,17 +928,23 @@ void CharacterCreationView::refresh()
                         i18n::text(i18n::ability_names[i]));
             b->set_disabled(!d.rolled);
             std::string dice;
-            if (d.rolled &&
-                std::find(d.assignment.begin(), d.assignment.end(), i) == d.assignment.end())
+            const bool unassigned =
+                d.rolled &&
+                std::find(d.assignment.begin(), d.assignment.end(), i) == d.assignment.end();
+            if (unassigned)
             {
-                dice = std::to_string(d.rolls[i].total());
+                // A chosen result is marked as a chosen attribute is.
+                dice = (std::cmp_equal(selected_roll_, i) ? "> " : "") +
+                       std::to_string(d.rolls[i].total());
             }
-            required_node<RichTextLabel>(*this, gs("Dice" + std::to_string(i)))
-                .set_text(gs("[center]" + dice + "[/center]"));
-            const auto score = creator_->rules().ability_score(d, static_cast<rules::Ability>(i));
+            auto &die = required_node<RichTextLabel>(*this, gs("Dice" + std::to_string(i)));
+            die.set_text(gs("[center]" + dice + "[/center]"));
+            // Only a result still to assign can be chosen with the keyboard.
+            die.set_focus_mode(unassigned ? Control::FOCUS_ALL : Control::FOCUS_NONE);
+            const auto score = creator_->rules().ability_score(assigned, ability);
             auto *score_box = &required_node<Button>(*this, gs("Score" + std::to_string(i)));
             score_box->set_text(score ? gs(std::to_string(*score)) : String());
-            const bool unmet = rules::unmet_targets(creator_->rules(), d)[ability];
+            const bool unmet = rules::unmet_targets(creator_->rules(), assigned)[ability];
             const int change = score ? *score - d.rolls[d.assignment[ability]].total() : 0;
             score_box->call("configure_score", unmet, change);
             std::string modifier;
@@ -912,13 +1006,19 @@ void CharacterCreationView::refresh()
         instructions = N_(
             "Select a part's Color-1 or Color-2, then a swatch. Watch both poses change. Absent parts are disabled.");
     }
+    if (portrait)
+    {
+        instructions = new_portraits ? N_("Choose a portrait. Change a filter to see others.")
+                                     : N_("Choose a head and a body for your portrait.");
+    }
     refresh_portraits();
+    // Counted as the portrait page counts its heads and bodies.
     required_node<Label>(*this, "CombatHeadLabel")
-        .set_text(
-            i18n::format("{number} / {count}", {{"number", a.combat_head + 1}, {"count", 14}}));
+        .set_text(i18n::format(N_("Head {number} of {count}"),
+                               {{"number", a.combat_head + 1}, {"count", 14}}));
     const auto body_group = combat_body_group(a.combat_body);
     required_node<Label>(*this, "BodyLabel")
-        .set_text(i18n::format("{number} / {count}",
+        .set_text(i18n::format(N_("Body {number} of {count}"),
                                {{"number", static_cast<std::uint64_t>(body_group + 1)},
                                 {"count", static_cast<std::uint64_t>(body_groups_.size())}}));
     auto *size = &required_node<OptionButton>(*this, "Size");
@@ -974,11 +1074,41 @@ void CharacterCreationView::refresh()
             }
         }
     }
+    // Stacked, the page scrolls, so the sheet and a race's facts show all
+    // their rows rather than scrolling in a box of their own
+    // (large_text_form.gd).
+    required_node<RichTextLabel>(*this, "Description")
+        .set_meta("form_full_height",
+                  step == CreationStep::sheet || step == CreationStep::alignment ||
+                      (step == CreationStep::race && !buck_rogers()));
+    // The original D&D games show nothing beside a race's facts, which take
+    // the page's width (creation_column_layout.gd).
+    required_node<RichTextLabel>(*this, "Description")
+        .set_meta("race_full_width", step == CreationStep::race && original_dnd());
     if (step == CreationStep::sheet)
     {
         instructions = N_("Review your character before adding it to the party.");
-        required_node<RichTextLabel>(*this, "Description")
-            .call("render", presentation::sheet_text(application_settings(*this), *completed_));
+        if (original_sheet)
+        {
+            refresh_art();
+            original_sheet_page.call(
+                "present",
+                presentation::character_sheet_data(
+                    presentation::character_sheet::character_sheet(campaign_->rule_module(),
+                                                                   *completed_),
+                    images_[0], images_[1]));
+        }
+        else if (classic_sheet)
+        {
+            sheet_page.call("present", presentation::creation_sheet_data(campaign_->rule_module(),
+                                                                         *completed_));
+        }
+        else
+        {
+            required_node<RichTextLabel>(*this, "Description")
+                .call("render", presentation::sheet_text(application_settings(*this),
+                                                          campaign_->rule_module(), *completed_));
+        }
     }
     required_node<Label>(*this, "Instructions").set_text(i18n::text(instructions));
     // The party waits while a new body is made.
@@ -1026,22 +1156,22 @@ void CharacterCreationView::refresh()
     }
     // The portrait page names the character's race, gender and class so a
     // matching portrait is easy to find.
-    const auto chosen_label = [&](CreationField field)
-    {
-        for (const auto &choice : creator_->rules().choices(field))
-        {
-            if (choice.id == selection(d, field))
-            {
-                return i18n::text(choice.label);
-            }
-        }
-        return String();
-    };
     required_node<Label>(*this, "PortraitIdentity")
         .set_text(i18n::format("Your character: {race} / {gender} / {class}",
                                {{"race", chosen_label(CreationField::race)},
                                 {"gender", chosen_label(CreationField::gender)},
                                 {"class", chosen_label(CreationField::character_class)}}));
+    if (stats && !in_place && !point_page)
+    {
+        required_node<Button>(*this, "Next").set_text(i18n::text(N_("Adjust scores")));
+    }
+    if (point_page)
+    {
+        if (!d.rolled)
+            creation_difficulty_ = settings::difficulty();
+        required_node<Button>(*this, "Next").set_disabled(!creator_->allocation_complete());
+        show_attributes(s);
+    }
     refresh_buck_rogers(step);
     refresh_art();
     layout();
@@ -1050,7 +1180,8 @@ void CharacterCreationView::refresh()
 
 void CharacterCreationView::modify_on_roll()
 {
-    if (!creator_ || !creator_->rules().modify_while_made() || !creator_->draft().rolled)
+    if (!creator_ || !buck_rogers() || !creator_->rules().modify_while_made() ||
+        !creator_->draft().rolled)
     {
         return;
     }
@@ -1071,6 +1202,73 @@ bool CharacterCreationView::rolls_in_place() const
 {
     return creator_ &&
            creator_->rules().ability_generation() == rules::AbilityGeneration::rolled_in_place;
+}
+
+bool CharacterCreationView::original_dnd() const
+{
+    return rolls_in_place() && !buck_rogers();
+}
+
+void CharacterCreationView::show_race_page(const rules::CreationChoice &race)
+{
+    auto &description = required_node<RichTextLabel>(*this, "Description");
+    if (!original_dnd())
+    {
+        description.call("render", presentation::srd_species_page(race.description, race.id));
+        return;
+    }
+    const auto &rules = creator_->rules();
+    const auto named = original::race_of_choice(race.id);
+    const auto aging = original::aging_named(rules.game_setting());
+    if (named && aging)
+    {
+        description.call("render",
+                         presentation::original_race_page(race.description, *named,
+                                                          original::game_of(rules.identity()),
+                                                          *aging));
+    }
+}
+
+String CharacterCreationView::chosen_label(CreationField field) const
+{
+    const auto &d = creator_->draft();
+    for (const auto &choice : creator_->rules().choices(field))
+    {
+        if (choice.id == selection(d, field))
+        {
+            return i18n::text(choice.label);
+        }
+    }
+    return String();
+}
+
+// The original D&D games name the character in the step list on every step:
+// its name, then its race and its class once their steps have come.
+String CharacterCreationView::steps_name() const
+{
+    return original_dnd() ? gs(creator_->draft().name) : String();
+}
+
+String CharacterCreationView::steps_identity() const
+{
+    if (!original_dnd())
+    {
+        return String();
+    }
+    const auto &pages = creator_->pages();
+    const auto reached = [&](CreationStep page)
+    {
+        const auto at = std::ranges::find(pages, page);
+        return at != pages.end() &&
+               at <= std::ranges::find(pages, creator_->step());
+    };
+    const auto race = chosen_label(CreationField::race);
+    if (!reached(CreationStep::character_class))
+    {
+        return race;
+    }
+    return i18n::format(N_("{race} {class}"),
+                        {{"race", race}, {"class", chosen_label(CreationField::character_class)}});
 }
 
 // The original rules' roll: each score where it fell, Strength's percentile
@@ -1129,7 +1327,8 @@ void CharacterCreationView::draw_view()
         .call("set_images", images_[1], images_[2],
               creator_ && step == CreationStep::attributes && !rolls_in_place(),
               creator_ && step == CreationStep::combat_icon && !buck_rogers(),
-              creator_ && step == CreationStep::race ? race_portrait_ : Ref<ImageTexture>(),
+              creator_ && step == CreationStep::race && !original_dnd() ? race_portrait_
+                                                                         : Ref<ImageTexture>(),
               creator_ && creator_->appearance().icon_size == por::IconSize::large);
 }
 
@@ -1238,16 +1437,7 @@ void CharacterCreationView::next()
 {
     if (skill_points_unspent())
     {
-        // A ConfirmationDialog, reached as a Window: the game's Godot class
-        // list leaves that class out.
-        auto &question = required_node<Window>(*this, "UnspentSkills");
-        question.set(
-            "dialog_text",
-            i18n::text(
-                training_open_
-                    ? N_("Some skill points are unspent. They are lost once you leave the skills. Leave the skills?")
-                    : N_("Some skill points are unspent. They are lost once the character is finished. Leave the skills?")));
-        question.popup_centered();
+        ask_to_leave_skills();
         return;
     }
     if (training_open_)
@@ -1267,12 +1457,21 @@ void CharacterCreationView::next()
     perform(
         [&]
         {
+            if (creator_->step() == CreationStep::attributes && !rolls_in_place() &&
+                !adjusting_assigned_ && creator_->uses_attribute_points() &&
+                creator_->scores_assigned())
+            {
+                adjusting_assigned_ = true;
+                return;
+            }
             creator_->next();
+            adjusting_assigned_ = false;
             if (creator_->step() == CreationStep::sheet)
             {
                 completed_ = creator_->create_character();
             }
             selected_score_ = -1;
+            selected_roll_ = -1;
         });
 }
 
@@ -1286,9 +1485,18 @@ void CharacterCreationView::back()
                 training_on_skills_ = false;
                 return;
             }
+            if (adjusting_assigned_)
+            {
+                adjusting_assigned_ = false;
+                return;
+            }
             creator_->back();
+            adjusting_assigned_ = !rolls_in_place() &&
+                                  creator_->step() == CreationStep::attributes &&
+                                  creator_->uses_attribute_points();
             completed_.reset();
             selected_score_ = -1;
+            selected_roll_ = -1;
         });
 }
 
@@ -1308,6 +1516,7 @@ void CharacterCreationView::restart()
         [&]
         {
             creator_->restart();
+            adjusting_assigned_ = false;
             completed_.reset();
             added_to_party_ = false;
             portrait_chosen_ = false;
@@ -1316,6 +1525,7 @@ void CharacterCreationView::restart()
             recommend_portrait();
             required_node<LineEdit>(*this, "Name").set_text("");
             selected_score_ = -1;
+            selected_roll_ = -1;
         });
 }
 
@@ -1329,7 +1539,7 @@ void CharacterCreationView::choice_selected(std::int64_t index)
         [&]
         {
             const auto f = choice_field(creator_->step());
-            creator_->select(f, creator_->rules().choices(f).at(index).id);
+            creator_->select(f, listed_choices(f).at(index).id);
             if (f == CreationField::race || f == CreationField::character_class)
             {
                 recommend_portrait();
@@ -1390,22 +1600,36 @@ void CharacterCreationView::roll()
     perform(
         [&]
         {
+            if (!buck_rogers() && !creator_->draft().rolled)
+            {
+                creation_difficulty_ = settings::difficulty();
+                creator_->enable_attribute_points(creation_difficulty_);
+            }
             creator_->roll();
+            adjusting_assigned_ = false;
             selected_score_ = -1;
+            selected_roll_ = -1;
         });
 }
 
 void CharacterCreationView::score_selected(int index)
 {
-    // The original rules keep each roll in its place.
-    if (rolls_in_place())
+    // The original rules keep each roll in its place; nothing is placed before the roll.
+    if (rolls_in_place() || !creator_->draft().rolled)
     {
         return;
     }
     perform(
         [&]
         {
-            if (selected_score_ < 0)
+            if (selected_roll_ >= 0)
+            {
+                creator_->assign_roll(static_cast<unsigned>(selected_roll_),
+                                      static_cast<rules::Ability>(index));
+                selected_roll_ = -1;
+                selected_score_ = -1;
+            }
+            else if (selected_score_ < 0)
             {
                 selected_score_ = index;
             }
@@ -1415,6 +1639,38 @@ void CharacterCreationView::score_selected(int index)
                                       static_cast<rules::Ability>(index));
                 selected_score_ = -1;
             }
+        });
+}
+
+// A rolled result is chosen by clicking it, or with Enter or Space while it
+// has focus; a drag that starts on it is not a click.
+void CharacterCreationView::dice_input(const Ref<InputEvent> &event, int index)
+{
+    const Ref<InputEventMouseButton> click = event;
+    const bool clicked = click.is_valid() &&
+                         click->get_button_index() == MouseButton::MOUSE_BUTTON_LEFT &&
+                         !click->is_pressed();
+    if (!clicked && !event->is_action_pressed("ui_accept"))
+    {
+        return;
+    }
+    required_node<Control>(*this, gs("Dice" + std::to_string(index))).accept_event();
+    roll_selected(index);
+}
+
+// Choosing a result readies it for the next attribute chosen; choosing it
+// again puts it back.
+void CharacterCreationView::roll_selected(int index)
+{
+    if (rolls_in_place() || !creator_->draft().rolled)
+    {
+        return;
+    }
+    perform(
+        [&]
+        {
+            selected_roll_ = selected_roll_ == index ? -1 : index;
+            selected_score_ = -1;
         });
 }
 
@@ -1901,6 +2157,7 @@ void CharacterCreationView::check_run()
         {
             throw std::runtime_error(std::string("Unavailable button: ") + name);
         }
+        required_node<Node>(*this, "LargeTextForm").call("reveal", button);
         click(button->get_global_rect().get_center());
     };
     const auto select_size = [&](por::IconSize size)
@@ -1915,7 +2172,7 @@ void CharacterCreationView::check_run()
     };
     const auto choose = [&](CreationField field, const char *id)
     {
-        const auto choices = creator_->rules().choices(field);
+        const auto choices = listed_choices(field);
         if (field == CreationField::gender)
         {
             auto *gender = &required_node<OptionButton>(*this, "Gender");
@@ -2089,6 +2346,14 @@ void CharacterCreationView::check_run()
             checking_ = false;
             get_tree()->quit(0);
         }
+        return;
+    }
+    if (check_stage_ == 9 && adjusting_assigned_)
+    {
+        if (!creator_->allocation_complete())
+            adjust_attribute(0, true);
+        else
+            press("Next");
         return;
     }
     switch (check_stage_++)
@@ -2291,7 +2556,7 @@ void CharacterCreationView::check_run()
         }
         if (creator_->appearance().combat_body != body_groups_.at(4).front() ||
             required_node<Label>(*this, "BodyLabel").get_text() !=
-                String("5 / ") + String::num_uint64(body_groups_.size()))
+                String("Body 5 of ") + String::num_uint64(body_groups_.size()))
         {
             throw std::runtime_error("Body buttons must step through the bodies without weapons");
         }

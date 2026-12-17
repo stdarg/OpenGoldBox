@@ -52,7 +52,7 @@ func close_options(menu: Node) -> void:
 	await settle()
 
 func slider(menu: Node, name: String) -> HSlider:
-	var found := menu.get_node_or_null("Options/Interface/Volume/" + name) as HSlider
+	var found := menu.get_node_or_null("Options/Interface/Page/Volume/" + name) as HSlider
 	require(found != null, "Options must have the " + name + " slider")
 	return found
 
@@ -82,11 +82,43 @@ func run_checks() -> void:
 
 	# Both sliders stand at their top until moved, a percentage beside each.
 	var menu: Node = await open_options(creation)
+	menu.get_node("Options/InterfaceTab").pressed.emit()
+	await settle()
+	var language: OptionButton = menu.get_node("Options/Interface/Page/Choices/Language")
+	require(language.get_item_text(2) == "Français" and language.get_item_metadata(2) == "fr", "Options offers French by its native name")
+	language.select(2)
+	language.item_selected.emit(2)
+	var text_size: OptionButton = menu.get_node("Options/Interface/Page/Choices/TextSize")
+	root.size = Vector2i(1120, 800)
+	await settle()
+	var board: Control = combat.get_node("BattlefieldScroll")
+	var canvas: Control = board.get_node("Canvas")
+	var original_rect := board.get_global_rect()
+	var original_tiles := canvas.custom_minimum_size
+	var original_font := text_size.get_theme_font_size("font_size")
+	text_size.grab_focus()
+	for step in 4:
+		for down in [true, false]:
+			var event := InputEventKey.new()
+			event.keycode = KEY_RIGHT
+			event.pressed = down
+			root.push_input(event, true)
+		await settle()
+	require(text_size.get_selected_id() == 200 and GameLifecycle.text_size_percent() == 200, "Keyboard text resizing saves 200%")
+	require(text_size.get_theme_font_size("font_size") >= 2 * original_font - 1, "The text size changes immediately")
+	var larger_text_rect := board.get_global_rect()
+	require(larger_text_rect.position.is_equal_approx(original_rect.position) and
+		is_equal_approx(larger_text_rect.size.x, original_rect.size.x) and
+		larger_text_rect.size.y <= original_rect.size.y + 1 and
+		canvas.custom_minimum_size.is_equal_approx(original_tiles),
+		"Text resizing can give commands room while preserving the map width, origin and zoom")
+	var problems := preload("ui_audit_checks.gd").audit(menu.get_node("Options"), root.get_visible_rect().size)
+	require(problems.is_empty(), "Interface options fit at 200%: " + str(problems))
 	for name in ["SoundEffects", "Music"]:
 		var shown := slider(menu, name)
 		require(shown.min_value == 0 and shown.max_value == 100 and shown.value == 100,
 			name + " goes from 0 to 100% and starts at 100%")
-		require(menu.get_node("Options/Interface/Volume/" + name + "Percent").text == "100%",
+		require(menu.get_node("Options/Interface/Page/Volume/" + name + "Percent").text == "100%",
 			name + " shows its percentage")
 
 	# Moving Sound effects saves it and changes the fight's sounds at once;
@@ -96,7 +128,7 @@ func run_checks() -> void:
 	await settle()
 	require(saved_volume("effects") == 50 and saved_volume("music") == 0,
 		"The volumes must be saved: effects " + str(saved_volume("effects")) + ", music " + str(saved_volume("music")))
-	require(menu.get_node("Options/Interface/Volume/SoundEffectsPercent").text == "50%",
+	require(menu.get_node("Options/Interface/Page/Volume/SoundEffectsPercent").text == "50%",
 		"Sound effects shows its new percentage")
 	require_volume(fight_sounds, FULL_VOLUME / 2, "at 50% Sound effects")
 	slider(menu, "SoundEffects").value = 0
@@ -109,6 +141,8 @@ func run_checks() -> void:
 	menu = await open_options(creation)
 	require(slider(menu, "SoundEffects").value == 50 and slider(menu, "Music").value == 0,
 		"Options must show the saved volumes")
+	language = menu.get_node("Options/Interface/Page/Choices/Language")
+	require(language.get_item_metadata(language.selected) == "fr", "Reopened Options selects the saved French preference")
 	await close_options(menu)
 
 	# The exploration screen's sounds open at the saved Sound effects volume.

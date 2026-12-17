@@ -21,7 +21,7 @@ namespace rules
 class RulesModule;
 }
 
-// One fight of the campaign kept for replaying (dev_tools/docs/ai-lab.md): the party as it
+// One fight of the campaign kept for replaying (dev_tools/ai_lab/README.md): the party as it
 // stood before the fight and the encounter as the game built it, gear included,
 // but no art. A scenario pack is generated from the player's original files, so it
 // is never committed.

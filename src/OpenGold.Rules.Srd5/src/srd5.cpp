@@ -38,6 +38,16 @@ int ability_modifier(int score) noexcept
     return static_cast<int>(std::floor((static_cast<double>(score) - 10) / 2.0));
 }
 
+int initiative_bonus(const CharacterProfile &profile)
+{
+    return detail::character_definition(profile.data).initiative;
+}
+
+int proficiency_bonus(int level) noexcept
+{
+    return 2 + (level - 1) / 4;
+}
+
 std::vector<HitDice> hit_dice(const CharacterSheet &sheet)
 {
     std::vector<HitDice> result;

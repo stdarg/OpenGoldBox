@@ -52,8 +52,7 @@ func pick_game(folder := "POOLRAD") -> void:
 		game_menu.get_node("Buttons/NewParty").pressed.emit()
 		await settle()
 
-# The new game's first question (docs/ORIGINAL-RULES.md): the rules it plays
-# by, the SRD's offered first for now; Begin starts the game with them.
+# Begin with the default Original rules in each language.
 func answer_rules() -> void:
 	await settle()
 	await pass_title()
@@ -86,6 +85,7 @@ func capture(viewport: Viewport, name: String) -> void:
 
 func run_checks() -> void:
 	if args.has("--language-restore"):
+		require(root.get_node("DisplayLayout").percent == 200, "Text size survives a restart")
 		require(TranslationServer.get_locale() == "es", "Saved Spanish preference did not survive process restart")
 		change_scene_to_file("res://scenes/startup.tscn")
 		await settle()
@@ -102,10 +102,10 @@ func run_checks() -> void:
 	var dialog: Window = current_scene.get_node("LanguageDialog")
 	var choices: ItemList = dialog.get_node("Choices")
 	require(dialog.visible and dialog.exclusive, "Language dialog must be visible and modal")
-	require(choices.item_count == 2, "Only English and Spanish should be offered")
-	require(choices.get_item_text(0) == "English" and choices.get_item_text(1) == "Español", "Native language names are incorrect")
+	require(choices.item_count == 3, "Offer all three supported languages")
+	require(choices.get_item_text(0) == "English" and choices.get_item_text(1) == "Español" and choices.get_item_text(2) == "Français", "Native language names are incorrect")
 	var initial_locale := TranslationServer.get_locale()
-	require(choices.get_selected_items() == PackedInt32Array([1 if initial_locale == "es" else 0]), "Current locale must be selected")
+	require(choices.get_selected_items() == PackedInt32Array([["en", "es", "fr"].find(initial_locale)]), "Current locale must be selected")
 	choices.select(0)
 	choices.item_selected.emit(0)
 	require(dialog.title == "Language" and dialog.get_node("Title").text == "Choose language" and dialog.get_node("Continue").text == "Continue", "English dialog preview is incorrect")
@@ -129,6 +129,18 @@ func run_checks() -> void:
 		await settle()
 		require(false, "Language dialog Ctrl+X did not exit")
 		return
+	root.size = Vector2i(1120, 800)
+	await settle()
+	var picker: OptionButton = dialog.get_node("TextSize")
+	var starting_size := choices.get_theme_font_size("font_size")
+	require(picker.item_count == 5 and picker.get_item_id(4) == 200, "All five text sizes are available")
+	await key(dialog, KEY_TAB)
+	require(picker.has_focus(), "Tab reaches text size from the language list")
+	for step in range(4):
+		await key(dialog, KEY_RIGHT)
+	require(picker.get_selected_id() == 200 and picker.has_focus(), "Keyboard selects 200%% and keeps focus (selected %d, focus %s)" % [picker.get_selected_id(), picker.has_focus()])
+	require(choices.get_theme_font_size("font_size") >= 2 * starting_size - 1, "Language names enlarge immediately")
+	choices.grab_focus()
 	await key(dialog, KEY_DOWN)
 	require(choices.get_selected_items() == PackedInt32Array([1]), "Arrow key did not select Spanish")
 	require(dialog.title == "Idioma" and dialog.get_node("Title").text == "Elige idioma" and dialog.get_node("Continue").text == "Continuar", "Highlighting Spanish did not translate the dialog")
@@ -154,6 +166,25 @@ func run_checks() -> void:
 	dialog.get_node("Continue").pressed.emit()
 	await settle()
 	require(TranslationServer.get_locale() == "en", "Continue button did not select English")
+	change_scene_to_file("res://scenes/startup.tscn")
+	await settle()
+	dialog = current_scene.get_node("LanguageDialog")
+	choices = dialog.get_node("Choices")
+	choices.select(2)
+	choices.item_selected.emit(2)
+	require(dialog.title == "Langue" and dialog.get_node("Continue").text == "Continuer", "French dialog preview")
+	dialog.get_node("Continue").pressed.emit()
+	await settle()
+	require(TranslationServer.get_locale() == "fr", "Activate French")
+	require(current_scene.get_node("ImageFit/Image/Text").texture.resource_path.ends_with("EngineLettering.fr.png"), "French engine splash")
+	require(config.load(settings_path) == OK and config.get_value("interface", "language") == "fr", "Save French preference")
+	await pick_game()
+	await answer_rules()
+	require(current_scene.get_node("PageTitle").text == "Nom, race et genre", "French character creation")
+	require(TranslationServer.translate("Close", "ship order") == "Se rapprocher" and TranslationServer.translate("Close") == "Fermer", "French maneuver and dialog actions")
+	require(TranslationServer.translate("Drop", "party roster") == "Retirer du groupe" and TranslationServer.translate("Drop") == "Lâcher", "French roster and inventory actions")
+	for count in [0, 1, 2]:
+		require(TranslationServer.translate_plural("{count} item", "{count} items", count) == ("{count} objet" if count < 2 else "{count} objets"), "French item count")
 	config.set_value("interface", "language", "es")
 	require(config.save(settings_path) == OK, "Cannot prepare restart check")
 	print("Language dialog passed: exact options, arrows/Enter/button, saved preference, startup ordering and localized splashes.")

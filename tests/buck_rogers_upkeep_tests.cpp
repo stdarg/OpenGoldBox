@@ -1,7 +1,7 @@
 // The Buck Rogers games' upkeep under their original rules, step B2 of
-// docs/BUCK-ROGERS.md: the wounded after a fight, the medics, poison and
+// docs/PROJECT-REFERENCE.md: the wounded after a fight, the medics, poison and
 // antidotes, rest, the credit pool, shops, ammunition and bundles
-// (docs/games/countdown.md, "Upkeep and money"). Each test names the routine
+// (docs/PROJECT-REFERENCE.md, "Upkeep and money"). Each test names the routine
 // of the original it follows. The checks of the games' own files run where
 // the game finder finds them (installed_games.h).
 #include "opengold/buck_rogers_records.h"
@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -327,7 +328,7 @@ void rest_heals_a_point_a_day()
           "explore.pas MoveRocket: a step on the solar map is three days, up to the maximum");
 }
 
-void the_pool_is_shared_among_those_it_takes_from()
+void divvy_counts_poolers_but_pays_player_records()
 {
     std::vector<TeamMember> team(4, member(Profession::warrior, 10, 10));
     team[0].character.credits = 100;
@@ -342,22 +343,51 @@ void the_pool_is_shared_among_those_it_takes_from()
           "money.pas PoolMoney: player characters' and party-member NPCs' credits go in");
     share_credits(team, pool);
     check(pool.credits == 0 && team[0].character.credits == 67 && team[1].character.credits == 67 &&
-              team[2].character.credits == 67 && team[3].character.credits == 1000,
-          "ShareMoney: the pool is shared among those it took from, the party-member NPC too");
+              team[2].character.credits == 0 && team[3].character.credits == 1000,
+          "ShareMoney counts the party-member NPC but pays only the two PCs");
     pool.credits = 10;
     share_credits(team, pool);
     check(team[0].character.credits == 71 && team[1].character.credits == 70 &&
-              team[2].character.credits == 70,
+              team[2].character.credits == 0,
           "The remainder goes a credit each to the first of them");
+
+    auto pair = std::vector<TeamMember>{team[0], team[2]};
+    pair[0].character.credits = 0;
+    pool.credits = 100;
+    share_credits(pair, pool);
+    check(pair[0].character.credits == 50 && pair[1].character.credits == 0 && pool.credits == 0,
+          "One PC and one B3h NPC divide one hundred credits but only the PC gets fifty");
+
+    auto odd_team = team;
+    odd_team[3].character.npc = 0x7F;
+    pool.credits = 1;
+    share_credits(odd_team, pool);
+    check(odd_team[0].character.credits == 72 && odd_team[1].character.credits == 70 &&
+              odd_team[3].character.credits == 1000 && pool.credits == 0,
+          "A one-credit remainder goes to the first recipient in roster order");
+    pool.credits = 3 * 65'537u;
+    share_credits(odd_team, pool);
+    check(odd_team[0].character.credits == 73 && odd_team[1].character.credits == 71 &&
+              odd_team[2].character.credits == 0 && odd_team[3].character.credits == 1001,
+          "ShareMoney pays the 16-bit quotient to every record below 80h");
+    share_credits(odd_team, pool);
+    check(odd_team[0].character.credits == 73 && pool.credits == 0, "An empty pool pays once only");
 
     pool.credits = 30;
     take_credits(team[0].character, pool, 50);
     check(pool.credits == 0 && team[0].character.credits == 101,
           "TakeMoney: asking for more than the pool takes all of it");
+    const auto limit = std::numeric_limits<std::uint32_t>::max();
+    team[0].character.credits = limit - 5;
+    pool.credits = 15;
+    take_credits(team[0].character, pool, 12);
+    check(team[0].character.credits == limit && pool.credits == 10,
+          "Credits that cannot fit in a personal balance stay in the pool");
+
     team[0].character.credits = 70'000;
     give_credits(team[0].character, team[1].character, 70'000);
-    check(team[0].character.credits == 0 && team[1].character.credits == 70'070,
-          "viewchar.pas TradeTreasureMenu: the whole amount is handed over, not its last 16 bits");
+    check(team[0].character.credits == 65'536 && team[1].character.credits == 4534,
+          "TradeTreasureMenu passes the low word of the chosen amount to TradeMoney");
 }
 
 void a_shop_stocks_its_list_last_first()
@@ -410,6 +440,33 @@ void buying_takes_own_credits_then_the_pool()
               buyer.items.size() == 1 && pool.credits == 40,
           "Not enough money: nothing changes");
 
+    buyer.character.credits = 0;
+    buyer.items.clear();
+    check(receive_item(buyer.items, gun) && buyer.items.size() == 1 &&
+              buyer.items.front().value == gun.value &&
+              buyer.items.front().quantity == gun.quantity,
+          "A penniless character with an empty pack takes the original item for free");
+    buyer.items = {bundle(35, 4), gun};
+    check(receive_item(buyer.items, bundle(35, 3)) && buyer.items.size() == 2 &&
+              std::ranges::any_of(buyer.items,
+                                  [](const Item &i)
+                                  {
+                                      return i.type == 35 && i.quantity == 7 && i.value == 50;
+                                  }) &&
+              std::ranges::any_of(buyer.items,
+                                  [](const Item &i)
+                                  {
+                                      return i.type == 7 && i.value == 210;
+                                  }),
+          "Taking into a non-last bundle keeps both item values");
+    buyer.items.assign(max_carried_items, gun);
+    check(!receive_item(buyer.items, weapon(8, 9, 55)) && buyer.items.size() == max_carried_items &&
+              std::ranges::all_of(buyer.items,
+                                  [](const Item &i)
+                                  {
+                                      return i.type == 7 && i.value == 210 && i.quantity == 10;
+                                  }),
+          "A full pack rejects the whole pickup");
     buyer.character.credits = 1000;
     buyer.items = {bundle(35, 5)};
     check(buy_item(buyer, bundle(35, 1), 16, pool) == PurchaseResult::bought &&
@@ -594,7 +651,7 @@ int main()
         an_unkillable_member_stands_with_45();
         aid_bandages_the_bleeding_and_ends_a_stun();
         rest_heals_a_point_a_day();
-        the_pool_is_shared_among_those_it_takes_from();
+        divvy_counts_poolers_but_pays_player_records();
         a_shop_stocks_its_list_last_first();
         prices_scale_by_the_multiplier();
         buying_takes_own_credits_then_the_pool();

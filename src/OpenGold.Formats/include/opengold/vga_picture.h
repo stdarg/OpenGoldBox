@@ -12,7 +12,7 @@
 // The pictures of the 256-color games, Pools of Darkness and Treasures of the
 // Savage Frontier: one byte a pixel, an index into the 256-entry color table,
 // and the run of that table each picture sets. The layouts:
-// docs/games/darkness.md, "Pictures and graphics".
+// docs/PROJECT-REFERENCE.md, "Pictures and graphics".
 namespace opengold
 {
 

@@ -1,4 +1,7 @@
+#include "opengold/dice.h"
 #include "opengold/campaign_save.h"
+#include "opengold/campaign_session.h"
+#include "tour_access.h"
 #include "opengold/character_creator.h"
 #include "opengold/character_pool.h"
 #include "opengold/creature_catalog.h"
@@ -8,12 +11,14 @@
 #include "opengold/original_combat.h"
 #include "opengold/original.h"
 #include "opengold/original_content.h"
+#include "opengold/ua_session.h"
 #include "opengold/original_saved_characters.h"
 #include "opengold/original_spells.h"
 #include "opengold/ecl_party_host.h"
 #include "installed_games.h"
 #include "original_creation_support.h"
 #include "test_support.h"
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
@@ -28,6 +33,354 @@ using rules::CreationField;
 
 namespace
 {
+void creation_points()
+{
+    using rules::Ability;
+    using rules::ModifyStep;
+    const auto raise = ModifyStep::raise, lower = ModifyStep::lower;
+    const auto str = Ability::strength, con = Ability::constitution;
+    for (const auto difficulty : {Difficulty::easy, Difficulty::normal, Difficulty::hard,
+                                  Difficulty::nightmare, Difficulty::infernal})
+    {
+        CharacterCreator creator(original::character_rules(), 72);
+        creator.enable_attribute_points(difficulty);
+        creator.name("Rowan");
+        creator.select(CreationField::race, "human");
+        creator.select(CreationField::gender, "male");
+        creator.select(CreationField::character_class, "fighter");
+        for (int i = 0; i < 3; ++i)
+            creator.next();
+        creator.roll();
+        const int budget = 6 - 3 * static_cast<int>(difficulty);
+        check(creator.points_left() == budget, "The difficulty sets the total pool");
+        check(creator.allocation_complete() == (budget >= 0), "Only deductions are required");
+        if (budget < 0)
+            check(throws(
+                      [&]
+                      {
+                          creator.next();
+                      }),
+                  "A legal adjustment remains");
+        if (budget < 0)
+        {
+            check(!creator.preview_point(str, raise), "Penalties can only lower scores");
+            for (int i = 0; i < -budget; ++i)
+            {
+                for (auto a : rules::all_abilities)
+                    if (creator.preview_point(a, lower))
+                    {
+                        creator.adjust_point(a, lower);
+                        break;
+                    }
+            }
+            check(creator.points_left() == 0 && !creator.preview_point(con, lower),
+                  "The deduction stops at three or six total");
+            const auto deducted = std::ranges::find_if(rules::all_abilities,
+                                                       [&](auto a)
+                                                       {
+                                                           return creator.points_on(a) < 0;
+                                                       });
+            const auto untouched = std::ranges::find_if(rules::all_abilities,
+                                                        [&](auto a)
+                                                        {
+                                                            return creator.points_on(a) == 0;
+                                                        });
+            check(!creator.preview_point(*untouched, raise), "No score rises above its roll");
+            creator.adjust_point(*deducted, raise);
+            check(creator.points_left() == -1 && !creator.allocation_complete(),
+                  "Raising undoes a deduction, which is owed again");
+            creator.adjust_point(*deducted, lower);
+            creator.next();
+            continue;
+        }
+        if (budget == 0)
+        {
+            check(creator.allocation_complete() && !creator.preview_point(con, raise),
+                  "Hard starts at zero");
+            const auto before = creator.sheet();
+            creator.adjust_point(con, lower);
+            check(creator.points_left() == 1, "Lowering releases a point on Hard");
+            creator.adjust_point(con, raise);
+            check(creator.sheet().scores == before.scores &&
+                      creator.sheet().hit_points == before.hit_points,
+                  "Undo restores Constitution and HP");
+            continue;
+        }
+        for (int i = 0; i < 10000 && creator.sheet().original->exceptional_strength != 76; ++i)
+            creator.roll();
+        check(creator.sheet().original->exceptional_strength == 76,
+              "Seeded human Fighter reaches 18/76");
+        creator.adjust_point(str, raise);
+        check(creator.sheet().original->exceptional_strength == 96,
+              "A step buys twenty percentile ranks");
+        if (budget >= 4)
+        {
+            creator.adjust_point(str, raise);
+            check(creator.sheet().original->exceptional_strength == 100 &&
+                      !creator.preview_point(str, raise),
+                  "00 is the cap");
+            creator.adjust_point(str, lower);
+            check(creator.sheet().original->exceptional_strength == 96 &&
+                      creator.points_left() == budget - 2,
+                  "Undo exactly refunds a capped step");
+        }
+        creator.roll();
+        check(creator.points_left() == budget && creator.points_on(str) == 0,
+              "A reroll resets all allocations");
+    }
+}
+
+// A human fighter on the Attributes page, rolled until its Strength is 18/76.
+CharacterCreator fighter_with_18_76(Difficulty difficulty)
+{
+    CharacterCreator creator(original::character_rules(), 72);
+    creator.enable_attribute_points(difficulty);
+    creator.name("Rowan");
+    creator.select(CreationField::race, "human");
+    creator.select(CreationField::gender, "male");
+    creator.select(CreationField::character_class, "fighter");
+    for (int i = 0; i < 3; ++i)
+        creator.next();
+    creator.roll();
+    for (int i = 0; i < 10000 && creator.sheet().original->exceptional_strength != 76; ++i)
+        creator.roll();
+    check(creator.sheet().original->exceptional_strength == 76,
+          "Seeded human Fighter reaches 18/76");
+    return creator;
+}
+
+// A fighter of the race and class on the Attributes page, on Easy, rolled up
+// to `rolls` times until `wanted` holds.
+template <class Wanted>
+CharacterCreator rolled_fighter(GoldBoxGame game, const std::string &race,
+                                const std::string &character_class, int rolls, Wanted wanted)
+{
+    CharacterCreator creator(original::character_rules(original::default_aging, game), 72);
+    creator.enable_attribute_points(Difficulty::easy);
+    creator.name("Rowan");
+    creator.select(CreationField::race, race);
+    creator.select(CreationField::gender, "female");
+    creator.select(CreationField::character_class, character_class);
+    for (int i = 0; i < 3; ++i)
+        creator.next();
+    creator.roll();
+    for (int i = 0; i < rolls && !wanted(creator); ++i)
+        creator.roll();
+    return creator;
+}
+
+// AD&D's rule in place of the originals' limits by race: every race's
+// fighter, multi-class or not, can be brought to 18/00 at creation, but a
+// halfling's and a kender's. Creation offers no half-orc; its limit is
+// tested with the rules (original_rules_tests.cpp).
+void every_fighter_but_a_halfling_can_reach_18_00()
+{
+    const auto str = rules::Ability::strength;
+    const auto raise = rules::ModifyStep::raise;
+    // From 18/41 three steps reach 18/00 for the five points Easy leaves.
+    const auto strong_enough = [](const CharacterCreator &creator)
+    {
+        return creator.sheet().original->exceptional_strength >= 41;
+    };
+    struct Case
+    {
+        GoldBoxGame game;
+        std::string race, character_class;
+    };
+    for (const auto &[game, race, character_class] :
+         {Case{GoldBoxGame::pool_of_radiance, "dwarf", "fighter"},
+          Case{GoldBoxGame::pool_of_radiance, "elf", "fighter"},
+          Case{GoldBoxGame::pool_of_radiance, "gnome", "fighter"},
+          Case{GoldBoxGame::pool_of_radiance, "half_elf", "fighter"},
+          Case{GoldBoxGame::pool_of_radiance, "dwarf", "fighter_thief"},
+          Case{GoldBoxGame::curse_of_the_azure_bonds, "elf", "fighter_magic_user"},
+          Case{GoldBoxGame::champions_of_krynn, "qualinesti_elf", "fighter"},
+          Case{GoldBoxGame::dark_queen_of_krynn, "mountain_dwarf", "fighter"}})
+    {
+        const auto who = race + " " + character_class;
+        auto creator = rolled_fighter(game, race, character_class, 20000, strong_enough);
+        check(strong_enough(creator), "A seeded roll gives exceptional Strength: " + who);
+        while (creator.preview_point(str, raise))
+            creator.adjust_point(str, raise);
+        check(creator.sheet().scores[str] == 18 &&
+                  creator.sheet().original->exceptional_strength == 100,
+              "Points bring the fighter to 18/00: " + who);
+    }
+    for (const auto &[game, race, character_class] :
+         {Case{GoldBoxGame::pool_of_radiance, "halfling", "fighter"},
+          Case{GoldBoxGame::champions_of_krynn, "kender", "fighter"}})
+    {
+        const auto who = race + " " + character_class;
+        const int top = race == "kender" ? 16 : 17;
+        const auto at_top = [top](const CharacterCreator &creator)
+        {
+            return creator.sheet().scores[rules::Ability::strength] == top;
+        };
+        auto creator = rolled_fighter(game, race, character_class, 20000, at_top);
+        check(at_top(creator), "A seeded roll gives the race's highest Strength: " + who);
+        check(!creator.preview_point(str, raise) &&
+                  creator.sheet().original->exceptional_strength == 0,
+              "No point raises it further, and it has no exceptional Strength: " + who);
+    }
+}
+
+// A Strength step costs two points when its higher end is above 18/70, and
+// gives two back when lowered; every other step is one point.
+void strength_above_18_70_costs_two_points()
+{
+    using rules::Ability;
+    using rules::ModifyStep;
+    const auto raise = ModifyStep::raise, lower = ModifyStep::lower;
+    const auto str = Ability::strength, con = Ability::constitution, dex = Ability::dexterity;
+    const auto percentile = [](const CharacterCreator &creator)
+    {
+        return creator.sheet().original->exceptional_strength;
+    };
+    {
+        auto creator = fighter_with_18_76(Difficulty::easy);
+        check(creator.step_cost(str, raise) == 2 && creator.step_cost(con, raise) == 1,
+              "The step from 18/76 to 18/96 costs two points, a Constitution step one");
+        creator.adjust_point(str, raise);
+        check(percentile(creator) == 96 && creator.points_on(str) == 2 &&
+                  creator.points_left() == 4,
+              "18/76 to 18/96 spends two points");
+        creator.adjust_point(str, raise);
+        check(percentile(creator) == 100 && creator.points_on(str) == 4 &&
+                  creator.points_left() == 2 && creator.step_cost(str, raise) == 0,
+              "18/96 to 18/00 spends two more, and 18/00 is the top");
+        creator.adjust_point(str, lower);
+        creator.adjust_point(str, lower);
+        check(percentile(creator) == 76 && creator.points_on(str) == 0 &&
+                  creator.points_left() == 6,
+              "Lowering both steps gives all four points back");
+        check(creator.step_cost(str, lower) == 2, "Lowering 18/76 gives two points back");
+        creator.adjust_point(str, lower);
+        check(percentile(creator) == 56 && creator.points_on(str) == -2 &&
+                  creator.points_left() == 8 && creator.step_cost(str, lower) == 1 &&
+                  creator.step_cost(str, raise) == 2,
+              "18/76 to 18/56 frees two points; 18/56 to 18/36 would free one");
+        creator.adjust_point(str, lower);
+        check(percentile(creator) == 36 && creator.points_on(str) == -3 &&
+                  creator.step_cost(str, raise) == 1,
+              "Steps at or below 18/70 are one point each way");
+    }
+    {
+        // Hard: no points until a score is lowered.
+        auto creator = fighter_with_18_76(Difficulty::hard);
+        creator.adjust_point(con, lower);
+        check(creator.points_left() == 1 && !creator.preview_point(str, raise) &&
+                  creator.step_cost(str, raise) == 2 &&
+                  throws(
+                      [&]
+                      {
+                          creator.adjust_point(str, raise);
+                      }),
+              "A two-point step is unavailable with one point left");
+        creator.adjust_point(dex, lower);
+        check(creator.preview_point(str, raise).has_value(), "Two points left buy the step");
+        creator.adjust_point(str, raise);
+        check(percentile(creator) == 96 && creator.points_left() == 0, "The step takes both");
+    }
+    {
+        // Nightmare deducts three: a step down from above 18/70 counts as two.
+        auto creator = fighter_with_18_76(Difficulty::nightmare);
+        check(creator.points_left() == -3 && !creator.preview_point(str, raise),
+              "Nightmare owes three points and raises nothing");
+        creator.adjust_point(str, lower);
+        check(percentile(creator) == 56 && creator.points_on(str) == -2 &&
+                  creator.points_left() == -1 && !creator.allocation_complete(),
+              "18/76 to 18/56 counts as two points deducted");
+        creator.adjust_point(str, lower);
+        check(percentile(creator) == 36 && creator.points_left() == 0 &&
+                  creator.allocation_complete(),
+              "18/56 to 18/36 counts as one");
+        creator.adjust_point(str, raise);
+        creator.adjust_point(str, raise);
+        check(percentile(creator) == 76 && creator.points_left() == -3,
+              "Restoring both steps owes all three again");
+        creator.adjust_point(con, lower);
+        creator.adjust_point(con, lower);
+        check(creator.points_left() == -1 && !creator.preview_point(str, lower) &&
+                  creator.preview_point(dex, lower).has_value(),
+              "With one point owed, a two-point deduction is unavailable");
+    }
+}
+
+// Store keeps the whole roll with the points spent on it; Restore brings it
+// back after another roll. A change of race, gender or class, and starting
+// over, drop the stored roll.
+void a_stored_roll_is_restored_whole()
+{
+    using rules::Ability;
+    using rules::ModifyStep;
+    auto creator = fighter_with_18_76(Difficulty::easy);
+    check(!creator.has_stored_roll() && throws(
+                                            [&]
+                                            {
+                                                creator.restore_roll();
+                                            }),
+          "Nothing is stored before Store");
+    creator.adjust_point(Ability::strength, ModifyStep::raise);
+    creator.adjust_point(Ability::constitution, ModifyStep::lower);
+    creator.store_roll();
+    const auto stored = creator.sheet();
+    const auto stored_gold = creator.starting_gold();
+    const auto stored_platinum = creator.starting_platinum();
+    const auto same_as_stored = [&]
+    {
+        const auto sheet = creator.sheet();
+        return sheet.scores == stored.scores &&
+               sheet.original->exceptional_strength == stored.original->exceptional_strength &&
+               sheet.hit_points == stored.hit_points &&
+               sheet.original->age == stored.original->age &&
+               sheet.original->gold == stored.original->gold &&
+               sheet.original->platinum == stored.original->platinum &&
+               creator.starting_gold() == stored_gold &&
+               creator.starting_platinum() == stored_platinum &&
+               creator.points_on(Ability::strength) == 2 &&
+               creator.points_on(Ability::constitution) == -1 && creator.points_left() == 5;
+    };
+    check(creator.has_stored_roll() && same_as_stored(), "Storing changes nothing");
+    for (int i = 0; i < 100 && creator.sheet().scores == stored.scores; ++i)
+        creator.roll();
+    check(!same_as_stored() && creator.has_stored_roll(),
+          "Another roll replaces the scores and keeps the stored roll");
+    creator.restore_roll();
+    check(same_as_stored(), "Restore brings back the scores, Hit Points, age, money and points");
+    creator.adjust_point(Ability::constitution, ModifyStep::raise);
+    check(creator.sheet().scores[Ability::constitution] ==
+                  stored.scores[Ability::constitution] + 1 &&
+              creator.points_left() == 4,
+          "The restored points can be changed");
+    creator.restore_roll();
+    check(same_as_stored() && creator.has_stored_roll(), "The stored roll can be restored again");
+
+    for (const auto &[field, other] :
+         {std::pair{CreationField::race, "dwarf"}, std::pair{CreationField::gender, "female"},
+          std::pair{CreationField::character_class, "cleric"}})
+    {
+        auto changed = fighter_with_18_76(Difficulty::easy);
+        changed.store_roll();
+        changed.select(field, other);
+        check(!changed.has_stored_roll() && throws(
+                                                [&]
+                                                {
+                                                    changed.restore_roll();
+                                                }),
+              "A change of race, gender or class drops the stored roll");
+    }
+    creator.restart();
+    check(!creator.has_stored_roll(), "Starting over drops the stored roll");
+
+    CharacterCreator unrolled(original::character_rules(), 72);
+    check(throws(
+              [&]
+              {
+                  unrolled.store_roll();
+              }),
+          "Only a rolled character can be stored");
+}
+
 // The original's creation, as its pages ask it: race and gender with the
 // name, class, alignment, the roll kept or rolled again, the icon, the
 // portrait and the sheet.
@@ -189,6 +542,178 @@ void a_fighter_trains_and_keeps_the_level()
           "Training takes one level and keeps just short of the next but one");
 }
 
+// A design may start its party above the last Hit Die. The save keeps its
+// creation dice and awarded levels, including those an earlier build awarded.
+void ua_fixed_hit_points_survive_replay()
+{
+    const auto ua = GoldBoxGame::unlimited_adventures;
+    original::Content content;
+    content.game = ua;
+    std::shared_ptr<const rules::CharacterRules> creation =
+        original::design_character_rules(original::Aging::off, {500001, 1000});
+    CampaignParty party(original::rules_module(content), creation);
+    auto draft = made_fighter(creation).creation_data();
+    rules::AbilityArray<int> abilities{15, 15, 15, 15, 15, 15};
+    abilities[rules::Ability::constitution] = 18;
+    creation->set_rolled_scores(draft, abilities);
+    check(draft.rules_data.ends_with(" 0"), "UA creation generates no die for fighter level ten");
+    const auto current = party.add_pc(Character(*creation, draft, {}));
+    // Old UA files stored an unused d10 for this fixed level and awarded +4 Constitution.
+    draft.name = "Veteran";
+    draft.rules_data.back() = '6';
+    const auto prior = party.add_pc(Character(*creation, draft, {}));
+    const auto hp = party.member(current).character.sheet().hit_points;
+    check(party.member(current).character.sheet().level == 10 &&
+              party.member(prior).character.sheet().hit_points == hp + 4,
+          "Fixed HP at creation distinguishes new characters and historical creations");
+    const DesignSave design{"HP.DSN", {}};
+    const auto reload = [&]
+    {
+        const auto saved = encode_campaign(party, nullptr, "ua-hp", ua, &design);
+        auto loaded = decode_campaign(saved, *creation, party.rule_module(), "ua-hp", nullptr);
+        party.restore(std::move(loaded.party));
+    };
+    // Rebuild a saved training awarded under the former rule to this veteran.
+    auto state = party.checkpoint();
+    state.roster.front().vitals.hit_points -= 5;
+    auto &veteran = state.roster.back();
+    rules::AdvancementChoice historical;
+    historical.rules_data = "1 4 3";
+    check(veteran.character.advance(party.rule_module(), veteran.vitals, historical),
+          "An original UA training history replays");
+    party.restore(std::move(state));
+    reload();
+    check(party.hit_point_maximum(prior) == hp + 4 + 7 &&
+              party.member(prior).vitals.hit_points == hp + 4 + 7,
+          "Old creation and hall gains still load at their original full health");
+    party.award_experience(2000000, "ua:fixed-hp");
+    party.add_coins(Coin::platinum, 1000);
+    party.train_at_hall_level(current, TrainingHall::fighters, {});
+    reload();
+    check(party.member(current).character.sheet().level == 11 &&
+              party.hit_point_maximum(current) == hp + 3 &&
+              party.member(current).vitals.hit_points == hp + 3 - 5,
+          "Training after loading grants three HP once and preserves the fighter's five wounds");
+    party.award_experience(2000000, "ua:veteran-fixed-hp");
+    party.train_at_hall_level(prior, TrainingHall::fighters, {});
+    reload();
+    check(party.member(prior).character.sheet().level == 12 &&
+              party.hit_point_maximum(prior) == hp + 4 + 7 + 3,
+          "An old veteran's first new training grants the DOS fixed amount");
+}
+
+// Add Character checks the active level in the ranger slot. Load Game and
+// scripted recruitment use different DOS paths.
+void three_rangers_can_join()
+{
+    using enum GoldBoxGame;
+    const auto create = [](const std::shared_ptr<const rules::CharacterRules> &rules,
+                           std::string_view race, std::string_view profession,
+                           std::string_view name)
+    {
+        CharacterCreator creator(rules, 71);
+        creator.select(CreationField::race, std::string(race));
+        creator.select(CreationField::character_class, std::string(profession));
+        creator.select(CreationField::alignment, "lawful_good");
+        creator.name(std::string(name));
+        test::walk_original_creation(creator);
+        return creator.create_character();
+    };
+    for (const auto game :
+         {curse_of_the_azure_bonds, secret_of_the_silver_blades, gateway_to_the_savage_frontier,
+          pools_of_darkness, treasures_of_the_savage_frontier, champions_of_krynn,
+          death_knights_of_krynn, dark_queen_of_krynn, unlimited_adventures})
+    {
+        std::shared_ptr<const rules::CharacterRules> rules =
+            original::character_rules(original::default_aging, game);
+        original::Content content;
+        content.game = game;
+        CampaignParty party(original::rules_module(content), rules);
+        const auto race = krynn_game(game) ? "krynn_human" : "human";
+        const auto first = party.add_pc(create(rules, race, "ranger", "First"));
+        const bool multiclass = game == curse_of_the_azure_bonds;
+        const auto companion = create(rules, multiclass ? "half_elf" : race,
+                                      multiclass ? "cleric_ranger" : "ranger", "Companion");
+        const auto npc = party.recruit("original:companion", companion, 75);
+        (void)party.add_pc(create(rules, race, "ranger", "Third"));
+        auto candidate = create(rules, race, "ranger", "Fourth");
+        const DesignSave design{"ranger-test.dsn", {}};
+        const auto save = [&]
+        {
+            return encode_campaign(party, nullptr, "rangers", game,
+                                   game == unlimited_adventures ? &design : nullptr);
+        };
+        const auto saved = save();
+        auto decoded = decode_campaign(saved, *rules, party.rule_module(), "rangers", nullptr);
+        party.restore(std::move(decoded.party));
+        test::rejects_mentioning(
+            [&]
+            {
+                (void)party.add_pc(candidate);
+            },
+            "Too many rangers");
+        check(save() == saved, "A fourth ranger consumes no roster entry, slot or member ID");
+        (void)party.add_pc(create(rules, race, "fighter", "Guard"));
+        party.remove(npc);
+        const auto fourth = party.add_pc(candidate);
+        test::rejects_mentioning(
+            [&]
+            {
+                party.rejoin(npc);
+            },
+            "Too many rangers");
+        check(party.recruit("original:companion", companion, 75) == npc &&
+                  party.state().slots[6] == npc,
+              "Scripted NPC recruitment bypasses the Add Character cap");
+        party.remove(first);
+        test::rejects_mentioning(
+            [&]
+            {
+                party.rejoin(first);
+            },
+            "Too many rangers");
+        party.remove(fourth);
+        party.rejoin(first);
+        check(party.state().slots[0] == first,
+              "Removing an active ranger frees a place for a reserved ranger");
+    }
+
+    std::shared_ptr<const rules::CharacterRules> pool =
+        original::character_rules(original::default_aging, pool_of_radiance);
+    auto pool_record = create(pool, "human", "fighter", "Pool").sheet();
+    pool_record.original->class_levels[static_cast<std::size_t>(original::ClassSlot::ranger)] = 1;
+    std::array occupied{&std::as_const(pool_record), &std::as_const(pool_record),
+                        &std::as_const(pool_record)};
+    check(!original::ranger_party_full(pool_record, occupied),
+          "Pool has no ranger admission check, even on a record with ranger levels");
+
+    // A saved group can already contain four rangers, e.g. a character changed
+    // class after joining. Pools' Load Game appends its members directly.
+    std::shared_ptr<const rules::CharacterRules> secret =
+        original::character_rules(original::default_aging, secret_of_the_silver_blades);
+    original::Content before;
+    before.game = secret_of_the_silver_blades;
+    CampaignParty earlier(original::rules_module(before), secret);
+    const auto id = earlier.add_pc(create(secret, "human", "ranger", "Veteran"));
+    original::Content after;
+    after.game = pools_of_darkness;
+    CampaignParty sequel(original::rules_module(after),
+                         original::character_rules(original::default_aging, after.game));
+    for (int i = 0; i < 3; ++i)
+        (void)sequel.bring_across(earlier.member(id));
+    test::rejects_mentioning(
+        [&]
+        {
+            (void)sequel.bring_across(earlier.member(id));
+        },
+        "Too many rangers");
+    (void)sequel.bring_across(earlier.member(id), {}, std::nullopt,
+                              CampaignParty::ConvertedItems::unreadied,
+                              CampaignParty::TransferRoster::saved_party);
+    check(sequel.state().roster.size() == 4,
+          "Loading an existing DOS group preserves its four rangers");
+}
+
 // Curse's change of class for a human (classcal.pas, ChangeClass and
 // EarlierClassActive): a fighter of 18 in every score may become a cleric,
 // not a fighter again; it is then a level 1 cleric with no experience, its
@@ -260,6 +785,210 @@ void curse_humans_change_class()
           "A save makes the change of class again the same");
 }
 
+// Run the installed area's PROGRAM 0 and click through the normal hall menu.
+void change_at_realms_hall(const std::shared_ptr<CampaignParty> &party, GoldBoxGame game)
+{
+    const auto folder = test::installed_game_folder(game);
+    if (folder.empty())
+    {
+        party->keep_class_change(party->state().slots[0],
+                                 original::class_change(original::ClassSlot::cleric));
+        return;
+    }
+    auto hall = load_campaign(folder, game);
+    hall.campaign_party(party);
+    for (unsigned step = 0; step < 200 && !hall.can_leave(); ++step)
+    {
+        const auto &view = hall.snapshot();
+        if (view.phase == por::TourPhase::awaiting_continue)
+        {
+            check(hall.choose(view.continue_ticket, 0), "Continue the campaign opening");
+        }
+        else if (view.phase == por::TourPhase::treasure)
+        {
+            check(hall.leave_treasure(view.continue_ticket), "Leave the opening treasure");
+        }
+        else
+        {
+            hall.advance(1.0);
+        }
+    }
+    // New Verdigris, Zhentil Keep and Neverwinter.
+    const unsigned script = game == GoldBoxGame::secret_of_the_silver_blades ? 16
+                            : game == GoldBoxGame::pools_of_darkness         ? 19
+                                                                             : 28;
+    const auto walk = por::walk_reachable(*test::TourAccess::program(hall, script));
+    const auto instruction = std::ranges::find_if(
+        walk.instructions,
+        [game](const auto &op)
+        {
+            return por::ecl_opcode(op.opcode, game).name == "PROGRAM" && op.operands[0].value == 0;
+        });
+    check(instruction != walk.instructions.end(),
+          std::string(game_title(game)) + " hall contains PROGRAM 0");
+    test::TourAccess::set_variable(hall, por::game_address(por::ecl_training_class_mask, game),
+                                   127);
+    test::TourAccess::run_from(hall, script, instruction->address);
+    for (unsigned step = 0; step < 50 && hall.snapshot().phase == por::TourPhase::running; ++step)
+    {
+        hall.advance(1.0);
+    }
+    const auto pick = [&hall](const std::string &label)
+    {
+        const auto &view = hall.snapshot();
+        const auto item = std::ranges::find(view.choices, label);
+        check(item != view.choices.end() &&
+                  hall.choose(view.continue_ticket, item - view.choices.begin()),
+              "The original hall offers " + label + ": " + view.dialogue);
+    };
+    pick("Dual: change class");
+    pick("Back");
+    pick("Dual: change class");
+    pick("Cleric");
+    check(std::ranges::find(hall.snapshot().choices, "Dual: change class") ==
+              hall.snapshot().choices.end(),
+          "The hall removes the command after changing class");
+}
+
+void sequel_humans_change_class()
+{
+    using original::ClassSlot;
+    constexpr auto fighter = static_cast<std::size_t>(ClassSlot::fighter);
+    constexpr auto cleric = static_cast<std::size_t>(ClassSlot::cleric);
+    for (const auto game :
+         {GoldBoxGame::secret_of_the_silver_blades, GoldBoxGame::pools_of_darkness,
+          GoldBoxGame::treasures_of_the_savage_frontier, GoldBoxGame::unlimited_adventures,
+          GoldBoxGame::gateway_to_the_savage_frontier})
+    {
+        const bool kit = game == GoldBoxGame::unlimited_adventures;
+        original::Content content;
+        content.game = game;
+        std::shared_ptr<const rules::CharacterRules> creation =
+            original::character_rules(original::default_aging, game);
+        auto party = std::make_shared<CampaignParty>(original::rules_module(content), creation);
+        CharacterCreator creator(creation, 31);
+        creator.select(CreationField::race, "human");
+        creator.select(CreationField::character_class, "fighter");
+        creator.name("Dual");
+        test::walk_original_creation(creator);
+        const auto id = party->add_pc(creator.create_character());
+        test::modify_to_the_highest(*party, id);
+        const auto before = party->member(id).character.sheet();
+        const auto old_level = before.original->class_levels[fighter];
+        const auto qualifies = [](const auto &sheet, ClassSlot slot)
+        {
+            const auto choices = original::class_change_options(sheet);
+            return std::ranges::find(choices, slot) != choices.end();
+        };
+        auto candidate = before;
+        candidate.base[rules::Ability::strength] = 14;
+        check(!qualifies(candidate, ClassSlot::cleric), "Old prime 14 fails");
+        candidate.base[rules::Ability::strength] = 15;
+        candidate.base[rules::Ability::wisdom] = 16;
+        check(!qualifies(candidate, ClassSlot::cleric), "New prime 16 fails");
+        candidate.scores[rules::Ability::wisdom] = 12;
+        candidate.base[rules::Ability::wisdom] = 17;
+        check(qualifies(candidate, ClassSlot::cleric), "Prime scores 15 and 17 qualify");
+        candidate.original->alignment = static_cast<int>(original::Alignment::chaotic_evil);
+        check(!qualifies(candidate, ClassSlot::paladin), "The new class must allow the alignment");
+        candidate.original->race = static_cast<int>(original::Race::half_elf);
+        check(original::class_change_options(candidate).empty(), "A half-elf cannot change class");
+        auto checkpoint = party->checkpoint();
+        auto fallen = checkpoint;
+        fallen.roster.front().vitals.hit_points = 0;
+        party->restore(std::move(fallen));
+        const bool needs_conscious = kit || game == GoldBoxGame::pools_of_darkness ||
+                                     game == GoldBoxGame::treasures_of_the_savage_frontier;
+        check(throws(
+                  [&]
+                  {
+                      party->keep_class_change(id, original::class_change(ClassSlot::cleric));
+                  }) == needs_conscious,
+              std::string(game_title(game)) + " checks the original status condition");
+        party->restore(checkpoint);
+        auto profile =
+            original::Combatant::decode(party->rule_module().character_profile(before, {}).data)
+                .value();
+        profile.spells = {11, 11};
+        profile.effects.push_back({8, 20, 3, false});
+        profile.effects.push_back({334, 0, 255, false});
+        profile.effects.push_back({119, 0, 0, false});
+        checkpoint.roster.front().vitals.resources = profile.encode();
+        party->restore(checkpoint);
+        party->keep_class_change(id, original::class_change(ClassSlot::magic_user));
+        const auto &mage = party->member(id).character.sheet();
+        for (const auto spell : {11, 12, 18, 21})
+        {
+            check(std::ranges::find(mage.original->known_spells, spell) !=
+                      mage.original->known_spells.end(),
+                  "A new mage receives its four starting spells");
+        }
+        const auto carried = original::carried_state(party->member(id).vitals.resources, game);
+        check(
+            carried.last_fight && carried.last_fight->spells.empty() &&
+                std::ranges::none_of(carried.last_fight->effects,
+                                     [](const auto &e)
+                                     {
+                                         return e.code == 8 || e.code == 334;
+                                     }) &&
+                std::ranges::any_of(carried.last_fight->effects,
+                                    [](const auto &e)
+                                    {
+                                        return e.code == 119;
+                                    }),
+            "Class change clears memorized copies and the outgoing class effects, preserving unrelated effects");
+        party->restore(checkpoint);
+        if (kit || game == GoldBoxGame::gateway_to_the_savage_frontier)
+        {
+            party->keep_class_change(id, original::class_change(ClassSlot::cleric));
+        }
+        else
+        {
+            change_at_realms_hall(party, game);
+        }
+        const auto &changed = party->member(id);
+        const auto &sheet = changed.character.sheet();
+        check(
+            sheet.original->class_levels[cleric] == 1 &&
+                sheet.original->class_levels[fighter] == 0 &&
+                sheet.original->earlier_class_levels[fighter] == old_level &&
+                sheet.original->level_at_class_change == old_level && changed.experience == 0 &&
+                changed.vitals.hit_points == checkpoint.roster.front().vitals.hit_points &&
+                sheet.hit_points == before.hit_points && sheet.original->cleric_slots[0] > 0 &&
+                !original::changes_class(sheet),
+            "Class change preserves HP and records the earlier level, new class, XP, and spell slots");
+        party->add_coins(Coin::gold, 100000);
+        while (party->member(id).character.sheet().level <= old_level)
+        {
+            const auto &previous = party->member(id).character.sheet();
+            const int level = previous.level;
+            const int hp = previous.hit_points;
+            party->award_experience(4'000'000, "test:dual-" + std::to_string(level), id);
+            party->train_at_hall_level(id, 127U, {});
+            const auto &trained = party->member(id).character.sheet();
+            check(trained.level == level + 1 &&
+                      (trained.level <= old_level ? trained.hit_points == hp
+                                                  : trained.hit_points > hp),
+                  "Old class reactivates strictly above its former level");
+        }
+        const auto &trained = party->member(id).character.sheet();
+        check(trained.original->thac0 <= before.original->thac0,
+              "Active old fighter contributes to THAC0");
+        const DesignSave design{"TRAINING.DSN", {}};
+        const auto saved =
+            encode_campaign(*party, nullptr, "class-change", game, kit ? &design : nullptr);
+        const auto loaded =
+            decode_campaign(saved, *creation, party->rule_module(), "class-change", nullptr);
+        const auto &reloaded = loaded.party.roster.front().character.sheet();
+        check(reloaded.original->class_levels == trained.original->class_levels &&
+                  reloaded.original->earlier_class_levels ==
+                      trained.original->earlier_class_levels &&
+                  reloaded.original->thac0 == trained.original->thac0 &&
+                  reloaded.hit_points == trained.hit_points && !original::changes_class(reloaded),
+              "A save round trip keeps both classes and the reactivated abilities");
+    }
+}
+
 // An item of a type, as a shop sells it: no name of its own, with its weight.
 por::Equipment original_item(const std::vector<por::ItemTemplate> &types, std::uint8_t type,
                              std::uint16_t weight)
@@ -302,6 +1031,111 @@ std::uint64_t carried(CampaignParty &party, MemberId id, const por::Equipment &i
 
 // A dual-class human brought to the next game keeps its earlier class's
 // levels and the level it changed class at, so the earlier class still counts.
+// The Class page's item kinds come from the game's own item data: its
+// definitions' names, or the game's word for a plain item of the type.
+void item_kinds_name_the_games_own_items()
+{
+    using original::ItemPlace;
+    const auto named = [](const std::vector<original::ItemKind> &kinds, std::uint8_t type)
+    {
+        const auto found = std::ranges::find(kinds, type, &original::ItemKind::type);
+        return found == kinds.end() ? std::string("(none)") : found->name;
+    };
+    // Champions of Krynn's numbers, which Secret keeps.
+    std::vector<por::ItemTemplate> types(72);
+    std::vector<std::string> words(124);
+    const auto add_type = [&](std::uint8_t type, std::uint8_t place, std::uint8_t classes,
+                              std::string word)
+    {
+        types[type].worn_location = place;
+        types[type].class_restrictions = classes;
+        words[type] = std::move(word);
+    };
+    add_type(1, 0, 0xFF, "Battle Axe");
+    add_type(2, 0, 0xF8, "Hand Axe");
+    add_type(29, 0, 0xFA, "Staff");
+    add_type(31, 2, 0xFE, "Leather");
+    add_type(37, 1, 0xDA, "Shield");
+    add_type(39, 10, 0x05, "Mage Scroll");
+    add_type(40, 10, 0x02, "Cler Scroll");
+    add_type(41, 4, 0xFE, "Helm");
+    add_type(65, 9, 0x01, "Wizardry");
+    add_type(71, 0, 0xF8, "Halberd");
+    words[28] = "Sling";
+    words[46] = "Ring";
+    words[47] = "Mail";
+    words[48] = "Armor";
+    const auto secret = item_kinds(types, {}, words, GoldBoxGame::secret_of_the_silver_blades);
+    check(named(secret, 1) == "Battle Axe" && named(secret, 31) == "Leather Armor" &&
+              named(secret, 29) == "Staff Sling" && named(secret, 71) == "Halberd",
+          "Secret names a plain kind as its random treasure does");
+    check(named(secret, 2) == "(none)" && named(secret, 41) == "(none)" &&
+              named(secret, 39) != "(none)",
+          "A kind the game never hands out is left out, but not its scrolls");
+    const auto champions = item_kinds(types, {}, words, GoldBoxGame::champions_of_krynn);
+    check(named(champions, 29) == "Staff" && named(champions, 71) == "Halberd",
+          "Champions names a random staff sling by its own word alone");
+    const auto item_of = [](std::uint8_t type, std::array<std::uint8_t, 3> name_words,
+                            std::uint8_t hidden)
+    {
+        por::Equipment item;
+        item.stored.type = type;
+        item.stored.name_components = name_words;
+        item.stored.hidden_name_words = hidden;
+        return item;
+    };
+    // A fixed list's staff sling, and a helm and a ring of wizardry from
+    // monsters' gear.
+    std::vector<por::Equipment> shown{item_of(29, {0, 28, 29}, 0), item_of(41, {0, 0, 41}, 0)};
+    words[90] = "of";
+    shown.push_back(item_of(65, {65, 90, 46}, 6));
+    shown.back().stored.effect_codes[0] = 1;
+    const auto listed = item_kinds(types, shown, words, GoldBoxGame::champions_of_krynn);
+    const auto wizardry = std::ranges::find(listed, 65, &original::ItemKind::type);
+    check(named(listed, 29) == "Staff Sling" && named(listed, 41) == "Helm" &&
+              wizardry != listed.end() && wizardry->name == "Ring" &&
+              wizardry->known_name == "Ring of Wizardry" && wizardry->place == ItemPlace::ring,
+          "A kind the game hands out is named as its items are, before and once identified");
+    std::vector<por::ItemTemplate> pool_types(63);
+    std::vector<std::string> pool_words(256);
+    pool_types[50].worn_location = pool_types[52].worn_location = 2;
+    pool_types[50].class_restrictions = pool_types[52].class_restrictions = 0xDE;
+    pool_types[61].worn_location = 11;
+    pool_types[61].class_restrictions = 0x01;
+    pool_words[49] = "Armor";
+    pool_words[50] = "Leather";
+    pool_words[52] = "Studded";
+    const auto pool = item_kinds(pool_types, {}, pool_words, GoldBoxGame::pool_of_radiance);
+    check(pool.size() == 3 && named(pool, 50) == "Leather Armor" &&
+              named(pool, 52) == "Studded Leather" && pool[2].place == ItemPlace::scroll,
+          "Pool names its plain armor by its words, and its scrolls by their place");
+    por::Equipment leather;
+    leather.stored.type = 31;
+    leather.decoded_name = "Leather Armor +2";
+    leather.unidentified_name = "Leather Armor";
+    const std::vector<por::Equipment> catalogue{leather};
+    check(named(item_kinds(types, catalogue, words, GoldBoxGame::pools_of_darkness), 31) ==
+              "Leather Armor",
+          "A kind is named as its definitions are, without their bonus");
+    const auto darkness = test::installed_game_folder(GoldBoxGame::pools_of_darkness);
+    if (!darkness.empty())
+    {
+        const auto kinds = load_item_kinds(darkness, GoldBoxGame::pools_of_darkness);
+        check(named(kinds, 31) == "Leather Armor" && named(kinds, 36) == "Plate Mail" &&
+                  named(kinds, 39) == "Mage Scroll" && named(kinds, 41) == "Helm",
+              "Pools of Darkness names its kinds by its definitions");
+    }
+    const auto krynn = test::installed_game_folder(GoldBoxGame::champions_of_krynn);
+    if (!krynn.empty())
+    {
+        const auto kinds = load_item_kinds(krynn, GoldBoxGame::champions_of_krynn);
+        check(named(kinds, 67) == "Hoopak" && named(kinds, 68) == "Solamnic Plate" &&
+                  named(kinds, 69) == "Footman's Dragonlance" && named(kinds, 70) == "Flail" &&
+                  named(kinds, 71) == "Halberd" && named(kinds, 2) == "(none)",
+              "Champions lists its own later kinds, and none it never hands out");
+    }
+}
+
 void a_dual_class_keeps_its_earlier_levels()
 {
     rules::CharacterSheet source;
@@ -384,6 +1218,40 @@ void characters_ready_original_gear()
               }),
           "A two-handed sword leaves no hand for a shield");
 
+    // The character sheet's click swaps a weapon for the one readied in its
+    // place (#884); asked first, the party names nothing to refuse.
+    const auto refusal = [&](MemberId id, std::uint64_t item)
+    {
+        return party
+            .equipment_refusal(id, item, rules::EquipmentOperation::equip, TakenPlace::swap)
+            .value_or("");
+    };
+    const auto readied = [&](MemberId id)
+    {
+        auto equipped = party.member(id).equipped;
+        std::ranges::sort(equipped);
+        return equipped;
+    };
+    check(refusal(fighter, sword).empty(), "The long sword may take the two-handed sword's place");
+    party.equip(fighter, sword, rules::EquipmentOperation::equip, TakenPlace::swap);
+    check(readied(fighter) == std::vector{sword, armor},
+          "The long sword is readied in the two-handed sword's place; the armor stays");
+    party.equip(fighter, held, rules::EquipmentOperation::equip, TakenPlace::swap);
+    check(readied(fighter) == std::vector{sword, armor, held},
+          "A shield in a free hand is readied beside the sword");
+    // A two-handed sword needs both hands: the sword and the shield go.
+    check(refusal(fighter, big).empty(), "The two-handed sword may take both hands: " +
+                                             refusal(fighter, big));
+    party.equip(fighter, big, rules::EquipmentOperation::equip, TakenPlace::swap);
+    check(readied(fighter) == std::vector{armor, big},
+          "The two-handed sword is readied; the sword and the shield go to the pack");
+    // A shield takes a hand from the two-handed sword, which goes.
+    check(refusal(fighter, held).empty(), "The shield may take the two-handed sword's hand: " +
+                                              refusal(fighter, held));
+    party.equip(fighter, held, rules::EquipmentOperation::equip, TakenPlace::swap);
+    check(readied(fighter) == std::vector{armor, held},
+          "The shield is readied; the two-handed sword goes to the pack");
+
     const auto mage = member_with(party, creation, "magic_user", "Mira");
     const auto blade = carried(party, mage, original_item(types, long_sword, 60));
     check(!party.can_use(mage, original_item(types, long_sword, 60)) &&
@@ -393,6 +1261,19 @@ void characters_ready_original_gear()
                       party.equip(mage, blade, rules::EquipmentOperation::equip);
                   }),
           "A magic-user cannot ready a long sword");
+    constexpr std::uint8_t dagger_type = 8;
+    const auto mage_knife = carried(party, mage, original_item(types, dagger_type, 10));
+    party.equip(mage, mage_knife, rules::EquipmentOperation::equip);
+    check(refusal(mage, blade) == "Wrong Class" &&
+              throws(
+                  [&]
+                  {
+                      party.equip(mage, blade, rules::EquipmentOperation::equip,
+                                  TakenPlace::swap);
+                  }) &&
+              party.member(mage).equipped == std::vector{mage_knife},
+          "A swap does not ready what the class may not use; the dagger stays: " +
+              refusal(mage, blade));
 
     // A multi-class character may ready what any of its classes may
     // (chargen.pas, itemLimits): a cleric/fighter/magic-user a dagger through
@@ -425,8 +1306,67 @@ void characters_ready_original_gear()
                   party.unequip(warrior, stuck);
               }),
           "A cursed sword cannot be put away");
+    // Nor is it swapped out: the plain sword is refused as the original
+    // refuses a second weapon.
+    const auto plain = carried(party, warrior, original_item(types, long_sword, 60));
+    check(refusal(warrior, plain) == "Already using another item there" &&
+              throws(
+                  [&]
+                  {
+                      party.equip(warrior, plain, rules::EquipmentOperation::equip,
+                                  TakenPlace::swap);
+                  }) &&
+              party.member(warrior).equipped == std::vector{stuck},
+          "A cursed sword readied is not swapped for another: " + refusal(warrior, plain));
     party.temple_service(warrior, rules::TempleService::remove_curse, 0);
     check(party.member(warrior).equipped.empty(), "Remove Curse lets its wearer put it down");
+
+    // Nothing cursed is put away for a two-handed weapon or a shield: where
+    // one of the items in the way is cursed, all stay and the click is
+    // refused as the original refuses it.
+    const auto cursed = [&](std::uint8_t type, std::uint16_t weight)
+    {
+        auto item = original_item(types, type, weight);
+        std::array<std::uint8_t, 63> bytes{};
+        bytes[46] = type;
+        bytes[54] = 1;
+        item.stored = por::decode_items(bytes)->front();
+        return item;
+    };
+    const auto refused_swap = [&](MemberId id, std::uint64_t item, std::string_view reason)
+    {
+        const auto before = party.member(id).equipped;
+        return refusal(id, item) == reason &&
+               throws(
+                   [&]
+                   {
+                       party.equip(id, item, rules::EquipmentOperation::equip, TakenPlace::swap);
+                   }) &&
+               party.member(id).equipped == before;
+    };
+    // A cursed sword in hand stays beside a plain shield.
+    const auto kept_sword = carried(party, warrior, cursed(long_sword, 60));
+    const auto warrior_shield = carried(party, warrior, original_item(types, shield, 100));
+    party.equip(warrior, kept_sword, rules::EquipmentOperation::equip);
+    party.equip(warrior, warrior_shield, rules::EquipmentOperation::equip);
+    const auto warrior_big = carried(party, warrior, original_item(types, two_handed_sword, 150));
+    check(refused_swap(warrior, warrior_big, "Already using another item there"),
+          "A cursed sword is not put away for a two-handed one: " + refusal(warrior, warrior_big));
+    // A cursed shield stays beside a plain sword.
+    party.unequip(fighter, held);
+    const auto kept_shield = carried(party, fighter, cursed(shield, 100));
+    party.equip(fighter, kept_shield, rules::EquipmentOperation::equip);
+    party.equip(fighter, sword, rules::EquipmentOperation::equip);
+    check(refused_swap(fighter, big, "Already using another item there"),
+          "A cursed shield is not put away for a two-handed sword: " + refusal(fighter, big));
+    // A cursed two-handed sword stays when a shield is clicked.
+    const auto wielder = member_with(party, creation, "fighter", "Wielder");
+    const auto kept_big = carried(party, wielder, cursed(two_handed_sword, 150));
+    party.equip(wielder, kept_big, rules::EquipmentOperation::equip);
+    const auto wielder_shield = carried(party, wielder, original_item(types, shield, 100));
+    check(refused_swap(wielder, wielder_shield, "Your hands are full!"),
+          "A cursed two-handed sword is not put away for a shield: " +
+              refusal(wielder, wielder_shield));
 }
 
 // The Character Pool under the original rules: four of each class a race may
@@ -1280,6 +2220,19 @@ void darkness_spells_in_camp()
           "Mind Blank lasts a day; Iron Skin goes on its caster for a round a level");
 }
 
+CampaignParty pool_party_with_veteran(const std::vector<por::ItemTemplate> &types)
+{
+    std::shared_ptr<const rules::CharacterRules> pool = original::character_rules();
+    CampaignParty first(original::rules_module({{}, types}), pool);
+    const auto id = first.add_pc(made_fighter(pool));
+    first.add_coins(Coin::gold, 3000);
+    first.award_experience(2001, "test:carried");
+    first.train_at_hall_level(id, TrainingHall::fighters, {});
+    const auto sword = carried(first, id, original_item(types, 36, 60));
+    first.equip(id, sword, rules::EquipmentOperation::equip);
+    return first;
+}
+
 // A Pool of Radiance character brought into Curse (its ConvertPoolRadPlayer):
 // its levels, Hit Points, experience and items come along, with 300
 // platinum; its money stays behind.
@@ -1296,15 +2249,8 @@ void a_pool_character_comes_to_curse()
     std::ifstream file(std::filesystem::path(game) / "ITEMS", std::ios::binary);
     const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file), {}};
     const auto types = *por::decode_item_templates(bytes);
-    std::shared_ptr<const rules::CharacterRules> pool = original::character_rules();
-    CampaignParty first(original::rules_module({{}, types}), pool);
-    const auto id = first.add_pc(made_fighter(pool));
-    first.add_coins(Coin::gold, 3000);
-    first.award_experience(2001, "test:carried");
-    first.train_at_hall_level(id, TrainingHall::fighters, {});
-    const auto sword = carried(first, id, original_item(types, 36, 60));
-    first.equip(id, sword, rules::EquipmentOperation::equip);
-    const auto &veteran = first.member(id);
+    const auto first = pool_party_with_veteran(types);
+    const auto &veteran = first.member(first.selected());
 
     const auto curse_game = GoldBoxGame::curse_of_the_azure_bonds;
     original::Content content;
@@ -1329,22 +2275,15 @@ void a_pool_character_comes_to_curse()
           "It brings 300 platinum and none of its gold");
     check(second.purse_gold() == 1500 && gold_value(second.state().wealth, srd_coin_rates) == 3000,
           "Under the original rules a platinum piece is worth 5 gold, under the SRD 10");
-    // The Pool of Radiance save the game's check brings characters from
-    // (opengold_godot_curse_from_pool): this fighter, a cleric and five
-    // fighters, one of them out of the party: seven, one more than Curse's
-    // party takes.
-    if (const char *fixture = std::getenv("OPENGOLD_POOL_SAVE_FIXTURE"))
-    {
-        (void)member_with(first, pool, "cleric", "Elmira");
-        for (const char *name : {"Brom", "Cassia", "Dain"})
-        {
-            (void)member_with(first, pool, "fighter", name);
-        }
-        first.remove(member_with(first, pool, "fighter", "Ferris"));
-        (void)member_with(first, pool, "fighter", "Hilda");
-        write_campaign_file(fixture,
-                            encode_campaign(first, nullptr, campaign_asset_identity(game)));
-    }
+}
+
+void write_save_bytes(const std::filesystem::path &path, std::span<const std::uint8_t> bytes)
+{
+    std::ofstream file(path, std::ios::binary);
+    file.write(reinterpret_cast<const char *>(bytes.data()),
+               static_cast<std::streamsize>(bytes.size()));
+    file.close();
+    check(bool(file), "Write the DOS save fixture " + path.string());
 }
 
 // A folder of saves for one check, removed after it.
@@ -1375,9 +2314,7 @@ class SaveFolder
 
     void write(const std::string &name, std::span<const std::uint8_t> bytes) const
     {
-        std::ofstream file(path_ / name, std::ios::binary);
-        file.write(reinterpret_cast<const char *>(bytes.data()),
-                   static_cast<std::streamsize>(bytes.size()));
+        write_save_bytes(path_ / name, bytes);
     }
 
   private:
@@ -1437,6 +2374,76 @@ std::vector<por::ItemTemplate> item_types_of(const std::filesystem::path &folder
     return *por::decode_item_templates(file_bytes(folder / "ITEMS"), game);
 }
 
+// Curse's 422-byte DOS character layout (Types.TCreature and SaveChar),
+// with matching permanent and current ability scores.
+std::array<std::uint8_t, 422> curse_paladin_save(std::string_view name, std::uint8_t level,
+                                                 std::uint32_t experience, std::uint8_t hit_points)
+{
+    std::array<std::uint8_t, 422> record{};
+    record[0] = static_cast<std::uint8_t>(name.size());
+    std::ranges::copy(name, record.begin() + 1);
+    static constexpr std::array<std::uint8_t, 12> scores{17, 17, 10, 10, 13, 13,
+                                                         14, 14, 15, 15, 17, 17};
+    std::ranges::copy(scores, record.begin() + 16);
+    record[115] = 60 - 19; // THAC0 19.
+    record[116] = 7;       // Human.
+    record[117] = 3;       // Paladin.
+    record[118] = 25;      // Age.
+    record[120] = hit_points;
+    record[228] = 12; // Movement.
+    record[229] = level;
+    record[265 + 3] = level;
+    record[292] = 60 - 10; // AC 10.
+    for (std::size_t at = 0; at < 4; ++at)
+    {
+        record[295 + at] = static_cast<std::uint8_t>(experience >> (8 * at));
+    }
+    record[300] = hit_points;
+    record[406] = 1; // Enabled.
+    // The current combat values at the end of the record.
+    record[409] = record[115];
+    record[410] = record[292];
+    record[411] = record[292];
+    record[420] = hit_points;
+    record[421] = record[228];
+    return record;
+}
+
+void write_curse_import_fixtures(const std::filesystem::path &work)
+{
+    const auto pool_game = work / "games" / "POOLRAD";
+    const auto pool_saves = pool_game / "SAVE";
+    const auto curse_saves = work / "games" / "CURSE" / "SAVE";
+    std::filesystem::create_directories(pool_saves);
+    std::filesystem::create_directories(curse_saves);
+    constexpr std::size_t fighter = 2;
+    constexpr std::uint8_t long_sword = 36;
+
+    // A character saved alone, a veteran in save A, and an NPC that must
+    // stay out of the import list.
+    write_save_bytes(pool_saves / "DANE.CHA", pool_record("DANE BACKROCK", fighter, 1, 0, 10));
+    write_save_bytes(pool_saves / "CHRDATA1.SAV", pool_record("DRAMENE", fighter, 6, 38512, 36));
+    write_save_bytes(pool_saves / "CHRDATA1.ITM", readied_item(long_sword, 60));
+    write_save_bytes(pool_saves / "CHRDATA2.SAV", pool_record("SKUNK", fighter, 1, 0, 8, 0x80));
+    write_save_bytes(curse_saves / "CHRDATA1.SAV", curse_paladin_save("MATHEW", 5, 25000, 49));
+    write_save_bytes(curse_saves / "CHRDATA1.SWG", readied_item(long_sword, 60));
+    write_save_bytes(curse_saves / "CHRDATB1.SAV", curse_paladin_save("LIVIA", 1, 0, 10));
+
+    // The OpenGoldBox save exercises imports in the same dialog and supplies
+    // the extra members for the six-player-character limit check.
+    auto party = pool_party_with_veteran(item_types_of(pool_game, GoldBoxGame::pool_of_radiance));
+    std::shared_ptr<const rules::CharacterRules> pool = original::character_rules();
+    (void)member_with(party, pool, "cleric", "Elmira");
+    for (const auto *name : {"Brom", "Cassia", "Dain"})
+    {
+        (void)member_with(party, pool, "fighter", name);
+    }
+    party.remove(member_with(party, pool, "fighter", "Ferris"));
+    (void)member_with(party, pool, "fighter", "Hilda");
+    write_campaign_file(work / "pool-veterans.ogs",
+                        encode_campaign(party, nullptr, campaign_asset_identity(pool_game)));
+}
+
 // The characters the original games saved, as Curse's Add Character takes
 // them (its LoadCharlist and LoadChar): Pool of Radiance's, saved alone or
 // in a saved game, come across as a Pool save's characters do; Curse's own
@@ -1458,7 +2465,9 @@ void original_saved_characters_come_to_curse()
     // Pool of Radiance's SAVE folder: Gareth saved alone with his items and
     // an effect, saved game A's Elmira, and its NPC, whom the list leaves out.
     const SaveFolder pool_saves;
-    pool_saves.write("GARETH.CHA", pool_record("GARETH", fighter, 2, 2001, 14));
+    auto wounded = pool_record("GARETH", fighter, 2, 2001, 14);
+    wounded[283] = 4; // Wounded in the DOS character file, before Add from Pool.
+    pool_saves.write("GARETH.CHA", wounded);
     pool_saves.write("gareth.itm", readied_item(long_sword, 60));
     pool_saves.write("GARETH.SPC", std::array<std::uint8_t, 9>{protection_from_evil, 0, 0, 0xFF});
     pool_saves.write("CHRDATA1.SAV", pool_record("ELMIRA", cleric, 1, 0, 6));
@@ -1489,7 +2498,7 @@ void original_saved_characters_come_to_curse()
     check(veteran_member.experience == 2001 &&
               veteran_member.character.sheet().original->class_levels[fighter] == 2 &&
               veteran_member.character.sheet().hit_points == 14 &&
-              veteran_member.equipped.size() == 1,
+              veteran_member.vitals.hit_points == 4 && veteran_member.equipped.size() == 1,
           "Pool of Radiance's rules take the record whole, its sword readied");
 
     const auto curse_game = GoldBoxGame::curse_of_the_azure_bonds;
@@ -1501,7 +2510,8 @@ void original_saved_characters_come_to_curse()
     CampaignParty brought(original::rules_module(curse_content), curse_rules);
     const auto arrived = brought.member(brought.bring_across(veteran_member));
     check(arrived.character.sheet().original->class_levels[fighter] == 2 &&
-              arrived.experience == 2001 && arrived.equipped.size() == 1 &&
+              arrived.experience == 2001 && arrived.vitals.hit_points == 4 &&
+              arrived.equipped.size() == 1 &&
               brought.state().wealth[static_cast<std::size_t>(Coin::platinum)] == 300,
           "Curse takes the Pool of Radiance character in as ConvertPoolRadPlayer does");
 
@@ -1575,7 +2585,7 @@ void original_saved_characters_come_to_curse()
 // PaladinHeal, AffectRangerVsGiant in its reconstruction).
 // Secret of the Silver Blades makes its characters with 200,000 experience
 // a single class, trained up at once, and reads THAC0, saving throws and
-// experience from its own longer tables (docs/ORIGINAL-RULES.md).
+// experience from its own longer tables (docs/CAMPAIGN-GUIDE.md).
 void secret_characters_start_trained()
 {
     const auto creation = original::character_rules(original::default_aging,
@@ -1720,7 +2730,7 @@ void gateway_characters_start_low_and_stop_at_caps()
 
 // Pools of Darkness starts a single class at 1,500,001 experience, trained
 // up at once, with 200 platinum, and reads its own tables to level 40
-// (docs/ORIGINAL-RULES.md, Pools of Darkness).
+// (docs/CAMPAIGN-GUIDE.md, Pools of Darkness).
 void darkness_characters_start_high()
 {
     const auto darkness = GoldBoxGame::pools_of_darkness;
@@ -1775,7 +2785,7 @@ void darkness_characters_start_high()
               original::class_minimums(Profession::fighter)[rules::Ability::charisma] == 0,
           "Darkness asks a Charisma of 6 of every class");
     // A paladin or a ranger of Strength 18 rolls Exceptional Strength, in
-    // every game (docs/DEVIATIONS.md).
+    // every game (docs/PROJECT-REFERENCE.md).
     original::RolledCharacter strong;
     strong.strength_percentile = 50;
     for (const auto game : {darkness, GoldBoxGame::curse_of_the_azure_bonds,
@@ -2222,13 +3232,276 @@ rules::CharacterSheet original_character(GoldBoxGame game, std::string professio
     const auto creation = original::character_rules(original::default_aging, game);
     RandomState random{seed};
     rules::CharacterDraft draft;
-    draft.race = "human";
+    draft.race = krynn_game(game) ? "krynn_human" : "human";
+    if (krynn_game(game) && profession == "cleric")
+    {
+        draft.background = "paladine";
+    }
     draft.gender = "male";
     draft.character_class = std::move(profession);
     draft.alignment = std::move(alignment);
     draft.name = "Aldo";
     creation->roll_in_place(draft, random);
     return creation->evaluate(draft, rules::NameRequirement::required);
+}
+
+// Curse camp.pas and UA camp.c charge a single four/six-hour base.
+void high_level_preparation_finishes_on_the_dos_clock()
+{
+    using namespace std::chrono;
+    for (const auto game : {GoldBoxGame::curse_of_the_azure_bonds, GoldBoxGame::unlimited_adventures})
+    {
+        std::shared_ptr<const rules::CharacterRules> creation =
+            original::character_rules(original::default_aging, game);
+        const original::Content content{{}, {}, game};
+        const auto module = original::rules_module(content);
+        auto source = original_character(game, "magic_user", "neutral_good", 27);
+        source.original->class_levels[static_cast<unsigned>(original::ClassSlot::magic_user)] = 18;
+        source.base[rules::Ability::intelligence] = source.scores[rules::Ability::intelligence] = 18;
+        source.original->known_spells.clear();
+        for (const auto number : original::castable_spells(game))
+        {
+            if (original::spell(number, game)->caster_class == original::SpellClass::magic_user)
+            {
+                source.original->known_spells.push_back(number);
+            }
+        }
+        const auto draft = creation->imported_draft(source, 4000000);
+        check(draft.has_value(), "A veteran mage can prepare the timing fixture");
+        for (const unsigned level : {2U, 3U, 5U, 9U})
+        {
+            if (level == 9 && game != GoldBoxGame::unlimited_adventures)
+            {
+                continue;
+            }
+            const auto finish = minutes{(level > 2 ? 360 : 240) + 15 * level};
+            for (const auto waited : {finish - minutes{5}, finish})
+            {
+                CampaignParty party(original::rules_module(content), creation);
+                const auto mage = party.add_pc(Character(*creation, *draft, {}));
+                const auto start = party.state().time_minutes;
+                check(party.rest(waited).has_value(), "The mage starts a timed rest");
+                party.interrupt_rest_at(waited);
+                auto saved = encode_campaign(party, nullptr, "prep-clock");
+                party.restore(decode_campaign(saved, *creation, *module, "prep-clock", nullptr).party);
+                const auto offered = party.spell_choice_options(mage).preparation;
+                const auto chosen = std::ranges::find_if(offered, [&](const rules::CreationChoice &option)
+                {
+                    const auto n = original::spell_number(option.id, game);
+                    return n && original::spell(*n, game)->level == static_cast<int>(level);
+                });
+                check(chosen != offered.end(), "Mage has a level " + std::to_string(level) +
+                      " spell to prepare in game " + std::to_string(static_cast<int>(game)));
+                const auto id = chosen->id;
+                party.choose_spells(mage, {{}, std::vector<std::string>{id}});
+                const auto prepared = party.memorized_spells(mage);
+                check(party.state().time_minutes == start + waited.count() &&
+                          (waited == finish ? prepared == std::vector<std::string>{id} : prepared.empty()),
+                      "Only the chosen spell becomes usable on its exact DOS completion minute");
+            }
+        }
+        if (game == GoldBoxGame::unlimited_adventures)
+        {
+            using original::ClassSlot;
+            check(original::spell_slots(ClassSlot::magic_user, 17, 10, 18, game)[8] == 0 &&
+                      original::spell_slots(ClassSlot::magic_user, 18, 10, 17, game)[8] == 0 &&
+                      original::spell_slots(ClassSlot::magic_user, 18, 10, 18, game)[8] == 1 &&
+                      original::spell_slots(ClassSlot::cleric, 16, 18, 10, game)[6] == 1,
+                  "UA chartab.c high-level slots retain their class level and ability gates");
+        }
+        const std::array<unsigned, 2> scribe_and_memorize{1, 5};
+        check(module->preparation_finishes(scribe_and_memorize) ==
+                  std::vector<minutes>{minutes{375}, minutes{450}},
+              "One scribed and one memorized spell share the six-hour base");
+    }
+}
+
+void spiritual_hammer_is_prepared_in_each_original_camp()
+{
+    for (const auto game : gold_box_games)
+    {
+        if (is_buck_rogers(game))
+        {
+            continue;
+        }
+        std::shared_ptr<const rules::CharacterRules> creation =
+            original::character_rules(original::default_aging, game);
+        const auto making = original::hammer_making(game);
+        std::vector<por::ItemTemplate> types(256);
+        auto &type = types[making.type];
+        type.class_restrictions = 255;
+        type.worn_location = 0;
+        type.hands = 1;
+        const original::Content content{{}, types, game};
+        CampaignParty party(original::rules_module(content), creation);
+        auto source = original_character(game, "cleric", "lawful_good", 131);
+        source.original->class_levels[0] = 8;
+        const auto cleric = party.add_pc(Character(*creation, *creation->imported_draft(source, 100000), {}));
+        source.name = "Companion";
+        const auto ally = party.add_pc(Character(*creation, *creation->imported_draft(source, 100000), {}));
+        const std::string spell = "cleric:spiritual_hammer";
+        check(party.rest(), "Clerics can prepare Spiritual Hammer");
+        party.choose_spells(cleric, {{}, std::vector<std::string>{spell, spell + "#2", "cleric:dispel_magic"}});
+        party.keep_rest_spells(ally);
+        const auto prepared = party.camp_actions(cleric);
+        check(std::ranges::count(prepared, "cast:" + spell, &rules::CampAction::id) == 1,
+              "Each camp offers a single Spiritual Hammer action");
+        party.use_camp_action(cleric, ally, "cast:" + spell);
+        const auto &inventory = party.member(cleric).character.inventory().items();
+        check(inventory.size() == 1 && party.member(ally).character.inventory().items().empty(),
+              "The selected ally never receives the caster's hammer");
+        const auto first_item = inventory.front().id;
+        const auto key = inventory.front().definition_id;
+        const auto record = por::item_of_original_key(key);
+        check(record && original::is_spiritual_hammer(*record, game) &&
+                  (game != GoldBoxGame::unlimited_adventures ||
+                   (record->type == 6 && record->effect_codes[2] == 0x89)) &&
+                  party.member(cleric).equipped.empty() == (game == GoldBoxGame::pool_of_radiance),
+              "The title grants and readies its own native hammer");
+        const auto remaining = party.memorized_spells(cleric);
+        check(remaining.size() == 2, "One of two prepared hammers was spent");
+        party.use_camp_action(cleric, cleric, "cast:" + spell);
+        check(party.member(cleric).character.inventory().items().size() == 1,
+              "A second cast leaves one hammer");
+        const auto item = party.member(cleric).character.inventory().items().front().id;
+        check((item != first_item) == (game == GoldBoxGame::treasures_of_the_savage_frontier),
+              "Treasures replaces the original item on recast");
+        const auto both = party.checkpoint();
+        const auto &caster = party.member(cleric);
+        check(party.rule_module().item_lasts(caster.vitals, caster.character.sheet(), key) &&
+                  !party.participants().empty(), "The camp hammer is available for battle");
+        bool dispelled = false;
+        for (unsigned seed = 1; seed <= 64 && !dispelled; ++seed)
+        {
+            auto state = both;
+            state.random_state.value = seed;
+            party.restore(std::move(state));
+            party.use_camp_action(cleric, cleric, "cast:cleric:dispel_magic");
+            dispelled = !party.member(cleric).character.inventory().find(item);
+        }
+        check(dispelled && party.member(cleric).equipped.empty(),
+              "Dispel removes the temporary item and its equipped entry immediately");
+        party.restore(both);
+        const auto effects = original::carried_state(party.member(cleric).vitals.resources, game);
+        const auto hammer = std::ranges::find(effects.conditions, 23, &original::Effect::code);
+        check(hammer != effects.conditions.end() && hammer->minutes > 0,
+              "The persisted camp effect has a positive native duration");
+        party.advance_time(std::chrono::minutes{hammer->minutes - 1});
+        check(party.member(cleric).character.inventory().find(item).has_value(),
+              "The hammer remains through its last minute");
+        party.advance_time(std::chrono::minutes{1});
+        check(!party.member(cleric).character.inventory().find(item) &&
+                  party.member(cleric).equipped.empty(), "The hammer expires with its effect");
+    }
+}
+
+// The permanent stats and rolled hit dice in each native sequel's LoadChar.
+void realms_sequels_keep_permanent_scores_and_rolled_hit_points()
+{
+    using enum GoldBoxGame;
+    using rules::Ability;
+    for (const auto [earlier, sequel] :
+         {std::pair{pool_of_radiance, curse_of_the_azure_bonds},
+          std::pair{curse_of_the_azure_bonds, secret_of_the_silver_blades},
+          std::pair{secret_of_the_silver_blades, pools_of_darkness},
+          std::pair{gateway_to_the_savage_frontier, treasures_of_the_savage_frontier}})
+    {
+        auto source = original_character(earlier, "fighter", "neutral_good", 317);
+        source.original->class_levels = {};
+        source.original->class_levels[2] = source.level = 5;
+        source.original->race = static_cast<int>(original::Race::dwarf);
+        source.original->rolled_hit_points = 30;
+        source.hit_points = 40;
+        std::shared_ptr<const rules::CharacterRules> creation =
+            original::character_rules(original::default_aging, sequel);
+        original::Content content;
+        content.game = sequel;
+        const auto module = original::rules_module(content);
+        const auto reloaded = [&]()
+        {
+            const auto draft = creation->imported_draft(source, 20000);
+            CampaignParty party(original::rules_module(content), creation);
+            const auto id = party.add_pc(Character(*creation, draft.value(), {}));
+            const auto bytes = encode_campaign(party, nullptr, "transfer", sequel);
+            const auto bank = decode_campaign(bytes, *creation, *module, "transfer", nullptr);
+            return std::ranges::find(bank.party.roster, id, &PartyMember::id)->character.sheet();
+        };
+
+        source.base[Ability::constitution] = source.scores[Ability::constitution] = 16;
+        auto fighter = reloaded();
+        check(
+            fighter.original->rolled_hit_points == 30 && fighter.hit_points == 40,
+            "Every Realms sequel copies the level-five fighter's rolled HP apart from maximum HP");
+        if (sequel == curse_of_the_azure_bonds || sequel == secret_of_the_silver_blades)
+        {
+            RandomState random{330};
+            rules::VitalState dead{0, true, {}, {}};
+            module->temple_service(dead, fighter, rules::TempleService::raise_dead, random);
+            const auto changes = module->revival_changes(fighter, rules::Revival::temple);
+            check(module->advance_character(fighter, dead, changes.at(0)) && !dead.dead &&
+                      fighter.scores[Ability::constitution] == 15 && fighter.hit_points == 38,
+                  "The destination temple bases Raise Dead on the fighter's actual rolled HP");
+        }
+
+        source.base[Ability::constitution] = source.scores[Ability::constitution] = 12;
+        rules::VitalState alive{1, false, {}, {}};
+        const auto change = module->revival_changes(source, rules::Revival::spell);
+        check(module->advance_character(source, alive, change.at(0)) &&
+                  source.base[Ability::constitution] == 11,
+              "Raising the source dwarf reduced Constitution below the creation minimum");
+        if (earlier != pool_of_radiance)
+        {
+            source.scores[Ability::constitution] = 13;
+        } // A temporary bonus does not change the base.
+        source.base[Ability::strength] = source.scores[Ability::strength] = 19;
+        const auto imported = reloaded();
+        const bool pool = earlier == pool_of_radiance;
+        check(
+            imported.base[Ability::constitution] == (pool ? 12 : 11) &&
+                imported.scores[Ability::constitution] == imported.base[Ability::constitution] &&
+                imported.base[Ability::strength] ==
+                    (pool || sequel == secret_of_the_silver_blades ? 18 : 19) &&
+                source.base[Ability::strength] == 19 && source.base[Ability::constitution] == 11,
+            "Secret caps only Strength, Pools and Treasures retain the bases, and Pool uses Curse's checks");
+    }
+}
+
+void secret_filters_the_curse_spellbook()
+{
+    using enum GoldBoxGame;
+    auto source = original_character(curse_of_the_azure_bonds, "magic_user", "neutral_good", 419);
+    source.original->class_levels[5] = source.level = 8;
+    source.original->known_spells = {47, 189, 200};
+    source.prepared_spells = {"magic_user:bestow_curse"};
+    std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::default_aging, secret_of_the_silver_blades);
+    const auto draft = creation->imported_draft(source, 95000);
+    original::Content content;
+    content.game = secret_of_the_silver_blades;
+    const auto module = original::rules_module(content);
+    CampaignParty party(original::rules_module(content), creation);
+    const auto id = party.add_pc(Character(*creation, draft.value(), {}));
+    const auto bytes = encode_campaign(party, nullptr, "spellbook", secret_of_the_silver_blades);
+    const auto restored = decode_campaign(bytes, *creation, *module, "spellbook", nullptr);
+    const auto &sheet = restored.party.roster.at(0).character.sheet();
+    check(
+        sheet.original->known_spells == std::vector<int>{47, 189} &&
+            sheet.prepared_spells.empty() &&
+            source.original->known_spells == std::vector<int>{47, 189, 200},
+        "Secret keeps Fireball and Remove Curse, dropping only the mage's Bestow Curse from the source book");
+    party.award_experience(1000000, "spellbook-test");
+    party.add_coins(Coin::platinum, 1000);
+    party.train_at_hall_level(id, TrainingHall::magic_users, {"magic_user:bestow_curse"});
+    const auto &book = party.member(id).character.sheet().original->known_spells;
+    check(std::ranges::find(book, 200) != book.end(),
+          "The mage can learn Bestow Curse anew in Secret");
+    source = original_character(curse_of_the_azure_bonds, "cleric", "lawful_good", 419);
+    source.original->class_levels[0] = source.level = 9;
+    source.original->known_spells = {44};
+    const Character priest(*creation, creation->imported_draft(source, 250000).value(), {});
+    const auto &prayers = priest.sheet().original->known_spells;
+    check(std::ranges::find(prayers, 44) != prayers.end(),
+          "The cleric still has the separate Bestow Curse prayer");
 }
 
 // A member's state as a fight left it, with these effects.
@@ -2486,14 +3759,21 @@ void camp_spells_last_and_diseases_waste()
               fought_from(*module, fighter, sick, curse).strength == own_strength,
           "Cured, the Strength comes back");
 
-    auto priest = original_character(curse, "cleric", "lawful_good", 89);
-    priest.prepared_spells = {"cleric:slow_poison"};
-    rules::VitalState priest_state{priest.hit_points, false, {}, {}};
-    auto dead = left_with(fighter, {{55, 0, 0, false}}, true);
-    module->use_camp_action(priest, priest_state, fighter, dead, "cast:cleric:slow_poison", random);
-    check(!dead.dead && dead.hit_points >= 1, "Slow Poison stands the poisoned up for a while");
-    rest_a_day(*module, dead, fighter);
-    check(dead.dead, "The poison kills again when the spell runs out");
+    for (const auto game : {curse, GoldBoxGame::secret_of_the_silver_blades,
+                            GoldBoxGame::champions_of_krynn, GoldBoxGame::unlimited_adventures})
+    {
+        auto priest = original_character(game, "cleric", "lawful_good", 89);
+        const auto patient = original_character(game, "fighter", "lawful_good", 79);
+        priest.prepared_spells = {"cleric:slow_poison"};
+        rules::VitalState priest_state{priest.hit_points, false, {}, {}};
+        auto dead = left_with(patient, {{55, 0, 0, false}}, true);
+        module->use_camp_action(priest, priest_state, patient, dead, "cast:cleric:slow_poison",
+                                random);
+        check(!dead.dead && dead.hit_points >= 1,
+              "Camp Slow Poison revives the chosen poisoned patient");
+        rest_a_day(*module, dead, patient);
+        check(dead.dead, "The poison kills again when the camp spell runs out");
+    }
 }
 
 // Spells cast in camp for their effects carry into the next fight
@@ -3381,6 +4661,292 @@ void time_passes_between_rests()
     check(dead.dead, "The poison kills as the spell runs out on the road");
 }
 
+// Pool's RestoreHitPoints and the kit's fx_heal check the ten-day prevention
+// after the cure dice have rolled, at the instant the healing is attempted.
+void mummy_rot_blocks_ordinary_healing()
+{
+    for (const auto game : {GoldBoxGame::pool_of_radiance, GoldBoxGame::unlimited_adventures,
+                            GoldBoxGame::curse_of_the_azure_bonds})
+    {
+        const bool blocked = game != GoldBoxGame::curse_of_the_azure_bonds;
+        const std::shared_ptr<const rules::CharacterRules> creation =
+            original::character_rules(original::default_aging, game);
+        CampaignParty party(original::rules_module({{}, {}, game}), creation);
+        const auto cleric = member_with(party, creation, "cleric", "Tobin");
+        const auto fighter = member_with(party, creation, "fighter", "Gareth");
+        check(party.rest(), "The cleric rests before preparing a cure");
+        party.choose_spells(cleric, {{}, std::vector<std::string>{"cleric:cure_light_wounds"}});
+        auto initial = party.checkpoint();
+        auto &patient = *std::ranges::find(initial.roster, fighter, &PartyMember::id);
+        auto combatant = *original::Combatant::decode(
+            party.rule_module().character_profile(patient.character.sheet(), {}).data);
+        combatant.effects.push_back({50, 14400, 255, true});
+        patient.vitals.resources = combatant.encode();
+        patient.vitals.hit_points = 1;
+        party.restore(initial);
+        const DesignSave design{"ROT.DSN", {}};
+        const auto bytes =
+            encode_campaign(party, nullptr, "rot", game,
+                            game == GoldBoxGame::unlimited_adventures ? &design : nullptr);
+        party.restore(decode_campaign(bytes, *creation, party.rule_module(), "rot", nullptr).party);
+        check(!blocked || carries(party.member(fighter).character.sheet(),
+                                  party.member(fighter).vitals, 50),
+              "The rot prevention from combat survives reloading");
+        const auto cast = [&]
+        {
+            party.use_camp_action(cleric, fighter, "cast:cleric:cure_light_wounds");
+            check(party.camp_actions(cleric).empty(), "Cure Light Wounds spends its slot");
+        };
+        cast();
+        const auto rolled = party.state().random_state;
+        check((party.member(fighter).vitals.hit_points == 1) == blocked,
+              "Only Pool and the kit block the wound cure for condition 50");
+        party.restore(initial);
+        if (blocked)
+        {
+            auto &vitals = patient.vitals;
+            const auto &sheet = patient.character.sheet();
+            RandomState die{1};
+            party.rule_module().temple_service(vitals, sheet,
+                                               rules::TempleService::cure_light_wounds, die);
+            check(vitals.hit_points == 1, "A paid wound cure also observes the prevention");
+            party.rule_module().temple_service(vitals, sheet, rules::TempleService::cure_disease,
+                                               die);
+            party.restore(initial);
+            cast();
+            check(party.member(fighter).vitals.hit_points > 1 &&
+                      party.state().random_state == rolled,
+                  "Curing disease enables healing with the same dice as a blocked cure");
+            patient.vitals.resources = combatant.encode();
+            patient.vitals.hit_points = 1;
+            party.restore(initial);
+            check(party.rest(std::chrono::minutes{9 * 1440}).has_value() &&
+                      party.member(fighter).vitals.hit_points == 1,
+                  "Rot prevents nine daily heals");
+            party.restore(initial);
+            check(party.rest(std::chrono::minutes{11 * 1440}).has_value() &&
+                      party.member(fighter).vitals.hit_points == std::min(3, sheet.hit_points),
+                  "The tenth and eleventh daily heals take effect when one rest spans expiry");
+        }
+    }
+}
+
+void ua_paladins_confirm_healthy_cures()
+{
+    const auto ua = GoldBoxGame::unlimited_adventures;
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::design_character_rules(original::Aging::off, {500001, 1000});
+    CampaignParty party(original::rules_module({{}, {}, ua}), creation);
+    const auto paladin = member_with(party, creation, "paladin", "Sir Rowan");
+    const auto ally = member_with(party, creation, "fighter", "Gareth");
+    constexpr std::string_view hands = "paladin:lay_on_hands", cure = "paladin:cure_disease";
+    const auto offered = [&](std::string_view action)
+    {
+        const auto actions = party.camp_actions(paladin);
+        return std::ranges::find(actions, action, &rules::CampAction::id) != actions.end();
+    };
+    const DesignSave design{"CURE.DSN", {}};
+    const auto reload = [&]
+    {
+        const auto saved = encode_campaign(party, nullptr, "ua-paladin", ua, &design);
+        party.restore(
+            decode_campaign(saved, *creation, party.rule_module(), "ua-paladin", nullptr).party);
+    };
+    const int level = party.member(paladin).character.sheet().level;
+    check(level >= 5, "The paladin's renewed allowance exceeds its starting one");
+    auto down = party.checkpoint();
+    auto legacy = down;
+    // Saves from before the DOS counter stored only the uses already spent.
+    legacy.roster.front().vitals.resources.clear();
+    party.restore(legacy);
+    reload();
+    for (int charge = 0; charge < (level - 1) / 5 + 1; ++charge)
+    {
+        party.use_camp_action(paladin, ally, cure, true);
+    }
+    check(!offered(cure), "Legacy allowances migrate with every unspent charge available");
+    legacy.roster.front().vitals.resources =
+        original::rested_state(std::array{original::Effect{341, 5, 1, false}});
+    party.restore(legacy);
+    reload();
+    for (int charge = 0; charge < (level - 1) / 5; ++charge)
+    {
+        party.use_camp_action(paladin, ally, cure, true);
+    }
+    check(!offered(cure), "An old active week preserves its uses and timer");
+    party.advance_time(std::chrono::minutes{5});
+    check(offered(cure), "A migrated cooldown refreshes at its original deadline");
+    down.roster.front().vitals.hit_points = 0;
+    party.restore(down);
+    check(!offered(hands) && !offered(cure) &&
+              throws(
+                  [&]
+                  {
+                      party.use_camp_action(paladin, ally, hands);
+                  }) &&
+              throws(
+                  [&]
+                  {
+                      party.use_camp_action(paladin, ally, cure, true);
+                  }),
+          "An unconscious UA paladin cannot offer or use either ability");
+    down.roster.front().vitals.hit_points = 1;
+    party.restore(down);
+    reload();
+    check(offered(hands) && offered(cure) && party.camp_action_needs_confirmation(ally, cure),
+          "Conscious again, the paladin can inspect a healthy target");
+    check(throws(
+              [&]
+              {
+                  party.use_camp_action(paladin, ally, cure);
+              }) &&
+              offered(cure),
+          "Leaving the healthy cure unconfirmed spends nothing");
+    party.use_camp_action(paladin, ally, cure, true);
+    reload();
+    check(!offered(cure) && offered(hands),
+          "The accepted healthy cure spends the one starting charge");
+    auto rotting = party.checkpoint();
+    auto &patient = rotting.roster.back();
+    auto record = *original::Combatant::decode(
+        party.rule_module().character_profile(patient.character.sheet(), {}).data);
+    record.effects.push_back({50, 14400, 255, true});
+    patient.vitals.resources = record.encode();
+    patient.vitals.hit_points = 1;
+    party.restore(rotting);
+    party.use_camp_action(paladin, ally, hands);
+    check(party.member(ally).vitals.hit_points == 1 && !offered(hands),
+          "Hands spends its daily use even when rot prevents healing");
+    party.advance_time(std::chrono::minutes{1439});
+    check(!offered(hands), "Hands remains spent for its last minute");
+    party.advance_time(std::chrono::minutes{1});
+    check(offered(hands) && !offered(cure), "Only Hands returns after one day");
+    party.advance_time(std::chrono::minutes{6 * 1440 - 1});
+    check(!offered(cure), "The weekly allowance remains spent through the last minute");
+    party.advance_time(std::chrono::minutes{1});
+    reload();
+    check(offered(cure) && !party.camp_action_needs_confirmation(ally, cure),
+          "A diseased target needs no confirmation after the week refreshes");
+    party.use_camp_action(paladin, ally, cure);
+    check(party.camp_action_needs_confirmation(ally, cure), "The cure removes mummy rot");
+    for (int charge = 0; charge < level / 5; ++charge)
+    {
+        party.use_camp_action(paladin, ally, cure, true);
+    }
+    check(!offered(cure), "The renewed week supplies exactly one cure plus one per five levels");
+    party.use_camp_action(paladin, ally, hands);
+    check(party.member(ally).vitals.hit_points > 1, "Hands heals the cured ally");
+}
+
+void barkskin_in_camp_uses_the_titles_handler()
+{
+    using enum GoldBoxGame;
+    for (const auto game :
+         {secret_of_the_silver_blades, pools_of_darkness, treasures_of_the_savage_frontier,
+          death_knights_of_krynn, dark_queen_of_krynn, unlimited_adventures})
+    {
+        const auto module = original::rules_module({{}, {}, game});
+        auto ranger = original_character(game, "fighter", "lawful_good", 31);
+        ranger.original->class_levels[static_cast<unsigned>(original::ClassSlot::ranger)] = 12;
+        ranger.prepared_spells = {original::spell_id(290)};
+        auto patient = original_character(game, "fighter", "lawful_good", 51);
+        patient.hit_points = 50;
+        rules::VitalState own{ranger.hit_points}, wounded{1};
+        auto before = *original::Combatant::decode(module->character_profile(patient, {}).data);
+        before.effects.push_back({34, 0, 1, false});
+        wounded.resources = before.encode();
+        const auto action = "cast:" + original::spell_id(290);
+        const auto choices = module->camp_actions(ranger, own);
+        check(std::ranges::count(choices, action, &rules::CampAction::id) == 1,
+              "Barkskin is offered exactly once in camp");
+        RandomState dice{17};
+        module->use_camp_action(ranger, own, patient, wounded, action, dice);
+        check(module->memorized_spells(ranger, own).empty(), "Casting spends the druid spell");
+        if (game == secret_of_the_silver_blades)
+        {
+            check(wounded.hit_points >= 46 && !carries(patient, wounded, 34),
+                  "Secret dispatches spell 90 to Heal");
+            continue;
+        }
+        const int code = original::canonical_effect(game == death_knights_of_krynn ? 48 : 13, game);
+        const auto prepared = original::carried_state(wounded.resources, game).conditions;
+        const auto ward = std::ranges::find(prepared, code, &original::Effect::code);
+        check(
+            wounded.hit_points == 1 && carries(patient, wounded, 34) && ward != prepared.end() &&
+                ward->minutes == 4 + ward->strength && !carries(ranger, own, code),
+            "Barkskin guards the selected member for four plus caster level and preserves disease and wounds");
+        const auto duration = static_cast<unsigned>(ward->minutes);
+        module->pass_time(wounded, patient, 0, duration - 1);
+        check(carries(patient, wounded, code), "The bark lasts to its final minute");
+        module->pass_time(wounded, patient, duration - 1, duration);
+        check(!carries(patient, wounded, code), "Barkskin then expires");
+    }
+}
+
+void camp_invisibility_to_animals_follows_each_dispatch()
+{
+    using enum GoldBoxGame;
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::default_aging, secret_of_the_silver_blades);
+    CampaignParty party(original::rules_module({{}, {}, secret_of_the_silver_blades}), creation);
+    const auto woodsman = member_with(party, creation, "ranger", "Tamsin");
+    const auto companion = member_with(party, creation, "fighter", "Gareth");
+    const auto spell_id = original::spell_id(180);
+    const auto action_id = "cast:" + spell_id;
+    check(party.rest(), "A Secret ranger may prepare a first-level druid spell");
+    party.choose_spells(woodsman, {{}, std::vector<std::string>{spell_id}});
+    const auto own_actions = party.camp_actions(woodsman);
+    const auto companion_actions = party.camp_actions(companion);
+    check(std::ranges::find(own_actions, action_id, &rules::CampAction::id) != own_actions.end() &&
+              std::ranges::find(companion_actions, action_id, &rules::CampAction::id) == companion_actions.end(),
+          "Only the ranger with a memorized copy can cast from camp");
+    party.use_camp_action(woodsman, companion, action_id);
+    const auto bytes = encode_campaign(party, nullptr, "animal-ward", secret_of_the_silver_blades);
+    party.restore(decode_campaign(bytes, *creation, party.rule_module(), "animal-ward", nullptr).party);
+    check(carries(party.member(companion).character.sheet(), party.member(companion).vitals, 269) &&
+              !carries(party.member(woodsman).character.sheet(), party.member(woodsman).vitals, 269),
+          "Saving and reopening retains the spell on the chosen companion");
+    for (const auto game :
+         {pool_of_radiance, curse_of_the_azure_bonds, secret_of_the_silver_blades,
+          pools_of_darkness, gateway_to_the_savage_frontier, treasures_of_the_savage_frontier,
+          champions_of_krynn, death_knights_of_krynn, dark_queen_of_krynn, unlimited_adventures})
+    {
+        const auto rules = original::rules_module({{}, {}, game});
+        // A prepared copy isolates the native dispatch from the title's learning rules.
+        auto ranger = original_character(game, "fighter", "lawful_good", 151);
+        const auto subject = ranger;
+        const auto id = original::spell_id(180);
+        ranger.prepared_spells = {id};
+        rules::VitalState own{ranger.hit_points}, other{subject.hit_points};
+        const std::string action = "cast:" + id;
+        const auto menu = rules->camp_actions(ranger, own);
+        const bool offered = std::ranges::find(menu, action, &rules::CampAction::id) != menu.end();
+        check(offered == (game != pool_of_radiance), "The later native tables offer spell 80");
+        if (!offered)
+            continue;
+        RandomState random{29};
+        rules->use_camp_action(ranger, own, subject, other, action, random);
+        check(rules->camp_actions(ranger, own).empty(), "Casting spends one memorized copy");
+        if (game == champions_of_krynn)
+        {
+            check(other.resources.empty(), "Champions dispatches an empty spell 80 handler");
+            continue;
+        }
+        const int code =
+            game == death_knights_of_krynn ? original::canonical_effect(69, game) : 269;
+        const auto effects = original::carried_state(other.resources, game).conditions;
+        const auto found = std::ranges::find(effects, code, &original::Effect::code);
+        check(found != effects.end() && found->minutes >= 10 && !carries(ranger, own, code),
+              "The selected member carries the spell's native effect into combat");
+        const auto duration = static_cast<unsigned>(found->minutes);
+        rules->pass_time(other, subject, 0, duration - 1);
+        check(carries(subject, other, code),
+              "Animal invisibility lasts through its penultimate minute");
+        rules->pass_time(other, subject, duration - 1, duration);
+        check(!carries(subject, other, code), "Animal invisibility expires at the native minute");
+    }
+}
+
 // Unlimited Adventures' rot as the clock passes (effects.c, fx_rotting):
 // each month takes 2 Charisma, never below 3, which the clock's change takes
 // off the sheet, and the last month leaves the member dead; a cure takes the
@@ -3606,7 +5172,7 @@ void items_are_readied_mid_fight()
           "The inventory keeps the bow readied and the sword put away");
 }
 
-// An Unlimited Adventures black pudding's acid (the kit's 186, docs/games/ua.md,
+// An Unlimited Adventures black pudding's acid (the kit's 186, docs/PROJECT-REFERENCE.md,
 // Monsters' effects): each blow on a member in armor eats a plus off the armor
 // and does no harm, then dissolves the armor; the inventory keeps what the
 // fight leaves of it.
@@ -3717,32 +5283,44 @@ std::uint16_t record_field(const CampaignParty &party, unsigned slot, unsigned o
 // Pool of Radiance's BashDoor forces a barred door, a wizard lock, on its own
 // column: Strength 18/91 and up only, from 1 in 6 to always; an ordinary
 // door keeps the open-doors table's chance.
-void pool_wizard_locks_bash_on_the_barred_column()
+void wizard_locks_bash_on_the_barred_column()
 {
-    const auto module = original::rules_module();
-    auto sheet = original_character(GoldBoxGame::pool_of_radiance, "fighter", "neutral", 41);
-    for (const auto &[strength, exceptional, faces, sides] :
-         {std::tuple{17, 0, 0U, 6U}, std::tuple{18, 90, 0U, 6U}, std::tuple{18, 91, 1U, 6U},
-          std::tuple{18, 100, 2U, 6U}, std::tuple{19, 0, 3U, 6U}, std::tuple{22, 0, 4U, 6U},
-          std::tuple{23, 0, 5U, 6U}, std::tuple{24, 0, 7U, 8U}, std::tuple{25, 0, 1U, 1U}})
+    for (const auto game :
+         {GoldBoxGame::pool_of_radiance, GoldBoxGame::curse_of_the_azure_bonds,
+          GoldBoxGame::secret_of_the_silver_blades, GoldBoxGame::gateway_to_the_savage_frontier,
+          GoldBoxGame::champions_of_krynn})
     {
-        sheet.scores[rules::Ability::strength] = strength;
-        sheet.original->exceptional_strength = exceptional;
-        check(module->check_chance(sheet, {}, {}, rules::Ability::strength, "athletics", 35) ==
-                  faces * 100 / sides,
-              "A wizard lock's chance follows the barred column");
-        RandomState random{47};
-        for (unsigned attempt = 0; attempt < 64; ++attempt)
+        original::Content content;
+        content.game = game;
+        const auto module = original::rules_module(std::move(content));
+        auto sheet = original_character(game, "fighter", "neutral", 41);
+        for (const auto &[strength, exceptional, faces, sides] :
+             {std::tuple{17, 0, 0U, 6U}, std::tuple{18, 90, 0U, 6U}, std::tuple{18, 91, 1U, 6U},
+              std::tuple{18, 99, 1U, 6U}, std::tuple{18, 100, 2U, 6U}, std::tuple{19, 0, 3U, 6U},
+              std::tuple{22, 0, 4U, 6U}, std::tuple{23, 0, 5U, 6U}, std::tuple{24, 0, 7U, 8U},
+              std::tuple{25, 0, 1U, 1U}})
         {
-            const auto roll = module->roll_ability_check_against(
-                sheet, {}, {}, rules::Ability::strength, "athletics", 35, random);
-            check((roll.total >= 35) == (faces && roll.die <= static_cast<int>(faces)),
-                  "A wizard lock is forced on the barred column's die");
+            sheet.scores[rules::Ability::strength] = strength;
+            sheet.original->exceptional_strength = exceptional;
+            check(module->check_chance(sheet, {}, {}, rules::Ability::strength, "athletics", 35) ==
+                      faces * 100 / sides,
+                  "A wizard lock's chance follows the barred column");
+            RandomState random{47};
+            for (unsigned attempt = 0; attempt < 64; ++attempt)
+            {
+                const auto before = random.value;
+                const auto roll = module->roll_ability_check_against(
+                    sheet, {}, {}, rules::Ability::strength, "athletics", 35, random);
+                check((faces && sides > 1) || random.value == before,
+                      "Automatic and impossible Bash spend no die");
+                check((roll.total >= 35) == (faces && roll.die <= static_cast<int>(faces)),
+                      "A wizard lock is forced on the barred column's die");
+            }
         }
+        sheet.scores[rules::Ability::strength] = 17;
+        check(module->check_chance(sheet, {}, {}, rules::Ability::strength, "athletics", 15) == 50,
+              "An ordinary door keeps the open-doors table's 3 in 6");
     }
-    sheet.scores[rules::Ability::strength] = 17;
-    check(module->check_chance(sheet, {}, {}, rules::Ability::strength, "athletics", 15) == 50,
-          "An ordinary door keeps the open-doors table's 3 in 6");
 }
 
 // A map of one wizard-locked door: (0,0) east is door code 3.
@@ -3862,6 +5440,138 @@ void pool_wizard_locks_open_to_great_strength()
     {
         auto town = before_the_lock(thieves);
         check(!try_the_lock(*town, "Pick").second, "No Pick opens a wizard lock");
+    }
+}
+
+void shipped_wizard_locks_follow_the_native_party_order()
+{
+    using G = GoldBoxGame;
+    using D = por::MapDirection;
+    for (const auto &[game, district, pose] :
+         {std::tuple{G::curse_of_the_azure_bonds, 1U, por::PartyPose{12, 5, D::east}},
+          std::tuple{G::secret_of_the_silver_blades, 68U, por::PartyPose{1, 13, D::east}},
+          std::tuple{G::gateway_to_the_savage_frontier, 2U, por::PartyPose{8, 4, D::east}},
+          std::tuple{G::champions_of_krynn, 68U, por::PartyPose{5, 8, D::west}}})
+    {
+        const auto folder = test::installed_game_folder(game);
+        if (folder.empty())
+            continue;
+        auto world = load_campaign(folder, game);
+        auto data = std::make_shared<por::PhlanResources>(*world.resources());
+        data->opening_script.reset();
+        const auto &map = *data->districts.at(district)->map;
+        check(map.at(pose.x, pose.y).doors[por::index(pose.facing)] == 3,
+              "The shipped face is wizard-held");
+        const auto memory = por::ecl_memory(game);
+        const auto address = memory.origin + 20;
+        std::vector<std::uint8_t> bytes(memory.record_header_size, 0);
+        for (int n = 0; n < 5; ++n)
+            bytes.insert(bytes.end(), {1, 1, static_cast<std::uint8_t>(address),
+                                       static_cast<std::uint8_t>(address >> 8)});
+        bytes.push_back(0);
+        auto event =
+            std::make_shared<por::EclProgram>(por::EclProgram::decode(bytes, "door", game));
+        std::shared_ptr<const rules::CharacterRules> creation =
+            original::character_rules(original::default_aging, game);
+        auto party = std::make_shared<CampaignParty>(
+            original::rules_module(load_original_content(folder, game)), creation);
+        auto veteran = [&](std::string name, int strength)
+        {
+            auto sheet = original_character(game, "fighter", "neutral", 71);
+            sheet.name = std::move(name);
+            sheet.scores[rules::Ability::strength] = sheet.base[rules::Ability::strength] =
+                strength;
+            // Use a saved veteran's actual first ability field. Transferring a
+            // newly imported PC through the creation screen caps it at 18.
+            auto draft = *creation->imported_draft(sheet, 10000);
+            auto &record = draft.rules_data;
+            const auto first = record.find(' ') + 1;
+            record.replace(first, record.find(' ', first) - first, std::to_string(strength));
+            return party->add_pc(Character(*creation, draft, {}));
+        };
+        veteran("First", 12);
+        por::RolfTourSession site(map, event, {}, address, {}, data);
+        site.campaign_party(party);
+        settle_event(site);
+        test::TourAccess::enter_indoor_map(site, district);
+        test::TourAccess::place(site, pose);
+        auto *current = &site;
+        const auto prompt = [&]
+        {
+            check(current->explore(por::ExplorationCommand::forward),
+                  "The party tries the shipped door in " + std::string(game_title(game)));
+            settle_event(*current);
+            return current->snapshot().choices;
+        };
+        const auto choose = [&](std::string_view label)
+        {
+            const auto &choices = current->snapshot().choices;
+            const auto found = std::ranges::find(choices, label);
+            check(found != choices.end(), std::string(game_title(game)) + " door offers " +
+                                              std::string(label) + " " +
+                                              current->snapshot().dialogue);
+            current->choose(current->snapshot().continue_ticket, found - choices.begin());
+            settle_event(*current);
+        };
+        prompt();
+        choose("Bash");
+        const auto after_failure = prompt();
+        check(std::ranges::find(after_failure, "Bash") == after_failure.end(),
+              "Weak member closes Bash until movement");
+        choose("Exit");
+        const por::PartyPose nearby{0, 0, D::east};
+        // A successful step anywhere resets the native door options.
+        bool moved = false;
+        for (unsigned y = 0; y < map.height && !moved; ++y)
+            for (unsigned x = 0; x < map.width && !moved; ++x)
+                if (map.at(x, y).doors[por::index(nearby.facing)] == 1)
+                {
+                    test::TourAccess::place(site, {x, y, nearby.facing});
+                    site.explore(por::ExplorationCommand::forward);
+                    settle_event(site);
+                    moved = site.snapshot().pose.x != x;
+                }
+        check(moved, "A step resets Bash");
+        test::TourAccess::place(site, pose);
+        veteran("Second", 25);
+        prompt();
+        choose("Bash");
+        check(site.snapshot().door_opened && site.snapshot().pose != pose &&
+                  site.snapshot().door_checks.size() >= 2,
+              "The later strong member opens both faces in " + std::string(game_title(game)));
+        const auto race = krynn_game(game) ? "krynn_human" : "human";
+        member_with(*party, creation, "thief", "Locksmith", race);
+        CharacterCreator creator(creation, 29);
+        creator.select(CreationField::race, race);
+        creator.select(CreationField::character_class, "magic_user");
+        creator.name("Opener");
+        test::walk_original_creation(creator);
+        const auto mage = party->add_pc(creator.create_character());
+        auto checkpoint = party->checkpoint();
+        auto &reader = *std::ranges::find(checkpoint.roster, mage, &PartyMember::id);
+        auto previous = *original::Combatant::decode(
+            party->rule_module().character_profile(reader.character.sheet(), {}).data);
+        previous.spells = {31};
+        reader.vitals.resources = previous.encode();
+        party->restore(std::move(checkpoint));
+        por::RolfTourSession locked(map, event, {}, address, {}, data);
+        locked.campaign_party(party);
+        settle_event(locked);
+        current = &locked;
+        test::TourAccess::enter_indoor_map(locked, district);
+        test::TourAccess::place(locked, pose);
+        prompt();
+        choose("Pick");
+        const auto options = prompt();
+        check(std::ranges::find(options, "Pick") == options.end(),
+              "Wizard lock suppresses Pick after one try");
+        choose("Knock");
+        check(locked.snapshot().pose != pose && !party->can_try_door(DoorMethod::knock),
+              "One Knock spends one memorized spell and passes the door");
+        test::TourAccess::place(locked, pose);
+        prompt();
+        choose("Exit");
+        check(locked.snapshot().pose == pose, "Knock leaves the wizard lock in place");
     }
 }
 
@@ -4051,8 +5761,8 @@ void party_strength_rates_as_the_original()
 
 // Pool of Radiance's camp casts every memorized spell with a camp target
 // (magic.pas, CastSpell): Blink and Spiritual Hammer for the next fight,
-// Dispel Magic on a member, Friends and Find Traps on the caster, but no
-// Animate Dead (the user's decision, 2026-11-30).
+// Dispel Magic on a member, Friends and Find Traps on the caster, and
+// Animate Dead across the party.
 void pool_camp_casts_its_own_spells()
 {
     const auto module = original::rules_module();
@@ -4079,8 +5789,8 @@ void pool_camp_casts_its_own_spells()
               offers(priest, priest_state, "cast:cleric:spiritual_hammer") &&
               offers(priest, priest_state, "cast:cleric:dispel_magic"),
           "Pool's camp casts Blink, Friends, Find Traps, Spiritual Hammer and Dispel Magic");
-    check(!offers(priest, priest_state, "cast:cleric:animate_dead"),
-          "Animate Dead stays a spell for fights");
+    check(offers(priest, priest_state, "cast:cleric:animate_dead"),
+          "Pool offers prepared Animate Dead outside combat");
 
     RandomState random{217};
     module->use_camp_action(mage, mage_state, mage, mage_state, "cast:magic_user:blink", random);
@@ -4120,6 +5830,301 @@ void pool_camp_casts_its_own_spells()
           "Dispel Magic in camp takes the member's effects, not OpenGoldBox's markers");
 }
 
+// Pool scans roster order by native creature type and spends the spell even
+// when no dead human-type creature can be raised.
+void pool_animates_dead_in_camp()
+{
+    const auto pool = GoldBoxGame::pool_of_radiance;
+    const auto module = original::rules_module({{}, {}, pool});
+    auto priest = original_character(pool, "cleric", "lawful_good", 73);
+    priest.original->class_levels[0] = 1;
+    priest.prepared_spells = {"cleric:animate_dead", "cleric:animate_dead", "cleric:animate_dead"};
+    auto fighter = original_character(pool, "fighter", "lawful_good", 74);
+    auto base = *original::Combatant::decode(module->character_profile(fighter, {}).data);
+    base.spells = {7};
+    rules::VitalState first{0, true, base.encode(), {}}, second = first;
+    base.creature_type = 19;
+    rules::VitalState monster{0, true, base.encode(), {}};
+    rules::VitalState own{priest.hit_points, false, {}, {}};
+    std::array<rules::CampTarget, 4> party{
+        {{fighter, monster}, {fighter, first}, {fighter, second, true}, {priest, own}}};
+    RandomState random{19};
+    const auto cast = [&]
+    {
+        module->use_party_camp_action(priest, own, party, "cast:cleric:animate_dead", random);
+    };
+    cast();
+    auto risen = *original::Combatant::decode(first.resources);
+    check(monster.dead && second.dead && !first.dead && first.description == "Animated" &&
+              first.hit_points == fighter.hit_points && risen.creature_type == 4 &&
+              risen.movement == 6 && risen.undead_level == 2 && risen.attack_level == 0 &&
+              risen.spells.empty() && risen.morale == 0xB3 &&
+              module->memorized_spells(priest, own).size() == 2,
+          "One caster level raises the first dead type-0 PC to full HP and spends one spell");
+    module->end_rest(first, fighter);
+    const auto in_combat = fought_from(*module, fighter, first, pool);
+    check(in_combat.creature_type == 4 && in_combat.morale == 0xB3 && in_combat.undead_level == 2 &&
+              in_combat.movement == 6 && in_combat.spells.empty() &&
+              std::ranges::find(in_combat.effects, 32, &original::Effect::code) !=
+                  in_combat.effects.end(),
+          "The animated member keeps its native profile and forgotten spells into the next fight");
+    cast();
+    check(!second.dead && original::Combatant::decode(second.resources)->morale == 0xB2,
+          "A native NPC rises with the animated creature flag");
+    cast();
+    check(monster.dead && module->memorized_spells(priest, own).empty() &&
+              first.resources == risen.encode(),
+          "No eligible dead still spends the spell");
+    priest.original->class_levels[0] = 20;
+    priest.prepared_spells = {"cleric:dispel_magic"};
+    own.resources.clear();
+    module->use_camp_action(priest, own, fighter, first, "cast:cleric:dispel_magic", random);
+    const auto fallen = *original::Combatant::decode(first.resources);
+    check(
+        first.dead && first.hit_points == 0 && fallen.undead_level == 0 &&
+            fallen.creature_type == 0 && fallen.morale == 0 && fallen.movement == 12 &&
+            fallen.attack_level == fighter.original->class_levels[2] && fallen.spells.empty(),
+        "Dispelling a Pool animated PC collapses it and restores native fighter movement and type");
+}
+
+void pool_adventure_and_camp_animate_the_same_roster()
+{
+    const auto pool = GoldBoxGame::pool_of_radiance;
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::default_aging, pool);
+    auto party = std::make_shared<CampaignParty>(original::rules_module({{}, {}, pool}), creation);
+    const auto priest = member_with(*party, creation, "cleric", "Tobin");
+    const auto guard = member_with(*party, creation, "fighter", "Gareth");
+    auto start = party->checkpoint();
+    auto &caster = *std::ranges::find(start.roster, priest, &PartyMember::id);
+    auto &dead = *std::ranges::find(start.roster, guard, &PartyMember::id);
+    auto prepared = *original::Combatant::decode(
+        party->rule_module().character_profile(caster.character.sheet(), {}).data);
+    prepared.spells = {36};
+    caster.vitals.resources = prepared.encode();
+    dead.vitals = {0, true, {}, {}};
+    auto town = camp_of({party, priest}, 0, 0);
+    for (const bool adventure : {false, true})
+    {
+        party->restore(start);
+        const auto choices = party->camp_actions(priest);
+        const auto action =
+            std::ranges::find(choices, "cast:cleric:animate_dead", &rules::CampAction::id);
+        check(action != choices.end() && action->whole_party, "Cast offers the roster-wide spell");
+        if (adventure)
+            town->cast_outside_combat(priest, priest, action->id);
+        else
+            party->use_camp_action(priest, priest, action->id);
+        auto saved = encode_campaign(*party, nullptr, "pool-animation", pool);
+        party->restore(
+            decode_campaign(saved, *creation, party->rule_module(), "pool-animation", nullptr)
+                .party);
+        const auto &member = party->member(guard);
+        check(record_field(*party, 1, 0xB8) == 0xB3 && record_field(*party, 1, 0x10C) == 0x80 &&
+                  record_field(*party, 1, 0x100) == 1 && record_field(*party, 1, 0x11B) == 6 &&
+                  !member.vitals.dead &&
+                  member.vitals.hit_points == member.character.sheet().hit_points &&
+                  member.vitals.description == "Animated" &&
+                  original::Combatant::decode(member.vitals.resources)->morale == 0xB3 &&
+                  party->rule_module()
+                      .memorized_spells(party->member(priest).character.sheet(),
+                                        party->member(priest).vitals)
+                      .empty(),
+              "Both campaign casting entries persist native animation and spell expenditure");
+    }
+}
+
+// The native Dispel Magic reads four or five level bits and rolls d100
+// separately for each removable effect on the chosen member.
+void cast_dispel_from_camp()
+{
+    for (const auto game : gold_box_games)
+    {
+        if (is_buck_rogers(game))
+            continue;
+        original::Content content;
+        content.game = game;
+        auto module = original::rules_module(std::move(content));
+        auto patient = original_character(game, "fighter", "lawful_good", 11);
+        for (const std::string klass : {"cleric", "magic_user"})
+        {
+            auto caster = original_character(game, klass, "lawful_good", 73);
+            caster.original->class_levels[klass == "cleric" ? 0 : 5] = 16;
+            caster.original->krynn_moon_phases.fill(3);
+            const auto spell = klass + ":dispel_magic";
+            caster.prepared_spells = {spell};
+            for (const int wanted : {50, 51})
+            {
+                RandomState random;
+                for (std::uint64_t seed = 1;; ++seed)
+                {
+                    random.value = seed;
+                    auto probe = random;
+                    if (roll_die(probe, 100) == wanted)
+                        break;
+                }
+                rules::VitalState own{caster.hit_points, false, {}, {}};
+                auto guard = left_with(patient, {{1, 30, 16 + 64, false}, {17, 20, 255, false}});
+                const auto action = "cast:" + spell;
+                const auto actions = module->camp_actions(caster, own);
+                check(std::ranges::count(actions, action, &rules::CampAction::id) == 1,
+                      "The memorized version appears once in the camp menu");
+                module->use_camp_action(caster, own, patient, guard, action, random);
+                const bool five_bits =
+                    vga_engine(game) || game == GoldBoxGame::unlimited_adventures;
+                check(carries(patient, guard, 1) == (five_bits && wanted > 50) &&
+                          carries(patient, guard, 17),
+                      "Camp Dispel roll " + std::to_string(wanted) + " game " +
+                          std::to_string(static_cast<int>(game)) + " " + klass + " bless " +
+                          std::to_string(carries(patient, guard, 1)) + " shield " +
+                          std::to_string(carries(patient, guard, 17)));
+                const auto after = module->camp_actions(caster, own);
+                check(std::ranges::find(after, action, &rules::CampAction::id) == after.end(),
+                      "Only one prepared Dispel is spent");
+            }
+        }
+    }
+}
+
+void prayer_targets_and_secret_memory()
+{
+    for (const auto game : gold_box_games)
+    {
+        if (is_buck_rogers(game))
+        {
+            continue;
+        }
+        original::Content content;
+        content.game = game;
+        const auto module = original::rules_module(content);
+        auto priest = original_character(game, "cleric", "lawful_good", 131);
+        priest.prepared_spells = {"cleric:prayer", "cleric:cure_light_wounds"};
+        priest.original->class_levels[0] = 7;
+        const auto guard = original_character(game, "fighter", "lawful_good", 103);
+        rules::VitalState own{priest.hit_points, false, {}, {}}, first{1, false, {}, {}}, second = first;
+        std::array<rules::CampTarget, 3> party{{{priest, own}, {guard, first}, {guard, second}}};
+        RandomState random{173};
+        constexpr std::string_view action = "cast:cleric:prayer";
+        if (game == GoldBoxGame::secret_of_the_silver_blades)
+        {
+            own.resources = original::rested_state(std::array{original::Effect{268, 0, 7, false}});
+            const auto before = own;
+            const auto dice = random.value;
+            check(module->camp_actions(priest, own).empty() &&
+                      throws([&] { module->use_camp_action(priest, own, guard, first,
+                                                          "cast:cleric:cure_light_wounds", random); }) &&
+                      throws([&] { module->use_party_camp_action(priest, own, party, action, random); }),
+                  "Feeblemind prevents both individual and party spells from memory in Secret");
+            check(own == before && first.hit_points == 1 && random.value == dice,
+                  "A rejected memorized spell leaves preparations, patient and dice untouched");
+            module->temple_service(own, priest, rules::TempleService::heal, random);
+        }
+        const auto offers = module->camp_actions(priest, own);
+        const auto prayer = std::ranges::find(offers, action, &rules::CampAction::id);
+        const bool whole = game != GoldBoxGame::pool_of_radiance;
+        check(prayer != offers.end() && prayer->whole_party == whole, "The camp uses the DOS Prayer target");
+        if (whole)
+        {
+            module->use_party_camp_action(priest, own, party, action, random);
+        }
+        else
+        {
+            module->use_camp_action(priest, own, guard, first, action, random);
+        }
+        check(carries(priest, own, 49) && carries(guard, first, 49) == whole &&
+                  carries(guard, second, 49) == whole, "Every intended recipient carries Prayer");
+        const auto remaining = module->camp_actions(priest, own);
+        check(std::ranges::find(remaining, action, &rules::CampAction::id) == remaining.end(),
+              "One party Prayer spends a single preparation");
+        if (whole)
+        {
+            const auto battle = fought_from(*module, guard, second, game);
+            check(std::ranges::find(battle.effects, 49, &original::Effect::code) != battle.effects.end(),
+                  "A companion enters combat already affected by Prayer");
+            module->pass_time(second, guard, 0, 7);
+            check(!carries(guard, second, 49), "The companion's own Prayer expires");
+        }
+    }
+}
+
+void find_traps_follows_its_caster()
+{
+    for (const auto game : gold_box_games)
+    {
+        if (is_buck_rogers(game))
+        {
+            continue;
+        }
+        original::Content content;
+        content.game = game;
+        auto module = original::rules_module(content);
+        auto priest = original_character(game, "cleric", "lawful_good", 131);
+        priest.prepared_spells = {"cleric:find_traps"};
+        rules::VitalState own{priest.hit_points, false, {}, {}}, companion = own;
+        RandomState random{489};
+        constexpr std::string_view action = "cast:cleric:find_traps";
+        const auto menu = module->camp_actions(priest, own);
+        check(std::ranges::count(menu, action, &rules::CampAction::id) == 1, "Find Traps appears once in camp");
+        module->use_camp_action(priest, own, priest, companion, action, random);
+        const auto spent = module->camp_actions(priest, own);
+        check(std::ranges::count(spent, action, &rules::CampAction::id) == 0 &&
+                  carries(priest, own, 19) && !carries(priest, companion, 19),
+              "Find Traps spends its copy and attaches to the caster");
+        module->pass_time(own, priest, 0, 29);
+        check(carries(priest, own, 19), "Detection continues through minute 29");
+        module->pass_time(own, priest, 29, 30);
+        check(!carries(priest, own, 19), "The party loses detection at minute 30");
+    }
+}
+
+void friends_in_every_camp()
+{
+    constexpr std::string_view action = "cast:magic_user:friends";
+    for (const auto game : gold_box_games)
+    {
+        if (is_buck_rogers(game))
+        {
+            continue;
+        }
+        original::Content content;
+        content.game = game;
+        const auto module = original::rules_module(content);
+        auto mage = original_character(game, "magic_user", "neutral", 211);
+        mage.original->class_levels[static_cast<std::size_t>(original::ClassSlot::magic_user)] = 5;
+        mage.original->krynn_moon_phases.fill(3);
+        mage.scores[rules::Ability::charisma] = 24;
+        mage.prepared_spells = {"magic_user:friends"};
+        for (const int bonus : {2, 8})
+        {
+            RandomState random;
+            for (std::uint64_t seed = 1;; ++seed)
+            {
+                random.value = seed;
+                auto probe = random;
+                if (roll_die(probe, 4) + roll_die(probe, 4) == bonus)
+                {
+                    break;
+                }
+            }
+            rules::VitalState own{mage.hit_points, false, {}, {}};
+            auto other = own;
+            const auto actions = module->camp_actions(mage, own);
+            check(std::ranges::count(actions, action, &rules::CampAction::id) == 1 &&
+                      original::spell(14, game)->when == 0,
+                  "Friends is a prepared noncombat spell");
+            module->use_camp_action(mage, own, mage, other, action, random);
+            const int expected = game == GoldBoxGame::pool_of_radiance ? 1 : bonus;
+            check(module->friends_bonus(mage, own) == expected &&
+                      module->friends_bonus(mage, other) == 0,
+                  "Only the caster receives the title's native Charisma increase");
+            module->pass_time(own, mage, 0, 4);
+            check(module->friends_bonus(mage, own) == expected, "Friends lasts through minute four");
+            module->pass_time(own, mage, 4, 5);
+            check(module->friends_bonus(mage, own) == 0, "Friends expires at the caster's level");
+        }
+    }
+}
+
 // A cleric's and a magic-user's scrolls of the four magic-user and cleric
 // spell types (equip slots 11 and 12).
 std::vector<por::ItemTemplate> scroll_types()
@@ -4152,6 +6157,661 @@ por::Equipment cleric_scroll(const std::vector<por::ItemTemplate> &types,
 // spell leaves the scroll, which goes with its last. Detect Magic, Friends
 // and Find Traps leave the campaign their effects, Spiritual Hammer its
 // hammer.
+void original_inventory_scrolls_use_each_games_table(
+    const std::filesystem::path &fixture_folder = {},
+    const std::filesystem::path &design_folder = {})
+{
+    for (const auto game : gold_box_games)
+    {
+        if (!fixture_folder.empty() && game != GoldBoxGame::secret_of_the_silver_blades &&
+            game != GoldBoxGame::dark_queen_of_krynn && game != GoldBoxGame::unlimited_adventures)
+            continue;
+        if (!fixture_folder.empty())
+            std::filesystem::remove(fixture_folder / (std::string(game_folder(game)) + ".ogs"));
+        if (is_buck_rogers(game))
+            continue;
+        const auto folder = test::installed_game_folder(game);
+        if (folder.empty())
+            continue;
+        auto content = game == GoldBoxGame::unlimited_adventures
+                           ? ua::load_design_content(ua::DesignFiles(folder, design_folder))
+                           : load_original_content(folder, game);
+        const auto types = content.item_types;
+        const auto scroll_template =
+            std::ranges::find(types, 12, &por::ItemTemplate::worn_location);
+        const auto type = static_cast<std::uint8_t>(
+            scroll_template == types.end() ? 40 : scroll_template - types.begin());
+        check(type < types.size() &&
+                  original::original_scroll_type(game, type, types[type].worn_location),
+              "The installed game supplies a readable scroll template");
+        auto item = original_item(types, type, 5);
+        item.stored.raw[0] = 1;
+        item.stored.raw[60] = static_cast<std::uint8_t>(original::native_spell(3, game));
+        item.stored.raw[61] = static_cast<std::uint8_t>(original::native_spell(1, game));
+        item.stored = *por::decode_items(item.stored.raw)->begin();
+        std::shared_ptr<const rules::CharacterRules> creation =
+            original::character_rules(original::default_aging, game);
+        if (game == GoldBoxGame::unlimited_adventures && !design_folder.empty())
+        {
+            const ua::DesignFiles files(folder, design_folder);
+            const auto settings = ua::decode_game_settings(*files.data("GAME", 1));
+            check(settings.has_value(), "The UA design supplies its starting experience");
+            creation = original::design_character_rules(original::default_aging,
+                                                        ua::starting_stock(*settings));
+        }
+        CampaignParty party(original::rules_module(std::move(content)), creation);
+        const auto race = krynn_game(game) ? "krynn_human" : "human";
+        const auto reader = member_with(party, creation, "cleric", "Tobin", race);
+        const auto subject = member_with(party, creation, "fighter", "Gareth", race);
+        auto injured = party.checkpoint();
+        std::ranges::find(injured.roster, subject, &PartyMember::id)->vitals.hit_points = 1;
+        party.restore(std::move(injured));
+        const auto id = carried(party, reader, item);
+        check(party.scroll_actions(reader, id).empty(), "A packed scroll cannot be used");
+        party.equip(reader, id, rules::EquipmentOperation::equip);
+        auto actions = party.scroll_actions(reader, id);
+        const auto cure =
+            std::ranges::find(actions, "0:cast:cleric:cure_light_wounds", &rules::CampAction::id);
+        check(cure != actions.end() && !cure->whole_party,
+              "Ready scroll offers its single-member cure in game " +
+                  std::to_string(static_cast<int>(game)));
+        // Use the real camp entry with the same inventory key and target. Only the
+        // reader's class history and, for the thief boundary, the native d100 differ.
+        auto sheet = party.member(reader).character.sheet();
+        auto &history = *sheet.original;
+        history.class_levels = {};
+        history.earlier_class_levels = {};
+        history.class_levels[2] = 8;
+        history.class_levels[3] = 9; // Admit the clerical entry in titles that filter it.
+        history.earlier_class_levels[5] = 8;
+        history.level_at_class_change = 8;
+        const auto key = por::original_item_key(party.member(reader).item_sources.at(id).stored);
+        const auto read_as = [&](int die)
+        {
+            RandomState initial;
+            for (std::uint64_t seed = 1;; ++seed)
+            {
+                initial.value = seed;
+                auto trial = initial;
+                if (roll_die(trial, 100) == die)
+                    break;
+            }
+            auto state = party.member(reader).vitals;
+            auto patient = party.member(subject).vitals;
+            return party.rule_module().use_original_scroll(sheet, state,
+                                                           party.member(subject).character.sheet(),
+                                                           patient, key, cure->id, initial);
+        };
+        const bool pool = game == GoldBoxGame::pool_of_radiance;
+        const bool earlier = game == GoldBoxGame::curse_of_the_azure_bonds ||
+                             game == GoldBoxGame::secret_of_the_silver_blades ||
+                             game == GoldBoxGame::gateway_to_the_savage_frontier ||
+                             game == GoldBoxGame::champions_of_krynn;
+        const bool effective = game == GoldBoxGame::pools_of_darkness ||
+                               game == GoldBoxGame::treasures_of_the_savage_frontier ||
+                               game == GoldBoxGame::unlimited_adventures;
+        check(read_as(100) == (pool || earlier),
+              "A former mage at the change level follows the title's actual UseItem");
+        // Native clerical identification is independent of the later reading roll.
+        auto unknown = item.stored;
+        unknown.raw[53] |= 1;
+        unknown = por::decode_items(unknown.raw)->front();
+        const auto can_identify = [&]
+        {
+            return !party.rule_module()
+                        .scroll_actions(sheet, party.member(reader).vitals,
+                                        por::original_item_key(unknown))
+                        .empty();
+        };
+        const bool clerical_slot = types[type].worn_location == 12;
+        history.earlier_class_levels[0] = 8;
+        check(!can_identify(), "A previous cleric at the threshold cannot identify this scroll");
+        history.class_levels[2] = 9;
+        check(
+            can_identify() == (clerical_slot && (effective || game == GoldBoxGame::gateway_to_the_savage_frontier)),
+            "Only native effective-level identification uses a requalified cleric at the threshold");
+        history.earlier_class_levels[0] = 9;
+        check(
+            can_identify() == (clerical_slot && (effective || earlier)),
+            "Clerical identification follows the prior level and native slot in game " + std::to_string(static_cast<int>(game)));
+        history.earlier_class_levels[0] = 0;
+        history.class_levels[2] = 9;
+        check(read_as(100) == (pool || earlier || effective),
+              "Passing the former class level activates only the native readers");
+        history.earlier_class_levels[2] = 1;
+        check(
+            read_as(100) == (pool || effective),
+            "Early engines examine only the first former class; late effective levels examine the requested one");
+        history.race = static_cast<int>(krynn_game(game) ? original::Race::silvanesti_elf
+                                                         : original::Race::elf);
+        check(read_as(100) == pool, "A nonhuman gains no former class scroll access");
+        history.race = static_cast<int>(krynn_game(game) ? original::Race::krynn_human
+                                                         : original::Race::human);
+        history.earlier_class_levels = {};
+        history.class_levels[6] = 9;
+        history.earlier_class_levels[6] = 9;
+        check(read_as(1) == pool,
+              "Two ninth-level thief entries never add up to the scroll threshold");
+        history.earlier_class_levels[6] = 10;
+        check(read_as(75) == (pool || effective) && read_as(76) == pool,
+              "An effective former level-ten thief succeeds at exactly 75 on the d100");
+        history.class_levels[6] = 10;
+        check(read_as(75) && read_as(76) == pool,
+              "Every current tenth-level thief uses the native percentile threshold outside Phlan");
+        check(throws(
+                  [&]
+                  {
+                      party.read_scroll(reader, id, subject, "2:cast:magic_user:fireball");
+                  }) &&
+                  party.member(reader).item_sources.at(id).stored.effect_codes ==
+                      item.stored.effect_codes,
+              "A rejected selection leaves every entry available");
+        check(party.read_scroll(reader, id, subject, cure->id) &&
+                  party.member(subject).vitals.hit_points > 1,
+              "Native inventory reads a cure on the wounded member");
+        const DesignSave design{"SCROLL.DSN", {}};
+        const auto saved =
+            encode_campaign(party, nullptr, "native-scroll", game,
+                            game == GoldBoxGame::unlimited_adventures ? &design : nullptr);
+        party.restore(
+            decode_campaign(saved, *creation, party.rule_module(), "native-scroll", nullptr).party);
+        actions = party.scroll_actions(reader, id);
+        check(actions.size() == 1 && actions.front().id == "1:cast:cleric:bless" &&
+                  actions.front().whole_party &&
+                  party.member(reader).item_sources.at(id).stored.effect_codes[0] == 0,
+              "The original item ID survives reload with just its remaining party spell");
+        check(party.member(reader).character.inventory().find(id)->get().quantity == 1 &&
+                  party.read_scroll(reader, id, reader, actions.front().id) &&
+                  !party.member(reader).character.inventory().find(id),
+              "Reading the final spell removes the scroll in game " +
+                  std::to_string(static_cast<int>(game)));
+
+        if (game == GoldBoxGame::pool_of_radiance)
+            continue;
+        CharacterCreator creator(creation, 30);
+        creator.select(CreationField::race, race);
+        creator.select(CreationField::character_class, "magic_user");
+        creator.name("Mira");
+        test::walk_original_creation(creator);
+        const auto mage = party.add_pc(creator.create_character());
+        const auto native_scroll = [&](std::array<int, 3> spells, bool identified)
+        {
+            const auto slot = std::ranges::find(types, 11, &por::ItemTemplate::worn_location);
+            const auto arcane_type =
+                slot == types.end() ? 39U : static_cast<unsigned>(slot - types.begin());
+            auto arcane = original_item(types, static_cast<std::uint8_t>(arcane_type), 5);
+            const bool early = game == GoldBoxGame::curse_of_the_azure_bonds ||
+                               game == GoldBoxGame::gateway_to_the_savage_frontier;
+            arcane.stored.raw[early ? 48 : 47] = static_cast<std::uint8_t>(
+                (early ? 209 : 99) + std::ranges::count_if(spells,
+                                                           [](int n)
+                                                           {
+                                                               return n != 0;
+                                                           }));
+            arcane.stored.raw[53] = (krynn_game(game) ? 0x30 : 0) | (identified ? 0 : 1);
+            for (std::size_t n = 0; n < spells.size(); ++n)
+                arcane.stored.raw[60 + n] = static_cast<std::uint8_t>(
+                    spells[n] ? original::native_spell(spells[n], game) : 0);
+            arcane.stored = por::decode_items(arcane.stored.raw)->front();
+            return arcane;
+        };
+        if (game == GoldBoxGame::secret_of_the_silver_blades ||
+            game == GoldBoxGame::dark_queen_of_krynn || game == GoldBoxGame::unlimited_adventures)
+        {
+            const auto before_scribing = party.checkpoint();
+            std::vector<int> learnable;
+            for (const int number : original::castable_spells(game))
+            {
+                const auto *known = original::spell(number, game);
+                if (known->caster_class == original::SpellClass::magic_user &&
+                    original::native_spell(number, game) < 128 &&
+                    party.rule_module().copyable_spell_level(party.member(mage).character.sheet(),
+                                                             original::spell_id(number)))
+                    learnable.push_back(number);
+                if (learnable.size() == 2)
+                    break;
+            }
+            check(learnable.size() == 2, "The scribe has two spells to learn");
+            auto bundle = original_item(types, 73, 0);
+            for (unsigned child = 0; child < 5; ++child)
+            {
+                const int entry = child < 3 ? 16 : learnable[child - 3];
+                const auto scroll = native_scroll({0, entry, 0}, true);
+                bundle.bundle_scrolls.push_back(
+                    {scroll.stored, scroll.base, scroll.decoded_name, scroll.unidentified_name});
+            }
+            if (game == GoldBoxGame::dark_queen_of_krynn)
+                bundle.stored.hidden_name_words = 0x30;
+            bundle.stored.stack_size = 5;
+            bundle.stored.write_item_fields();
+            party.take_item(mage, bundle, ItemAcquisition::native_import);
+            const auto bundle_id = party.member(mage).character.inventory().items().back().id;
+            if (!fixture_folder.empty())
+            {
+                const auto &slots = party.state().slots;
+                const auto slot = std::ranges::find(slots, mage);
+                check(slot != slots.end(), "The scribing mage can be selected");
+                party.select({static_cast<unsigned>(slot - slots.begin())});
+                std::optional<DesignSave> design_save;
+                if (game == GoldBoxGame::unlimited_adventures)
+                    design_save = DesignSave{
+                        design_folder.string(),
+                        ua::UaSession::start(ua::DesignFiles(folder, design_folder)).saved_state()};
+                write_campaign_file(fixture_folder / (std::string(game_folder(game)) + ".ogs"),
+                                    encode_campaign(party, nullptr, campaign_asset_identity(folder),
+                                                    game, design_save ? &*design_save : nullptr));
+                continue;
+            }
+            if (game == GoldBoxGame::dark_queen_of_krynn)
+            {
+                auto wrong_robe = bundle;
+                wrong_robe.stored.hidden_name_words = 0;
+                wrong_robe.stored.write_item_fields();
+                party.take_item(mage, wrong_robe, ItemAcquisition::native_import);
+                const auto denied = party.member(mage).character.inventory().items().back().id;
+                check(party.copyable_spells(mage, denied).empty(),
+                      "Dark Queen tests the bundle head's robe marks before listing its children");
+            }
+            const auto copies = party.copyable_spells(mage, bundle_id);
+            for (const unsigned entry : {10U, 13U})
+            {
+                check(std::ranges::find(copies, entry, &rules::ScrollCopy::entry) != copies.end(),
+                      "A later linked scroll offers the correct physical slot for scribing");
+                party.copy_scroll_spell(mage, bundle_id, entry);
+            }
+            const DesignSave bundle_design{"SCROLL.DSN", {}};
+            auto bundle_saved = encode_campaign(
+                party, nullptr, "scribe-bundle", game,
+                game == GoldBoxGame::unlimited_adventures ? &bundle_design : nullptr);
+            party.restore(decode_campaign(bundle_saved, *creation, party.rule_module(),
+                                          "scribe-bundle", nullptr)
+                              .party);
+            const auto &marked = party.member(mage).item_sources.at(bundle_id).bundle_scrolls;
+            check((marked[3].stored.effect_codes[1] & 128) &&
+                      (marked[4].stored.effect_codes[1] & 128) &&
+                      party.copyable_spells(mage, bundle_id).empty(),
+                  "Pending marks survive reload and cannot be queued again");
+            check(party.rest(), "The scribe rests");
+            party.choose_spells(mage, {{}, std::vector<std::string>{"magic_user:read_magic"}});
+            const auto &book = party.member(mage).character.sheet().original->known_spells;
+            check(std::ranges::find(book, learnable[0]) != book.end() &&
+                      std::ranges::find(book, learnable[1]) != book.end() &&
+                      party.member(mage).item_sources.at(bundle_id).bundle_scrolls.size() == 3,
+                  "Scribing both spells consumes their separate records after the chain shortens");
+            party.restore(before_scribing);
+            const auto first_id =
+                carried(party, mage, native_scroll({learnable[0], learnable[0], 0}, true));
+            party.take_item(mage, bundle, ItemAcquisition::native_import);
+            const auto selected_id = party.member(mage).character.inventory().items().back().id;
+            party.copy_scroll_spell(mage, selected_id, 10);
+            const auto &first = party.member(mage).item_sources.at(first_id).stored;
+            check((first.effect_codes[0] & 128) && !(first.effect_codes[1] & 128) &&
+                      !(party.member(mage)
+                            .item_sources.at(selected_id)
+                            .bundle_scrolls[3]
+                            .stored.effect_codes[1] &
+                        128),
+                  "Selecting a repeated spell marks its first occurrence in the carried scrolls");
+            check(party.rest(), "The scribe rests to copy the duplicate");
+            party.choose_spells(mage, {{}, std::vector<std::string>{"magic_user:read_magic"}});
+            const auto &remaining = party.member(mage).item_sources.at(first_id).stored;
+            check((remaining.effect_codes[0] & 128) && !remaining.effect_codes[1],
+                  "The native spending routine consumes the last matching slot");
+            for (const auto member : {reader, subject})
+                if (party.state().spell_rest &&
+                    std::ranges::find(party.state().spell_rest->members, member) !=
+                        party.state().spell_rest->members.end())
+                    party.choose_spells(member, {});
+            check(party.rest(), "Rest again with a pending copy of an already learned spell");
+            party.choose_spells(mage, {{}, std::vector<std::string>{"magic_user:read_magic"}});
+            check(!party.member(mage).item_sources.contains(first_id),
+                  "The next rest clears the remaining marked duplicate");
+            party.restore(before_scribing);
+        }
+        const auto arcane = native_scroll({14, 47, 14}, false);
+        const auto scroll = carried(party, mage, arcane);
+        party.equip(mage, scroll, rules::EquipmentOperation::equip);
+        check(party.scroll_actions(mage, scroll).empty(),
+              "Unidentified arcane scroll requires Read Magic");
+        auto state = party.checkpoint();
+        auto &caster = *std::ranges::find(state.roster, mage, &PartyMember::id);
+        original::change_conditions(caster.character.sheet(), caster.vitals,
+                                    [](auto &effects)
+                                    {
+                                        effects.push_back({16, 10, 1, false});
+                                    });
+        party.restore(std::move(state));
+        const auto readable = party.scroll_actions(mage, scroll);
+        check(readable.size() == 2 && readable.front().id.ends_with(":friends"),
+              "Read Magic enables Friends and excludes Fireball");
+        const bool secret = game == GoldBoxGame::secret_of_the_silver_blades;
+        const bool queen = game == GoldBoxGame::dark_queen_of_krynn;
+        const bool ua_game = game == GoldBoxGame::unlimited_adventures;
+        if (secret || queen || ua_game)
+        {
+            // One ineligible clerical entry followed by an eligible arcane spell.
+            const auto mixed = native_scroll({3, 14, 0}, true);
+            const auto &wizard = party.member(mage).character.sheet();
+            const auto entries = [&](const rules::CharacterSheet &candidate)
+            {
+                return party.rule_module().scroll_actions(candidate, party.member(mage).vitals,
+                                                          por::original_item_key(mixed.stored));
+            };
+            const auto offered = entries(wizard);
+            check(secret ? offered.empty()
+                         : offered.size() == 1 && offered.front().id == "1:cast:magic_user:friends",
+                  "Secret stops at the first rejected spell while the C engines keep scanning");
+            auto thief = wizard;
+            thief.original->class_levels = {};
+            thief.original->earlier_class_levels = {};
+            thief.original->class_levels[6] = 10;
+            const auto arcane_key = por::original_item_key(native_scroll({14, 0, 0}, true).stored);
+            const auto options = [&]
+            {
+                return party.rule_module().scroll_actions(thief, party.member(mage).vitals,
+                                                          arcane_key);
+            };
+            check(options().empty(), "A level-ten thief cannot select this arcane spell");
+            thief.original->class_levels[6] = 11;
+            check(options().size() == 1, "The arcane scroll menu admits a level-eleven thief");
+            thief.scores[rules::Ability::intelligence] = 8;
+            check(options().empty(),
+                  "The arcane scroll menu also requires intelligence above eight");
+            if (ua_game)
+            {
+                thief.scores[rules::Ability::intelligence] = 9;
+                thief.original->class_levels = {};
+                thief.original->class_levels[7] = 3;
+                thief.original->class_levels[2] = 12;
+                thief.original->earlier_class_levels[5] = 8;
+                thief.original->level_at_class_change = 8;
+                check(options().empty(),
+                      "CKIT checks the first current class, knight before fighter");
+                thief.original->class_levels[7] = 9;
+                check(options().size() == 1,
+                      "A qualified former mage supplies CKIT scroll entries");
+            }
+        }
+        check(party.read_scroll(mage, scroll, mage, readable.front().id) &&
+                  party.member(mage).item_sources.at(scroll).stored.hidden_name_words ==
+                      (krynn_game(game) ? 0x30 : 0),
+              "Reading identifies the remaining scroll and consumes one entry");
+        const auto &spent = party.member(mage).item_sources.at(scroll).stored;
+        check(spent.effect_codes[0] == arcane.stored.effect_codes[0] &&
+                  spent.effect_codes[2] == 0 &&
+                  (spent.name_components[0] == 101 || spent.name_components[1] == 211),
+              "DOS consumes the last duplicate spell and updates its spell-count name word");
+        // Read an identified clerical scroll worn by a noncaster.
+        const auto extra = carried(party, subject, item);
+        auto worn = party.checkpoint();
+        std::ranges::find(worn.roster, subject, &PartyMember::id)->equipped.push_back(extra);
+        party.restore(std::move(worn));
+        const auto denied = party.scroll_actions(subject, extra);
+        if (game == GoldBoxGame::secret_of_the_silver_blades ||
+            game == GoldBoxGame::dark_queen_of_krynn || game == GoldBoxGame::unlimited_adventures)
+            check(denied.empty() &&
+                      party.member(subject).item_sources.at(extra).stored.effect_codes ==
+                          item.stored.effect_codes,
+                  "Filtering the noncaster from the scroll menu preserves all charges");
+        else
+        {
+            const int hp = party.member(subject).vitals.hit_points;
+            check(!denied.empty() &&
+                      !party.read_scroll(subject, extra, subject, denied.front().id) &&
+                      party.member(subject).vitals.hit_points == hp &&
+                      party.member(subject).item_sources.at(extra).stored.effect_codes[0] == 0,
+                  "Failed reading spends the attempted spell and leaves hit points alone");
+        }
+        if (game == GoldBoxGame::dark_queen_of_krynn)
+        {
+            const auto flames = carried(party, mage, native_scroll({185, 185, 0}, true));
+            party.equip(mage, flames, rules::EquipmentOperation::equip);
+            auto options = party.scroll_actions(mage, flames);
+            check(options.size() == 4 &&
+                      !party.read_scroll(mage, flames, mage, options.front().id, true),
+                  "Underwater hot flames use the first entry without a shield");
+            options = party.scroll_actions(mage, flames);
+            check(options.size() == 2 &&
+                      party.read_scroll(mage, flames, mage, options.back().id, true) &&
+                      carries(party.member(mage).character.sheet(), party.member(mage).vitals, 254),
+                  "The remaining cold flame entry works underwater");
+        }
+    }
+}
+
+void combat_reads_linked_scrolls(CampaignParty &party, MemberId reader, std::uint64_t bundle)
+{
+    const auto before = party.checkpoint();
+    rules::Encounter encounter;
+    encounter.battlefield = {8, 5, std::vector<rules::Terrain>(40, rules::Terrain::open)};
+    encounter.participants = party.participants();
+    original::Combatant numbers;
+    numbers.hit_points = numbers.max_hit_points = 75;
+    rules::Participant foe;
+    foe.id = 1000;
+    foe.definition = "monster";
+    foe.name = "Ogre";
+    foe.side = rules::Side::opposition;
+    foe.cell = {6, 3};
+    foe.character_profile = numbers.encode();
+    encounter.participants.push_back(foe);
+    // Before v63 a persisted bundle head carried no child records. Its historical fight
+    // remains readable and cannot invent spells from the head's bytes.
+    auto historical = encounter;
+    for (auto &p : historical.participants)
+        for (auto &item : p.inventory)
+            item.linked_scrolls.clear();
+    const auto old = party.rule_module().create(historical, 7)->save();
+    check(old.find("OGORIGINALCOMBAT 40") == std::string::npos &&
+              party.rule_module().restore(old)->save() == old,
+          "Old-format fights without a scroll chain round-trip");
+    auto mixed = encounter;
+    const auto game = original::game_of(party.member(reader).character.sheet().identity);
+    auto &pack = std::ranges::find(mixed.participants, reader, &rules::Participant::id)->inventory;
+    auto &children =
+        std::ranges::find(pack, bundle, &rules::CarriedEquipment::inventory_id)->linked_scrolls;
+    for (std::size_t n = 0; n < children.size(); ++n)
+    {
+        auto raw = *por::item_of_original_key(children[n].definition);
+        raw.effect_codes = {
+            static_cast<std::uint8_t>(original::native_spell(n == 0 ? 15 : 1, game)),
+            static_cast<std::uint8_t>(n == 0 ? original::native_spell(3, game) : 0), 0};
+        raw.write_item_fields();
+        children[n].definition = por::original_item_key(raw);
+    }
+    auto class_check = party.rule_module().create(mixed, 7);
+    for (unsigned turn = 0; turn < 50; ++turn)
+    {
+        const auto options = class_check->legal_commands();
+        if (!options.empty() && options.front().actor == reader)
+        {
+            const auto offers = [&](int number)
+            {
+                return std::ranges::any_of(options,
+                                           [number](const auto &action)
+                                           {
+                                               return action.verb == "use" &&
+                                                      action.item % 256 ==
+                                                          static_cast<unsigned>(number);
+                                           });
+            };
+            check(
+                !offers(15) && offers(1) &&
+                    offers(3) == (game != GoldBoxGame::secret_of_the_silver_blades),
+                "Secret stops at the first wrong-class entry on each child; the C engines continue");
+            break;
+        }
+        const auto end = std::ranges::find(options, "end", &rules::Command::verb);
+        check(end != options.end() && class_check->submit(*end) && turn < 49,
+              "Reach the reader's class-gated menu");
+    }
+    party.begin_combat();
+    auto fight = party.rule_module().create(encounter, 7);
+    for (unsigned count = 1; count <= 2; ++count)
+    {
+        bool selected = false;
+        for (int turn = 0; turn < 100 && !selected; ++turn)
+        {
+            const auto offered = fight->legal_commands();
+            const auto use = std::ranges::find_if(offered,
+                                                  [&](const auto &c)
+                                                  {
+                                                      return c.actor == reader && c.verb == "use" &&
+                                                             c.item % 256 == 3;
+                                                  });
+            if (use != offered.end())
+            {
+                check(fight->submit(*use), "Read the bundled Cure Light Wounds in combat");
+                selected = true;
+            }
+            else
+            {
+                const auto end = std::ranges::find(offered, "end", &rules::Command::verb);
+                check(end != offered.end() && fight->submit(*end), "Advance to the readied bundle");
+            }
+        }
+        check(selected, "A readied bundle offers its child spells in combat");
+        const auto saved = fight->save();
+        check(saved.find("OGORIGINALCOMBAT 40") < 8,
+              "Aiming with a linked bundle uses the migrated checkpoint");
+        check(throws(
+                  [&]
+                  {
+                      (void)party.rule_module().restore(saved + "trailing-data");
+                  }),
+              "A corrupt linked-scroll checkpoint is rejected without changing the running fight");
+        fight = party.rule_module().restore(saved);
+        const auto offered = fight->legal_commands();
+        const auto aim = std::ranges::find_if(offered,
+                                              [&](const auto &c)
+                                              {
+                                                  return c.verb == "aim" && c.target == reader;
+                                              });
+        check(aim != offered.end() && fight->submit(*aim), "The restored spell aims at its reader");
+        const auto used = fight->save();
+        fight = party.rule_module().restore(used);
+        const auto snapshot = fight->snapshot();
+        party.apply_combat(snapshot);
+        party.apply_combat(snapshot);
+        const auto &source = party.member(reader).item_sources.at(bundle);
+        if (count == 1)
+            check(source.bundle_scrolls.size() == 2 &&
+                      source.bundle_scrolls[0].stored.effect_codes[1] == 0 &&
+                      source.bundle_scrolls[0].stored.effect_codes[0] != 0,
+                  "Repeated synchronization spends the last matching slot exactly once");
+        else
+            check(source.stored.type == 40 && source.bundle_scrolls.empty() &&
+                      source.stored.effect_codes[0] != 0 && source.stored.effect_codes[1] != 0,
+                  "The next cast promotes the untouched scroll during combat");
+    }
+    party.end_combat();
+    party.restore(before);
+}
+
+void original_linked_scrolls_spend_in_native_order()
+{
+    for (const auto game : {GoldBoxGame::secret_of_the_silver_blades,
+                            GoldBoxGame::dark_queen_of_krynn, GoldBoxGame::unlimited_adventures})
+    {
+        const auto folder = test::installed_game_folder(game);
+        if (folder.empty())
+            continue;
+        auto content = game == GoldBoxGame::unlimited_adventures
+                           ? ua::load_design_content(ua::DesignFiles(folder, {}))
+                           : load_original_content(folder, game);
+        const auto types = content.item_types;
+        const std::shared_ptr<const rules::CharacterRules> creation =
+            original::character_rules(original::default_aging, game);
+        CampaignParty party(original::rules_module(std::move(content)), creation);
+        const auto race = krynn_game(game) ? "krynn_human" : "human";
+        const auto reader = member_with(party, creation, "cleric", "Tobin", race);
+        const auto subject = member_with(party, creation, "fighter", "Gareth", race);
+        const auto spell = [&](int number)
+        {
+            return static_cast<std::uint8_t>(original::native_spell(number, game));
+        };
+        const auto scroll = [&](std::array<std::uint8_t, 3> spells)
+        {
+            auto result = original_item(types, 40, 5);
+            result.stored.name_components[0] =
+                static_cast<std::uint8_t>(99 + std::count_if(spells.begin(), spells.end(),
+                                                             [](auto byte)
+                                                             {
+                                                                 return byte != 0;
+                                                             }));
+            result.stored.effect_codes = spells;
+            result.stored.write_item_fields();
+            return result;
+        };
+        const auto first = scroll({spell(3), static_cast<std::uint8_t>(0x80 | spell(3)), 0});
+        const auto second = scroll({spell(3), spell(1), 0});
+        std::uint64_t id;
+        if (game != GoldBoxGame::dark_queen_of_krynn)
+        {
+            id = carried(party, reader, first);
+            const auto other = carried(party, reader, second);
+            party.join_scrolls(reader, id, types.at(73));
+            check(!party.member(reader).character.inventory().find(other),
+                  "Join retains the selected row and transfers the other physical scroll");
+        }
+        else
+        {
+            auto bundle = original_item(types, 73, 0);
+            bundle.stored.stack_size = 2;
+            bundle.stored.write_item_fields();
+            for (const auto &item : {first, second})
+                bundle.bundle_scrolls.push_back(
+                    {item.stored, item.base, item.decoded_name, item.unidentified_name});
+            party.take_item(reader, bundle, ItemAcquisition::native_import);
+            id = party.member(reader).character.inventory().items().back().id;
+        }
+        check(party.scroll_actions(reader, id).empty(), "A packed bundle cannot be read");
+        party.equip(reader, id, rules::EquipmentOperation::equip);
+        combat_reads_linked_scrolls(party, reader, id);
+        const auto options = party.scroll_actions(reader, id);
+        const std::string chosen = "1/0:cast:cleric:cure_light_wounds";
+        check(options.size() == 4 && options[2].id == chosen,
+              "Each linked entry is offered in DOS order, even when spells repeat");
+        const auto save = [&]
+        {
+            const DesignSave design{"SCROLL.DSN", {}};
+            return encode_campaign(party, nullptr, "bundle", game,
+                                   game == GoldBoxGame::unlimited_adventures ? &design : nullptr);
+        };
+        const auto before = save();
+        check(throws(
+                  [&]
+                  {
+                      party.read_scroll(reader, id, subject, "1/0:cast:cleric:bless");
+                  }) &&
+                  save() == before,
+              "A stale choice leaves the complete bundle and random state intact");
+        check(party.read_scroll(reader, id, subject, chosen),
+              "Read the spell listed on the second child");
+        const auto saved = save();
+        party.restore(
+            decode_campaign(saved, *creation, party.rule_module(), "bundle", nullptr).party);
+        const auto &children = party.member(reader).item_sources.at(id).bundle_scrolls;
+        check(
+            children.size() == 2 &&
+                children[0].stored.effect_codes == std::array<std::uint8_t, 3>{spell(3), 0, 0} &&
+                children[0].stored.name_components[0] == 100 &&
+                children[1].stored.raw == second.stored.raw,
+            "DOS consumes the last matching slot of the first child and preserves the next child's record");
+        check(party.read_scroll(reader, id, subject, chosen),
+              "The remaining first-child cure is readable");
+        const auto &promoted = party.member(reader).item_sources.at(id);
+        check(
+            promoted.bundle_scrolls.empty() && promoted.stored.raw == second.stored.raw &&
+                party.member(reader).character.inventory().find(id)->get().quantity == 1 &&
+                party.scroll_actions(reader, id).empty(),
+            "Removing an empty child promotes the last scroll with its own ready state at the same ID");
+        party.equip(reader, id, rules::EquipmentOperation::equip);
+        check(party.scroll_actions(reader, id).size() == 2,
+              "Both original spells remain on the promoted scroll");
+    }
+}
+
 void pool_scrolls_are_read_in_camp()
 {
     const auto types = scroll_types();
@@ -4172,12 +6832,16 @@ void pool_scrolls_are_read_in_camp()
 
     const auto charisma = party.member(mage).character.sheet().scores[rules::Ability::charisma];
     const auto now = party.state().time_minutes;
-    check(party.read_scroll(mage, arcane, mage, "0:cast:magic_user:friends") &&
-              party.state().friends_member == mage && party.state().friends_until == now + 6 &&
-              party.reaction_charisma(mage) ==
-                  std::min(25, charisma + party.state().friends_bonus) &&
-              party.state().friends_bonus >= 2,
-          "Friends from a scroll raises the reader's Charisma 2d4 for six minutes");
+    check(party.read_scroll(mage, arcane, priest, "0:cast:magic_user:friends"),
+          "Friends can be read from the first scroll slot");
+    const auto effects = original::carried_state(party.member(mage).vitals.resources,
+                                                  GoldBoxGame::pool_of_radiance).conditions;
+    const auto active = std::ranges::find(effects, friends, &original::Effect::code);
+    check(active != effects.end() && active->minutes == 6 && active->strength >= 2 &&
+              active->strength <= 8 &&
+              party.reaction_charisma(mage) == std::min(25, charisma + active->strength) &&
+              !carries(party.member(priest).character.sheet(), party.member(priest).vitals, friends),
+          "Friends from a scroll affects only the reader for six minutes");
     check(party.read_scroll(mage, arcane, mage, "1:cast:magic_user:blink") &&
               carries(party.member(mage).character.sheet(), party.member(mage).vitals, 37),
           "Blink from a scroll lasts into the next fight");
@@ -4195,7 +6859,7 @@ void pool_scrolls_are_read_in_camp()
     party.equip(priest, divine, rules::EquipmentOperation::equip);
     check(!party.finding_traps() &&
               party.read_scroll(priest, divine, priest, "0:cast:cleric:find_traps") &&
-              party.state().find_traps_until == now + 30 && party.finding_traps(),
+              carries(party.member(priest).character.sheet(), party.member(priest).vitals, 19) && party.finding_traps(),
           "Find Traps from a scroll warns of traps for 30 minutes");
     const auto items_before = party.member(priest).character.inventory().items().size();
     check(party.read_scroll(priest, divine, priest, "1:cast:cleric:spiritual_hammer"),
@@ -4212,6 +6876,38 @@ void pool_scrolls_are_read_in_camp()
     check(hammers == 1 && inventory.size() == items_before &&
               carries(holder.character.sheet(), holder.vitals, 23),
           "The reader gains the hammer, and the scroll is gone");
+
+    party.advance_time(std::chrono::minutes{2});
+    const auto second = member_with(party, creation, "magic_user", "Sera");
+    const auto second_scroll = carried(party, second, magic_user_scroll(types, {friends, 0, 0}, true));
+    party.equip(second, second_scroll, rules::EquipmentOperation::equip);
+    check(party.read_scroll(second, second_scroll, mage, "0:cast:magic_user:friends"),
+          "A second mage reads Friends before the first expires");
+    const int first_score = party.reaction_charisma(mage);
+    const int second_score = party.reaction_charisma(second);
+    const int second_base = party.member(second).character.sheet().scores[rules::Ability::charisma];
+    check(first_score > charisma && second_score > second_base,
+          "Two casters keep independent Friends bonuses");
+    for (const auto speaker : {mage, second})
+    {
+        auto talkers = std::make_shared<CampaignParty>(original::rules_module(content), creation);
+        talkers->restore(party.state());
+        talkers->make_leader(speaker);
+        auto town = before_the_lock(talkers);
+        check(town->explore(por::ExplorationCommand::forward), "The spokesman enters an event");
+        check(town->script_variable(por::EclAddress{0x6DCF}) ==
+                  por::reaction_score(speaker == mage ? first_score : second_score),
+              "The actual ECL reaction cell follows the selected spokesman's Friends effect");
+    }
+    const auto bytes = encode_campaign(party, nullptr, "friends", GoldBoxGame::pool_of_radiance);
+    party.restore(decode_campaign(bytes, *creation, party.rule_module(), "friends", nullptr).party);
+    check(party.reaction_charisma(mage) == first_score && party.reaction_charisma(second) == second_score,
+          "Saving and reloading retains both casters' bonuses");
+    party.advance_time(std::chrono::minutes{4});
+    check(party.reaction_charisma(mage) == charisma && party.reaction_charisma(second) == second_score,
+          "The first caster returns to the exact pre-cast score while the second keeps Friends");
+    party.advance_time(std::chrono::minutes{2});
+    check(party.reaction_charisma(second) == second_base, "The second caster returns to its own score");
 }
 
 // Pool of Radiance's Restoration, read from one of the city's scrolls in
@@ -4252,19 +6948,45 @@ void pool_restoration_scroll_gives_a_level_back()
 }
 } // namespace
 
-int main()
+int main(int argc, char **argv)
 {
     try
     {
+        if (argc > 1)
+        {
+            if (argc == 3 && std::string_view(argv[1]) == "--write-curse-import-fixtures")
+            {
+                write_curse_import_fixtures(argv[2]);
+                return 0;
+            }
+            check(argc == 4 && std::string_view(argv[1]) == "--write-scribe-fixtures",
+                  "Usage: opengold_original_creation_tests [--write-curse-import-fixtures WORK | "
+                  "--write-scribe-fixtures DIRECTORY UA_DESIGN]");
+            std::filesystem::create_directories(argv[2]);
+            original_inventory_scrolls_use_each_games_table(argv[2], argv[3]);
+            return 0;
+        }
+        creation_points();
+        strength_above_18_70_costs_two_points();
+        every_fighter_but_a_halfling_can_reach_18_00();
+        a_stored_roll_is_restored_whole();
         the_original_pages_in_their_order();
         a_fighter_trains_and_keeps_the_level();
+        ua_fixed_hit_points_survive_replay();
+        three_rangers_can_join();
         curse_humans_change_class();
+        sequel_humans_change_class();
         characters_ready_original_gear();
+        item_kinds_name_the_games_own_items();
         a_dual_class_keeps_its_earlier_levels();
+        realms_sequels_keep_permanent_scores_and_rolled_hit_points();
+        secret_filters_the_curse_spellbook();
         the_pool_offers_original_characters();
         arrows_spent_leave_the_inventory();
         a_magic_user_memorizes_and_learns();
         a_magic_user_scribes_a_scroll();
+        high_level_preparation_finishes_on_the_dos_clock();
+        spiritual_hammer_is_prepared_in_each_original_camp();
         a_rest_lasts_any_length_and_memorizing_takes_time();
         an_interrupted_rest_keeps_what_its_time_gave();
         a_camp_is_interrupted_while_it_rests_and_memorizes();
@@ -4287,13 +7009,25 @@ int main()
         a_drain_lasts_beyond_the_fight();
         a_camp_cure_keeps_a_training_since_the_fight();
         darkness_restoration_gives_levels_back();
+        cast_dispel_from_camp();
         pool_camp_casts_its_own_spells();
+        pool_animates_dead_in_camp();
+        pool_adventure_and_camp_animate_the_same_roster();
+        friends_in_every_camp();
+        find_traps_follows_its_caster();
+        prayer_targets_and_secret_memory();
         pool_scrolls_are_read_in_camp();
+        original_inventory_scrolls_use_each_games_table();
+        original_linked_scrolls_spend_in_native_order();
         pool_restoration_scroll_gives_a_level_back();
         ages_change_after_creation();
         items_are_readied_mid_fight();
         a_black_pudding_eats_armor();
         time_passes_between_rests();
+        mummy_rot_blocks_ordinary_healing();
+        ua_paladins_confirm_healthy_cures();
+        barkskin_in_camp_uses_the_titles_handler();
+        camp_invisibility_to_animals_follows_each_dispatch();
         the_kits_rot_takes_charisma_month_by_month();
         curse_clerics_heal_and_raise_in_camp();
         secret_clerics_heal_in_camp();
@@ -4309,7 +7043,8 @@ int main()
         treasures_characters_start_equipped();
         treasures_characters_start_with_their_experience();
         treasures_magic_users_choose_their_spells();
-        pool_wizard_locks_bash_on_the_barred_column();
+        wizard_locks_bash_on_the_barred_column();
+        shipped_wizard_locks_follow_the_native_party_order();
         pool_wizard_locks_open_to_great_strength();
         scripts_read_each_thief_skill();
         scripts_read_the_save_and_movement_and_stone();

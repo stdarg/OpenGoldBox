@@ -7,7 +7,7 @@ extends SceneTree
 # demo's troll and gear flags, it instead plays the real campaign screen and
 # checks that a burning troll shows Burning when hovered. Screenshots each step
 # and reports what the combat log shows. Not a CTest check; see
-# docs/COMBAT-DEMO.md.
+# docs/PROJECT-REFERENCE.md.
 var fixtures := ""
 var out := ""
 var save_path := ""
@@ -41,7 +41,7 @@ func prompt() -> String:
     return combat().get_node("Prompt").text
 
 func log_text() -> String:
-    return combat().get_node("LogStack/Log").get_parsed_text()
+    return combat().get_node("%Log").get_parsed_text()
 
 func load_fixture(name: String) -> void:
     var bytes := FileAccess.get_file_as_bytes(fixtures.path_join(name + ".save"))
@@ -86,12 +86,12 @@ func click(cell: Vector2i) -> void:
 
 # Picks a gear action from the Items row and presses Use, as a player would.
 func use_item(label: String) -> bool:
-    var items: OptionButton = combat().get_node("ItemAction")
+    var items: OptionButton = combat().get_node("%ItemAction")
     if not items.visible: return false
     for i in range(items.item_count):
         if items.get_item_text(i).begins_with(label):
             items.select(i); items.item_selected.emit(i); await settle(3)
-            combat().get_node("UseItemAction").pressed.emit(); await settle(3)
+            combat().get_node("%UseItemAction").pressed.emit(); await settle(3)
             return prompt().contains("Selected: " + label + ".")
     return false
 
@@ -104,14 +104,14 @@ func click_until(text: String) -> void:
 
 # Ends the hero's turn and waits until it acts again, declining reactions.
 func next_turn() -> void:
-    combat().get_node("End").pressed.emit()
+    combat().get_node("%End").pressed.emit()
     for i in range(400):
         await settle(5)
-        var decline: Button = combat().get_node("Decline")
+        var decline: Button = combat().get_node("%Decline")
         if decline.visible and not decline.disabled:
             decline.pressed.emit()
         var turn: String = combat().get_node("StatusStack/Turn").text.get_slice("\n", 0)
-        var end: Button = combat().get_node("End")
+        var end: Button = combat().get_node("%End")
         if not end.visible or end.disabled:
             continue
         if turn.ends_with("Hero turn"):
@@ -184,7 +184,7 @@ func campaign_phase() -> void:
                 if seen.is_empty():
                     report.append("  NO HOVER PANEL APPEARED")
                 return
-        combat().get_node("End").pressed.emit()
+        combat().get_node("%End").pressed.emit()
     report.append("  NO CHARACTER COULD THROW ALCHEMIST'S FIRE")
 
 func run() -> void:

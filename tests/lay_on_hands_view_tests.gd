@@ -46,17 +46,17 @@ func run_checks() -> void:
         await settle()
         await load_fixture("adjacent")
         var label := "Lay On Hands" if locale == "en" else "Imposición de manos"
-        var choice: OptionButton = combat.get_node("CunningAction")
+        var choice: OptionButton = combat.get_node("%CunningAction")
         var found := -1
         for i in range(choice.item_count):
             if choice.get_item_text(i) == label: found = i
         require(found >= 0 and not choice.is_item_disabled(found), "The Bonus Action list offers Lay On Hands: " + locale)
         choice.select(found); choice.item_selected.emit(found); await settle()
-        combat.get_node("UseCunningAction").pressed.emit(); await settle()
+        combat.get_node("%UseCunningAction").pressed.emit(); await settle()
         await click_cell(Vector2(2, 1))
-        var log: String = combat.get_node("LogStack/Log").get_parsed_text()
+        var log: String = combat.get_node("%Log").get_parsed_text()
         require(log.contains(label) and log.contains("Ally"), "Clicking the wounded ally lays hands on it: " + locale)
-        require(choice.disabled or combat.get_node("UseCunningAction").disabled, "The spent Bonus Action ends further use this turn")
+        require(choice.disabled or combat.get_node("%UseCunningAction").disabled, "The spent Bonus Action ends further use this turn")
     TranslationServer.set_locale("en")
     restore_files()
     print("Lay On Hands view checks passed")

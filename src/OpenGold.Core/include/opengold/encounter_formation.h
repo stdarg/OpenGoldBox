@@ -16,7 +16,7 @@ struct EncounterFormation
 };
 
 // Where the original engine stood each side when a scripted fight began
-// (PLACE-1 in docs/SRD-DECISIONS.md): two groups facing each other, the
+// (PLACE-1 in docs/SRD-CONTENT-REFERENCE.md): two groups facing each other, the
 // enemies `distance` exploration squares (0 to 2) ahead of a party facing
 // `facing`. A group that does not fit its square spills behind it, then
 // beside it, never around the other side. Each enemy fills its footprint's

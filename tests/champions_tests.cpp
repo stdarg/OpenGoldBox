@@ -20,11 +20,13 @@
 #include "original_creation_support.h"
 #include "support/synthetic_dax.h"
 #include "installed_games.h"
+#include "line_walk.h"
 #include "test_support.h"
 #include "tour_access.h"
 
 #include <algorithm>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -41,6 +43,234 @@ std::vector<std::uint8_t> read(const std::filesystem::path &path)
     std::ifstream in(path, std::ios::binary);
     check(static_cast<bool>(in), "Open " + path.string());
     return {std::istreambuf_iterator<char>(in), {}};
+}
+
+// Run the shipped pre-step script and terrain tables. A quiet after-move and
+// entry point isolate the transaction from random wilderness encounters.
+void shipped_krynn_wilderness_refuses_impassable_ground(opengold::GoldBoxGame title)
+{
+    using namespace opengold;
+    using namespace por;
+    const bool champions = title == GoldBoxGame::champions_of_krynn;
+    const auto folder = test::installed_game_folder(title);
+    if (folder.empty())
+        return;
+    const std::uint8_t number = champions ? 16 : 17;
+    auto bytes = *decode_dax_record(read(folder / "ECL1.DAX"), number);
+    const auto prefix = ecl_memory(title).record_header_size;
+    const unsigned exit = champions ? 0x8272 : 0x8266;
+    for (unsigned i = 1; i < 5; ++i)
+    {
+        bytes[prefix + i * 4 + 2] = static_cast<std::uint8_t>(exit);
+        bytes[prefix + i * 4 + 3] = static_cast<std::uint8_t>(exit >> 8);
+    }
+    const auto program =
+        std::make_shared<const EclProgram>(EclProgram::decode(bytes, "Wilderness", title));
+    const auto resources = std::make_shared<PhlanResources>();
+    resources->opening_script = number;
+    resources->programs.emplace(number, program);
+    resources->map = GeoMap{};
+    resources->script_banks.emplace(number, 1);
+    resources->bank = 1;
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::default_aging, title);
+    original::Content content;
+    content.game = title;
+    auto party = std::make_shared<CampaignParty>(original::rules_module(content), creation);
+    RolfTourSession world(*resources->map, program, {}, program->entries()[4], {}, resources);
+    world.campaign_party(party);
+    world.advance(1);
+    const auto set = [&](unsigned address, unsigned value)
+    {
+        test::TourAccess::set_variable(world, EclAddress{static_cast<std::uint16_t>(address)},
+                                       static_cast<std::uint16_t>(value));
+    };
+    set(0x4be6, 0);
+    const auto probe = [&](unsigned x, unsigned y, unsigned destination_x, unsigned destination_y,
+                           bool boat, ExplorationCommand direction, bool blocked,
+                           std::string_view refusal)
+    {
+        set(0x4bc3, x);
+        set(0x4bc4, y);
+        set(0x4bf0, 24);
+        set(0x4bf1, 13);
+        set(0x4cd0, boat);
+        const auto before = party->state().time_minutes;
+        const auto runs = world.snapshot().event_runs;
+        check(!world.can_look() && !world.explore(ExplorationCommand::look) &&
+                  world.snapshot().event_runs == runs && party->state().time_minutes == before &&
+                  world.script_variable(EclAddress{0x4BC3}) == x &&
+                  world.script_variable(EclAddress{0x4BC4}) == y,
+              "The wilderness has no stationary Look or resulting event");
+        check(world.explore(direction), "A direction enters the native wilderness step");
+        bool message = false;
+        for (unsigned i = 0; i < 100; ++i)
+        {
+            const auto &view = world.snapshot();
+            message |= view.dialogue.find(refusal) != std::string::npos;
+            if (view.phase == TourPhase::completed)
+                break;
+            if (view.phase == TourPhase::awaiting_continue)
+                world.choose(view.continue_ticket, 0);
+            else
+                world.advance(1);
+        }
+        const auto get = [&](unsigned a)
+        {
+            return world.script_variable(EclAddress{static_cast<std::uint16_t>(a)});
+        };
+        check(world.snapshot().phase == TourPhase::completed && (!blocked || message) &&
+                  get(0x4bc3) == destination_x && get(0x4bc4) == destination_y &&
+                  get(0x4bf0) == (blocked ? 24 : x) && get(0x4bf1) == (blocked ? 13 : y) &&
+                  party->state().time_minutes - before == (blocked ? 0 : 720),
+              "The shipped terrain veto preserves position and clock, and open land moves once: " +
+                  std::string(refusal) + " at " + std::to_string(get(0x4bc3)) + "," +
+                  std::to_string(get(0x4bc4)) + " minutes " +
+                  std::to_string(party->state().time_minutes - before));
+    };
+    if (champions)
+    {
+        probe(37, 5, 37, 5, false, ExplorationCommand::north, true, "SWIMMING");
+        probe(37, 5, 37, 6, false, ExplorationCommand::south, false, "");
+    }
+    else
+    {
+        probe(1, 1, 1, 1, false, ExplorationCommand::north, true, "MOUNTAINS");
+        probe(2, 1, 2, 1, false, ExplorationCommand::north, true, "BOAT");
+        probe(2, 1, 2, 0, true, ExplorationCommand::north, false, "");
+    }
+    set(0x4BE6, 1);
+    const auto before = party->state().time_minutes;
+    const auto runs = world.snapshot().event_runs;
+    check(world.can_look() && world.explore(ExplorationCommand::look), "The dungeon offers Look");
+    world.advance(1);
+    check(world.snapshot().phase == TourPhase::completed &&
+              world.snapshot().event_runs == runs + 1 && party->state().time_minutes == before + 10,
+          "A stationary dungeon Look runs one event and takes ten minutes");
+}
+
+void adventure_clocks_and_moons_use_campaign_time(opengold::GoldBoxGame title)
+{
+    using namespace opengold;
+    using namespace por;
+    using namespace std::chrono_literals;
+
+    // Five native entries all EXIT. Exploration still performs its normal
+    // timing, event dispatch and map-mode checks, with no encounter to interrupt it.
+    const auto memory = ecl_memory(title);
+    std::vector<std::uint8_t> bytes(memory.record_header_size, 0);
+    const auto end = memory.origin + 20;
+    for (unsigned i = 0; i < 5; ++i)
+    {
+        bytes.insert(bytes.end(),
+                     {1, 1, static_cast<std::uint8_t>(end), static_cast<std::uint8_t>(end >> 8)});
+    }
+    bytes.push_back(0);
+    const auto program =
+        std::make_shared<const EclProgram>(EclProgram::decode(bytes, "Clock", title));
+    auto resources = std::make_shared<PhlanResources>();
+    resources->programs.emplace(1, program);
+    resources->opening_script = resources->bank = 1;
+    resources->script_banks.emplace(1, 1);
+    resources->map = GeoMap{};
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::default_aging, title);
+    original::Content content;
+    content.game = title;
+    auto party = std::make_shared<CampaignParty>(original::rules_module(content), creation);
+    if (krynn_game(title))
+    {
+        CharacterCreator creator(creation, 17);
+        creator.select(rules::CreationField::race, "krynn_human");
+        creator.select(rules::CreationField::character_class, "fighter");
+        creator.name("Calendar keeper");
+        test::walk_original_creation(creator);
+        (void)party->add_pc(creator.create_character());
+    }
+    RolfTourSession world(*resources->map, program, {}, program->entries()[4], {}, resources);
+    world.campaign_party(party);
+    world.advance(1);
+    const bool native = title == GoldBoxGame::dark_queen_of_krynn;
+    const bool krynn = krynn_game(title);
+    const auto set_area = [&](bool wild)
+    {
+        test::TourAccess::set_variable(world, game_address(ecl_in_3d_area, title), !wild);
+        if (native)
+            test::TourAccess::set_variable(world, EclAddress{0x24}, wild);
+    };
+    set_area(false);
+    test::TourAccess::place(world, {4, 4, MapDirection::north});
+    const auto time_is = [&](const char *clock, const char *am_pm)
+    {
+        const std::string expected = native ? am_pm : clock;
+        check(world.adventure_time() == expected, std::string(game_title(title)) +
+                                                      " adventure time expected " + expected +
+                                                      ", got " + world.adventure_time());
+    };
+    const auto verify_save = [&]
+    {
+        const auto save = encode_campaign(*party, &world, "Clock", title);
+        auto restored = decode_campaign(save, *creation, party->rule_module(), "Clock", &world);
+        party->restore(std::move(restored.party));
+        restored.town->attach_restored_party(party);
+        check(restored.town->adventure_time() == world.adventure_time() &&
+                  restored.town->moon_phases() == world.moon_phases(),
+              "The adventure time and every moon survive a save and reload");
+    };
+    const auto hidden = vga_engine(title) ? EclAddress{0x1A} : game_address(EclAddress{0x49FB}, title);
+    test::TourAccess::set_variable(world, hidden, 1);
+    check(world.position_hidden(), "The dungeon suppresses coordinates");
+    time_is("12:00", "12:00 PM");
+    test::TourAccess::set_variable(world, hidden, 0);
+    check(world.moon_phases().has_value() == krynn, "Only Krynn has the three moons");
+    if (krynn)
+        check(*world.moon_phases() == std::array{2, 2, 2}, "All three native moons start full");
+    party->advance_time(719min);
+    time_is("23:59", "11:59 PM");
+    check(world.explore(ExplorationCommand::turn_right), "Turn before midnight");
+    time_is("23:59", "11:59 PM");
+    check(world.explore(ExplorationCommand::forward), "Step across midnight");
+    world.advance(1);
+    time_is("00:00", "12:00 AM");
+    check(world.explore(ExplorationCommand::look), "Look after midnight");
+    world.advance(1);
+    time_is("00:10", "12:10 AM");
+    set_area(true);
+    if (title == GoldBoxGame::pool_of_radiance ||
+        title == GoldBoxGame::gateway_to_the_savage_frontier)
+        time_is("00:10", "12:10 AM");
+    else
+        check(world.adventure_time().empty(), "The native area-map view conceals the clock");
+    set_area(false);
+    if (krynn)
+    {
+        // At midnight on day seven, the first moon remains full, the second
+        // has progressed three times, and the third has just progressed once.
+        party->advance_time(6 * 24h - 11min);
+        check(*world.moon_phases() == std::array{2, 1, 2},
+              "The calendar before the seven-day boundary");
+        verify_save();
+        set_area(true);
+        check(world.explore(ExplorationCommand::east), "Travel across the seven-day moon boundary");
+        world.advance(1);
+        check(*world.moon_phases() == std::array{2, 1, 3},
+              "Independent moons without a mage in the party");
+        set_area(false);
+        verify_save();
+        // The journey ended at 11:59. Camp from 23:55 to 00:05 on day nine.
+        party->advance_time(35h + 56min);
+        check(*world.moon_phases() == std::array{2, 2, 3}, "The white moon before its boundary");
+        check(world.camp(10min), "Camp across the white moon's phase change");
+        world.advance(1);
+        check(*world.moon_phases() == std::array{3, 2, 3}, "The native moon updates during rest in " +
+                  std::string(game_title(title)) + ": " + world.snapshot().dialogue);
+        const unsigned first = native ? 0x1FA : 0x4CF9;
+        for (unsigned i = 0; i < 3; ++i)
+            check(world.script_variable(EclAddress{static_cast<std::uint16_t>(first + i)}) ==
+                      (*world.moon_phases())[i],
+                  "The phases in the display match the native script bytes");
+    }
+    verify_save();
 }
 
 void a_knights_independent_fields_survive_decoding()
@@ -735,12 +965,21 @@ void native_strength_can_force_the_required_wizard_locked_door()
         RandomState random{45};
         for (unsigned attempt = 0; attempt < 64; ++attempt)
         {
+            const auto before = random;
             const auto roll = module->roll_ability_check_against(
                 sheet, {}, {}, rules::Ability::strength, "athletics", 35, random);
-            check(
-                (roll.total >= 35) == (faces && roll.die <= static_cast<int>(faces)) &&
-                    (faces ? roll.die >= 1 && roll.die <= static_cast<int>(sides) : roll.die == 0),
-                "The actual door roll uses the native die and success threshold");
+            if (!faces || sides == 1)
+            {
+                check(roll.die == 0 && random.value == before.value &&
+                          (roll.total >= 35) == (faces != 0),
+                      "Champions spends no die on an impossible door or Strength 25's certain success");
+            }
+            else
+            {
+                check(roll.die >= 1 && roll.die <= static_cast<int>(sides) &&
+                          (roll.total >= 35) == (roll.die <= static_cast<int>(faces)),
+                      "The actual door roll uses the native die and success threshold");
+            }
         }
     }
     bool forced = false;
@@ -898,6 +1137,619 @@ void steel_prices_and_change_conserve_value()
           "The old human record code remains seven");
 }
 
+void choose_at_temple(opengold::por::RolfTourSession &temple, const std::string &label)
+{
+    const auto &screen = temple.snapshot();
+    const auto at = std::ranges::find(screen.choices, label);
+    check(at != screen.choices.end() &&
+              temple.choose(screen.continue_ticket, at - screen.choices.begin()),
+          "Choose " + label + " at the temple: " + screen.diagnostic);
+}
+
+void krynn_temple_heal_conditions(opengold::GoldBoxGame title, opengold::CampaignParty &party,
+                                  opengold::MemberId patient,
+                                  opengold::por::RolfTourSession &temple,
+                                  const opengold::PartyState &healthy)
+{
+    using namespace opengold;
+    const auto &module = party.rule_module();
+    const auto sheet = healthy.roster.front().character.sheet();
+    const unsigned price = title == game ? 2500 : 0;
+    const int feeblemind = title == GoldBoxGame::death_knights_of_krynn ? 61 : 68;
+    for (const int native : {33, feeblemind, 31, 34, 43, 44, 50, 57, 36})
+    {
+        const int effect = original::canonical_effect(native, title);
+        auto profile = *original::Combatant::decode(module.character_profile(sheet, {}).data);
+        profile.effects.push_back({effect, 0, 1, false});
+        if (native == feeblemind)
+        {
+            profile.intelligence = 3;
+            if (profile.native_progression)
+            {
+                profile.native_progression->wisdom = 3;
+            }
+        }
+        auto state = healthy;
+        state.roster.front().vitals.resources = profile.encode();
+        party.restore(std::move(state));
+        party.set_wealth({0, 0, 0, 0, price, 0, 0});
+        choose_at_temple(temple, title == game ? "Heal (2,500 steel)" : "Heal (0 steel)");
+        const bool helped = native == 33 || (title == game && native != 36) ||
+                            (title == GoldBoxGame::dark_queen_of_krynn && native == feeblemind);
+        if (helped)
+        {
+            choose_at_temple(temple, "Patient");
+            choose_at_temple(temple, "Pay");
+        }
+        else
+        {
+            check(temple.snapshot().dialogue == "No one in the party needs Heal.",
+                  "A full-HP patient has only a condition this temple keeps");
+        }
+        const auto bytes = encode_campaign(party, nullptr, "Temple Heal", title);
+        auto saved =
+            decode_campaign(bytes, *party.character_rules(), module, "Temple Heal", nullptr);
+        party.restore(std::move(saved.party));
+        const auto &after = party.member(patient).vitals;
+        const auto remaining = *original::Combatant::decode(after.resources);
+        check((std::ranges::find(remaining.effects, effect, &original::Effect::code) ==
+               remaining.effects.end()) == helped &&
+                  after.hit_points == sheet.hit_points &&
+                  party.purse_gold() == (helped ? 0 : price),
+              "Temple Heal treats and charges for the title's exact conditions after reload");
+        if (native == feeblemind)
+        {
+            const bool recounts = title == GoldBoxGame::dark_queen_of_krynn;
+            check(
+                remaining.intelligence ==
+                        (recounts ? sheet.base[rules::Ability::intelligence] : 3) &&
+                    (!remaining.native_progression ||
+                     remaining.native_progression->wisdom ==
+                         (recounts ? sheet.base[rules::Ability::wisdom] : 3)),
+                "Temple Heal recounts intelligence and wisdom exactly where the native routine writes them");
+        }
+    }
+}
+
+void krynn_temple_raising(opengold::GoldBoxGame title, opengold::CampaignParty &party,
+                          opengold::por::RolfTourSession &temple,
+                          const opengold::PartyState &healthy)
+{
+    using namespace opengold;
+    const auto &module = party.rule_module();
+    for (const auto &race : {"silvanesti_elf", "qualinesti_elf", "krynn_half_elf", "krynn_human"})
+    {
+        party.restore(healthy);
+        CharacterCreator creator(party.character_rules(), 88);
+        creator.select(rules::CreationField::race, race);
+        creator.select(rules::CreationField::character_class, "fighter");
+        creator.name("Recipient");
+        test::walk_original_creation(creator);
+        const auto id = party.add_pc(creator.create_character());
+        auto state = party.checkpoint();
+        state.roster.back().vitals.dead = true;
+        state.roster.back().vitals.hit_points = 0;
+        party.restore(std::move(state));
+        const auto sheet = party.member(id).character.sheet();
+        const bool elf =
+            original::record_race(static_cast<original::Race>(sheet.original->race), title) < 2;
+        const unsigned fee = title == game ? 2750 : 0;
+        party.set_wealth({0, 0, 0, 0, fee, 0, 0});
+        choose_at_temple(temple, fee ? "Raise Dead (2,750 steel)" : "Raise Dead (0 steel)");
+        // The other party member is alive: rejecting the attempt costs nothing.
+        choose_at_temple(temple, "Patient");
+        check(temple.snapshot().dialogue == "Raise Dead cannot help Patient. Try anyway?",
+              "Living characters get the ineffective-cure warning");
+        choose_at_temple(temple, "No");
+        choose_at_temple(temple, "Recipient");
+        if (elf)
+        {
+            check(temple.snapshot().dialogue == "Raise Dead cannot help Recipient. Try anyway?",
+                  "The temple warns before an ineffective raising");
+            choose_at_temple(temple, "No");
+            check(party.member(id).vitals.dead && party.purse_gold() == fee,
+                  "Declining the ineffective ritual leaves the patient and purse alone");
+            choose_at_temple(temple, "Recipient");
+            choose_at_temple(temple, "Yes");
+        }
+        if (!elf || fee)
+        {
+            choose_at_temple(temple, "Pay");
+        }
+        const auto bytes = encode_campaign(party, nullptr, "Temple Raise Dead", title);
+        auto saved =
+            decode_campaign(bytes, *party.character_rules(), module, "Temple Raise Dead", nullptr);
+        party.restore(std::move(saved.party));
+        check(
+            party.member(id).vitals.dead == elf &&
+                party.member(id).vitals.hit_points == (elf ? 0 : 1) &&
+                party.member(id).character.sheet().original->race == sheet.original->race &&
+                party.purse_gold() == 0,
+            "Only half-elves and humans are raised; an explicitly accepted Champions fee is paid");
+
+        if (title == game)
+        {
+            continue;
+        }
+        auto cleric = sheet;
+        cleric.prepared_spells = {"cleric:raise_dead"};
+        for (const bool zero_con : {false, true})
+        {
+            auto target = sheet;
+            if (zero_con)
+            {
+                target.base[rules::Ability::constitution] = 0;
+            }
+            rules::VitalState caster{cleric.hit_points}, dead{0, true};
+            RandomState random{57};
+            bool refused = false;
+            try
+            {
+                module.use_camp_action(cleric, caster, target, dead, "cast:cleric:raise_dead",
+                                       random);
+            }
+            catch (const std::runtime_error &)
+            {
+                refused = true;
+            }
+            check(
+                refused == (elf || zero_con) && dead.dead == refused &&
+                    dead.hit_points == (refused ? 0 : 1),
+                "A prepared Raise Dead observes native elven races and positive base Constitution");
+        }
+    }
+    party.restore(healthy);
+}
+
+std::unique_ptr<opengold::por::RolfTourSession>
+scripted_temple(opengold::GoldBoxGame title, const std::shared_ptr<opengold::CampaignParty> &party,
+                bool program_repair = false)
+{
+    using namespace opengold;
+    std::vector<std::uint8_t> bytes(por::ecl_memory(title).record_header_size);
+    for (unsigned entry = 0; entry < 5; ++entry)
+    {
+        bytes.insert(bytes.end(), {1, 1, 0x14, 0x80});
+    }
+    if (program_repair)
+    {
+        bytes.insert(bytes.end(), {56, 0, 5, 0});
+    }
+    else
+    {
+        const auto cell = por::game_address(por::ecl_temple_service, title).location;
+        bytes.insert(bytes.end(), {9, 0, 1, 1, static_cast<std::uint8_t>(cell),
+                                   static_cast<std::uint8_t>(cell >> 8), 36, 0});
+    }
+    auto program = std::make_shared<const por::EclProgram>(
+        por::EclProgram::decode(bytes, "Krynn temple", title));
+    auto resources = std::make_shared<por::PhlanResources>();
+    resources->opening_script = 1;
+    auto temple = std::make_unique<por::RolfTourSession>(
+        por::GeoMap{}, program, std::array<Image, 3>{}, 0x8014, por::WallArtSet{}, resources);
+    temple->campaign_party(party);
+    temple->advance(1);
+    return temple;
+}
+
+// CampFixMenu in the two Pascal Krynn titles, Pools, and Dark Queen's fix_menu.
+void camp_fix_follows_native_timing(opengold::GoldBoxGame title)
+{
+    using namespace opengold;
+    using namespace por;
+    using enum GoldBoxGame;
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::default_aging, title);
+    original::Content content;
+    content.game = title;
+    auto party = std::make_shared<CampaignParty>(original::rules_module(content), creation);
+    const auto member = [&](std::string_view profession, std::string_view name)
+    {
+        CharacterCreator creator(creation, 45);
+        creator.select(rules::CreationField::race, krynn_game(title) ? "krynn_human" : "human");
+        creator.select(rules::CreationField::character_class, std::string(profession));
+        creator.name(std::string(name));
+        test::walk_original_creation(creator);
+        return party->add_pc(creator.create_character());
+    };
+    const auto patient = member("fighter", "Patient");
+    const auto healer = member("cleric", "Healer");
+    check(party->rest(RestKind::long_rest).has_value(), "The healer can prepare a real cure");
+    party->choose_spells(healer, {{}, std::vector<std::string>{"cleric:cure_light_wounds"}});
+    const auto learned = party->memorized_spells(healer);
+    std::vector<std::uint8_t> bytes(ecl_memory(title).record_header_size);
+    for (unsigned i = 0; i < 5; ++i)
+        bytes.insert(bytes.end(), {1, 1, 0x14, 0x80});
+    bytes.push_back(0);
+    const auto program =
+        std::make_shared<const EclProgram>(EclProgram::decode(bytes, "Camp", title));
+    auto resources = std::make_shared<PhlanResources>();
+    resources->opening_script = 4;
+    resources->programs.emplace(4, program);
+    resources->script_banks.emplace(4, 1);
+    resources->bank = 1;
+    resources->map = GeoMap{};
+    RolfTourSession world(*resources->map, program, {}, program->entries()[4], {}, resources);
+    world.campaign_party(party);
+    world.advance(1);
+    const auto checks = [&](std::uint16_t interval, std::uint16_t chance)
+    {
+        test::TourAccess::set_variable(world, game_address(ecl_rest_check_interval, title),
+                                       interval);
+        test::TourAccess::set_variable(world, game_address(ecl_rest_interruption_chance, title),
+                                       chance);
+    };
+    const auto fix = [&]
+    {
+        check(world.camp_offers_fix() && world.camp_fix(), "The rest menu exposes a usable Fix");
+        for (int i = 0; i < 8 && world.snapshot().phase == TourPhase::running; ++i)
+            world.advance(1);
+        check(world.snapshot().phase == TourPhase::completed,
+              "The camp or interruption entry returns");
+    };
+    const auto start = party->state().time_minutes;
+    checks(0, 0);
+    fix();
+    check(party->state().time_minutes == start, "A healthy party spends no time in Fix");
+    const auto wound = [&]
+    {
+        auto changed = party->checkpoint();
+        changed.roster.front().vitals.hit_points = 1;
+        party->restore(std::move(changed));
+    };
+    wound();
+    const auto wounded = party->checkpoint();
+    const auto missing = party->hit_point_maximum(patient) - 1;
+    const auto &slots = party->member(healer).character.sheet().original->cleric_slots;
+    const auto base = slots[0] * 15 + slots[3] * 60 + slots[4] * 75 + slots[5] * 90;
+    int score, minutes;
+    if (title == champions_of_krynn || title == death_knights_of_krynn)
+    {
+        score = (slots[0] ? 27 : 0) + (slots[4] ? 78 : slots[3] ? 34 : 0) + (slots[5] ? 90 : 0);
+        minutes = base + (slots[5] ? 480 : (slots[3] || slots[4]) ? 360 : 240);
+    }
+    else
+    {
+        const auto &known = party->member(healer).character.sheet().original->known_spells;
+        const auto knows = [&](std::string_view spell)
+        {
+            return std::ranges::find(known, *original::spell_number(spell, title)) != known.end();
+        };
+        score = (knows("cleric:cure_light_wounds") ? slots[0] * 9 : 0) +
+                (knows("cleric:cure_serious_wounds") ? slots[3] * 17 : 0) +
+                (knows("cleric:cure_critical_wounds") ? slots[4] * 27 : 0) +
+                (knows("cleric:heal") ? slots[5] * 50 : 0);
+        minutes = base;
+    }
+    if (score > missing)
+        minutes /= score / missing;
+    fix();
+    check(party->member(patient).vitals.hit_points > 1 &&
+              party->state().time_minutes == start + minutes &&
+              party->memorized_spells(healer) == learned,
+          "Fix heals after its native duration and retains the prepared cure: " +
+              std::to_string(static_cast<int>(title)) + " expected " + std::to_string(minutes) +
+              " got " + std::to_string(party->state().time_minutes - start) + " HP " +
+              std::to_string(party->member(patient).vitals.hit_points) + " spells " +
+              std::to_string(learned.size()) + "/" +
+              std::to_string(party->memorized_spells(healer).size()));
+    party->restore(wounded);
+    checks(1, 100);
+    check(!world.camp_offers_fix() && !world.camp_fix(), "A camp that always interrupts bars Fix");
+    checks(2, 100);
+    fix();
+    check(party->state().time_minutes == start + 10 &&
+              party->member(patient).vitals.hit_points == 1 &&
+              party->memorized_spells(healer) == learned,
+          "An interrupted first rest stops before curing");
+    const auto saved = encode_campaign(*party, &world, "fix", title);
+    const auto loaded = decode_campaign(saved, *creation, party->rule_module(), "fix", &world);
+    check(loaded.town && loaded.party.time_minutes == start + 10 &&
+              loaded.party.roster.front().vitals.hit_points == 1,
+          "Saving and reloading the interrupted camp preserves its wounds and elapsed time");
+    party->restore(wounded);
+    party->remove(healer);
+    checks(0, 0);
+    fix();
+    check(party->state().time_minutes == start && party->member(patient).vitals.hit_points == 1,
+          "A wounded fighter without a healer gets no curing and spends no time");
+    if (title != champions_of_krynn)
+    {
+        party->restore(wounded);
+        checks(0, 0);
+        test::TourAccess::set_variable(
+            world,
+            EclAddress{static_cast<std::uint16_t>(title == death_knights_of_krynn ? 0x4be5 : 2)},
+            1);
+        fix();
+        check(party->member(patient).vitals.hit_points == 1 && party->state().time_minutes == start,
+              "The native anti-magic byte makes Fix do nothing");
+    }
+}
+void native_party_repair(opengold::GoldBoxGame title)
+{
+    using namespace opengold;
+    using namespace original;
+    const auto krynn = title == GoldBoxGame::dark_queen_of_krynn;
+    const auto pools = title == GoldBoxGame::pools_of_darkness;
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        character_rules(default_aging, title);
+    Content content;
+    content.game = title;
+    auto party = std::make_shared<CampaignParty>(rules_module(content), creation);
+    const auto &module = party->rule_module();
+    for (const auto name : {"Injured", "Poisoned", "Dead", "Elf", "Stone", "Gone"})
+    {
+        CharacterCreator creator(creation, 173);
+        const bool elf = std::string_view(name) == "Elf" || std::string_view(name) == "Poisoned";
+        creator.select(rules::CreationField::race,
+                       krynn ? (elf ? "qualinesti_elf" : "krynn_human") : (elf ? "elf" : "human"));
+        creator.select(rules::CreationField::character_class, "fighter");
+        creator.name(name);
+        test::walk_original_creation(creator);
+        party->add_pc(creator.create_character());
+    }
+    const auto first = party->state().slots[0];
+    const auto initial = party->member(first).character.sheet();
+    auto drained = *Combatant::decode(module.character_profile(initial, {}).data);
+    drained.class_levels[2] -= 2;
+    drained.max_hit_points -= 4;
+    const auto losses =
+        module.lasting_changes(initial, {drained.max_hit_points, false, drained.encode(), {}});
+    check(losses.size() == 1, "The fighter suffers a two-level native combat drain");
+    party->keep_lasting_change(first, losses.front());
+    // An existing character whose stored HP differs from the result of DOS's
+    // stat recalculation records its new maximum exactly once.
+    auto stale = initial;
+    stale.original->class_levels = {};
+    stale.original->class_levels[2] = 5;
+    stale.original->peak_class_levels = stale.original->class_levels;
+    stale.original->rolled_hit_points = 40;
+    stale.scores[rules::Ability::constitution] = 16;
+    stale.hit_points = 20;
+    rules::VitalState state{1};
+    auto correction = module.repair_temple_member(stale, state);
+    check(correction && module.advance_character(stale, state, *correction) && stale.hit_points == 50 &&
+              !module.repair_temple_member(stale, state) && state.hit_points == 50,
+          "Repair rebuilds maximum HP from dice and the bonus for each restored fighter level");
+    const auto native_three = canonical_effect(3, title);
+    auto injured = party->checkpoint();
+    for (std::size_t idx = 0; idx < injured.roster.size(); ++idx)
+    {
+        auto &member = injured.roster[idx];
+        auto numbers =
+            *Combatant::decode(module.character_profile(member.character.sheet(), {}).data);
+        numbers.intelligence = 3;
+        numbers.strength = 3;
+        if (numbers.native_progression)
+        {
+            numbers.native_progression->wisdom = 3;
+        }
+        numbers.effects = {{31, 0, 1, false},  {33, 0, 1, false}, {34, 0, 1, false},
+                           {268, 0, 1, false}, {36, 0, 1, false}, {native_three, 0, 1, false}};
+        numbers.effects.push_back({strength_wasted, 0, 6, false});
+        if (idx == 1)
+        {
+            for (int code : {55, 15, 22})
+                numbers.effects.push_back({code, 0, 1, false});
+        }
+        if (idx == 0)
+            numbers.effects.push_back({15, 0, 1, false});
+        const bool dead = idx == 1 || idx == 2 || idx == 3 || idx == 5;
+        member.vitals = {dead ? 0 : 1, dead, numbers.encode(),
+                         idx == 4   ? std::string(stoned_description)
+                         : idx == 5 ? std::string(gone_description)
+                                    : ""};
+    }
+    party->restore(injured);
+    auto temple = scripted_temple(title, party);
+    choose_at_temple(*temple, "Repair");
+    const auto after = party->checkpoint();
+    check(after.wealth == injured.wealth && after.time_minutes == injured.time_minutes &&
+              party->member(first).character.sheet().original->class_levels ==
+                  initial.original->class_levels &&
+              party->member(first).character.sheet().hit_points == initial.hit_points,
+          "The ordinary temple restores both lost levels without price or elapsed time");
+    for (std::size_t idx = 0; idx < after.roster.size(); ++idx)
+    {
+        const auto &member = after.roster[idx];
+        const bool dead = idx == 3 || idx == 5;
+        const auto &sheet = member.character.sheet();
+        const auto numbers = *Combatant::decode(member.vitals.resources);
+        const auto effect = [&](int code)
+        {
+            return std::ranges::find(numbers.effects, code, &Effect::code) != numbers.effects.end();
+        };
+        check(
+            member.vitals.dead == dead &&
+                member.vitals.hit_points == (!dead || (idx == 3 && pools) ? sheet.hit_points : 0) &&
+                !effect(33) && !effect(34) && !effect(268) && effect(36) && effect(31) == krynn &&
+                effect(native_three) == !krynn && !effect(55) && !effect(22) &&
+                effect(15) == (idx == 0) &&
+                !effect(strength_wasted) && numbers.strength == sheet.scores[rules::Ability::strength] &&
+                numbers.max_hit_points == sheet.hit_points &&
+                numbers.intelligence == sheet.base[rules::Ability::intelligence] &&
+                (!numbers.native_progression ||
+                 numbers.native_progression->wisdom == sheet.base[rules::Ability::wisdom]),
+            "Repair respects native disease bytes, poison, statuses, current stats and elven resurrection");
+    }
+    const auto bytes = encode_campaign(*party, nullptr, "group-repair", title);
+    auto saved = decode_campaign(bytes, *creation, module, "group-repair", nullptr);
+    party->restore(std::move(saved.party));
+    choose_at_temple(*temple, "Repair");
+    check(encode_campaign(*party, nullptr, "group-repair", title) == bytes,
+          "The repaired party reloads and a repeated Repair is idempotent");
+    choose_at_temple(*temple, "Leave");
+    if (title == GoldBoxGame::treasures_of_the_savage_frontier)
+    {
+        party->restore(injured);
+        auto script = scripted_temple(title, party, true);
+        check(encode_campaign(*party, nullptr, "group-repair", title) == bytes,
+              "Treasures PROGRAM 5 performs the same free Repair as the temple");
+    }
+}
+
+// Exercise the DOS temple entry (set its service cell, then COMBAT without
+// monsters) through its actual list, patient, confirmation and payment menus.
+void krynn_temples_charge_their_native_fees(opengold::GoldBoxGame title)
+{
+    using namespace opengold;
+    using Service = rules::TempleService;
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::Aging::original, title);
+    original::Content content;
+    content.game = title;
+    auto party =
+        std::make_shared<CampaignParty>(original::rules_module(std::move(content)), creation);
+    CharacterCreator creator(creation, 79);
+    creator.select(rules::CreationField::race, "krynn_human");
+    creator.select(rules::CreationField::character_class, "fighter");
+    creator.name("Patient");
+    test::walk_original_creation(creator);
+    const auto patient = party->add_pc(creator.create_character());
+    const auto healthy = party->checkpoint();
+
+    auto temple_owner = scripted_temple(title, party);
+    auto &temple = *temple_owner;
+
+    struct Fee
+    {
+        Service service;
+        unsigned steel;
+        const char *display;
+    };
+
+    // Champions temple.pas, ConfirmCureCost. Both sequels waive these fees.
+    const Fee fees[]{
+        {Service::cure_blindness, 500, "500"},       {Service::cure_disease, 500, "500"},
+        {Service::cure_light_wounds, 50, "50"},      {Service::cure_serious_wounds, 175, "175"},
+        {Service::cure_critical_wounds, 300, "300"}, {Service::heal, 2500, "2,500"},
+        {Service::neutralize_poison, 500, "500"},    {Service::raise_dead, 2750, "2,750"},
+        {Service::remove_curse, 1750, "1,750"},      {Service::stone_to_flesh, 1000, "1,000"}};
+    for (const auto &fee : fees)
+    {
+        auto state = healthy;
+        auto &vitals = state.roster.front().vitals;
+        vitals.dead = fee.service == Service::raise_dead || fee.service == Service::neutralize_poison;
+        vitals.hit_points = vitals.dead ? 0 : 1;
+        if (fee.service == Service::stone_to_flesh)
+        {
+            vitals.description = original::stoned_description;
+        }
+        // Native blindness, disease, poison and curse conditions.
+        const std::array<original::Effect, 6> effects{{{33}, {34}, {55}, {36}, {15}, {22}}};
+        vitals.resources = original::rested_state(effects);
+        party->restore(std::move(state));
+        const unsigned price = title == game ? fee.steel : 0;
+        const std::string display = title == game ? fee.display : "0";
+        const std::string spell(temple_service_info(fee.service).name);
+        party->set_wealth({0, 0, 0, 0, price, 0, 0});
+        choose_at_temple(temple, spell + " (" + display + " steel)");
+        if (title == game && fee.service == Service::cure_light_wounds)
+        {
+            party->set_wealth({0, 0, 0, 0, 49, 0, 0});
+            choose_at_temple(temple, "Patient");
+            check(temple.snapshot().dialogue == "The party's steel cannot pay 50 steel." &&
+                      party->purse_gold() == 49 && party->member(patient).vitals.hit_points == 1,
+                  "One steel short keeps the patient wounded and preserves all 49 steel");
+            party->add_coins(Coin::platinum, 1);
+            choose_at_temple(temple, "Patient");
+            choose_at_temple(temple, "Back");
+            check(party->purse_gold() == 50 && party->member(patient).vitals.hit_points == 1,
+                  "Backing out of the confirmation leaves patient and purse untouched");
+        }
+        choose_at_temple(temple, "Patient");
+        check(temple.snapshot().dialogue ==
+                  "The clerics will cast " + spell + " on Patient for " + display + " steel.",
+              "Confirm the displayed price for " + spell);
+        choose_at_temple(temple, "Pay");
+        check(party->purse_gold() == 0 &&
+                  temple.snapshot().dialogue == "The clerics cast " + spell + " on Patient.",
+              "The temple performs " + spell + " for the quoted steel");
+        if (fee.service == Service::neutralize_poison)
+        {
+            const auto bytes = encode_campaign(*party, nullptr, "Krynn temple", title);
+            auto saved = decode_campaign(bytes, *creation, party->rule_module(), "Krynn temple", nullptr);
+            party->restore(std::move(saved.party));
+            const auto &revived = party->member(patient);
+            const auto conditions = original::carried_state(revived.vitals.resources, title).conditions;
+            const std::vector<original::Effect> other{{33}, {34}, {36}};
+            check(!revived.vitals.dead && revived.vitals.hit_points == 1 &&
+                      revived.vitals.description.empty() && conditions == other &&
+                      revived.character.sheet().base == healthy.roster.front().character.sheet().base,
+                  "Poison revival clears all three poison effects, preserves CON and other effects after reload");
+            auto unpoisoned = revived.vitals;
+            unpoisoned.dead = true;
+            unpoisoned.hit_points = 0;
+            const std::array<original::Effect, 2> delayed{{{15}, {22}}};
+            unpoisoned.resources = original::rested_state(delayed);
+            check(!party->rule_module().temple_service_helps(revived.character.sheet(), unpoisoned,
+                                                             Service::neutralize_poison),
+                  "Slow Poison alone does not qualify a dead patient for revival");
+        }
+    }
+    const auto &choices = temple.snapshot().choices;
+    check((std::ranges::find(choices, "Repair") != choices.end()) ==
+              (title == GoldBoxGame::dark_queen_of_krynn),
+          "Earlier Krynn temples retain their native menus");
+    check((std::ranges::find(choices, "Restoration (0 steel)") != choices.end()) == (title != game),
+          "Death Knights and Dark Queen offer free Restoration at an ordinary temple");
+    if (title == GoldBoxGame::death_knights_of_krynn)
+    {
+        party->restore(healthy);
+        choose_at_temple(temple, "Restoration (0 steel)");
+        check(temple.snapshot().dialogue == "No one in the party needs Restoration.",
+              "An undrained member needs no Restoration");
+        const auto &module = party->rule_module();
+        const auto sheet = party->member(patient).character.sheet();
+        auto drained = *original::Combatant::decode(module.character_profile(sheet, {}).data);
+        drained.class_levels[2] -= 2;
+        drained.max_hit_points -= 4;
+        rules::VitalState after{drained.max_hit_points, false, drained.encode(), {}};
+        const auto changes = module.lasting_changes(sheet, after);
+        check(changes.size() == 1, "The fighter lost two levels in combat");
+        party->keep_lasting_change(patient, changes.front());
+        party->set_wealth({0, 0, 0, 0, 17, 0, 0});
+        for (int remaining : {1, 0})
+        {
+            choose_at_temple(temple, "Restoration (0 steel)");
+            choose_at_temple(temple, "Patient");
+            choose_at_temple(temple, "Pay");
+            const auto bytes = encode_campaign(*party, nullptr, "Death Knights temple", title);
+            auto saved = decode_campaign(bytes, *creation, module, "Death Knights temple", nullptr);
+            party->restore(std::move(saved.party));
+            const auto &restored = *party->member(patient).character.sheet().original;
+            check(restored.class_levels[2] == sheet.original->class_levels[2] - remaining &&
+                      restored.peak_class_levels[2] == sheet.original->class_levels[2] &&
+                      party->purse_gold() == 17,
+                  "Each free Restoration gives back one level and survives a campaign reload: " +
+                      std::to_string(restored.class_levels[2]) + "/" +
+                      std::to_string(restored.peak_class_levels[2]) + " expected " +
+                      std::to_string(sheet.original->class_levels[2] - remaining) + "/" +
+                      std::to_string(sheet.original->class_levels[2]));
+        }
+    }
+    krynn_temple_heal_conditions(title, *party, patient, temple, healthy);
+    krynn_temple_raising(title, *party, temple, healthy);
+    if (title == game)
+    {
+        auto wounded = healthy;
+        wounded.roster.front().vitals.hit_points = 1;
+        party->restore(std::move(wounded));
+        party->set_wealth({0, 0, 0, 0, 137, 0, 0});
+        temple.restart();
+        const auto pose = temple.snapshot().pose;
+        temple.temples(
+            {{"GEO3.DAX", 0, {{pose.x, pose.y}}, {{Service::cure_light_wounds, 137}}, {}}});
+        temple.advance(1);
+        choose_at_temple(temple, "Cure Light Wounds (137 steel)");
+        choose_at_temple(temple, "Patient");
+        choose_at_temple(temple, "Pay");
+        check(party->purse_gold() == 0 && party->member(patient).vitals.hit_points > 1,
+              "An explicitly priced temple takes its configured amount");
+    }
+}
+
 void hit_points_and_deity_changes_follow_the_actual_rules()
 {
     using namespace opengold;
@@ -1050,6 +1902,191 @@ void knight_order_changes_replay_after_a_lost_and_regained_level()
                   before.character.sheet().hit_points &&
               restored.member(id).vitals.hit_points == before.vitals.hit_points,
           "Normal saves replay petitions, the lost level and regained training byte-identically");
+}
+
+void outpost_tithes_use_each_knights_personal_wealth()
+{
+    using namespace opengold;
+    const auto folder = test::installed_game_folder(game);
+    if (!std::filesystem::exists(folder / "KRYNN.CFG"))
+    {
+        return;
+    }
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::Aging::original, game);
+    auto party = std::make_shared<CampaignParty>(
+        original::rules_module(load_original_content(folder, game)), creation);
+    std::array<MemberId, 5> members;
+    for (unsigned n = 0; n < members.size(); ++n)
+    {
+        CharacterCreator creator(creation, 121 + n);
+        creator.select(rules::CreationField::race, "krynn_human");
+        creator.select(rules::CreationField::character_class, n == 4 ? "fighter" : "knight");
+        creator.name("Visitor " + std::to_string(n));
+        test::walk_original_creation(creator);
+        members[n] = party->add_pc(creator.create_character());
+        if (n > 0 && n < 4)
+        {
+            const auto id = members[n];
+            test::modify_to_the_highest(*party, id);
+            for (unsigned amount : {2500U, 5000U, 8500U})
+            {
+                party->award_experience(
+                    amount, "Crown " + std::to_string(n) + " " + std::to_string(amount), id);
+                party->train_at_hall_level(id, 0x10, {});
+            }
+            party->train_hall_lesson(id, 0x10, party->hall_lessons(id, 0x10).options.at(0).id);
+            if (n == 3)
+            {
+                party->award_experience(10000, "Rose", id);
+                party->train_at_hall_level(id, 0x10, {});
+                party->train_hall_lesson(id, 0x10, party->hall_lessons(id, 0x10).options.at(0).id);
+            }
+        }
+    }
+    party->set_wealth({});
+    const std::array<Purse, 5> before = {{{11, 12, 13, 14, 15, 16, 17},
+                                          {2, 0, 0, 0, 19, 9, 1},
+                                          {3, 0, 0, 0, 20, 8, 2},
+                                          {4, 0, 0, 0, 21, 7, 3},
+                                          {5, 0, 0, 0, 80, 6, 4}}};
+    for (unsigned n = 0; n < members.size(); ++n)
+    {
+        for (unsigned c = 0; c < 7; ++c)
+        {
+            party->add_coins(static_cast<Coin>(c), before[n][c], members[n]);
+        }
+    }
+    auto after = before;
+    after[0] = {9, 10, 11, 12, 13, 14, 15};
+    after[2] = after[3] = {0, 0, 0, 0, 20, 0, 0};
+    unsigned visit = 0;
+    const auto verify = [&](const std::array<Purse, 5> &expected)
+    {
+        ++visit;
+        Purse total{};
+        for (unsigned i = 0; i < members.size(); ++i)
+        {
+            for (unsigned c = 0; c < 7; ++c)
+            {
+                const auto actual = party->member(members[i]).personal_wealth[c];
+                check(actual == expected[i][c],
+                      "Outpost visit " + std::to_string(visit) + " visitor " + std::to_string(i) +
+                          " denomination " + std::to_string(c) + " expected " +
+                          std::to_string(expected[i][c]) + " got " + std::to_string(actual));
+                total[c] += expected[i][c];
+            }
+        }
+        check(party->state().wealth == total &&
+                  party->purse_gold() == gold_value(total, party->coin_rates()),
+              "Remaining personal balances are fully spendable in the central purse");
+    };
+    auto session = load_campaign(folder, game);
+    session.campaign_party(party);
+    const auto settle = [&]
+    {
+        for (unsigned n = 0; n < 120; ++n)
+        {
+            session.advance(0);
+            const auto view = session.snapshot();
+            check(view.phase != por::TourPhase::faulted && session.script_diagnostics().empty(),
+                  "The installed outpost tithe completes: " + view.diagnostic);
+            if (view.phase == por::TourPhase::completed)
+            {
+                return;
+            }
+            if (view.phase == por::TourPhase::awaiting_continue)
+            {
+                check(session.choose(view.continue_ticket, 0), "Acknowledge the knight's tithe");
+            }
+        }
+        check(false, "Outpost finishes the visit");
+    };
+    test::TourAccess::inspect_instruction(session, 17, 0x9C6D);
+    settle();
+    verify(before);
+    test::TourAccess::set_variable(session, por::EclAddress{0x4C27}, 1);
+    test::TourAccess::revisit_instruction(session, 0x9C6D);
+    settle();
+    verify(after);
+    test::TourAccess::revisit_instruction(session, 0x9C6D);
+    settle();
+    verify(after);
+    const auto saved = encode_campaign(*party, &session, "outpost", game);
+    auto restored = decode_campaign(saved, *creation, party->rule_module(), "outpost", &session);
+    party->restore(std::move(restored.party));
+    verify(after);
+    // The actual wilderness controller rearms the visit before its random encounter.
+    por::EclMachine trail(session.resources()->programs.at(16));
+    trail.bind_variable(por::EclAddress{0x4C06}, 1);
+    check(trail.start_at_for_inspection(0x8858), "Visit the wilderness encounter gate");
+    (void)trail.run(1);
+    check(trail.variable(por::EclAddress{0x4C06}) == 0,
+          "The original wilderness controller permits the next visit");
+
+    const auto death_knights = GoldBoxGame::death_knights_of_krynn;
+    const auto next_folder = test::installed_game_folder(death_knights);
+    if (!next_folder.empty())
+    {
+        const std::shared_ptr<const rules::CharacterRules> next_creation =
+            original::character_rules(original::Aging::original, death_knights);
+        auto next_party = std::make_shared<CampaignParty>(
+            original::rules_module(load_original_content(next_folder, death_knights)),
+            next_creation);
+        CharacterCreator visitor(next_creation, 37);
+        visitor.select(rules::CreationField::race, "krynn_human");
+        visitor.select(rules::CreationField::character_class, "knight");
+        visitor.name("Gargath knight");
+        test::walk_original_creation(visitor);
+        const auto knight = next_party->add_pc(visitor.create_character());
+        next_party->add_coins(Coin::platinum, 100, knight);
+        auto outpost = load_campaign(next_folder, death_knights);
+        outpost.campaign_party(next_party);
+        // Return from Gargath's actual bank script (35). Without that previous
+        // script byte the controller starts the special opening scene instead.
+        test::TourAccess::inspect_instruction(outpost, 36, 0x8027);
+        test::TourAccess::set_variable(outpost, por::EclAddress{0x4BF2}, 35);
+        test::TourAccess::revisit_instruction(outpost,
+                                              outpost.resources()->programs.at(36)->entries()[4]);
+        for (unsigned screen = 0; screen < 120; ++screen)
+        {
+            outpost.advance(0);
+            const auto current = outpost.snapshot();
+            if (current.phase == por::TourPhase::completed)
+                break;
+            if (current.phase == por::TourPhase::awaiting_continue)
+                check(outpost.choose(current.continue_ticket, 0), "Enter Gargath Outpost");
+        }
+        check(outpost.snapshot().phase == por::TourPhase::completed &&
+                  outpost.script_diagnostics().empty() && !next_party->uses_personal_wealth() &&
+                  coins(next_party->state().wealth, Coin::platinum) == 100,
+              "Death Knights' Gargath Outpost entry: " +
+                  std::to_string(static_cast<int>(outpost.snapshot().phase)) + " " +
+                  outpost.snapshot().diagnostic + " " + outpost.snapshot().dialogue + " steel " +
+                  std::to_string(next_party->state().wealth[4]));
+    }
+
+    const auto bytes = read_campaign_file(std::filesystem::path(__FILE__).parent_path() /
+                                          "fixtures" / "v60-champions.ogs");
+    for (const unsigned version : {59U, 60U})
+    {
+        // v59/v60 share these Champions character and campaign fields.
+        const auto legacy =
+            "OPENGOLD-CAMPAIGN " + std::to_string(version) + bytes.substr(bytes.find('\n'));
+        auto old =
+            decode_campaign(legacy, *creation, party->rule_module(), "outpost migration", nullptr);
+        party->restore(std::move(old.party));
+        check(party->state().roster[0].personal_wealth == Purse{1, 1, 2, 2, 51, 4, 4} &&
+                  party->state().roster[1].personal_wealth == Purse{0, 1, 1, 2, 50, 3, 4},
+              "Version " + std::to_string(version) +
+                  " assigns each indivisible coin in slot order");
+        const auto upgraded = encode_campaign(*party, nullptr, "outpost migration", game);
+        auto again = decode_campaign(upgraded, *creation, party->rule_module(), "outpost migration",
+                                     nullptr);
+        party->restore(std::move(again.party));
+        check(encode_campaign(*party, nullptr, "outpost migration", game) == upgraded,
+              "Migrated personal holdings remain stable across repeated saves");
+    }
 }
 
 void deity_gifts_have_their_own_shared_preparations()
@@ -2154,6 +3191,67 @@ void an_aurak_must_finish_its_real_transformations()
                   }),
           "A dying Bozak explodes and wounds its adjacent opponent");
 }
+
+// Champions' wilderness trees on its own terrain table (START.EXE's GDConsts),
+// with set dice: a d6 for the blocking top square, terrains 32 to 37, and a d4
+// for the walkable trunk below it, 38 to 41 (combatst.pas PlaceTrees, #895).
+// Its fights grow from terrain class 4 (BuildWildernessArena's terrain 15):
+// the river's d100 finds no chance, and a d100 of 8 or less starts a tree.
+void champions_trees_block_only_their_tops()
+{
+    using namespace opengold;
+    const auto folder = test::installed_game_folder(game);
+    if (folder.empty())
+    {
+        std::cout << "Champions' files are not here; its trees are not grown.\n";
+        return;
+    }
+    const auto wilderness = por::champions_wilderness(
+        por::unpack_sound_executable(read(format::find_start_executable(folder).value())));
+    check(wilderness && wilderness->combat_tiles.size() == 66 &&
+              wilderness->terrain_classes.at(15) == 4,
+          "Champions' START.EXE holds 65 terrains, and its fights' class is 4");
+    const auto grow = [&](int top, int trunk)
+    {
+        std::deque<int> set{100, 1, 100, top, trunk};
+        return por::champions_wilderness_battlefield(wilderness->combat_tiles,
+                                                     wilderness->terrain_classes.at(15),
+                                                     [&](int count, int sides)
+                                                     {
+                                                         if (set.empty())
+                                                         {
+                                                             return sides == 100 ? 100 : count;
+                                                         }
+                                                         const int value = set.front();
+                                                         set.pop_front();
+                                                         return value;
+                                                     });
+    };
+    for (const auto [top, trunk] : {std::pair{1, 1}, std::pair{6, 4}})
+    {
+        const auto field = grow(top, trunk);
+        const auto &board = field.geometry;
+        const auto &top_terrain = wilderness->combat_tiles.at(static_cast<std::size_t>(31 + top));
+        const auto &trunk_terrain =
+            wilderness->combat_tiles.at(static_cast<std::size_t>(37 + trunk));
+        check(field.tiles.at(0) == top_terrain.frame &&
+                  field.tiles.at(static_cast<std::size_t>(board.width)) == trunk_terrain.frame,
+              "The tree's squares are terrains " + std::to_string(31 + top) + " and " +
+                  std::to_string(37 + trunk));
+        check(board.at({0, 0}) == rules::Terrain::obstacle && board.move_cost.at(0) == 255 &&
+                  board.blocking.at(0) == 2,
+              "The tree's top square stops a step and sight");
+        const auto trunk_at = static_cast<std::size_t>(board.width);
+        check(board.at({0, 1}) == rules::Terrain::open && board.move_cost.at(trunk_at) == 1 &&
+                  board.blocking.at(trunk_at) == 0 && board.clearance.at(trunk_at) == 1,
+              "Its trunk below is walkable ground that hides nothing");
+        check(original::detail::clear_line(board, {0, 3}, {0, 1}) &&
+                  original::detail::clear_line(board, {0, 1}, {5, 1}),
+              "Sight reaches the trunk and passes along its row");
+        check(!original::detail::clear_line(board, {0, 3}, {0, 0}),
+              "Sight stops at the tree's top");
+    }
+}
 } // namespace
 
 int main()
@@ -2161,6 +3259,15 @@ int main()
     try
     {
         a_knights_independent_fields_survive_decoding();
+        for (const auto title : opengold::gold_box_games)
+        {
+            if (!opengold::is_buck_rogers(title) &&
+                title != opengold::GoldBoxGame::unlimited_adventures)
+                adventure_clocks_and_moons_use_campaign_time(title);
+        }
+        shipped_krynn_wilderness_refuses_impassable_ground(game);
+        shipped_krynn_wilderness_refuses_impassable_ground(
+            opengold::GoldBoxGame::death_knights_of_krynn);
         check(opengold::original::modify_allowed(2001, game) &&
                   opengold::original::modify_allowed(5000, game) &&
                   !opengold::original::modify_allowed(2002, game),
@@ -2172,9 +3279,21 @@ int main()
         native_strength_can_force_the_required_wizard_locked_door();
         native_creation_keeps_krynns_choices_and_progression();
         steel_prices_and_change_conserve_value();
+        native_party_repair(opengold::GoldBoxGame::pools_of_darkness);
+        native_party_repair(opengold::GoldBoxGame::treasures_of_the_savage_frontier);
+        native_party_repair(opengold::GoldBoxGame::dark_queen_of_krynn);
+        for (const auto title :
+             {opengold::GoldBoxGame::champions_of_krynn,
+              opengold::GoldBoxGame::death_knights_of_krynn,
+              opengold::GoldBoxGame::pools_of_darkness, opengold::GoldBoxGame::dark_queen_of_krynn})
+            camp_fix_follows_native_timing(title);
+        krynn_temples_charge_their_native_fees(game);
+        krynn_temples_charge_their_native_fees(opengold::GoldBoxGame::death_knights_of_krynn);
+        krynn_temples_charge_their_native_fees(opengold::GoldBoxGame::dark_queen_of_krynn);
         hit_points_and_deity_changes_follow_the_actual_rules();
         knight_petitions_apply_the_next_orders_progression();
         knight_order_changes_replay_after_a_lost_and_regained_level();
+        outpost_tithes_use_each_knights_personal_wealth();
         deity_gifts_have_their_own_shared_preparations();
         native_monster_conditions_use_champions_durations_and_immunities();
         quick_combat_cannot_recover_a_baaz_banked_weapon();
@@ -2186,6 +3305,7 @@ int main()
         an_aurak_must_finish_its_real_transformations();
         actual_champions_records_decode();
         the_gold_dragons_camp_waits_for_the_players_departure();
+        champions_trees_block_only_their_tops();
         std::cout << "Champions checks passed.\n";
         return 0;
     }

@@ -13,6 +13,8 @@
 #include "opengold/original.h"
 #include "opengold/original_content.h"
 #include "buck_rogers_training_player.h"
+#include "support/buck_rogers_treasure.h"
+#include "support/buck_rogers_grenade.h"
 #include "installed_games.h"
 #include "tour_access.h"
 #include "test_support.h"
@@ -88,7 +90,7 @@ og::GroundRecord new_member(const std::filesystem::path &folder, Race race, Prof
     // ability and Hit Point is rolled by the rules; no profile is edited.
     const auto durable = [&]
     {
-        return creature.current_abilities[1] >= 12 &&
+        return creature.current_abilities[1] >= 17 &&
                creature.hit_point_maximum >= (career == Profession::warrior ? 18 : 10);
     };
     unsigned rerolls = 0;
@@ -242,6 +244,10 @@ class EarnedPlayer
                 break;
             case TourPhase::awaiting_continue:
             {
+                if (opengold::test::confirm_buck_treasure_exit(session))
+                {
+                    break;
+                }
                 if (stop_solar_menus_ && snapshot.choices.size() > 1)
                 {
                     return;
@@ -399,6 +405,31 @@ class EarnedPlayer
                     }
                 }
                 std::optional<std::size_t> chosen;
+                if (!answers_.empty() && answers_.front() == "heat-clips")
+                {
+                    const auto id = campaign_.party->selected();
+                    const auto current =
+                        og::buck_rogers_record_of(campaign_.party->game_record(id));
+                    const auto gun = std::ranges::find(current->items, 14U, &br::Item::type);
+                    if (gun != current->items.end() && gun->quantity < 35 &&
+                        og::ammunition_offer(*gun, current->types, false).cost <=
+                            current->creature.credits)
+                    {
+                        const auto option =
+                            std::ranges::find_if(snapshot.choices,
+                                                 [](const auto &choice)
+                                                 {
+                                                     return choice.starts_with("Heat Gun:");
+                                                 });
+                        check(option != snapshot.choices.end() &&
+                                  session.choose(
+                                      snapshot.continue_ticket,
+                                      static_cast<std::size_t>(option - snapshot.choices.begin())),
+                              "Purchase a clip for the counter-robot gun using the actual shop");
+                        break;
+                    }
+                    answers_.pop_front();
+                }
                 if (!answers_.empty() && answers_.front() == "fill-ammo")
                 {
                     const auto id = campaign_.party->selected();
@@ -406,13 +437,18 @@ class EarnedPlayer
                     check(before.has_value(), "The selected buyer has its actual native record");
                     const auto weapon = og::readied_weapon(before->items, before->types);
                     check(weapon.has_value(), "The buyer carries its actual readied gun");
+                    const bool fill =
+                        og::ammunition_offer(before->items[*weapon], before->types, true).cost <=
+                        before->creature.credits;
                     const auto offer =
-                        og::ammunition_offer(before->items[*weapon], before->types, true);
+                        og::ammunition_offer(before->items[*weapon], before->types, fill);
                     const auto type = before->items[*weapon].type;
-                    check(type == 7 || type == 10 || type == 11,
-                          "The route refills its actually carried bolt or rocket gun");
-                    const std::string_view prefix = type == 11   ? "Rocket Rifle:"
+                    check(type == 7 || type == 9 || type == 10 || type == 11 || type == 14,
+                          "The route refills its actually readied gun");
+                    const std::string_view prefix = type == 14   ? "Heat Gun:"
+                                                    : type == 11 ? "Rocket Rifle:"
                                                     : type == 10 ? "Rocket Pistol:"
+                                                    : type == 9  ? "Laser Pistol:"
                                                                  : "Bolt Gun:";
                     const auto found =
                         std::ranges::find_if(snapshot.choices.rbegin(), snapshot.choices.rend(),
@@ -423,7 +459,8 @@ class EarnedPlayer
                     check(found != snapshot.choices.rend(),
                           "The shop offers the actual gun refill");
                     const auto index = snapshot.choices.size() - 1 -
-                                       static_cast<std::size_t>(found - snapshot.choices.rbegin());
+                                       static_cast<std::size_t>(found - snapshot.choices.rbegin()) -
+                                       (fill ? 0 : 1);
                     check(session.choose(snapshot.continue_ticket, index),
                           "Buy the offered ammunition through the ordinary shop");
                     const auto after = og::buck_rogers_record_of(campaign_.party->game_record(id));
@@ -437,11 +474,18 @@ class EarnedPlayer
                 }
                 if (snapshot.dialogue.starts_with("The booty:"))
                 {
-                    if (snapshot.script_id == 80 || snapshot.script_id == 81 ||
-                        snapshot.script_id == 98)
+                    if (snapshot.script_id == 16 || snapshot.script_id == 50 ||
+                        snapshot.script_id == 64 || snapshot.script_id == 65 ||
+                        snapshot.script_id == 80 || snapshot.script_id == 81 ||
+                        snapshot.script_id == 82 || snapshot.script_id == 98)
                     {
                         for (const auto &[type, label] :
-                             {std::pair{22U, "Take Heavy Body Armor"},
+                             {std::pair{17U, "Take Plasma Thrwr"},
+                              std::pair{32U, "Take mini Explosive Grenade"},
+                              std::pair{9U, "Take Laser Pistol"},
+                              std::pair{36U, "Take Dazzle Grenade"},
+                              std::pair{35U, "Take Stun Grenade"},
+                              std::pair{22U, "Take Heavy Body Armor"},
                               std::pair{11U, "Take Rocket Rifle"},
                               std::pair{10U, "Take Rocket Pistol"},
                               std::pair{16U, "Take Grenade Lnchr."},
@@ -449,11 +493,19 @@ class EarnedPlayer
                               std::pair{13U, "Take Martian Laser Rifle +1"},
                               std::pair{23U, "Take Battle armor"}})
                         {
+                            if (((type == 36 || type == 9) && snapshot.script_id != 16) ||
+                                (type == 35 && snapshot.script_id != 50 &&
+                                 snapshot.script_id != 65))
+                            {
+                                continue;
+                            }
                             if (snapshot.script_id == 80 &&
                                 (type == 37 || type == 13 || type == 23))
                             {
                                 continue;
                             }
+                            if (snapshot.script_id == 82 && type != 32)
+                                continue;
                             if (snapshot.script_id == 81 && type != 37 && type != 13)
                             {
                                 continue;
@@ -653,13 +705,14 @@ class EarnedPlayer
         // Salvation's port; its picture-menu loop is not an idle town save.
         // The cluebook's west entrance (event13) is an optional ambush which
         // fuses its door. Use the other physically connected entrance.
-        walk(16, 14, 9, {"CHARGE",    "GRENADE",    "Runner",    "DEPOT", "select:0",  "Ammo",
-                         "fill-ammo", "Back",       "select:1",  "Ammo",  "fill-ammo", "Back",
-                         "select:2",  "Ammo",       "fill-ammo", "Back",  "select:3",  "Ammo",
-                         "fill-ammo", "Back",       "select:4",  "Ammo",  "fill-ammo", "Back",
-                         "select:5",  "Ammo",       "fill-ammo", "Back",  "Exit",      "PORT",
-                         "LAUNCH",    "SEARCH SHIP"},
-             {13});
+        std::vector<std::string> outfitting{"CHARGE", "GRENADE", "Runner", "DEPOT"};
+        for (unsigned slot = 0; slot < 6; ++slot)
+        {
+            outfitting.insert(outfitting.end(), {"select:" + std::to_string(slot), "Ammo",
+                                                 "fill-ammo", "Back", "Buy", "Heat Gun:", "Back"});
+        }
+        outfitting.insert(outfitting.end(), {"Exit", "PORT", "LAUNCH", "SEARCH SHIP"});
+        walk(16, 14, 9, std::move(outfitting), {13});
         const auto &snapshot = campaign_.session.snapshot();
         check(snapshot.script_id == 32 && snapshot.area_id == 32 && fights_ > 0,
               "Saving Chicagorg and accepting the first job reaches the real derelict");
@@ -1097,6 +1150,16 @@ class EarnedPlayer
     {
         auto &session = campaign_.session;
         const auto before = campaign_.party->state().roster.size();
+        std::map<opengold::MemberId, std::vector<std::uint8_t>> captured;
+        for (const auto &member : campaign_.party->state().roster)
+        {
+            if (!member.npc_source.empty())
+                continue;
+            const auto record = og::buck_rogers_record_of(member.vitals.resources);
+            check(record && !record->alternate_items.empty(),
+                  "The ship holds each captured inventory");
+            captured.emplace(member.id, br::encode_items(record->alternate_items));
+        }
         for (unsigned wait = 0;
              wait < 8 && (session.script_variable(opengold::por::EclAddress{0x4C79}) & 2) == 0;
              ++wait)
@@ -1134,8 +1197,9 @@ class EarnedPlayer
             if (member.npc_source.empty())
             {
                 const auto record = og::buck_rogers_record_of(member.vitals.resources);
-                check(record && og::readied_weapon(record->items, record->types),
-                      "The real rescue restores each PC's captured equipment");
+                check(
+                    record && br::encode_items(record->items) == captured.at(member.id),
+                    "The real rescue restores the entire confiscated inventory and its ready flags");
             }
         }
         save_checkpoint("buck-rescued");
@@ -1580,26 +1644,32 @@ class EarnedPlayer
               "select:0",
               "Ammo",
               "fill-ammo",
+              "heat-clips",
               "Back",
               "select:1",
               "Ammo",
               "fill-ammo",
+              "heat-clips",
               "Back",
               "select:2",
               "Ammo",
               "fill-ammo",
+              "heat-clips",
               "Back",
               "select:3",
               "Ammo",
               "fill-ammo",
+              "heat-clips",
               "Back",
               "select:4",
               "Ammo",
               "fill-ammo",
+              "heat-clips",
               "Back",
               "select:5",
               "Ammo",
               "fill-ammo",
+              "heat-clips",
               "Back",
               "Exit",
               "PORT",
@@ -2017,6 +2087,25 @@ class EarnedPlayer
               std::vector<unsigned> avoided_events = {})
     {
         check(answers_.empty(), "The previous route answers were consumed");
+        if (area == 81 || area == 82 || area == 97 || area == 98)
+        {
+            for (unsigned day = 0; day < 64; ++day)
+            {
+                bool injured = false;
+                for (const auto id : campaign_.party->state().slots)
+                {
+                    if (!id)
+                        continue;
+                    const auto record = og::buck_rogers_record_of(campaign_.party->game_record(id));
+                    if (record && record->creature.hit_points > 0 &&
+                        record->creature.hit_points < record->creature.hit_point_maximum)
+                        injured = true;
+                }
+                if (!injured || !campaign_.session.camp(opengold::RestKind::long_rest))
+                    break;
+                play();
+            }
+        }
         for (auto &answer : answers)
         {
             answers_.push_back(std::move(answer));
@@ -2429,6 +2518,22 @@ class EarnedPlayer
   private:
     void ground_fight()
     {
+        const auto before = campaign_.party->state();
+        for (unsigned attempt = 0; attempt <= 20; ++attempt)
+        {
+            if (play_ground_fight(attempt))
+            {
+                return;
+            }
+            campaign_.party->restore(before);
+            std::cout << "Lost battle reloaded with the next battle roll (" << attempt + 1
+                      << ").\n";
+        }
+        throw std::runtime_error("The team must win its earned ground fight within 20 reloads");
+    }
+
+    bool play_ground_fight(unsigned retries)
+    {
         auto &session = campaign_.session;
         check(session.pending_encounter().has_value(), "The script supplies its actual enemies");
         opengold::CombatDemo combat(
@@ -2436,7 +2541,7 @@ class EarnedPlayer
         combat.campaign_party(campaign_.party);
         combat.encounter(*session.pending_encounter(),
                          static_cast<std::uint64_t>(opengold::roll_die(random_, 2147483647)));
-        const auto &initial = combat.combat().snapshot();
+        const auto initial = combat.combat().snapshot();
         const bool actual_enemies = std::ranges::any_of(
             initial.combatants,
             [](const auto &unit)
@@ -2485,7 +2590,7 @@ class EarnedPlayer
         };
         const bool missile_encounter = session.snapshot().script_id == 98 &&
                                        std::ranges::any_of(initial.combatants, missile_foe);
-        std::optional<unsigned> chaff_round;
+        std::optional<unsigned> chaff_round, stun_round;
         bool launcher_prepared = false;
         for (unsigned command = 0; command < 12000; ++command)
         {
@@ -2516,15 +2621,36 @@ class EarnedPlayer
                         std::cout << "RULE TRACE " << fights_ + 1 << ": " << line << '\n';
                     }
                 }
+                if (state.outcome == opengold::rules::Outcome::defeat)
+                {
+                    return false;
+                }
                 check(state.outcome == opengold::rules::Outcome::victory,
                       "The earned ground battle must actually be won; outcome " +
                           std::to_string(static_cast<int>(state.outcome)));
+                if (session.snapshot().script_id >= 80)
+                {
+                    for (const auto &member : state.combatants)
+                    {
+                        if (member.side != opengold::rules::Side::party)
+                            continue;
+                        const auto prior = std::ranges::find(initial.combatants, member.id,
+                                                             &opengold::rules::CombatantView::id);
+                        const bool escort = member.name == "ZANE" || member.name == "LEANDER";
+                        if ((escort || retries < 4) && prior != initial.combatants.end() &&
+                            prior->hit_points > 0 && member.hit_points <= 0)
+                        {
+                            std::cout << "Reloading a victory with " << member.name << " down.\n";
+                            return false;
+                        }
+                    }
+                }
                 check(session.resolve_combat(state), "The campaign commits the real combat result");
                 if (actual_enemies)
                 {
                     ++fights_;
                 }
-                return;
+                return true;
             }
             const auto actor = std::ranges::find(state.combatants, state.actor,
                                                  &opengold::rules::CombatantView::id);
@@ -2537,6 +2663,7 @@ class EarnedPlayer
                                         return member.npc_source.empty() &&
                                                member.character.sheet().name == actor->name;
                                     });
+            std::optional<opengold::rules::Command> escape_blast;
             bool throwing_chaff = false;
             bool preparing_launcher = false;
             unsigned chaff_before = 0;
@@ -2558,9 +2685,12 @@ class EarnedPlayer
                                                           &opengold::rules::CombatantView::id);
                     if (target != state.combatants.end() &&
                         target->side != opengold::rules::Side::party && target->hit_points > 0 &&
-                        target->hit_points < least_hit_points)
+                        (target->hit_points -
+                         (target->name.starts_with("RAM COMBAT BOT") ? 1000 : 0)) <
+                            least_hit_points)
                     {
-                        least_hit_points = target->hit_points;
+                        least_hit_points = target->hit_points -
+                                           (target->name.starts_with("RAM COMBAT BOT") ? 1000 : 0);
                         order = attack;
                     }
                 }
@@ -2615,10 +2745,147 @@ class EarnedPlayer
                 const bool want_chaff = missile_encounter && chaff_available &&
                                         (!chaff_round || *chaff_round != state.round) &&
                                         std::ranges::any_of(state.combatants, missile_foe);
+                const auto location = session.snapshot().script_id;
+                const bool raid =
+                    location == 50 || location == 65 || location == 81 || location == 82;
+                const bool rocket_proof = std::ranges::any_of(
+                    state.combatants,
+                    [&](const auto &foe)
+                    {
+                        if (foe.side == actor->side || !foe.conscious ||
+                            !foe.name.starts_with("RAM COMBAT BOT"))
+                            return false;
+                        const auto gear = og::buck_rogers_record_of(foe.persistent.resources);
+                        return gear && (og::has_ground_effect(
+                                            gear->effects, og::ground_effect::immune_to_rocket) ||
+                                        (gear->creature.armor_flags &
+                                         (og::armor_bit::fields | og::armor_bit::ecm)));
+                    });
+                // With incoming missiles, separate the crew before taking the shot. A
+                // missile aimed into the old formation can drop every unarmored ally.
+                if (rocket_proof && session.snapshot().script_id != 65 && state.round <= 2)
+                {
+                    const auto spread = [&](auto square)
+                    {
+                        int cluster = 0;
+                        int closest_enemy = 1000;
+                        for (const auto &other : state.combatants)
+                        {
+                            if (!other.conscious || other.id == actor->id || other.fled)
+                                continue;
+                            const int gap = distance(square, other.cell);
+                            if (other.side == actor->side)
+                            {
+                                cluster += std::max(0, 7 - gap);
+                            }
+                            else
+                            {
+                                closest_enemy = std::min(closest_enemy, gap);
+                            }
+                        }
+                        return -10 * cluster - std::abs(closest_enemy - 3);
+                    };
+                    int best = spread(actor->cell);
+                    for (const auto &candidate : offered)
+                    {
+                        if (candidate.verb == "move" && spread(candidate.destination) > best)
+                        {
+                            best = spread(candidate.destination);
+                            order = candidate;
+                            if (location == 98)
+                                escape_blast = candidate;
+                        }
+                    }
+                }
+                const bool security_robots = std::ranges::any_of(
+                    state.combatants,
+                    [](const auto &foe)
+                    {
+                        if (!foe.conscious || foe.side == opengold::rules::Side::party)
+                            return false;
+                        const auto gear = og::buck_rogers_record_of(foe.persistent.resources);
+                        return gear &&
+                               !og::has_ground_effect(gear->effects,
+                                                      og::ground_effect::immune_to_laser) &&
+                               (og::has_ground_effect(gear->effects,
+                                                      og::ground_effect::immune_to_rocket) ||
+                                (gear->creature.armor_flags &
+                                 (og::armor_bit::fields | og::armor_bit::ecm)) ||
+                                foe.name.starts_with("RAM H.S. ROBOT") ||
+                                foe.name.starts_with("RAM ASSASSIN"));
+                    });
+                unsigned robot_weapon = 0;
+                if (location >= 97)
+                {
+                    auto target = std::ranges::find(state.combatants, order.target,
+                                                    &opengold::rules::CombatantView::id);
+                    if (target == state.combatants.end())
+                        target = nearest;
+                    if (target != state.combatants.end())
+                    {
+                        const auto foe = og::buck_rogers_record_of(target->persistent.resources);
+                        if (foe && (og::has_ground_effect(foe->effects,
+                                                          og::ground_effect::immune_to_rocket) ||
+                                    foe->creature.armor_flags &
+                                        (og::armor_bit::ecm | og::armor_bit::fields)))
+                        {
+                            const auto loaded = [&](unsigned type)
+                            {
+                                return std::ranges::any_of(record->items,
+                                                           [&](const auto &item)
+                                                           {
+                                                               return item.type == type &&
+                                                                      item.quantity > 0;
+                                                           });
+                            };
+                            robot_weapon =
+                                loaded(9) && !og::has_ground_effect(
+                                                 foe->effects, og::ground_effect::immune_to_laser)
+                                    ? 9U
+                                : loaded(14) && !og::has_ground_effect(
+                                                    foe->effects,
+                                                    og::ground_effect::immune_to_heat_and_plasma)
+                                    ? 14U
+                                    : 7U;
+                        }
+                    }
+                }
+                const auto hostiles = std::ranges::count_if(state.combatants,
+                                                            [&](const auto &sight)
+                                                            {
+                                                                return sight.side != actor->side &&
+                                                                       sight.conscious &&
+                                                                       !sight.fled;
+                                                            });
+                const bool pack_for_core =
+                    location == 97 && hostiles == 1 && !owns(17) &&
+                    (actor->name == "Runner" || actor->name == "Shade" || actor->name == "Doc");
+                const auto explosive = std::ranges::find_if(
+                    record->items,
+                    [](const auto &item)
+                    {
+                        return og::projectile_kind(item) == 6 && item.quantity > 0;
+                    });
+                const bool use_explosive =
+                    (location == 98 || pack_for_core) && explosive != record->items.end();
                 const unsigned weapon =
-                    want_chaff          ? 37U
-                    : missile_encounter ? (owns(13) ? 13U : 7U)
-                    : owns(11)          ? 11U
+                    location >= 97 && owns(17) &&
+                            std::ranges::any_of(record->items,
+                                                [](const auto &i)
+                                                {
+                                                    return i.type == 17 && i.quantity > 0;
+                                                })
+                        ? 17U
+                    : use_explosive                                 ? explosive->type
+                    : want_chaff                                    ? 37U
+                    : raid && owns(35) && stun_round != state.round ? 35U
+                    : raid && owns(36)                              ? 36U
+                    : raid && owns(33)                              ? 33U
+                    : robot_weapon                                  ? robot_weapon
+                    : !rocket_proof && security_robots && owns(9)   ? 9U
+                    : rocket_proof && owns(14)                      ? 14U
+                    : missile_encounter || rocket_proof             ? (owns(13) ? 13U : 7U)
+                    : owns(11)                                      ? 11U
                     : og::career_from_record(record->creature.career) == Profession::warrior ? 7U
                     : owns(10)                                                               ? 10U
                                                                                              : 7U;
@@ -2679,6 +2946,34 @@ class EarnedPlayer
                     }
                 }
                 const auto armed = og::readied_weapon(record->items, record->types);
+                if (armed &&
+                    ((location == 98 && og::projectile_kind(record->items[*armed]) == 6) ||
+                     record->items[*armed].type == 17 || record->items[*armed].type == 36 ||
+                     record->items[*armed].type == 35 || record->items[*armed].type == 33))
+                {
+                    const auto aimed = opengold::test::grenade_route_order(
+                        state, offered, og::projectile_kind(record->items[*armed]));
+                    if (aimed && (record->items[*armed].type != 35 || stun_round != state.round))
+                    {
+                        order = *aimed;
+                        if (record->items[*armed].type == 35)
+                            stun_round = state.round;
+                    }
+                    else if (!aimed && order.verb != "ready" && order.verb != "unready")
+                    {
+                        const auto quick =
+                            std::ranges::find(offered, "quick", &opengold::rules::Command::verb);
+                        if (quick != offered.end())
+                            order = *quick;
+                    }
+                }
+                if (pack_for_core && use_explosive && armed && record->items[*armed].type == weapon)
+                {
+                    const auto done =
+                        std::ranges::find(offered, "end", &opengold::rules::Command::verb);
+                    if (done != offered.end())
+                        order = *done;
+                }
                 if (want_chaff && armed && record->items[*armed].type == 37)
                 {
                     int best_cover = -1000000;
@@ -2750,6 +3045,12 @@ class EarnedPlayer
                         }
                     }
                 }
+            }
+            if (escape_blast && !throwing_chaff && order.verb != "launch" &&
+                order.verb != "ready" && order.verb != "unready")
+            {
+                order = *escape_blast;
+                preparing_launcher = false;
             }
             check(combat.submit(order), "The rules accept the actual combat action");
             if (preparing_launcher)

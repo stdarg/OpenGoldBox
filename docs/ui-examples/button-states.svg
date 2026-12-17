@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="140" viewBox="0 0 960 140" role="img" aria-labelledby="title desc">
+  <title id="title">OpenGoldBox button states</title>
+  <desc id="desc">Normal has a blue-gray border. Hover brightens the face and edge. Pressed darkens the face. Keyboard focus outlines the normal face in gold. Disabled dims the entire button.</desc>
+  <rect width="960" height="140" rx="10" fill="#121a20"/>
+  <g font-family="Arial, sans-serif" text-anchor="middle">
+    <g font-size="18" fill="#b0bdc3">
+      <text x="104" y="40">Normal</text>
+      <text x="292" y="40">Hover</text>
+      <text x="480" y="40">Pressed</text>
+      <text x="668" y="40">Keyboard focus</text>
+      <text x="856" y="40">Disabled</text>
+    </g>
+    <g stroke-width="2">
+      <rect x="22" y="61" width="164" height="54" rx="4" fill="#293d48" stroke="#718c99"/>
+      <rect x="210" y="61" width="164" height="54" rx="4" fill="#365563" stroke="#b9dce8"/>
+      <rect x="398" y="61" width="164" height="54" rx="4" fill="#18313d" stroke="#e7c477"/>
+      <rect x="586" y="61" width="164" height="54" rx="4" fill="#293d48" stroke="#f3d58b"/>
+      <rect x="774" y="61" width="164" height="54" rx="4" fill="#1c2930" stroke="#42545f" stroke-width="1"/>
+    </g>
+    <g font-size="21" fill="#ffffff">
+      <text x="104" y="95" fill="#eef4f7">Next</text>
+      <text x="292" y="95">Next</text>
+      <text x="480" y="95">Next</text>
+      <text x="668" y="95">Next</text>
+      <text x="856" y="95" fill="#8c9da6">Next</text>
+    </g>
+  </g>
+</svg>

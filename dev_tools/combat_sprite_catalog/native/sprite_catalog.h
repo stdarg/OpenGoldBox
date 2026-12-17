@@ -49,6 +49,7 @@ class SpriteCatalog : public godot::RefCounted
         std::vector<std::string> copies; // Other records with the identical picture.
     };
 
+    void clear_data();
     void load_close_ups(const std::filesystem::path &game);
 
     struct MonsterArt

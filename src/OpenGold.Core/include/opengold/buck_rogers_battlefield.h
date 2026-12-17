@@ -1,12 +1,13 @@
 #ifndef OPENGOLD_BUCK_ROGERS_BATTLEFIELD_H
 #define OPENGOLD_BUCK_ROGERS_BATTLEFIELD_H
+#include "opengold/buck_rogers_terrain.h"
 #include "opengold/dungeon_battlefield.h"
 #include "opengold/geo_map.h"
 
 #include <cstdint>
 #include <string_view>
 
-// The Buck Rogers games' ground-combat arena (docs/games/countdown.md,
+// The Buck Rogers games' ground-combat arena (docs/PROJECT-REFERENCE.md,
 // "Ground fights in the campaign"): 50 by 25 cells, each holding one of the
 // 154 kinds of combat terrain (gdconsts.pas combatTerrain), laid from the
 // walls round the team's square indoors (combatst.pas BuildDungeonArena) or
@@ -27,22 +28,15 @@ inline constexpr std::uint8_t mars_wilderness = 0xA8, venus_wilderness = 0xA2;
 
 [[nodiscard]] BuckRogersTileSet buck_rogers_tile_set(unsigned area_kind) noexcept;
 
-// What a kind of combat terrain is (types.pas TCombatTerrain): the movement
-// it costs (255 none can pay), whether it blocks a line of fire (1) or gives
-// cover (2), and the tile slot it is drawn from.
-struct CombatTerrain
-{
-    std::uint8_t cost{}, line_class{}, tile{};
-};
+using original::combat_ground;
+using original::combat_terrain;
+using original::combat_terrain_kinds;
+using original::CombatTerrain;
 
-inline constexpr unsigned combat_terrain_kinds = 154;
-[[nodiscard]] CombatTerrain combat_terrain(unsigned kind);
-
-// The rules' ground for a kind of combat terrain (pathing.pas WalkLine): a
-// line class 1 kind is a wall; any other kind costing 255 stops feet, not
-// shots; line class 2 is cover. What a step onto it costs is its own cost
-// (the arena's Battlefield::move_cost), whatever its line class.
-[[nodiscard]] rules::Terrain combat_ground(unsigned kind);
+// The zero-based frame in an installed combat tile set. When the source slot
+// is missing, use the last available frame as the arena builder does.
+[[nodiscard]] std::uint8_t buck_rogers_tile_frame(unsigned kind, unsigned first_slot,
+                                                  unsigned count);
 
 // The arena of a fight at the team's square (x, y) of the map, in an area of
 // this kind, started by this script (whose number seeds the indoor arena's
@@ -53,7 +47,6 @@ inline constexpr unsigned combat_terrain_kinds = 154;
 struct BuckRogersBattlefield
 {
     DungeonBattlefield field;
-    std::vector<std::uint8_t> terrain;
     unsigned missing_tiles{};
 };
 

@@ -58,6 +58,19 @@ class TownServiceHost
                 const std::vector<std::pair<unsigned, unsigned>> &markers) const = 0;
     // The difficulty the game is played at.
     [[nodiscard]] virtual Difficulty played_difficulty() const noexcept = 0;
+
+    [[nodiscard]] bool keeps_native_ammunition() const noexcept
+    {
+        return (game() == GoldBoxGame::pool_of_radiance || game() == GoldBoxGame::dark_queen_of_krynn) &&
+               campaign() && campaign()->rule_module().plays_original_records();
+    }
+
+    [[nodiscard]] bool uses_original_pool_rules() const noexcept
+    {
+        return game() == GoldBoxGame::pool_of_radiance && campaign() &&
+               campaign()->rule_module().plays_original_records();
+    }
+
     // Records a player's action in the game's log, with where the party stands.
     virtual void log_player(const std::string &action) const = 0;
     // The areas as the tour loaded them.

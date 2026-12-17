@@ -13,37 +13,6 @@ namespace
 constexpr int columns = 50, rows = 25;
 using Cells = std::array<std::array<std::uint8_t, columns>, rows>;
 
-// The kinds of combat terrain, from 1 (gdconsts.pas combatTerrain): cost,
-// line class and tile slot.
-constexpr std::array<CombatTerrain, combat_terrain_kinds> terrains{{
-    {1, 0, 0},    {1, 0, 1},    {1, 0, 2},    {1, 0, 3},    {1, 0, 4},    {1, 0, 5},
-    {1, 0, 0},    {255, 1, 1},  {1, 0, 2},    {255, 1, 3},  {255, 1, 4},  {255, 1, 5},
-    {1, 0, 6},    {255, 1, 7},  {255, 1, 8},  {255, 1, 9},  {255, 1, 10}, {255, 1, 11},
-    {1, 0, 12},   {255, 1, 13}, {255, 1, 14}, {255, 1, 15}, {255, 1, 16}, {1, 0, 17},
-    {255, 1, 18}, {1, 0, 19},   {255, 1, 20}, {1, 0, 21},   {255, 1, 22}, {255, 1, 23},
-    {255, 1, 24}, {255, 1, 25}, {1, 0, 26},   {1, 0, 27},   {255, 1, 28}, {1, 0, 29},
-    {255, 1, 30}, {1, 0, 31},   {1, 0, 32},   {1, 0, 33},   {255, 1, 49}, {255, 1, 50},
-    {255, 1, 51}, {255, 1, 52}, {1, 0, 34},   {2, 2, 35},   {2, 2, 36},   {2, 2, 37},
-    {2, 2, 38},   {2, 2, 39},   {2, 2, 40},   {2, 2, 41},   {2, 2, 42},   {2, 2, 43},
-    {2, 2, 44},   {1, 0, 45},   {1, 0, 46},   {1, 0, 47},   {1, 0, 48},   {2, 0, 34},
-    {1, 0, 35},   {2, 2, 36},   {2, 2, 37},   {2, 2, 38},   {2, 2, 39},   {2, 2, 40},
-    {2, 2, 41},   {2, 2, 42},   {255, 1, 1},  {255, 1, 2},  {255, 1, 3},  {255, 1, 4},
-    {255, 1, 5},  {255, 1, 6},  {255, 1, 7},  {255, 1, 8},  {255, 1, 9},  {255, 1, 10},
-    {255, 2, 11}, {255, 2, 12}, {255, 2, 13}, {4, 2, 14},   {4, 2, 15},   {4, 2, 16},
-    {4, 2, 17},   {4, 2, 18},   {4, 2, 19},   {4, 2, 20},   {1, 0, 21},   {1, 0, 22},
-    {2, 0, 23},   {255, 0, 24}, {255, 0, 25}, {3, 2, 26},   {3, 2, 27},   {3, 2, 28},
-    {3, 2, 29},   {1, 2, 30},   {1, 2, 31},   {255, 2, 32}, {255, 2, 33}, {3, 2, 1},
-    {3, 2, 2},    {3, 2, 3},    {3, 2, 4},    {3, 2, 5},    {3, 2, 6},    {1, 0, 7},
-    {1, 0, 8},    {255, 0, 9},  {255, 0, 10}, {2, 0, 11},   {2, 0, 12},   {2, 0, 13},
-    {3, 2, 14},   {3, 2, 15},   {3, 0, 16},   {255, 2, 17}, {255, 2, 18}, {255, 2, 19},
-    {255, 2, 20}, {255, 2, 21}, {255, 2, 22}, {255, 2, 23}, {255, 2, 24}, {255, 2, 25},
-    {1, 2, 26},   {1, 2, 27},   {1, 2, 28},   {1, 2, 29},   {2, 0, 34},   {2, 0, 35},
-    {2, 0, 36},   {2, 0, 37},   {1, 2, 38},   {1, 2, 39},   {255, 2, 40}, {255, 2, 41},
-    {1, 0, 42},   {2, 0, 30},   {2, 0, 31},   {2, 2, 42},   {2, 0, 33},   {2, 0, 34},
-    {2, 0, 35},   {1, 0, 36},   {2, 2, 37},   {2, 0, 38},   {255, 0, 39}, {255, 2, 40},
-    {1, 2, 41},   {255, 0, 32}, {2, 0, 43},   {2, 0, 44},
-}};
-
 // The tiles of a square's left and right corners, rows 0 and 1, by the walls
 // meeting there as a state of 1 to 15 (gdconsts.pas leftWallTiles,
 // rightWallTiles); 255 leaves the cell.
@@ -719,28 +688,15 @@ BuckRogersTileSet buck_rogers_tile_set(unsigned area_kind) noexcept
     }
 }
 
-CombatTerrain combat_terrain(unsigned kind)
+std::uint8_t buck_rogers_tile_frame(unsigned kind, unsigned first_slot, unsigned count)
 {
-    if (kind < 1 || kind > combat_terrain_kinds)
+    if (count == 0)
     {
-        throw std::out_of_range("No such kind of combat terrain");
+        return 0;
     }
-    return terrains[kind - 1];
-}
-
-rules::Terrain combat_ground(unsigned kind)
-{
-    const auto terrain = combat_terrain(kind);
-    if (terrain.line_class == 1)
-    {
-        return rules::Terrain::obstacle;
-    }
-    if (terrain.cost == 255)
-    {
-        return terrain.line_class == 2 ? rules::Terrain::impassable_cover
-                                       : rules::Terrain::impassable;
-    }
-    return terrain.line_class == 2 ? rules::Terrain::cover : rules::Terrain::open;
+    const unsigned tile = combat_terrain(kind).tile;
+    return static_cast<std::uint8_t>(
+        tile < first_slot || tile - first_slot >= count ? count - 1 : tile - first_slot);
 }
 
 BuckRogersBattlefield buck_rogers_battlefield(const GeoMap &map, unsigned x, unsigned y,
@@ -759,13 +715,14 @@ BuckRogersBattlefield buck_rogers_battlefield(const GeoMap &map, unsigned x, uns
     BuckRogersBattlefield result;
     auto &field = result.field;
     field.geometry = {columns, rows, std::vector<rules::Terrain>(columns * rows), {}};
+    field.geometry.buck_first_tile = static_cast<std::uint8_t>(set.first_slot);
     field.geometry.move_cost.assign(columns * rows, 1);
     field.tiles.assign(columns * rows, 0);
-    result.terrain.assign(columns * rows, 0);
+    field.geometry.buck_terrain.assign(columns * rows, 0);
     // A terrain whose tile the set's file lacks (LOTEK holds 52 of the 53 the
     // game copies): the original draws from past the picture's pixels;
     // here it shows the file's last tile, which is of the same walls
-    // (docs/games/countdown.md, Bugs).
+    // (docs/PROJECT-REFERENCE.md, Bugs).
     for (int row = 0; row < rows; ++row)
     {
         for (int column = 0; column < columns; ++column)
@@ -778,16 +735,15 @@ BuckRogersBattlefield buck_rogers_battlefield(const GeoMap &map, unsigned x, uns
                 kind = 21;
             }
             const auto terrain = combat_terrain(kind);
-            result.terrain[index] = static_cast<std::uint8_t>(kind);
+            field.geometry.buck_terrain[index] = static_cast<std::uint8_t>(kind);
             field.geometry.terrain[index] = combat_ground(kind);
             field.geometry.move_cost[index] = terrain.cost;
-            unsigned tile = terrain.tile;
+            const unsigned tile = terrain.tile;
             if (tile < set.first_slot || tile - set.first_slot >= tiles_in_file)
             {
                 ++result.missing_tiles;
-                tile = set.first_slot + tiles_in_file - 1;
             }
-            field.tiles[index] = static_cast<std::uint8_t>(tile - set.first_slot);
+            field.tiles[index] = buck_rogers_tile_frame(kind, set.first_slot, tiles_in_file);
         }
     }
     for (int row = -2; row <= 2; ++row)

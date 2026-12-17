@@ -1,4 +1,6 @@
-[gd_scene format=3]
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/control_templates/training_title_slot.gd" id="1_title_slot"]
 
 [node name="TrainingGroup" type="GridContainer"]
 theme_type_variation = &"TrainingGroup"
@@ -7,9 +9,10 @@ columns = 2
 [node name="TitleSlot" type="Control" parent="."]
 custom_minimum_size = Vector2(0, 56)
 mouse_filter = 2
+script = ExtResource("1_title_slot")
 
 [node name="Title" type="Label" parent="TitleSlot"]
-anchor_bottom = 1
+autowrap_mode = 3
 theme_type_variation = &"TrainingTitle"
 vertical_alignment = 2
 

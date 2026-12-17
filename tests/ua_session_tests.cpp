@@ -1,5 +1,5 @@
 // Unlimited Adventures: playing a design made with the construction kit
-// (docs/games/ua.md, Playing a design; docs/GAMES.md, phase 8 step 1). No
+// (docs/PROJECT-REFERENCE.md, Playing a design; docs/CAMPAIGN-GUIDE.md, phase 8 step 1). No
 // design ships with the kit, so the tests build one from the kit's own area
 // templates (GEO.GLB) and game record (GAME.GLB), as the kit's design menu
 // does: two dungeon areas with walls, doors and events of the kinds the
@@ -109,6 +109,11 @@ class AreaBuilder
         bytes_[at + 2] = static_cast<std::uint8_t>(facing);
     }
 
+    void wanderer(std::uint8_t monster)
+    {
+        bytes_[header_at + 0x106] = monster;
+    }
+
     // The area's name, which the header holds at +76h.
     void name(std::string_view text)
     {
@@ -145,6 +150,11 @@ class AreaBuilder
             bytes_[map_at + (square->second * columns_ + square->first) * 6 + 4] =
                 static_cast<std::uint8_t>(number);
         }
+    }
+
+    void turning_penalty(std::uint8_t level)
+    {
+        bytes_[header_at + 0x107] = level;
     }
 
     // The rest encounter of the squares of zone `zone` (the header's four
@@ -251,7 +261,7 @@ unsigned high(unsigned word)
 }
 
 // The test design: areas 5 (the hall) and 6 (the cellar), and a game record
-// that starts the party in the hall (docs/games/ua.md, The test design),
+// that starts the party in the hall (docs/PROJECT-REFERENCE.md, The test design),
 // written into `folder`.
 std::filesystem::path build_test_design(const std::filesystem::path &kit,
                                         const std::filesystem::path &folder)
@@ -264,10 +274,12 @@ std::filesystem::path build_test_design(const std::filesystem::path &kit,
 
     AreaBuilder hall(*blank);
     hall.name("THE TEST HALL");
+    hall.wanderer(0);
     hall.entry(1, 2, 2, 2);
     // The hall is safe to rest in, and its map is shown.
     hall.rest_encounter(0, 0, 0, 0);
     hall.overhead_map(true);
+    hall.turning_penalty(2);
     hall.entry(2, 12, 11, 0);
     // A wall down the hall between columns 9 and 10, with a locked door at
     // row 5 and a door for the brass key (key 1) at row 12.
@@ -344,6 +356,23 @@ std::filesystem::path build_test_design(const std::filesystem::path &kit,
     hall.wall(2, 14, MapDirection::west, 0xE1);
     // 22: two kobolds where no one may cast (byte 0Eh's bit 80h).
     hall.event(22, {1, 0, 0, 0, 0, 0, 0, 100, 2, 1, 0, 0, 0, 0, 0x80}, {{1, 13}});
+    // Two loads of the kit's skeleton, the second with one allied copy.
+    hall.event(39, {1, 0, 0, 0, 0, 0, 0, 100, 3, 18, 0x20, 0, 0, 0, 1, 18, 0, 0, 0x40}, {{12, 14}});
+    const auto found = hall.text("FOUND BY SEARCHING.");
+    const auto missed = hall.text("NO SEARCH.");
+    hall.event(23, {2, 0, 0, 24, 1, 0, 0, 0, low(welcome), high(welcome)}, {{10, 14}});
+    hall.event(24, {2, 6 << 3, 0, 25, 0, 0, 0, 0, low(found), high(found)}, {{11, 14}});
+    hall.event(25, {2, 7 << 3, 0, 0, 0, 0, 0, 0, low(missed), high(missed)});
+    hall.event(26, {9, 0, 0, 24, 7, 0, 0, 0}, {{13, 14}});
+
+    const auto trap_seen = hall.text("THE GLYPH IS VISIBLE.");
+    const auto trap_hidden = hall.text("THE GLYPH IS HIDDEN.");
+    hall.event(34, {2, 12 << 3, 0, 35, 0, 0, 0, 0, low(trap_seen), high(trap_seen)}, {{14, 9}});
+    hall.event(35, {2, 13 << 3, 0, 0, 0, 0, 0, 0, low(trap_hidden), high(trap_hidden)});
+
+    hall.event(27, {26, 0, 0, 0, 0, 0, 0, 0, 101}, {{14, 12}});
+    hall.event(28, {26, 0, 0, 0, 0, 0, 0, 4, 101}, {{14, 11}});
+    hall.event(29, {3, 0, 0, 0, 100}, {{14, 10}});
     write(folder / "GEO005.DAT", hall.finish());
 
     AreaBuilder cellar(*blank);
@@ -416,7 +445,7 @@ std::filesystem::path build_test_design(const std::filesystem::path &kit,
     // 5: a temple of level 7 at rate 10 taking donations (08h); a tithe of
     // 100 platinum runs 6.
     town.event(5, {9, 0, 0, 0, 7, 10, 0, 8, 100, 0, 0, 0, 6}, {{4, 1}});
-    town.event(6, {2, 0, 0, 0, 0, 0, 0, 0, low(blessing), high(blessing)});
+    town.event(6, {34, 0, 0, 0, 0, 0, 0, 0x08, 13, 7, low(blessing), high(blessing)});
     // 7: a vault; 8: an inn.
     town.event(7, {24}, {{5, 1}});
     town.event(8, {29}, {{6, 1}});
@@ -464,6 +493,13 @@ std::filesystem::path build_test_design(const std::filesystem::path &kit,
                {{1, 3}});
     // The kit's other doors, east from column 5: a wizard lock (row 5), a
     // false door (7), a secret door (9) and a locked secret door (11).
+    // Item 70 costs 2,000 platinum before the highest shop multiplier.
+    town.event(24, {8, 0, 0, 0, 0, 10}, {{6, 3}}); // Standard-rate shop services.
+    town.event(23, {8, 0, 0, 0, 0, 19, 0, 0, 0x80, 0, 1}, {{5, 3}});
+    town.event(22, {9, 0, 0, 0, 4, 12}, {{4, 3}}); // Fourth level, double the usual fee.
+    town.event(25, {9, 0, 0, 0, 7, 0}, {{7, 3}});  // Standalone, level seven and free: Repair.
+    town.event(20, {9, 0, 0, 0, 5, 0}, {{2, 3}});  // Free cures through fifth level.
+    town.event(21, {9, 0, 0, 0, 5, 10}, {{3, 3}}); // Standard price, fifth level.
     town.wall(5, 5, MapDirection::east, 0x43);
     town.wall(5, 7, MapDirection::east, 0xF3);
     town.wall(5, 9, MapDirection::east, 0x13);
@@ -476,6 +512,8 @@ std::filesystem::path build_test_design(const std::filesystem::path &kit,
     check(wild_template.has_value(), "The kit has its overland template");
     AreaBuilder wilds(*wild_template);
     wilds.name("THE TEST WILDS");
+    wilds.wanderer(84);
+    wilds.event(1, {1, 0, 0, 0, 0, 0, 0, 100, 2, 1}, {{9, 9}});
     wilds.entry(1, 5, 5, 2);
     const auto forest = wilds.text("THE FOREST IS DARK.");
     wilds.zone_text(1, forest);
@@ -536,7 +574,8 @@ std::optional<std::filesystem::path> kit_folder()
 std::shared_ptr<opengold::CampaignParty>
 new_party(const opengold::original::Content &content,
           const std::vector<std::string> &classes = std::vector<std::string>(6, "fighter"),
-          std::shared_ptr<const opengold::rules::CharacterRules> creation = {})
+          std::shared_ptr<const opengold::rules::CharacterRules> creation = {},
+          const std::vector<std::string> &races = {})
 {
     if (!creation)
     {
@@ -548,7 +587,7 @@ new_party(const opengold::original::Content &content,
     for (unsigned n = 0; n < classes.size(); ++n)
     {
         opengold::CharacterCreator creator(creation, 90 + n);
-        creator.select(opengold::rules::CreationField::race, "human");
+        creator.select(opengold::rules::CreationField::race, n < races.size() ? races[n] : "human");
         creator.select(opengold::rules::CreationField::character_class, classes[n]);
         std::string name = classes[n] == "magic_user" ? "MAGE" : classes[n];
         std::ranges::transform(name, name.begin(),
@@ -585,7 +624,8 @@ void rest(opengold::CampaignParty &party)
 // computer's.
 opengold::rules::Snapshot fight(const opengold::CampaignEncounter &encounter,
                                 const std::shared_ptr<opengold::CampaignParty> &party,
-                                const opengold::original::Content &content, int commands = 3000)
+                                const opengold::original::Content &content, int commands = 3000,
+                                opengold::MemberId escapee = {})
 {
     opengold::CombatDemo combat(opengold::original::rules_module(content));
     combat.campaign_party(party);
@@ -600,6 +640,15 @@ opengold::rules::Snapshot fight(const opengold::CampaignEncounter &encounter,
                                              &opengold::rules::CombatantView::id);
         const bool member =
             actor != snapshot.combatants.end() && actor->side == opengold::rules::Side::party;
+        if (escapee && snapshot.actor == escapee)
+        {
+            const auto legal = state.legal_commands();
+            const auto leave = std::ranges::find(legal, "flee", &opengold::rules::Command::verb);
+            if (leave != legal.end() && combat.submit(*leave))
+            {
+                continue;
+            }
+        }
         const auto chosen =
             member ? opengold::choose_quick_command(state, false, opengold::Searching::everyone)
                    : opengold::choose_demo_command(state, opengold::Searching::everyone);
@@ -768,7 +817,7 @@ void a_character_follows_the_kits_rules()
     check(sheet.level > 1, "It is trained to the levels its experience reaches");
 }
 
-// The kit's tables (docs/games/ua.md, A party under the kit's rules): its
+// The kit's tables (docs/PROJECT-REFERENCE.md, A party under the kit's rules): its
 // THAC0 and saving throws are Pools of Darkness's, to level 21, with the
 // thief's saves where the kit left them empty; its level caps by race are
 // Curse's, by Strength or Intelligence.
@@ -875,7 +924,7 @@ void the_kits_races_fight_as_the_kit_has_them(const std::filesystem::path &kit)
 // Unlimited Adventures' experience carries every class on past level 9 (the
 // kit's own table), and a ranger past level 8 learns a magic-user spell as
 // its ranger level rises, and only then: the kit's training gave one to a
-// ranger past 8 whichever class rose (docs/ORIGINAL-RULES.md, Bugs).
+// ranger past 8 whichever class rose (docs/CAMPAIGN-GUIDE.md, Bugs).
 void a_ranger_learns_spells_as_a_ranger()
 {
     std::shared_ptr<const opengold::rules::CharacterRules> creation =
@@ -1016,6 +1065,55 @@ void choose_choice(ua::UaSession &session, std::string_view choice)
           "The door's choice is taken");
 }
 
+// A design's inventory JOIN constructs the same linked scrolls its item Use reads.
+void read_a_bundle_in_a_design(const std::filesystem::path &kit)
+{
+    const ua::DesignFiles files(kit,
+                                build_test_design(kit, temporary_design("opengold_ua_bundle.dsn")));
+    auto session = ua::UaSession::start(files);
+    const auto content = ua::load_design_content(files);
+    auto party = new_party(content, {"cleric"});
+    session.campaign_party(party);
+    const auto member = party->state().slots[0];
+    opengold::por::Equipment scroll;
+    scroll.stored.type = 40;
+    scroll.stored.name_components[0] = 100;
+    scroll.stored.effect_codes[0] = static_cast<std::uint8_t>(
+        opengold::original::native_spell(1, opengold::GoldBoxGame::unlimited_adventures));
+    scroll.stored.write_item_fields();
+    scroll.base = content.item_types.at(40);
+    for (int n = 0; n < 2; ++n)
+        party->take_item(member, scroll);
+    const auto id = party->member(member).character.inventory().items().back().id;
+    session.join_scrolls(member, id);
+    party->equip(member, id, opengold::rules::EquipmentOperation::equip);
+    const auto choices = party->scroll_actions(member, id);
+    check(choices.size() == 2 && party->read_scroll(member, id, member, choices.back().id) &&
+              party->member(member).item_sources.at(id).stored.type == 40,
+          "The UA inventory reads a joined party spell and retains the last child in the same row");
+    for (int n = 0; n < 10; ++n)
+        party->take_item(member, scroll);
+    session.join_scrolls(member, id);
+    const auto full = party->member(member).item_sources.at(id);
+    check(full.bundle_scrolls.size() == 10 &&
+              party->member(member).character.inventory().items().size() == 2,
+          "UA keeps the tenth child and leaves the eleventh scroll loose");
+    for (int n = 0; n < 11; ++n)
+        party->take_item(member, full, opengold::ItemAcquisition::native_import);
+    const auto loose = party->member(member).character.inventory().items()[1].id;
+    bool limited = false;
+    try
+    {
+        session.join_scrolls(member, loose);
+    }
+    catch (const std::runtime_error &error)
+    {
+        limited = std::string_view(error.what()) == "Too many bundles";
+    }
+    check(limited && party->member(member).item_sources.at(loose).stored.type == 40,
+          "A loose scroll beyond the UA party's 120 bundled scrolls remains untouched");
+}
+
 void the_design_loads_and_plays(const std::filesystem::path &kit)
 {
     const auto design = build_test_design(kit, temporary_design("opengold_ua_test.dsn"));
@@ -1053,7 +1151,7 @@ void the_design_loads_and_plays(const std::filesystem::path &kit)
     const auto before = party->state().wealth;
     session.place(5, 4, 2, MapDirection::east);
     check(session.explore(ExplorationCommand::forward), "The party steps to the chest");
-    // The chest opens on the treasure menu (docs/games/ua.md, The treasure
+    // The chest opens on the treasure menu (docs/PROJECT-REFERENCE.md, The treasure
     // menu): Take and Exit, no one having Detect Magic.
     check(session.choose(session.snapshot().continue_ticket, 0), "Yes opens the chest");
     const auto menu = [&session]
@@ -1175,7 +1273,7 @@ void the_design_loads_and_plays(const std::filesystem::path &kit)
     check(session.diagnostics().empty(), "Every event of the test design is played");
 }
 
-// An overland area (docs/games/ua.md, Overland areas): the kit's big
+// An overland area (docs/PROJECT-REFERENCE.md, Overland areas): the kit's big
 // picture of it with the party's marker on its square, steps in eight
 // directions that its edges and walls stop, and its zones' texts.
 void the_wilds_show_the_kits_big_picture(const std::filesystem::path &kit)
@@ -1246,7 +1344,7 @@ void the_wilds_show_the_kits_big_picture(const std::filesystem::path &kit)
           "A zone's text greets the party: " + session.snapshot().dialogue);
 }
 
-// The overhead map of an area larger than 16 by 16 squares (docs/games/ua.md,
+// The overhead map of an area larger than 16 by 16 squares (docs/PROJECT-REFERENCE.md,
 // Camping and the overhead map): a window of it centred on the party, kept
 // within the area, the squares stood on remembered across it and saved.
 void a_large_area_maps_around_the_party(const std::filesystem::path &kit)
@@ -1283,7 +1381,7 @@ void a_large_area_maps_around_the_party(const std::filesystem::path &kit)
           "The squares stood on are remembered and saved");
 }
 
-// The kit's doors (docs/games/ua.md, Locked doors): a locked door is bashed by
+// The kit's doors (docs/PROJECT-REFERENCE.md, Locked doors): a locked door is bashed by
 // Strength, picked by a thief or opened by Knock, each of Bash and Pick once
 // until the party steps; a wizard lock defies picks, a false door everything,
 // and a secret door says so.
@@ -1293,7 +1391,7 @@ void the_kits_doors_open_as_the_kit_opens_them(const std::filesystem::path &kit)
                                 build_test_design(kit, temporary_design("opengold_ua_doors.dsn")));
     const auto content = ua::load_design_content(files);
     auto session = ua::UaSession::start(files);
-    auto party = new_party(content, {"fighter", "thief", "magic_user"});
+    auto party = new_party(content, {"fighter", "thief", "magic_user", "magic_user"});
     session.campaign_party(party);
     Player player{session, party, content};
     player.play();
@@ -1424,13 +1522,14 @@ void the_kits_doors_open_as_the_kit_opens_them(const std::filesystem::path &kit)
 
     // The treasure menu's Detect: a member with Detect Magic memorized casts
     // it, and the magic items show a star.
+    const auto detector = party->state().slots[3];
     check(party->rest(), "The party rests a day");
     while (party->state().spell_rest)
     {
         const auto id = party->state().spell_rest->members.front();
-        if (id == mage)
+        if (id == mage || id == detector)
         {
-            party->choose_spells(mage,
+            party->choose_spells(id,
                                  {{}, std::vector<std::string>{opengold::original::spell_id(11)}});
         }
         else
@@ -1438,18 +1537,52 @@ void the_kits_doors_open_as_the_kit_opens_them(const std::filesystem::path &kit)
             party->keep_rest_spells(id);
         }
     }
+    party->select(opengold::PartySlot{0});
     session.place(5, 5, 2, MapDirection::east);
     session.look();
     choose_choice(session, "Yes");
-    check(session.snapshot().choices == std::vector<std::string>{"Take", "Detect", "Exit"},
-          "Detect is offered while a member has Detect Magic memorized");
-    choose_choice(session, "Detect");
     check(session.snapshot().choices == std::vector<std::string>{"Take", "Exit"},
-          "Detect Magic is spent");
+          "A selected fighter cannot spend the mage's prepared Detect Magic");
+    party->select(opengold::PartySlot{3});
+    session.party_selection_changed();
+    check(session.snapshot().choices == std::vector<std::string>{"Take", "Detect", "Exit"},
+          "Selecting the mage refreshes the same treasure menu");
+    choose_choice(session, "Detect");
+    check(session.snapshot().choices == std::vector<std::string>{"Take", "Exit"} &&
+              party->detecting_magic() && party->memorized_spells(mage) ==
+                  std::vector<std::string>{opengold::original::spell_id(11)},
+          "Only the selected mage spends the spell and gains timed detection");
     choose_choice(session, "Take");
     choose_choice(session, "Items");
-    check(session.snapshot().choices[1] == "* Mage Scroll (unidentified magic)",
-          "The magic scroll shows its star: " + session.snapshot().choices[1]);
+    const auto marked = [&session]
+    {
+        return session.snapshot().choices[1] == "* Mage Scroll (unidentified magic)" &&
+               !session.snapshot().choices[0].starts_with("* ");
+    };
+    check(marked(), "Only the magic scroll shows a star");
+    choose_choice(session, "Exit");
+    choose_choice(session, "Exit");
+    choose_choice(session, "No");
+    auto resumed = ua::UaSession::resume(files, session.saved_state());
+    auto loaded_party = new_party(content, {"fighter", "thief", "magic_user", "magic_user"});
+    loaded_party->restore(party->checkpoint());
+    resumed.campaign_party(loaded_party);
+    const auto inspect_next_pile = [&]
+    {
+        resumed.place(5, 5, 2, MapDirection::east);
+        resumed.look();
+        choose_choice(resumed, "Yes");
+        choose_choice(resumed, "Take");
+        choose_choice(resumed, "Items");
+        return resumed.snapshot().choices[1].starts_with("* ");
+    };
+    check(inspect_next_pile(), "Another treasure pile reflects the saved caster effect");
+    choose_choice(resumed, "Exit");
+    choose_choice(resumed, "Exit");
+    choose_choice(resumed, "No");
+    loaded_party->advance_time(std::chrono::minutes{2 * loaded_party->member(detector).character.sheet().level});
+    check(!loaded_party->detecting_magic() && !inspect_next_pile(),
+          "When the mage's two minutes per level expire, a new pile loses its marks");
 }
 
 // The town's services and tests, each played as the test design sets them.
@@ -1505,9 +1638,64 @@ void the_kits_fights_look_as_the_kit_draws_them(const std::filesystem::path &kit
     const ua::DesignFiles files(kit, design);
     const auto content = ua::load_design_content(files);
 
+    for (const bool standing_search : {false, true})
+    {
+        auto search = ua::UaSession::start(files);
+        auto searchers = new_party(content);
+        search.campaign_party(searchers);
+        Player{search, searchers, content}.play();
+        search.set_searching(standing_search);
+        search.place(5, 10, 14, MapDirection::east);
+        const auto clock = searchers->state().time_minutes;
+        search.look();
+        check(search.snapshot().phase == TourPhase::awaiting_continue, "LOOK waits on the message");
+        check(search.continue_dialogue(search.snapshot().continue_ticket), "Return resumes the chain");
+        check(search.snapshot().dialogue.find("FOUND BY SEARCHING.") != std::string::npos &&
+                  search.snapshot().dialogue.find("NO SEARCH.") == std::string::npos &&
+                  searchers->state().time_minutes == clock + 10,
+              "LOOK passes Search through the prompt and takes ten minutes once");
+        check(search.explore(ExplorationCommand::forward), "The next ordinary step enters the search square");
+        check((search.snapshot().dialogue.find("NO SEARCH.") != std::string::npos) == !standing_search,
+              "The next step uses the standing search preference");
+        search.place(5, 13, 14, MapDirection::east);
+        search.look();
+        choose_choice(search, "Leave");
+        check((search.snapshot().dialogue.find("NO SEARCH.") != std::string::npos) == !standing_search,
+              "Leaving the temple clears only the temporary LOOK bit");
+    }
+
+    auto detectives = new_party(content, {"cleric", "fighter"});
+    auto trap = ua::UaSession::start(files);
+    trap.campaign_party(detectives);
+    Player{trap, detectives, content}.play();
+    trap.place(5, 14, 9, MapDirection::north);
+    trap.look();
+    check(trap.snapshot().dialogue.find("THE GLYPH IS HIDDEN.") != std::string::npos,
+          "A design's negative Find Traps condition runs with no active spell");
+    auto state = detectives->state();
+    auto &priest = state.roster.front();
+    opengold::original::change_conditions(priest.character.sheet(), priest.vitals,
+        [](std::vector<opengold::original::Effect> &effects) { effects.push_back({19, 30, 3, false}); });
+    detectives->restore(std::move(state));
+    trap.look();
+    check(trap.snapshot().dialogue.find("THE GLYPH IS VISIBLE.") != std::string::npos &&
+              trap.snapshot().dialogue.find("THE GLYPH IS HIDDEN.") == std::string::npos,
+          "An active cleric's effect enables the positive Find Traps design condition");
+    detectives->advance_time(std::chrono::minutes{20});
+    trap.look();
+    check(trap.snapshot().dialogue.find("THE GLYPH IS HIDDEN.") != std::string::npos,
+          "The design cannot detect a trap with an expired spell");
+
     // The kobolds in the hall: its walls as DUNGCOM's tiles, their CPIC icons.
     const auto kobolds = hall_fight(files, content, 8, 2, MapDirection::east);
-    check(kobolds.field.tiles.size() == 50 * 25 && kobolds.terrain_art.size() == 25,
+    check(kobolds.turning_tries == 0 && kobolds.turning_penalty == 2,
+          "A living group grants no turning attempts and keeps the area penalty");
+    const auto skeletons = hall_fight(files, content, 12, 14, MapDirection::north);
+    check(
+        skeletons.enemies.size() == 3 && skeletons.allies.size() == 1 &&
+            skeletons.turning_tries == 2 && skeletons.turning_penalty == 4,
+        "Three enemy skeletons and an allied skeleton loaded separately grant two attempts; event and area penalties add");
+    check(!kobolds.outdoors && kobolds.field.tiles.size() == 50 * 25 && kobolds.terrain_art.size() == 25,
           "A dungeon fight's field is the kit's 50 by 25 squares of DUNGCOM's 25 tiles");
     check(std::ranges::all_of(kobolds.terrain_art,
                               [](const opengold::Image &tile)
@@ -1521,7 +1709,9 @@ void the_kits_fights_look_as_the_kit_draws_them(const std::filesystem::path &kit
     // The party's own square, one of the field's open middle squares.
     check(kobolds.field.geometry.at({23, 12}) == opengold::rules::Terrain::open,
           "The party's square is open floor");
-    check(kobolds.art.size() == 3 && kobolds.enemies.size() == 3, "Each kobold has its icon");
+    check(kobolds.art.size() == 3 && kobolds.enemies.size() == 3 &&
+              kobolds.summoning_reserves.empty(),
+          "Each kobold has its icon");
     for (const auto &art : kobolds.art)
     {
         check(
@@ -1531,14 +1721,31 @@ void the_kits_fights_look_as_the_kit_draws_them(const std::filesystem::path &kit
     }
     // Out of doors: WILDCOM's open ground, trees and stones.
     const auto outdoors = hall_fight(files, content, 6, 13, MapDirection::north);
-    check(outdoors.terrain_art.size() == 38 && outdoors.field.tiles.size() == 50 * 25,
+    check(outdoors.outdoors && outdoors.terrain_art.size() == 38 && outdoors.field.tiles.size() == 50 * 25,
           "An outdoor fight's field is WILDCOM's 38 tiles");
     check(std::ranges::count(outdoors.field.tiles, 37) > 800 &&
               terrain_count(outdoors, opengold::rules::Terrain::obstacle) > 0 &&
               terrain_count(outdoors, opengold::rules::Terrain::difficult) > 0,
           "Most of it is open ground, with trees and brush");
     check(outdoors.enemies.size() == 2, "Two kobolds meet the party outside");
+    auto wilderness = ua::UaSession::start(files);
+    auto travellers = new_party(content);
+    wilderness.campaign_party(travellers);
+    Player{wilderness, travellers, content}.play();
+    wilderness.place(1, 9, 9, MapDirection::east);
+    wilderness.look();
+    const auto &overland = wilderness.pending_encounter();
+    check(overland && overland->outdoors && overland->terrain_art.size() == 38,
+          "An overland fight uses outdoor rules without the dungeon event's override");
 
+    check(overland->summoning_reserves.size() == 10 &&
+              std::ranges::all_of(overland->summoning_reserves,
+                                  [](const auto &r)
+                                  {
+                                      return r.definition == ua::monster_key(84) &&
+                                             r.footprint.width > 0;
+                                  }),
+          "The area's own +106h thugs supply all ten reserves independently of the encounter");
     // Group 4 fights for the party; the distance is the event's, unless a
     // wall ahead cuts it short.
     const auto allied = hall_fight(files, content, 3, 14, MapDirection::north);
@@ -1649,7 +1856,7 @@ fielded(const opengold::CampaignEncounter &encounter,
     return found;
 }
 
-// How a design plays the game's difficulty (docs/games/ua.md, Fights): the
+// How a design plays the game's difficulty (docs/PROJECT-REFERENCE.md, Fights): the
 // kit's five levels (the party's side +2 to -2 to hit, a monster's Hit
 // Points x (level + 1) / 4), OpenGoldBox's table for the monsters (to-hit,
 // Hit Points and Armor Class), or both (the kit's Hit Points and the
@@ -1775,6 +1982,104 @@ void the_kits_fights_end_as_the_kit_ends_them(const std::filesystem::path &kit)
     Player player{session, party, content};
     player.play();
 
+    {
+        auto events = ua::UaSession::start(files);
+        auto heroes = new_party(content, {"fighter", "fighter_magic_user", "fighter", "fighter"},
+                                {}, {"human", "elf", "human", "human"});
+        events.campaign_party(heroes);
+        Player{events, heroes, content}.play();
+        auto state = heroes->state();
+        const auto slots = state.slots;
+        const auto before = [&](unsigned n) { return state.roster[n].experience; };
+        state.roster[2].vitals.hit_points = 0;
+        state.roster[3].vitals.hit_points = 0;
+        state.roster[3].vitals.description = std::string(opengold::original::stoned_description);
+        heroes->restore(state);
+        events.place(5, 14, 12, MapDirection::east);
+        events.look();
+        check(heroes->member(slots[0]).experience == before(0) + 101 &&
+                  heroes->member(slots[1]).experience == before(1) + 50 &&
+                  heroes->member(slots[2]).experience == before(2) &&
+                  heroes->member(slots[3]).experience == before(3),
+              "A Gain Experience event rewards active members, divided by each member's class count");
+        heroes->select(opengold::PartySlot{2});
+        events.place(5, 14, 11, MapDirection::east);
+        events.look();
+        check(heroes->member(slots[2]).experience == before(2),
+              "Choosing an unconscious hero cannot award scripted experience");
+        events.place(5, 14, 10, MapDirection::east);
+        events.look();
+        const auto xp = heroes->member(slots[0]).experience;
+        const auto share = heroes->rule_module().experience_share(heroes->member(slots[0]).character.sheet(), 100);
+        check(xp == before(0) + 101 + share && heroes->member(slots[3]).experience == before(3),
+              "A standalone 100-platinum pile pays its two active recipients before collection");
+        choose_choice(events, "Exit");
+        choose_choice(events, "No");
+        check(heroes->member(slots[0]).experience == xp, "Leaving the pile neither revokes nor doubles XP");
+    }
+
+    {
+        auto battle = ua::UaSession::start(files);
+        auto heroes = new_party(content, {"fighter", "fighter"});
+        battle.campaign_party(heroes);
+        Player{battle, heroes, content}.play();
+        battle.place(5, 8, 2, MapDirection::east);
+        battle.look();
+        while (battle.snapshot().phase == TourPhase::awaiting_continue)
+        {
+            check(battle.continue_dialogue(battle.snapshot().continue_ticket), "Read the kobold encounter");
+        }
+        auto encounter = battle.pending_encounter().value();
+        // Put the fugitive at the edge so its first turn can step off the field.
+        encounter.field.geometry = {8, 8, std::vector<opengold::rules::Terrain>(64, opengold::rules::Terrain::open)};
+        encounter.field.tiles.assign(64, 0);
+        encounter.positions = {{0, 0}, {3, 4}, {5, 3}, {5, 4}, {5, 5}};
+        const auto runner = heroes->state().slots[0], fighter = heroes->state().slots[1];
+        const auto before_runner = heroes->member(runner).experience;
+        const auto before_fighter = heroes->member(fighter).experience;
+        const auto won = fight(encounter, heroes, content, 3000, runner);
+        const auto fled = std::ranges::find(won.combatants, runner, &opengold::rules::CombatantView::id);
+        check(won.outcome == opengold::rules::Outcome::victory && fled != won.combatants.end() && fled->fled,
+              "One fighter escapes and the other wins the native kobold encounter");
+        const auto kobold = *ua::decode_monster(*files.data("MONST", 1));
+        const unsigned total = 3 * (record_word(kobold, 0x54) + record_word(kobold, 0x4C) * 2 +
+                                     record_word(kobold, 0x4E) * 250 + record_word(kobold, 0x50) * 2200);
+        check(battle.resolve_combat(won) && heroes->member(runner).experience == before_runner &&
+                  heroes->member(fighter).experience == before_fighter +
+                      heroes->rule_module().experience_share(heroes->member(fighter).character.sheet(), total),
+              "Only the remaining fighter shares the victory and its treasure");
+    }
+
+    for (const bool lethal : {true, false})
+    {
+        auto retreat = ua::UaSession::start(files);
+        auto heroes = new_party(content, {"fighter", "fighter", "fighter", "fighter"});
+        retreat.campaign_party(heroes);
+        Player{retreat, heroes, content}.play();
+        const auto slots = heroes->state().slots;
+        const auto start_xp = heroes->member(slots[0]).experience;
+        heroes->make_leader(slots[2]);
+        heroes->select(opengold::PartySlot{1});
+        retreat.place(5, 11, lethal ? 5 : 7, MapDirection::north);
+        retreat.look();
+        while (retreat.snapshot().phase == TourPhase::awaiting_continue)
+        {
+            check(retreat.continue_dialogue(retreat.snapshot().continue_ticket), "Read the combat event");
+        }
+        opengold::rules::Snapshot result;
+        result.outcome = opengold::rules::Outcome::fled;
+        result.combatants = {{.id = slots[0], .fled = true}, {.id = slots[1]}, {.id = slots[2], .dead = true}};
+        check(retreat.resolve_combat(result), "The escape resolves");
+        const auto &remaining = heroes->state().roster;
+        check(remaining.size() == 2 && remaining[0].id == slots[0] && remaining[1].id == slots[3] &&
+                  heroes->selected() == slots[0] && heroes->leader() == slots[0] &&
+                  heroes->member(slots[0]).experience == start_xp,
+              "Escape preserves the fugitive and undeployed reserve and abandons both casualties");
+        const auto saved = retreat.saved_state();
+        check(ua::UaSession::resume(files, saved).saved_state() == saved,
+              "The settled escape is saveable");
+    }
+
     // The kobolds' experience and their money's worth (2 a platinum, 250 a
     // gem, 2,200 a jewel), shared among the members standing; a fighter of
     // Strength 16 or more gains 10% more.
@@ -1808,18 +2113,78 @@ void the_kits_fights_end_as_the_kit_ends_them(const std::filesystem::path &kit)
                                                            return number != 0;
                                                        }));
     check(his_items > 0, "The kit's thug carries items");
-    auto carried = items_carried(*party);
-    session.place(5, 11, 5, MapDirection::east);
-    session.look();
-    player.play();
-    check(player.victories == 2 && items_carried(*party) == carried + his_items,
-          "The thug's items go to the party");
-    carried = items_carried(*party);
-    session.place(5, 11, 7, MapDirection::east);
-    session.look();
-    player.play();
-    check(player.victories == 3 && items_carried(*party) == carried,
-          "A monster that keeps its treasure leaves none");
+    // Keep the actual won encounter and vary a single reserve in the result passed to
+    // postcmbt. The combat-session fixtures exercise the preceding gate and its turn.
+    const auto reserve_spoils = [&](std::optional<opengold::rules::Side> entered)
+    {
+        auto excursion = ua::UaSession::start(files);
+        auto travellers = new_party(content);
+        excursion.campaign_party(travellers);
+        Player{excursion, travellers, content}.play();
+        excursion.place(1, 9, 9, MapDirection::east);
+        excursion.look();
+        const auto encounter = excursion.pending_encounter().value();
+        const auto reserve_id = encounter.summoning_reserves.front().id;
+        const auto members = travellers->state().roster.size();
+        auto result = fight(encounter, travellers, content);
+        check(result.outcome == opengold::rules::Outcome::victory,
+              "The party earns the overland encounter's victory with its reserves still waiting");
+        auto reserve =
+            std::ranges::find(result.combatants, reserve_id, &opengold::rules::CombatantView::id);
+        check(reserve != result.combatants.end() && reserve->status == "waiting",
+              "The reserve is a battle-local native MONST record");
+        if (entered)
+        {
+            reserve->side = *entered;
+            reserve->status = "dead";
+            reserve->hit_points = 0;
+            reserve->fled = false;
+            reserve->conscious = false;
+            reserve->dead = true;
+        }
+        const auto first = travellers->state().slots[0];
+        const auto before_xp = travellers->member(first).experience;
+        const auto before_gear = items_carried(*travellers);
+        check(excursion.resolve_combat(result),
+              "The campaign adjudicates the supplied reserve state");
+        Player{excursion, travellers, content}.play();
+        check(travellers->state().roster.size() == members,
+              "The original roster survives the end of the summoner's fight");
+        return std::pair{travellers->member(first).experience - before_xp,
+                         items_carried(*travellers) - before_gear};
+    };
+    const auto waiting = reserve_spoils(std::nullopt);
+    const auto ally = reserve_spoils(opengold::rules::Side::party);
+    const auto opposing = reserve_spoils(opengold::rules::Side::opposition);
+    check(ally == waiting && opposing.first > waiting.first &&
+              opposing.second == waiting.second + his_items,
+          "Only a defeated enemy reserve pays the native XP and the complete thug inventory");
+    const auto collect_after_battle = [&](unsigned y, bool disintegrated = false)
+    {
+        session.place(5, 11, y, MapDirection::east);
+        session.look();
+        while (session.snapshot().phase == TourPhase::awaiting_continue)
+        {
+            check(session.continue_dialogue(session.snapshot().continue_ticket), "Read the combat event");
+        }
+        auto result = fight(*session.pending_encounter(), party, content);
+        if (disintegrated)
+        {
+            for (auto &unit : result.combatants)
+                if (unit.side == opengold::rules::Side::opposition)
+                    unit.equipment_destroyed = true;
+        }
+        check(result.outcome == opengold::rules::Outcome::victory && session.resolve_combat(result),
+              "The party defeats the thug");
+        // Thrown gear can be spent in the fight. Count only the subsequent loot.
+        const auto carried = items_carried(*party);
+        player.play();
+        return items_carried(*party) - carried;
+    };
+    check(collect_after_battle(5) == his_items, "The party takes every item dropped by the thug");
+    check(collect_after_battle(5, true) == 0,
+          "A disintegrated thug leaves no design items or scrolls");
+    check(collect_after_battle(7) == 0, "A monster that keeps its treasure leaves none");
 
     // Where the party cannot die, a lost fight leaves the fallen with 1 Hit
     // Point and the adventure goes on.
@@ -1868,6 +2233,160 @@ void the_kits_fights_end_as_the_kit_ends_them(const std::filesystem::path &kit)
     check(refused, "A defeated adventure cannot be saved as a victory");
 }
 
+void the_kits_wight_drains_and_two_restorations_recover_live_progress(
+    const std::filesystem::path &kit)
+{
+    using namespace opengold;
+    using rules::TempleService;
+    const ua::DesignFiles files(kit,
+                                build_test_design(kit, temporary_design("opengold_ua_wight.dsn")));
+    const auto content = ua::load_design_content(files);
+    unsigned number = 1;
+    for (; number <= 127; ++number)
+    {
+        const auto monster = ua::decode_monster(*files.data("MONST", number));
+        if (monster && monster->name == "WIGHT")
+            break;
+    }
+    check(number <= 127, "Find the installed kit's wight");
+    auto wight = content.bestiary.at(ua::monster_key(number));
+    check(std::ranges::find(wight.effects, 85, &original::Effect::code) != wight.effects.end(),
+          "The installed wight carries a native one-level drain");
+    // Keep the actual touch and restrict ordinary damage for both strikes.
+    wight.attacks[0] = {2, 1, 1, 0};
+    wight.attacks[1] = {};
+    wight.thac0 = -40;
+    wight.movement = 0;
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::design_character_rules(original::default_aging, {10000, 3000});
+    auto party = new_party(content, {"fighter"}, creation);
+    party->set_wealth({0, 0, 0, 0, 3000, 0, 0});
+    const auto pc = party->state().slots[0];
+    const auto before = party->member(pc).character.sheet();
+    check(before.original->class_levels[2] == 4 && party->member(pc).experience == 10000,
+          "Start the actual design fighter at level four with ten thousand XP");
+    const auto touch = [&](const std::shared_ptr<CampaignParty> &heroes, MemberId id)
+    {
+        CombatDemo combat(original::rules_module(content));
+        combat.campaign_party(heroes);
+        CampaignEncounter encounter;
+        encounter.field.geometry.width = encounter.field.geometry.height = 8;
+        encounter.field.geometry.terrain.assign(64, rules::Terrain::open);
+        encounter.positions = {{3, 3}, {4, 3}};
+        encounter.enemies.push_back({1000,
+                                     "test:kit-wight",
+                                     "WIGHT",
+                                     rules::Side::opposition,
+                                     {4, 3},
+                                     wight.encode(),
+                                     std::nullopt});
+        const auto old = heroes->member(id).character.sheet().level;
+        combat.encounter(std::move(encounter), 47);
+        for (int action = 0; action < 120 && heroes->member(id).character.sheet().level == old;
+             ++action)
+        {
+            const auto state = combat.combat().snapshot();
+            const auto legal = combat.combat().legal_commands();
+            const auto next =
+                std::ranges::find_if(legal,
+                                     [&](const rules::Command &c)
+                                     {
+                                         return state.actor == 1000
+                                                    ? c.verb == "melee" && c.target == id
+                                                    : c.verb == "end";
+                                     });
+            check(next != legal.end() && combat.submit(*next),
+                  "Apply the installed wight's touch through ordinary combat");
+        }
+        check(heroes->member(id).character.sheet().level == old - 1,
+              "The touch drains exactly one level");
+        const auto checkpoint = combat.combat().save();
+        check(original::rules_module(content)->restore(checkpoint)->save() == checkpoint,
+              "The kit combat checkpoint preserves the native drain receipt");
+    };
+    const auto reload = [&]
+    {
+        const std::string assets = "Kit drain";
+        const DesignSave design{files.design().string(), ua::UaSession::start(files).saved_state()};
+        const auto bytes =
+            encode_campaign(*party, nullptr, assets, GoldBoxGame::unlimited_adventures, &design);
+        auto saved = decode_campaign(bytes, *creation, party->rule_module(), assets, nullptr);
+        party->restore(std::move(saved.party));
+        check(encode_campaign(*party, nullptr, assets, GoldBoxGame::unlimited_adventures,
+                              &design) == bytes,
+              "The saved kit party replays exact drain and restoration history");
+    };
+    touch(party, pc);
+    reload();
+    check(party->member(pc).experience == 6001 &&
+              party->hall_training(pc, TrainingHall::fighters).denial == TrainingDenial::experience,
+          "The fighter falls to the midpoint of 4001 and 8001 XP, below hall eligibility: " +
+              std::to_string(party->member(pc).experience) + " XP; hall denial " +
+              std::to_string(
+                  static_cast<int>(party->hall_training(pc, TrainingHall::fighters).denial)));
+    touch(party, pc);
+    check(party->member(pc).experience == 3001,
+          "The second drain takes the midpoint of levels two and three");
+    reload();
+    const auto paid = party->purse_gold();
+    party->temple_service(pc, TempleService::restoration, 15000);
+    check(party->member(pc).experience == 4001 && party->purse_gold() == paid - 15000 &&
+              party->member(pc).character.sheet().original->class_levels[2] == 3,
+          "The first 1500-platinum Restoration reaches the third-level threshold");
+    party->award_experience(300, "test:UA-XP-between-restorations", pc);
+    reload();
+    party->temple_service(pc, TempleService::restoration, 15000);
+    check(
+        party->member(pc).experience == 10000 && party->purse_gold() == paid - 30000 &&
+            party->member(pc).character.sheet().hit_points == before.hit_points &&
+            party->member(pc).character.sheet().original->class_levels ==
+                before.original->class_levels &&
+            !party->temple_service_helps(pc, TempleService::restoration),
+        "The second payment restores the saved XP, level and HP and leaves no further eligible loss");
+    reload();
+    const std::shared_ptr<const rules::CharacterRules> dual_creation =
+        original::design_character_rules(original::default_aging, {17500, 0});
+    auto multiclass = new_party(content, {"fighter_thief"}, dual_creation, {"half_elf"});
+    const auto dual = multiclass->state().slots[0];
+    const auto levels = multiclass->member(dual).character.sheet().original->class_levels;
+    check(levels[2] == 4 && levels[6] == 4, "Both classes start level four on the split award");
+    touch(multiclass, dual);
+    const auto after = multiclass->member(dual).character.sheet().original->class_levels;
+    check(after[2] == 4 && after[6] == 3 && multiclass->member(dual).experience == 3751,
+          "With a level tie the kit drains the lower-threshold thief first");
+    const std::shared_ptr<const rules::CharacterRules> priest_creation =
+        original::design_character_rules(original::default_aging, {5000, 0});
+    auto priests = new_party(content, {"cleric"}, priest_creation);
+    const auto priest = priests->state().slots[0];
+    const auto &priest_before = *priests->member(priest).character.sheet().original;
+    check(priest_before.class_levels[0] == 3, "The caster begins at cleric level three");
+    const auto level_two = std::ranges::find_if(
+        priest_before.known_spells,
+        [](int number)
+        {
+            const auto *spell = original::spell(number, GoldBoxGame::unlimited_adventures);
+            return spell && spell->caster_class == original::SpellClass::cleric &&
+                   spell->level == 2;
+        });
+    check(level_two != priest_before.known_spells.end(), "The priest knows a second-level prayer");
+    const int number_two = *level_two;
+    const auto prayer = original::spell_id(number_two);
+    check(priests->rest() && priests->state().spell_rest.has_value(),
+          "Rest before choosing the prayer");
+    priests->choose_spells(priest, {{}, std::vector<std::string>{prayer}});
+    check(std::ranges::find(priests->member(priest).character.sheet().prepared_spells, prayer) !=
+              priests->member(priest).character.sheet().prepared_spells.end(),
+          "The priest memorizes it");
+    touch(priests, priest);
+    const auto &after_priest = priests->member(priest);
+    const auto body = original::Combatant::decode(after_priest.vitals.resources);
+    check(body && after_priest.character.sheet().original->cleric_slots[1] == 0 &&
+              std::ranges::find(after_priest.character.sheet().prepared_spells, prayer) ==
+                  after_priest.character.sheet().prepared_spells.end() &&
+              std::ranges::find(body->spells, number_two) == body->spells.end(),
+          "The lost spell slot clears the prepared prayer in combat and on the sheet");
+}
+
 // Drains a fighter's level, as a fight's level drain leaves it: the lasting
 // change the campaign keeps, which a Restoration gives back.
 void drain_a_fighter_level(opengold::CampaignParty &party, opengold::MemberId id)
@@ -1899,7 +2418,7 @@ void the_town_serves_the_party(const std::filesystem::path &kit)
                                 build_test_design(kit, temporary_design("opengold_ua_town.dsn")));
     const auto content = ua::load_design_content(files);
     auto session = ua::UaSession::start(files);
-    auto party = new_party(content);
+    auto party = new_party(content, std::vector<std::string>(6, "fighter"), {}, {"human", "elf"});
     session.campaign_party(party);
     Player player{session, party, content};
     player.play();
@@ -1945,10 +2464,230 @@ void the_town_serves_the_party(const std::filesystem::path &kit)
     const auto carried = pieces();
     visit(3, 1, {"Buy"});
     check(pieces() > carried && player.heard("FIGHTER 1 buys"), "The shop sells an item");
-    visit(4, 1, {"Donate"}, {"100"});
-    check(player.heard("Thank you for your generous donation.") &&
-              player.heard("THE PRIESTS BLESS YOU."),
-          "A tithe of 100 platinum runs the temple's event");
+    {
+        // An independent lightweight record fills each slot, so the kit's
+        // actual shop cannot merge its selected stock with the filler.
+        const auto before = party->checkpoint();
+        opengold::por::Equipment filler = party->member(first).item_sources.begin()->second;
+        filler.stored.weight = 0;
+        filler.stored.stack_size = 0;
+        filler.stored.name_components[0] = 241;
+        filler.stored.write_item_fields();
+        const auto clear_pack = [&]
+        {
+            auto state = party->checkpoint();
+            auto &buyer = *std::ranges::find(state.roster, first, &opengold::PartyMember::id);
+            buyer.character.replace_inventory({});
+            buyer.equipped.clear();
+            buyer.item_sources.clear();
+            party->restore(std::move(state));
+        };
+        clear_pack();
+        while (party->member(first).character.inventory().items().size() < 15)
+            party->take_item(first, filler);
+        visit(3, 1, {"Buy"});
+        check(party->member(first).character.inventory().items().size() == 16,
+              "The kit's actual shop fills its sixteenth inventory record");
+        clear_pack();
+        for (unsigned i = 0; i < 16; ++i)
+            party->take_item(first, filler);
+        const auto held = party->state().wealth;
+        visit(3, 1, {"Buy"});
+        check(player.heard("overloaded") && party->state().wealth == held &&
+                  party->member(first).character.inventory().items().size() == 16,
+              "Refused UA stock leaves the full pack and platinum untouched");
+        party->restore(before);
+    }
+    {
+        const auto entering = party->checkpoint();
+        party->set_wealth({0, 0, 0, 0, 3391, 0, 0});
+        session.place(7, 5, 3, MapDirection::north);
+        session.look();
+        choose_choice(session, "Buy");
+        const auto quote = session.snapshot().choices.front();
+        check(quote.ends_with(" / 200000 platinum"), "UA displays the full shop quote: " + quote);
+        const auto before = pieces();
+        choose_choice(session, quote);
+        check(session.snapshot().dialogue.find("Not enough money.") != std::string::npos &&
+                  party->purse_gold() == 33910 && pieces() == before,
+              "The wrapped checkout still requires exactly 3,392 platinum");
+        player.answers = {"Exit"};
+        player.play();
+        party->add_coins(opengold::Coin::platinum, 1);
+        visit(5, 3, {"Buy", quote, "Exit"});
+        check(player.heard("FIGHTER 1 buys") && party->purse_gold() == 0 && pieces() > before,
+              "An accepted 200,000 platinum quote costs 3,392 at DOS checkout");
+        party->restore(entering);
+    }
+    {
+        const auto entering = party->checkpoint();
+        auto empty = entering;
+        empty.roster.front().character.replace_inventory({});
+        empty.roster.front().equipped.clear();
+        empty.roster.front().item_sources.clear();
+        party->restore(std::move(empty));
+        const auto items = ua::load_design_items(files);
+        const auto offer = [&](std::string_view service, std::uint64_t item)
+        {
+            session.place(7, 6, 3, MapDirection::north);
+            session.look();
+            choose_choice(session, service);
+            choose_choice(session, party->member(first).character.inventory().find(item)->get().name);
+        };
+        const auto finish = [&]
+        {
+            player.answers = {"Exit"};
+            player.said.clear();
+            player.play();
+        };
+        const auto take = [&](const opengold::por::Equipment &equipment)
+        {
+            party->take_item(first, equipment);
+            return party->member(first).character.inventory().items().back().id;
+        };
+        const auto valuable = *ua::design_item(items, 58, false);
+        const auto id = take(valuable);
+        const auto purse = [&](unsigned platinum)
+        {
+            party->set_wealth({0, 0, 0, 0, platinum, 0, 0});
+        };
+        purse(20);
+        offer("Identify", id);
+        choose_choice(session, "No");
+        finish();
+        check(party->purse_gold() == 200 && !party->member(first).item_sources.at(id).identified(),
+              "Declining identification leaves the unknown item and 20 platinum");
+        purse(19);
+        offer("Identify", id);
+        choose_choice(session, "Yes");
+        finish();
+        check(player.heard("Not enough money.") && party->purse_gold() == 190,
+              "Nineteen platinum cannot buy identification");
+        purse(20);
+        offer("Identify", id);
+        choose_choice(session, "Yes");
+        finish();
+        check(player.heard("The item is identified.") && party->purse_gold() == 0 &&
+              party->member(first).item_sources.at(id).identified(),
+              "Accepted identification consumes exactly 20 platinum");
+        auto old_party = party->checkpoint();
+        auto &old_holder = old_party.roster.front();
+        auto &old_item = old_holder.item_sources.at(id).stored;
+        old_item.raw = {};
+        auto old_inventory = old_holder.character.inventory();
+        old_inventory.redefine(id, opengold::por::original_item_key(old_item));
+        old_holder.character.replace_inventory(std::move(old_inventory));
+        party->restore(old_party);
+        const opengold::DesignSave design{files.design().string(), session.saved_state()};
+        const auto old_save = opengold::encode_campaign(*party, nullptr, "ua-shop",
+                                    GoldBoxGame::unlimited_adventures, &design);
+        const auto creation = opengold::original::character_rules(opengold::original::default_aging,
+                                                                  GoldBoxGame::unlimited_adventures);
+        party->restore(opengold::decode_campaign(old_save, *creation, party->rule_module(),
+                                                 "ua-shop", nullptr).party);
+        const auto &restored = party->member(first).item_sources.at(id);
+        check(restored.stored.raw[46] == valuable.stored.type &&
+              restored.stored.raw[50] == valuable.stored.magic_bonus,
+              "Existing UA inventories recover the actual equipment type and magic bonus");
+        purse(20);
+        offer("Identify", id);
+        choose_choice(session, "Yes");
+        finish();
+        check(player.heard("nothing new") && !player.heard("Not enough money.") &&
+              party->purse_gold() == 0, "A paid repeat identification has its own outcome");
+        auto bundle = *ua::design_item(items, 1, true);
+        bundle.stored.type = 0x49;
+        bundle.stored.raw[46] = 0x49;
+        const auto bundle_id = take(bundle);
+        purse(20);
+        offer("Identify", bundle_id);
+        finish();
+        check(player.heard("bundle first") && party->purse_gold() == 200,
+              "The shop refuses an intact bundle without quoting or charging");
+
+        offer("Sell", id);
+        check(session.snapshot().dialogue.find("250 platinum") != std::string::npos,
+              "Sale quotes half the native 500 platinum value");
+        choose_choice(session, "No");
+        finish();
+        check(party->member(first).character.inventory().find(id) && party->purse_gold() == 200,
+              "Declining the quoted sale preserves the item and purse");
+        party->equip(first, id, opengold::rules::EquipmentOperation::equip);
+        session.place(7, 6, 3, MapDirection::north);
+        session.look();
+        choose_choice(session, "Sell");
+        const auto readied = party->member(first).character.inventory().find(id)->get().name;
+        check(std::ranges::find(session.snapshot().choices, readied) == session.snapshot().choices.end(),
+              "A readied item cannot be offered for sale");
+        choose_choice(session, "Exit");
+        finish();
+        party->unequip(first, id);
+        auto npc = party->checkpoint();
+        npc.roster.front().npc_source = "kit:npc";
+        std::swap(npc.slots[0], npc.slots[6]);
+        npc.selected_slot = opengold::PartySlot{6};
+        party->restore(npc);
+        session.place(7, 6, 3, MapDirection::north);
+        session.look();
+        choose_choice(session, "Sell");
+        check(session.snapshot().choices == std::vector<std::string>{"Exit"},
+              "An active NPC cannot sell gear");
+        choose_choice(session, "Exit");
+        finish();
+        npc.roster.front().vitals.hit_points = 0;
+        party->restore(npc);
+        offer("Sell", id);
+        const auto sale_ticket = session.snapshot().continue_ticket;
+        choose_choice(session, "Yes");
+        check(!session.choose(sale_ticket, 0), "An accepted sale ticket cannot pay twice");
+        finish();
+        check(!party->member(first).character.inventory().find(id) && party->purse_gold() == 2700,
+              "A disabled NPC can sell an unreadied item for its quoted price");
+        offer("Sell", bundle_id);
+        check(session.snapshot().dialogue.find("dispose") != std::string::npos,
+              "Zero-value goods have a disposal choice");
+        choose_choice(session, "No");
+        finish();
+        check(party->member(first).character.inventory().find(bundle_id).has_value(),
+              "Declining disposal retains the item");
+        offer("Sell", bundle_id);
+        choose_choice(session, "Yes");
+        finish();
+        check(!party->member(first).character.inventory().find(bundle_id) &&
+              party->purse_gold() == 2700, "Accepted disposal pays no coins");
+        party->restore(entering);
+    }
+    {
+        const auto healthy = party->checkpoint();
+        auto wounded = healthy;
+        const auto maximum = party->member(first).character.sheet().hit_points;
+        wounded.roster.front().vitals.hit_points = maximum - 1;
+        party->restore(std::move(wounded));
+        party->set_wealth({0, 0, 0, 0, 150, 0, 0});
+        visit(4, 1, {"Donate", "Heal", "Cure Light Wounds / 20 platinum", "FIGHTER 1", "Yes", "Leave"},
+              {"100"});
+        check(player.heard("Thank you for your generous donation.") &&
+                  player.heard("FIGHTER 1 is cured.") && player.heard("THE PRIESTS BLESS YOU.") &&
+                  party->purse_gold() == 300 && party->member(first).vitals.hit_points == maximum &&
+                  session.snapshot().pose.x == 7 && session.snapshot().pose.y == 13,
+              "A qualifying tithe leaves time to buy healing before the authored teleport");
+        visit(4, 1, {"Donate", "Leave"}, {"0"});
+        check(!player.heard("THE PRIESTS BLESS YOU.") && party->purse_gold() == 300,
+              "A canceled donation cannot retrigger the teleport");
+        visit(4, 1, {"Donate", "Leave"}, {"100"});
+        check(player.heard("Not enough money.") && !player.heard("THE PRIESTS BLESS YOU.") &&
+                  party->purse_gold() == 300, "An unaffordable donation earns no threshold credit");
+        party->set_wealth({0, 0, 0, 0, 100, 0, 0});
+        visit(4, 1, {"Donate", "Leave"}, {"99"});
+        check(!player.heard("THE PRIESTS BLESS YOU.") && party->purse_gold() == 10 &&
+                  session.snapshot().pose.x == 4 && session.snapshot().pose.y == 1,
+              "Leaving one platinum below the threshold retains the counter without teleporting");
+        visit(4, 1, {"Donate", "Donate", "Leave"}, {"1", "0"});
+        check(player.heard("THE PRIESTS BLESS YOU.") && party->purse_gold() == 0 &&
+                  session.snapshot().pose.x == 7 && session.snapshot().pose.y == 13,
+              "The next real donation completes the threshold; a later zero does not clear it");
+        party->restore(healthy);
+    }
     // The temple's Restoration (temple.c, restore_levels): its level 7
     // offers it, for 1,500 platinum at rate 10, and it gives the drained
     // level back.
@@ -1959,7 +2698,12 @@ void the_town_serves_the_party(const std::filesystem::path &kit)
     party->add_coins(opengold::Coin::platinum, 1500);
     const auto before_restoration =
         opengold::gold_value(party->state().wealth, party->coin_rates());
-    visit(4, 1, {"Heal", "Restoration / 1500 platinum", "FIGHTER 1", "Leave"});
+    visit(4, 1, {"Heal", "Restoration / 1500 platinum", "FIGHTER 1", "No", "Leave"});
+    check(player.heard("Restoration costs 1500 platinum. Pay for the cure?") &&
+              party->purse_gold() == before_restoration &&
+              party->member(first).character.sheet().level == level_before_drain - 1,
+          "Declining an eligible paid cure preserves the purse and the patient's condition");
+    visit(4, 1, {"Heal", "Restoration / 1500 platinum", "FIGHTER 1", "Yes", "Leave"});
     check(player.heard("FIGHTER 1 is cured.") &&
               party->member(first).character.sheet().level == level_before_drain,
           "The temple's Restoration gives the drained level back");
@@ -1967,6 +2711,179 @@ void the_town_serves_the_party(const std::filesystem::path &kit)
     check(opengold::gold_value(party->state().wealth, party->coin_rates()) ==
               before_restoration - 15'000,
           "Restoration costs 1,500 platinum");
+    // The kit calls its fifth- and seventh-level spells from the temple.
+    // Their race/Constitution gates and their permanent costs are distinct.
+    {
+        using namespace opengold;
+        using rules::Ability;
+        const auto healthy = party->checkpoint();
+        const auto &module = party->rule_module();
+        const auto die = [&](MemberId id)
+        {
+            auto state = party->checkpoint();
+            auto &patient = *std::ranges::find(state.roster, id, &PartyMember::id);
+            patient.vitals.dead = true;
+            patient.vitals.hit_points = 0;
+            party->restore(std::move(state));
+        };
+        const auto visit_for = [&](std::string service, std::string name, bool confirm)
+        {
+            std::vector<std::string> answers{"Heal", service, name};
+            if (confirm)
+            {
+                answers.push_back("Yes");
+            }
+            answers.push_back("Leave");
+            const bool fifth_level = service.starts_with("Raise Dead");
+            visit(fifth_level ? 3 : 4, fifth_level ? 3 : 1, std::move(answers));
+        };
+        const auto elf = healthy.slots[1];
+        for (const auto &service : {"Raise Dead / 1100 platinum", "Resurrection / 2000 platinum"})
+        {
+            die(elf);
+            party->set_wealth({0, 0, 0, 0, 2000, 0, 0});
+            visit_for(service, "FIGHTER 2", false);
+            check(party->member(elf).vitals.dead && party->state().wealth[4] == 2000,
+                  "The temple cannot raise a full elf");
+        }
+        const auto reload = [&]
+        {
+            const DesignSave design{files.design().string(), session.saved_state()};
+            const auto bytes = encode_campaign(*party, nullptr, "Kit temple",
+                                               GoldBoxGame::unlimited_adventures, &design);
+            auto saved =
+                decode_campaign(bytes, *party->character_rules(), module, "Kit temple", nullptr);
+            party->restore(std::move(saved.party));
+        };
+        const auto sheet = party->member(first).character.sheet();
+        {
+            auto fighter = sheet;
+            fighter.original->class_levels = {};
+            fighter.original->class_levels[2] = 5;
+            fighter.original->rolled_hit_points = 20;
+            fighter.base[Ability::constitution] = fighter.scores[Ability::constitution] = 16;
+            fighter.hit_points = 30;
+            rules::VitalState vitals{1};
+            auto historical = fighter;
+            rules::AdvancementChoice old_raise;
+            old_raise.rules_data = "raised spell";
+            check(module.advance_character(historical, vitals, old_raise) &&
+                      historical.base[Ability::constitution] == 15 && historical.hit_points == 30,
+                  "A saved earlier raising retains the maximum HP recorded under the old rules");
+            const auto receipt = module.revival_changes(fighter, rules::Revival::temple, vitals);
+            check(receipt.size() == 1 && module.advance_character(fighter, vitals, receipt.front()) &&
+                      fighter.base[Ability::constitution] == 15 && fighter.hit_points == 25,
+                  "A raised fighter loses exactly five maximum HP when the CON bonus drops by one");
+        }
+        for (const bool dead : {true, false})
+        {
+            auto state = healthy;
+            auto &vitals = state.roster.front().vitals;
+            vitals.hit_points = dead ? 0 : 3;
+            vitals.dead = dead;
+            const std::array<original::Effect, 4> conditions{{{55}, {22}, {15}, {36}}};
+            vitals.resources = original::rested_state(conditions);
+            party->restore(std::move(state));
+            const unsigned fee = dead ? 200 : 400;
+            party->set_wealth({0, 0, 0, 0, fee - 1, 0, 0});
+            const std::vector<std::string> answers{"Heal", "Neutralize Poison / " + std::to_string(fee) +
+                                                  " platinum", "FIGHTER 1", "Yes", "Leave"};
+            visit(4, dead ? 1 : 3, answers);
+            check(party->member(first).vitals.resources == original::rested_state(conditions) &&
+                      party->state().wealth[4] == fee - 1, "Unaffordable poison treatment leaves the patient alone");
+            party->add_coins(Coin::platinum, 1);
+            visit(4, dead ? 1 : 3, answers);
+            reload();
+            const auto &patient = party->member(first);
+            check(!patient.vitals.dead && patient.vitals.hit_points == (dead ? 1 : 3) &&
+                      patient.character.sheet().base == sheet.base && party->purse_gold() == 0 &&
+                      original::carried_state(patient.vitals.resources, GoldBoxGame::unlimited_adventures).conditions ==
+                          std::vector<original::Effect>{{36}},
+                  "The kit cures living and dead poisoned patients for the design's fee, without a raising penalty");
+        }
+        party->restore(healthy);
+        die(first);
+        party->set_wealth({0, 0, 0, 0, 1999, 0, 0});
+        visit_for("Resurrection / 2000 platinum", "FIGHTER 1", true);
+        check(party->member(first).vitals.dead && party->state().wealth[4] == 1999 &&
+                  player.heard("Not enough money."),
+              "The temple refuses an underpaid Resurrection");
+        party->add_coins(Coin::platinum, 1);
+        visit_for("Resurrection / 2000 platinum", "FIGHTER 1", true);
+        reload();
+        const auto &raised = party->member(first);
+        check(!raised.vitals.dead && raised.vitals.hit_points == sheet.hit_points &&
+                  raised.character.sheet().hit_points == sheet.hit_points &&
+                  raised.character.sheet().base[Ability::constitution] ==
+                      sheet.base[Ability::constitution] &&
+                  party->purse_gold() == 0,
+              "Resurrection keeps every HP and Constitution after reloading");
+
+        while (party->member(first).character.sheet().base[Ability::constitution] > 1)
+        {
+            const auto &before = party->member(first).character.sheet();
+            party->keep_lasting_change(first,
+                                       module.revival_changes(before, rules::Revival::spell).at(0));
+        }
+        die(first);
+        party->set_wealth({0, 0, 0, 0, 1100, 0, 0});
+        visit_for("Raise Dead / 1100 platinum", "FIGHTER 1", true);
+        reload();
+        const auto &raised_again = party->member(first);
+        check(!raised_again.vitals.dead && raised_again.vitals.hit_points == 1 &&
+                  raised_again.character.sheet().base[Ability::constitution] == 0 &&
+                  raised_again.character.sheet().hit_points == std::max(1, sheet.original->rolled_hit_points) &&
+                  party->purse_gold() == 0,
+              "Raise Dead takes the last point of Constitution and returns the patient at one HP");
+        die(first);
+        party->set_wealth({0, 0, 0, 0, 2000, 0, 0});
+        for (const auto &service : {"Raise Dead / 1100 platinum", "Resurrection / 2000 platinum"})
+        {
+            visit_for(service, "FIGHTER 1", false);
+            check(party->member(first).vitals.dead && party->state().wealth[4] == 2000,
+                  "Neither service raises a patient at zero base Constitution");
+        }
+        party->restore(healthy);
+        die(first);
+        visit(2, 3, {"Heal", "Raise Dead / 0 platinum", "FIGHTER 1", "Leave"});
+        check(!party->member(first).vitals.dead && party->state().wealth == healthy.wealth &&
+                  !player.heard("Pay for the cure?"),
+              "A free service cures immediately and returns to the temple menu");
+        party->restore(healthy);
+    }
+    {
+        const auto healthy = party->checkpoint();
+        auto patients = healthy;
+        patients.roster[0].vitals = {1,
+                                     false,
+                                     opengold::original::rested_state(
+                                         std::array{opengold::original::Effect{33, 0, 1, false}}),
+                                     {}};
+        patients.roster[1].vitals = {0, true,
+                                     opengold::original::rested_state(
+                                         std::array{opengold::original::Effect{55, 0, 1, false}}),
+                                     "Poisoned"};
+        party->restore(std::move(patients));
+        visit(7, 3, {"Repair", "Repair", "Leave"});
+        check(party->member(first).vitals.hit_points ==
+                      party->member(first).character.sheet().hit_points &&
+                  !party->member(party->state().slots[1]).vitals.dead &&
+                  party->member(party->state().slots[1]).vitals.hit_points ==
+                      party->member(party->state().slots[1]).character.sheet().hit_points &&
+                  party->state().wealth == healthy.wealth,
+              "A free level-seven kit temple Repairs the whole party, including a poisoned elf");
+        for (const auto where : {std::pair{2U, 3U}, std::pair{4U, 1U}})
+        {
+            session.place(7, where.first, where.second, MapDirection::north);
+            session.look();
+            const auto choices = session.snapshot().choices;
+            check(!choices.empty() && std::ranges::find(choices, "Repair") == choices.end(),
+                  "A lower-level or charging kit temple does not offer Repair");
+            player.answers = {"Leave"};
+            player.play();
+        }
+        party->restore(healthy);
+    }
     const auto purse = party->state().wealth;
     visit(5, 1, {"Money", "Exit"});
     check(party->state().wealth[4] == 0 && party->state().wealth[5] == 0, "The vault keeps money");
@@ -2047,10 +2964,26 @@ void the_town_serves_the_party(const std::filesystem::path &kit)
     visit(1, 3, {}, {"FISH", "TUNA"});
     check(player.heard("Wrong, try again.") && player.heard("BEGONE."), "Two wrong answers fail");
     check(session.diagnostics().empty(), "Every event of the town is played");
+
+    // The same authored, fighter-only hall offers a qualifying human a free
+    // change to another class independently of its list of classes taught.
+    party = new_party(content, {"fighter"});
+    const auto dual = party->state().slots[0];
+    opengold::test::modify_to_the_highest(*party, dual);
+    session.campaign_party(party);
+    player.party = party;
+    const auto before_change = party->state().wealth;
+    visit(1, 1,
+          {"Yes", "FIGHTER 1: change class", "Back", "FIGHTER 1: change class", "Cleric", "Exit"});
+    check(
+        player.answers.empty() && player.heard("FIGHTER 1 is now a 1st level Cleric.") &&
+            party->member(dual).character.sheet().character_class == "Cleric" &&
+            party->member(dual).experience == 0 && party->state().wealth == before_change,
+        "The player can cancel and return to change class in the kit's training hall without paying");
 }
 
 // The game's exploration view plays a design through ExplorationSession, as
-// it plays a DAX campaign (docs/games/ua.md, The seam).
+// it plays a DAX campaign (docs/PROJECT-REFERENCE.md, The seam).
 void the_view_plays_it_through_the_seam(const std::filesystem::path &kit)
 {
     const ua::DesignFiles files(kit,
@@ -2111,7 +3044,7 @@ void the_view_plays_it_through_the_seam(const std::filesystem::path &kit)
           "An overland area shows its big picture");
 }
 
-// The kit's monster effects as the fight's (docs/games/ua.md, Monsters'
+// The kit's monster effects as the fight's (docs/PROJECT-REFERENCE.md, Monsters'
 // effects), a "no magic" fight, and the cellar's step event.
 void the_kits_monsters_and_events_play_as_the_kit_has_them(const std::filesystem::path &kit)
 {
@@ -2169,11 +3102,23 @@ void the_kits_monsters_and_events_play_as_the_kit_has_them(const std::filesystem
     };
     const auto goblin = numbers(2), ogre = numbers(8);
     const auto ranger_foe = opengold::original::trait::ranger_foe;
-    check(goblin.kin == (kin::dwarf_foe | kin::gnome_foe) && goblin.traits == ranger_foe,
+    const auto spell_traits = [&](unsigned number)
+    {
+        const auto monster = *ua::decode_monster(*files.data("MONST", number));
+        namespace trait = opengold::original::trait;
+        const auto type = monster.raw[0xBF], immunity = monster.raw[0xC0];
+        return (type & 2 ? trait::mammal : 0) | (type & 0x40 ? trait::hold_animal : 0) |
+               (immunity & 2 ? trait::mind_spell_target : 0) |
+               (immunity & 8 ? trait::immune_to_death_magic : 0);
+    };
+    check(goblin.kin == (kin::dwarf_foe | kin::gnome_foe) &&
+              goblin.traits == (ranger_foe | spell_traits(2)),
           "The kit's goblin is a dwarf's foe, a gnome's and a ranger's");
-    check(ogre.kin == (kin::giant | kin::bugbear) &&
-              ogre.traits == (ranger_foe | opengold::original::trait::giant_bane),
-          "The kit's ogre is a giant, a gnome's foe, a ranger's and a giant-slayer's");
+    check(
+        ogre.kin == (kin::giant | kin::bugbear) &&
+            ogre.traits == (ranger_foe | spell_traits(8) | opengold::original::trait::giant_bane |
+                            opengold::original::trait::animal_invisibility_mask),
+        "The kit's ogre retains its combat traits and the native type mask tested by Invisibility to Animals");
     // The black pudding and the gorgon against the party, in the game's fight.
     const auto content = ua::load_design_content(files);
     const auto against = [&](unsigned number, const std::string &name, int commands)
@@ -2294,7 +3239,7 @@ void the_kits_monsters_and_events_play_as_the_kit_has_them(const std::filesystem
     session.set_searching(false);
 }
 
-// The kit's items' special effects while readied (docs/games/ua.md, Items'
+// The kit's items' special effects while readied (docs/PROJECT-REFERENCE.md, Items'
 // special effects): each of ITEM.DAT's that gives an effect gives the fight's
 // that does as the kit's does, and only while readied; gauntlets of ogre
 // power make Strength 18/00 and a girdle of giant strength 23.
@@ -2396,7 +3341,7 @@ void the_kits_items_work_when_readied(const std::filesystem::path &kit)
           "Gauntlets give Strength 18/00 and the girdle 23, while readied");
 }
 
-// Camping (docs/games/ua.md, Camping): a rest where no encounter waits heals
+// Camping (docs/PROJECT-REFERENCE.md, Camping): a rest where no encounter waits heals
 // as the rules rest; the cellar's rats break one at its first hour, and their
 // event runs.
 void the_party_camps(const std::filesystem::path &kit)
@@ -2490,6 +3435,12 @@ void the_party_camps(const std::filesystem::path &kit)
                                                {
                                                    return id != 0;
                                                });
+    check(std::ranges::any_of(session.snapshot().host_choices,
+                              [](const auto &choice)
+                              {
+                                  return choice.source == "Drop" && choice.context == "party roster";
+                              }),
+          "The party menu distinguishes removing a member from dropping an item");
     choose_choice(session, "Drop");
     choose_choice(session, "Yes");
     check(std::ranges::count_if(party->state().slots,
@@ -2508,7 +3459,7 @@ void the_party_camps(const std::filesystem::path &kit)
     player.play();
 }
 
-// Fix (docs/games/ua.md, Camping): a cleric's memorized Cure Light Wounds
+// Fix (docs/PROJECT-REFERENCE.md, Camping): a cleric's memorized Cure Light Wounds
 // heal the most wounded while the party rests the casting's time.
 void a_cleric_fixes_the_party(const std::filesystem::path &kit)
 {
@@ -2591,7 +3542,7 @@ void a_cleric_fixes_the_party(const std::filesystem::path &kit)
     player.play();
 }
 
-// Saving and loading (docs/games/ua.md, Saving and loading a game): a game
+// Saving and loading (docs/PROJECT-REFERENCE.md, Saving and loading a game): a game
 // saved mid-design loads into a session that plays on as the first does.
 void a_game_saves_and_loads(const std::filesystem::path &kit)
 {
@@ -2785,6 +3736,57 @@ void a_won_game_keeps_its_npc(const std::filesystem::path &kit)
     (void)a_winning_save_round_trips(files, content, session, party);
 }
 
+// The kit's NPC event (kind 13) adds its NPC while the party has fewer than
+// eight members, whatever they are, and otherwise adds no one, and the event
+// ends (evcmds.c event_npc, saveload.c mon_add; #909): with both NPC
+// positions taken the NPC joins last in the party's order and is selected,
+// as mon_add appends it and makes it the current character (#914).
+void the_npc_event_joins_any_party_below_eight(const std::filesystem::path &kit)
+{
+    for (const bool eight : {false, true})
+    {
+        const ua::DesignFiles files(
+            kit, build_test_design(kit, temporary_design("opengold_ua_npc_cap.dsn")));
+        const auto content = ua::load_design_content(files);
+        auto session = ua::UaSession::start(files);
+        auto party = new_party(content);
+        session.campaign_party(party);
+        Player player{session, party, content};
+        player.play();
+        const auto model = party->state().slots[0];
+        for (const auto *source : {"check:first-npc", "check:second-npc"})
+        {
+            (void)party->recruit(source, party->member(model).character, 50);
+        }
+        if (!eight)
+        {
+            party->remove(party->state().slots[2]);
+        }
+        const auto before = party->state().slots;
+        const auto selected = party->selected();
+        session.place(7, 9, 1, MapDirection::east);
+        session.look();
+        player.play();
+        check(session.snapshot().phase != TourPhase::faulted, "The NPC event ends");
+        const auto joined = std::ranges::find_if(
+            party->state().roster,
+            [](const opengold::PartyMember &member)
+            {
+                return !member.npc_source.empty() && !member.npc_source.starts_with("check:");
+            });
+        if (eight)
+        {
+            check(party->state().slots == before && joined == party->state().roster.end() &&
+                      party->selected() == selected,
+                  "A party of eight takes no NPC and keeps its selected member");
+            continue;
+        }
+        check(joined != party->state().roster.end() && party->state().slots[7] == joined->id &&
+                  party->selected() == joined->id,
+              "The NPC joins last in the party's order and is selected");
+    }
+}
+
 // The steps from the party's square to (x, y) in its area, through open
 // steps, shortest first; empty when it stands there or none leads there.
 std::vector<MapDirection> route_to(const ua::UaSession &session, unsigned x, unsigned y)
@@ -2834,7 +3836,7 @@ std::vector<MapDirection> route_to(const ua::UaSession &session, unsigned x, uns
     return steps;
 }
 
-// The route (docs/games/ua.md, The end): the design played from its start to
+// The route (docs/PROJECT-REFERENCE.md, The end): the design played from its start to
 // its end by steps alone, as a player walks it, every event met answered and
 // every fight fought: through the hall (the brass key's door), down its
 // stairs, and across the cellar to the end, which wins the game.
@@ -3045,13 +4047,16 @@ int main(int argc, char **argv)
         the_kits_doors_open_as_the_kit_opens_them(*kit);
         a_character_starts_as_the_design_says(*kit);
         the_design_loads_and_plays(*kit);
+        read_a_bundle_in_a_design(*kit);
         the_kits_fights_look_as_the_kit_draws_them(*kit);
         the_kits_fights_end_as_the_kit_ends_them(*kit);
         a_design_plays_the_difficulty(*kit);
+        the_kits_wight_drains_and_two_restorations_recover_live_progress(*kit);
         the_town_serves_the_party(*kit);
         the_view_plays_it_through_the_seam(*kit);
         a_game_saves_and_loads(*kit);
         a_won_game_keeps_its_npc(*kit);
+        the_npc_event_joins_any_party_below_eight(*kit);
         the_kits_items_work_when_readied(*kit);
         the_party_camps(*kit);
         a_cleric_fixes_the_party(*kit);

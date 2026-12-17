@@ -124,6 +124,8 @@ func _draw_map(view: Control, data: Dictionary) -> void:
     var columns: int = data.get("columns", 16)
     var rows: int = data.get("rows", 16)
     var cell := minf(bounds.size.x / columns, bounds.size.y / rows)
+    if cell < 1.0:
+        return
     var flags: Array = data["cells"]
     var inset := _metric("tour_map_grid_inset_tenths") / 10.0
     for i in flags.size():

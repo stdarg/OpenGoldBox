@@ -26,7 +26,7 @@ std::string join(const std::vector<std::string> &parts, std::string_view separat
     return text;
 }
 
-// The record facts docs/MAGIC_ITEMS.md explains: type, bonus, curse, charges and spells.
+// The record facts docs/FEATS-GUIDE.md explains: type, bonus, curse, charges and spells.
 std::string details(const MagicItem &item)
 {
     const auto &s = item.stored;

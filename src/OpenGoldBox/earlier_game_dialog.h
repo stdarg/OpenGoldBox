@@ -63,18 +63,21 @@ class EarlierGameDialog : public godot::Window
     void ask_folder(opengold::GoldBoxGame game, std::int64_t save_index);
     void list_members(std::int64_t save_index);
     // Lists the characters the original `game` saved.
-    void list_original_members(opengold::GoldBoxGame game);
+    void list_original_members(opengold::GoldBoxGame game,
+                               const std::filesystem::path &party_file = {});
+    void load_party();
+    void replace_party();
     // Turns Add on or off for the chosen character and says why.
     void show_member_state();
     // The game whose characters come into the campaign's: Pool of Radiance
     // for Curse, Gateway for Treasures, Secret for Pools of Darkness.
     [[nodiscard]] opengold::GoldBoxGame earlier_game() const;
     // Brings the chosen member in as the campaign's game takes it.
-    void bring_in(const opengold::PartyMember &member);
+    void bring_in(opengold::CampaignParty &party, std::size_t index);
 
     [[nodiscard]] bool chosen_is_npc() const
     {
-        return member_index_ >= player_characters_;
+        return member_index_ < members_.size() && !members_[member_index_].npc_source.empty();
     }
 
     CampaignAccess campaign_;
@@ -85,6 +88,8 @@ class EarlierGameDialog : public godot::Window
     // The original games whose saved characters the list offers after the
     // saves, and the one chosen, if any.
     std::vector<opengold::GoldBoxGame> original_games_;
+    std::vector<std::filesystem::path> original_parties_;
+    bool whole_original_party_{};
     std::optional<opengold::GoldBoxGame> chosen_original_;
     // The chosen original game's characters, in members_' order.
     std::vector<opengold::OriginalSavedCharacter> original_characters_;
@@ -99,7 +104,7 @@ class EarlierGameDialog : public godot::Window
     opengold::Purse source_wealth_{};
     // A Champions save's bank, lots of 100 steel, which its characters bring
     // into Death Knights' vault (SequelArrival).
-    std::uint32_t champions_bank_lots_{};
+    std::optional<std::uint32_t> champions_bank_lots_;
 };
 
 // The game whose characters a campaign of `game` brings across on its party

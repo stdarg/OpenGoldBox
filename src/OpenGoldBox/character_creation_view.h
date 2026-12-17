@@ -1,10 +1,13 @@
 #ifndef OPENGOLD_CHARACTER_CREATION_VIEW_H
 #define OPENGOLD_CHARACTER_CREATION_VIEW_H
+#include "character_sheet_data.h"
 #include "opengold/buck_rogers_rules.h"
 #include "opengold/character_creator.h"
 #include "opengold/campaign_party.h"
 #include "opengold/winner_bank.h"
 #include "opengold/combat_body_catalog.h"
+#include "opengold/equipment.h"
+#include "opengold/original_class_facts.h"
 #include "original_portrait_parts.h"
 #include "portrait_catalog.h"
 #include <godot_cpp/classes/control.hpp>
@@ -63,7 +66,10 @@ class CharacterCreationView : public godot::Control
     godot::Ref<godot::ImageTexture> race_portrait_;
     std::string race_portrait_of_, race_portrait_gender_, race_portrait_file_;
     godot::String error_;
-    int selected_score_{-1}, color_bank_{}, color_part_{};
+    // An attribute chosen to swap scores with the next one chosen, and a rolled
+    // result chosen to assign to the next attribute chosen: the ways to assign
+    // and swap without dragging. -1 when none is chosen.
+    int selected_score_{-1}, selected_roll_{-1}, color_bank_{}, color_part_{};
     unsigned check_stage_{}, check_frames_{}, check_head_{}, check_default_{};
     unsigned drag_check_stage_{}, modal_check_stage_{};
     bool ready_{}, refreshing_{}, checking_{}, portrait_check_{}, capture_{}, fatal_{},
@@ -76,6 +82,40 @@ class CharacterCreationView : public godot::Control
     // original's), not assigned from six rolls.
     [[nodiscard]] bool rolls_in_place() const;
     void show_rolled_character(const opengold::rules::CharacterSheet *sheet);
+    bool adjusting_assigned_{};
+    opengold::Difficulty creation_difficulty_{};
+    void adjust_attribute(std::int64_t index, bool raise);
+    // The Original D&D Attributes page's Store and Restore: one roll, with
+    // the points spent on it, kept to bring back.
+    void store_attributes();
+    void restore_attributes();
+    void text_size_changed(std::int64_t percent);
+    void show_attributes(const opengold::rules::CharacterSheet *sheet);
+    // The game and rules line above the creation steps.
+    [[nodiscard]] godot::String steps_title() const;
+    [[nodiscard]] godot::String steps_rules() const;
+    [[nodiscard]] godot::String steps_name() const;
+    [[nodiscard]] godot::String steps_identity() const;
+    [[nodiscard]] bool original_dnd() const;
+    // The first page's Description for the race it highlights.
+    void show_race_page(const opengold::rules::CreationChoice &race);
+    [[nodiscard]] godot::String chosen_label(opengold::rules::CreationField field) const;
+    // The Alignment step's text: what the highlighted alignment means and how
+    // alignment affects play in this game (creation_alignment_page.cpp).
+    [[nodiscard]] godot::String alignment_page_text() const;
+    // The Class step (creation_class_page.cpp): the choices a step lists,
+    // which under the original D&D rules are only the classes open to the
+    // race; the list's size; and the explanation of the classes below it.
+    [[nodiscard]] std::vector<opengold::rules::CreationChoice>
+    listed_choices(opengold::rules::CreationField field) const;
+    [[nodiscard]] bool explains_classes() const;
+    void show_class_step();
+    [[nodiscard]] const std::map<unsigned, opengold::por::Equipment> *
+    starting_item_definitions(const opengold::rules::CharacterRules &rules) const;
+    // The kinds of items the game's characters ready, when the game being
+    // made for is the rules' and its files can be read.
+    [[nodiscard]] const std::vector<opengold::original::ItemKind> *
+    item_kinds(const opengold::rules::CharacterRules &rules) const;
     void refresh_art();
     void recommend_portrait();
     // The original portrait's head or body, `direction` places on.
@@ -136,6 +176,8 @@ class CharacterCreationView : public godot::Control
     void training_toggled(bool selected, godot::String group, godot::String option);
     void roll();
     void score_selected(int index);
+    void dice_input(const godot::Ref<godot::InputEvent> &event, int index);
+    void roll_selected(int index);
     godot::Variant drag_roll(godot::Vector2 position, int index);
     bool can_drop_roll(godot::Vector2 position, const godot::Variant &data, int index);
     void drop_roll(godot::Vector2 position, const godot::Variant &data, int index);
@@ -160,6 +202,8 @@ class CharacterCreationView : public godot::Control
     // skill screen, a Warrior's specializations and the body icon change it.
     [[nodiscard]] bool buck_rogers() const;
     void setup_buck_rogers();
+    // The step refresh() last drew.
+    std::optional<opengold::CreationStep> shown_step_;
     void refresh_buck_rogers(opengold::CreationStep step);
     [[nodiscard]] godot::String buck_rogers_description(opengold::CreationStep step,
                                                         const std::string &id) const;
@@ -180,6 +224,9 @@ class CharacterCreationView : public godot::Control
     // Leaving the skill screen with points unspent asks first, as the
     // original does (skills.pas EditSkills).
     [[nodiscard]] bool skill_points_unspent() const;
+    void ask_to_leave_skills();
+    void stay_on_skills();
+    void unspent_skills_input(const godot::Ref<godot::InputEvent> &event);
     void leave_skills();
     // A Buck Rogers training's choices on the same pages (TourPhase::training):
     // the town's session holds them; the specialization page comes first when
@@ -342,6 +389,20 @@ class CharacterCreationView : public godot::Control
     // `position` takes, or none when the row there is not one of them.
     [[nodiscard]] std::optional<std::size_t> drop_place(godot::Vector2 position) const;
     void refresh_party();
+    // Shows the chosen member on the original rules' character sheet, or
+    // `text` on the text sheet.
+    void show_party_sheet(bool character_sheet, const godot::String &text);
+    // A click on an item of the party screen's character sheet readies it or
+    // puts it away.
+    void toggle_sheet_item(std::int64_t item);
+    // The strategy, by its index in opengold::GearPreference, that auto-equip
+    // follows for the member the party screen's character sheet shows.
+    void choose_sheet_strategy(std::int64_t index);
+    // The member the party screen's character sheet shows, which a change to
+    // that member leaves where the player was reading; 0 with none shown.
+    opengold::MemberId party_sheet_member_{};
+    // What the last click on an item came to, for that item's row.
+    presentation::ItemNotice party_sheet_notice_;
     void party_layout();
     void party_check();
     // The checks' fight: one Bandit on an open field, begun as exploration begins a

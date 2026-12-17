@@ -334,7 +334,7 @@ void progression_checks()
     auto c9 = chapel(*dummies, cleric(9).sheet(), "dummy", 1);
     check(slots(*c9, 5) == 1 && slots(*chapel(*dummies, cleric(10).sheet(), "dummy", 1), 5) == 2,
           "One level-5 slot at 9, two at 10");
-    check(offered(*c9, "mass_cure_wounds") && offered(*c9, "greater_restoration_charmed") == false,
+    check(offered(*c9, "mass_cure_wounds") && !offered(*c9, "greater_restoration_charmed"),
           "Mass Cure Wounds is always prepared at 9");
     check(grants(cleric(10), "feature:divine_intervention", 10) &&
               remaining(*chapel(*dummies, cleric(10).sheet(), "dummy", 1), "divine_intervention") ==
@@ -751,7 +751,7 @@ void raise_dead_checks()
                              1);
     for (unsigned turns = 0; turns < 40 && !unit(*c, fallen).dead; ++turns)
     {
-        if (!(c->snapshot().actor == 98 && submit(*c, "melee", fallen)))
+        if (c->snapshot().actor != 98 || !submit(*c, "melee", fallen))
         {
             check(submit(*c, "end") || submit(*c, "decline"), "Pass the turn");
         }

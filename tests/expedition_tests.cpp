@@ -50,13 +50,14 @@ namespace
 {
 // A Godot check runs this binary only for the save fixtures its environment
 // names; once each is written, the rest of the expedition need not run.
-constexpr std::array<const char *, 12> fixture_variables{
-    "OPENGOLD_SHOP_FIXTURE",         "OPENGOLD_HALL_FIXTURE",
-    "OPENGOLD_REST_CHOICE_FIXTURE",  "OPENGOLD_OHLO_FIXTURE",
-    "OPENGOLD_SLUMS_FIXTURES",       "OPENGOLD_KUTO_WELL_FIXTURE",
-    "OPENGOLD_KUTO_NORRIS_FIXTURE",  "OPENGOLD_GATE_FIXTURE",
-    "OPENGOLD_WHOLE_MAP_FIXTURE",    "OPENGOLD_TOWN_SERVICE_FIXTURES",
-    "OPENGOLD_SLUMS_EVENT_FIXTURES", "OPENGOLD_AREA_EVENT_FIXTURES"};
+constexpr std::array<const char *, 13> fixture_variables{
+    "OPENGOLD_SHOP_FIXTURE",          "OPENGOLD_HALL_FIXTURE",
+    "OPENGOLD_ORIGINAL_HALL_FIXTURE", "OPENGOLD_REST_CHOICE_FIXTURE",
+    "OPENGOLD_OHLO_FIXTURE",          "OPENGOLD_SLUMS_FIXTURES",
+    "OPENGOLD_KUTO_WELL_FIXTURE",     "OPENGOLD_KUTO_NORRIS_FIXTURE",
+    "OPENGOLD_GATE_FIXTURE",          "OPENGOLD_WHOLE_MAP_FIXTURE",
+    "OPENGOLD_TOWN_SERVICE_FIXTURES", "OPENGOLD_SLUMS_EVENT_FIXTURES",
+    "OPENGOLD_AREA_EVENT_FIXTURES"};
 std::set<std::string, std::less<>> written_fixtures;
 
 bool requested_fixtures_written()
@@ -1009,6 +1010,14 @@ void random_treasure_tables()
     // Weapon table: d100 10 then d100 36 is a long sword; d20 15 makes it +2.
     constexpr auto pool = GoldBoxGame::pool_of_radiance;
     constexpr auto curse = GoldBoxGame::curse_of_the_azure_bonds;
+    for (unsigned type_roll : {28U, 92U})
+    {
+        const auto missile = por::random_treasure_items(1, scripted({10, type_roll, 15}), pool, true).at(0);
+        check(missile.type == (type_roll == 28 ? 28 : 73) && missile.stack_size == 10 &&
+                  missile.value == 300 && missile.weight == 40 && missile.magic_bonus == 2 &&
+                  missile.name_components[2] == (type_roll == 28 ? 28 : 61),
+              "Pool's original random treasure can roll ten matching +2 missiles");
+    }
     const auto sword = por::random_treasure_items(1, scripted({10, 36, 15}), pool).at(0);
     check(sword.type == 36 && sword.magic_bonus == 2 && sword.name_components[1] == 0xA3 &&
               sword.name_components[2] == 36 && sword.weight == 60 && sword.value == 4000 &&
@@ -1523,7 +1532,7 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
     {
         ++wilderness_fights;
     }
-    // The fights for opengold_ai_lab (dev_tools/docs/ai-lab.md).
+    // The fights for opengold_ai_lab (dev_tools/ai_lab/README.md).
     const char *pack = std::getenv("OPENGOLD_AI_SCENARIOS");
     if (pack && !replays_part_of_the_route)
     {
@@ -1736,7 +1745,9 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
         // for Original movement (the default): from the Slums' first
         // roaming orcs on, its fights play out differently from the earlier
         // movement's. Since the original rules' inn opens the camp
-        // (2026-11-30), 42: no stage needs more than 9 of its 40 reloads.
+        // (2026-11-30), 42. With Pool's ammunition restored and plate mail
+        // bought before the Temple of Bane (2026-12-13), no stage needs more
+        // than 10 of its 40 reloads.
         constexpr std::uint64_t earned_fight_seed = 42;
         combat.encounter(*town.pending_encounter(),
                          earned_campaign ? earned_fight_seed : 42 + fight_seed_offset() + attempt);
@@ -2660,6 +2671,9 @@ void original_rules_orcs(const std::filesystem::path &directory)
     // The player answers yes to Continue Battle once the orcs are down, and
     // ends the fight as the next round ends.
     fight_on_once = true;
+    walk_to(town, party, 14, 1);
+    // A roaming encounter on the way to the papers can already have paid XP.
+    const auto before_orcs = party->checkpoint();
     const auto fought_on_before = fights_fought_on;
     walk_to(town, party, 12, 1);
     fight_on_once = false;
@@ -2669,20 +2683,41 @@ void original_rules_orcs(const std::filesystem::path &directory)
           "Under the original rules the party beats the four orcs");
     check(enemies_fought.size() > before && enemies_fought.back().starts_with("MON2CHA.DAX:"),
           "The orcs fight as the original's records");
-    for (const auto &member : party->state().roster)
+    // Pool's AwardExperience divides among enabled party members and adds
+    // 10% for a single-class fighter with Strength above 15 (postcbt.pas).
+    const auto check_fighter_shares =
+        [&](const PartyState &prior, unsigned total, const std::string &reason)
     {
-        check(member.experience > 0 && member.experience < 300,
-              "Each fighter earns its share of the orcs' original experience");
-    }
+        const auto enabled = [](const PartyMember &fighter)
+        {
+            return fighter.vitals.hit_points > 0 && !fighter.vitals.dead;
+        };
+        const auto &roster = party->state().roster;
+        const auto standing = std::ranges::count_if(roster, enabled);
+        check(standing > 0, "An enabled fighter wins the encounter");
+        const unsigned share = total / static_cast<unsigned>(standing);
+        for (const auto &member : roster)
+        {
+            const auto before = std::ranges::find(prior.roster, member.id, &PartyMember::id);
+            const unsigned bonus =
+                member.character.sheet().scores[rules::Ability::strength] > 15 ? share / 10 : 0;
+            const unsigned earned = enabled(member) ? share + bonus : 0;
+            check(before != prior.roster.end() && member.experience == before->experience + earned,
+                  reason + ": " + member.character.sheet().name);
+        }
+    };
+    // Each installed orc is worth 10 + 5 HP. DetermineLootExp counts the
+    // 96 silver at 20 to 1 and the orc cleric's +1 scroll at 400 XP.
+    check_fighter_shares(before_orcs, 4 * 15 + 96 / 20 + 400, "The orcs pay their native XP");
 
-    // A controlled reward fixture still plays a real fight: five monster XP
-    // and one script-supplied gold piece together give six members one XP
-    // each. Dividing the two awards separately incorrectly gives zero.
+    // Fifty-nine monster XP plus one scripted gold piece divides evenly
+    // between any two to six enabled fighters. Dividing them separately
+    // loses one XP per fighter, even if somebody went down in combat.
     party->restore(created);
     auto resources = std::make_shared<por::PhlanResources>(*town.resources()->districts.at(20));
     resources->monsters.reset();
     auto &orc = resources->encounter_creatures.at(4);
-    orc.stored.base_xp_award = 5;
+    orc.stored.base_xp_award = 59;
     orc.stored.xp_per_hit_point = 0;
     orc.stored.wealth.fill(0);
     orc.equipment.clear();
@@ -2694,11 +2729,7 @@ void original_rules_orcs(const std::filesystem::path &directory)
     check(route_explore(combined, por::ExplorationCommand::look),
           "The combined-reward fight starts");
     settle(combined, party);
-    for (const auto &member : party->state().roster)
-    {
-        check(member.experience == 1,
-              "A fight and its script treasure are combined before experience division");
-    }
+    check_fighter_shares(created, 60, "Combat and script treasure pay one combined award");
 }
 
 // Pool of Radiance's scripts write into a staged monster's record after a
@@ -2830,6 +2861,110 @@ void original_hall_tests()
     check(party->member(party->state().slots[1]).character.sheet().original->known_spells.size() ==
               5,
           "The magic-user learned a fifth spell");
+}
+
+// Pool of Radiance's STING (chargen.pas, MainMenu and TrainingMenu): J at a
+// hall's menu, which the game offers only when launched with --sting, trains
+// for nothing, in any class and without the experience. The visit alone keeps
+// it: the next visit, and a reloaded save, train as usual. The SRD rules'
+// halls have no such training.
+void original_hall_sting_tests()
+{
+    auto party =
+        new_campaign_party({GameRules::Set::original, original::default_aging}, rules_files());
+    std::uint64_t seed = 70;
+    for (const auto *klass : {"fighter", "magic_user"})
+    {
+        CharacterCreator creator(party->character_rules(), seed++);
+        creator.select(rules::CreationField::race, "human");
+        creator.select(rules::CreationField::character_class, klass);
+        creator.name(klass == std::string_view("fighter") ? "Arden" : "Mira");
+        for (const bool roll : {false, false, false, true, false, false})
+        {
+            if (roll)
+            {
+                creator.roll();
+            }
+            creator.next();
+        }
+        (void)party->add_pc(creator.create_character());
+    }
+    party->set_wealth({0, 0, 0, 0, 0, 0, 0});
+    const auto visit_fighters_hall = [](const std::shared_ptr<CampaignParty> &visitors)
+    {
+        auto resources = std::make_shared<por::PhlanResources>();
+        por::RolfTourSession town({}, program({0x38, 0, 0, 0}), {}, 0x9914, {}, resources);
+        town.campaign_party(visitors);
+        settle_synthetic(town);
+        test::TourAccess::set_string(town, por::ecl_training_hall_name, "FIGHTERS ");
+        check(route_explore(town, por::ExplorationCommand::look), "The hall's event starts");
+        for (unsigned n = 0; n < 100 && town.snapshot().phase == por::TourPhase::running; ++n)
+        {
+            town.advance(.5);
+        }
+        return town;
+    };
+    const auto refused_for_gold = [](por::RolfTourSession &town)
+    {
+        return route_choose(town, town.snapshot().continue_ticket, 0) &&
+               town.snapshot().dialogue.find("Training costs 1000 gp.") != std::string::npos;
+    };
+    const auto fighter = party->state().slots[0];
+    const auto mage = party->state().slots[1];
+    {
+        auto town = visit_fighters_hall(party);
+        check(refused_for_gold(town), "Without J the hall asks its fee");
+        check(town.use_sting(town.snapshot().continue_ticket) &&
+                  town.snapshot().dialogue.find("I Understand, master...") != std::string::npos,
+              "J answers as the original's STING does");
+        check(route_choose(town, town.snapshot().continue_ticket, 1) &&
+                  town.snapshot().dialogue.find("a level 2 Magic-User") != std::string::npos,
+              "Under STING the fighters' hall trains a magic-user without experience");
+        check(route_choose(town, town.snapshot().continue_ticket, 0) &&
+                  town.snapshot().dialogue.find("Choose a spell") != std::string::npos &&
+                  route_choose(town, town.snapshot().continue_ticket, 0),
+              "The magic-user still learns a spell");
+        check(route_choose(town, town.snapshot().continue_ticket, 0) &&
+                  route_choose(town, town.snapshot().continue_ticket, 0) &&
+                  town.snapshot().dialogue.find("has trained") != std::string::npos,
+              "Under STING the fighter trains too");
+        check(route_choose(town, town.snapshot().continue_ticket,
+                           town.snapshot().choices.size() - 1),
+              "The party leaves the hall");
+        check(!town.use_sting(town.snapshot().continue_ticket),
+              "Away from a hall J does nothing");
+    }
+    for (const auto id : {fighter, mage})
+    {
+        check(party->member(id).character.sheet().level == 2 && party->member(id).experience == 0,
+              "Each member rose a level and kept its experience");
+    }
+    check(party->member(mage).character.sheet().original->known_spells.size() == 5,
+          "The magic-user learned a fifth spell");
+    check(gold_value(party->state().wealth) == 0, "STING's training is free");
+    {
+        auto town = visit_fighters_hall(party);
+        check(refused_for_gold(town), "The next visit trains as usual");
+    }
+    const auto saved = encode_campaign(*party, nullptr, "sting-check");
+    const auto loaded = decode_campaign(saved, *party->character_rules(), party->rule_module(),
+                                        "sting-check", nullptr);
+    auto reloaded =
+        new_campaign_party({GameRules::Set::original, original::default_aging}, rules_files());
+    reloaded->restore(loaded.party);
+    check(reloaded->member(fighter).character.sheet().level == 2 &&
+              reloaded->member(mage).character.sheet().level == 2,
+          "A save keeps the levels STING trained");
+    {
+        auto town = visit_fighters_hall(reloaded);
+        check(refused_for_gold(town), "A reloaded save trains as usual");
+    }
+
+    auto srd = std::make_shared<CampaignParty>(module());
+    (void)srd->add_pc(character("Arden"));
+    auto town = visit_fighters_hall(srd);
+    check(!town.use_sting(town.snapshot().continue_ticket),
+          "The SRD rules' halls have no STING training");
 }
 
 // A script's TREASURE is followed by COMBAT even with no monsters. The
@@ -3822,7 +3957,7 @@ void kutos_well_catacombs(Expedition &trip, const std::filesystem::path &folder,
           "Surrendering to Norris costs all money, keeps items and frees the party above");
 }
 
-// The Slums' set encounters with converted creatures (docs/audits/cluebook-check.md):
+// The Slums' set encounters with converted creatures (docs/PROJECT-REFERENCE.md):
 // the hobgoblins arguing over gold and the gathering of monster leaders are
 // fought, and the trolls and ogres reach combat with the treasure they guard.
 // Walks toward (x, y) for the event there. Some events move the party off the
@@ -4067,7 +4202,7 @@ void enter_pitt(Expedition &trip, const Answer &answer)
     step(town, party, 3, answer);
 }
 
-// The Pitt (docs/audits/podol-plaza.md, PODOL-1): the drunk buccaneer's
+// The Pitt (docs/PROJECT-REFERENCE.md, PODOL-1): the drunk buccaneer's
 // bribe, his duel with one member, the patrons' fight, heavy drinking and the
 // free-for-all, each played from the save made on entering the plaza.
 void podol_pitt(const std::filesystem::path &save, const std::filesystem::path &directory)
@@ -4512,7 +4647,7 @@ bool look_until(por::RolfTourSession &town, const std::shared_ptr<CampaignParty>
     return found();
 }
 
-// Sokal Keep (docs/audits/sokal-keep.md), by boat from New Phlan's docks:
+// Sokal Keep (docs/PROJECT-REFERENCE.md), by boat from New Phlan's docks:
 // the harbor master's free passage while the keep is haunted, the dead elf's
 // scroll read translated, the undead patrol sent off with SHESTNI, the
 // haunts' diary and gems for LUX, the frogs and the smithy's hammer, the
@@ -4819,7 +4954,7 @@ void travel_to(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> 
     throw std::runtime_error("The wilderness journey did not arrive");
 }
 
-// The Central Wilderness (docs/audits/central-wilderness.md): the harbor's
+// The Central Wilderness (docs/PROJECT-REFERENCE.md): the harbor's
 // western boat to the wilderness map once Sokal Keep is freed, its view and a
 // save there, the sea that stops a step, half a day a step, and the city's
 // western edge, whose south entrance leads into the Cadorna Textile House.
@@ -4904,7 +5039,7 @@ void central_wilderness(const std::filesystem::path &directory)
           "The city's western edge leads south into the Cadorna Textile House");
 }
 
-// Kovel Mansion (docs/audits/kovel-mansion.md), the thieves' guild on the
+// Kovel Mansion (docs/PROJECT-REFERENCE.md), the thieves' guild on the
 // city's northeast block: the harbor's boat to the bay and the city's eastern
 // edge, a save in the mansion, a trap the Rogue disarms, the jail's thugs, the
 // chase after the guild master, the ambush and the weapons' gas, the guild
@@ -5063,7 +5198,7 @@ void kovel_mansion(const std::filesystem::path &directory)
     play_kovel_mansion(trip, directory);
 }
 
-// The Temple of Bane (docs/audits/temple-of-bane.md): City Hall's summons to
+// The Temple of Bane (docs/PROJECT-REFERENCE.md): City Hall's summons to
 // Tyr's bishop, Dirten joining, the bay's boat and the city's eastern edge
 // south into the street before the orcs' mansion, the mansion's orcs, the
 // goblin slaves let go, the temple's guards, its three trapdoors found by
@@ -5201,7 +5336,7 @@ void temple_of_bane(const std::filesystem::path &directory)
     play_temple_of_bane(trip, directory);
 }
 
-// The nomad camp (docs/audits/nomad-camp.md), north of the city: entered
+// The nomad camp (docs/PROJECT-REFERENCE.md), north of the city: entered
 // from the wilderness map, the nomads met in peace, the headman's feast and
 // a night's lodging, the party staying to fight the kobolds, and the
 // headman's reward.
@@ -5318,7 +5453,7 @@ void nomad_camp(const std::filesystem::path &directory)
     play_nomad_camp(trip);
 }
 
-// The Pyramid (docs/audits/pyramid.md), in the poisoned valley west of the
+// The Pyramid (docs/PROJECT-REFERENCE.md), in the poisoned valley west of the
 // camp: the rowboat in the reeds and the secret door, the souls Yarash keeps,
 // the teleporters into his laboratories, the password, the pumping room's
 // slaves, the fountain's equipment destroyed, Yarash beaten, and the valley
@@ -5497,7 +5632,7 @@ void explore_cave(por::RolfTourSession &town, const std::shared_ptr<CampaignPart
             [&] { return town.snapshot().overland; });
 }
 
-// The western wilderness (docs/audits/western-wilderness.md): stepping west
+// The western wilderness (docs/PROJECT-REFERENCE.md): stepping west
 // off the central window, the anhkhegs, the dark cave a roaming roll finds,
 // and the way back east; its sites are western_sites's.
 void western_wilderness(const std::filesystem::path &directory)
@@ -5603,7 +5738,7 @@ void western_wilderness(const std::filesystem::path &directory)
     }
 }
 
-// The eastern wilderness (docs/audits/eastern-wilderness.md): the harbor's
+// The eastern wilderness (docs/PROJECT-REFERENCE.md): the harbor's
 // eastern boat, a kobold horde, the wyverns' cave a roaming
 // roll finds, and the boat home to New Phlan.
 void eastern_wilderness(const std::filesystem::path &directory)
@@ -5682,7 +5817,7 @@ void eastern_wilderness(const std::filesystem::path &directory)
           "The eastern wilderness's boat returns the party to New Phlan");
 }
 
-// The kobold caves (docs/audits/kobold-caves.md), by the eastern
+// The kobold caves (docs/PROJECT-REFERENCE.md), by the eastern
 // wilderness: the small cave, the king's hall and his envoys, Princess
 // Fatima, the efreeti in the brass bottle, the wyvern, the king's end and
 // the community's wealth, and the way out with Fatima taking her leave.
@@ -5790,7 +5925,7 @@ void kobold_caves(const std::filesystem::path &directory)
           "A narrow cave's fight takes the script's to-hit cells");
 }
 
-// The lizard men's keep (docs/audits/lizard-keep.md), the ruined castle in
+// The lizard men's keep (docs/PROJECT-REFERENCE.md), the ruined castle in
 // the eastern wilderness's quicksand: the old lizard man and his champion's
 // duel, the flooded lower level and a pool's lizard men, and the way out.
 void play_lizard_keep(Expedition &trip)
@@ -5985,7 +6120,7 @@ Expedition through_stojanow_gate(const std::filesystem::path &directory, int lev
     return trip;
 }
 
-// Stojanow Gate (docs/audits/stojanow-gate.md): Podol Plaza's north edge, the
+// Stojanow Gate (docs/PROJECT-REFERENCE.md): Podol Plaza's north edge, the
 // wagon bought and the toll paid, both towers' garrisons, the old town north
 // and back, the bugbears beyond the passage and the gate taken, and the way
 // back south to Podol Plaza.
@@ -6056,7 +6191,7 @@ void stojanow_gate(const std::filesystem::path &directory)
     play_stojanow_gate(trip, heard);
 }
 
-// Valjevo's old town (docs/audits/valjevo-old-town.md): through Stojanow
+// Valjevo's old town (docs/PROJECT-REFERENCE.md): through Stojanow
 // Gate, the washerwomen's disguise, the Temple of Bane's blessing and altar,
 // the smithy's fire giants, the castle north and back, and the way back to
 // the gate.
@@ -6248,7 +6383,7 @@ void raid_buccaneers_base(Expedition &trip, std::string &heard)
           "The party leaves the base with the Bivant heir");
 }
 
-// The western wilderness's sites (docs/audits/western-sites.md): the dragon
+// The western wilderness's sites (docs/PROJECT-REFERENCE.md): the dragon
 // Diogenes's cave, the Zhentil outpost and the Buccaneers' base.
 void play_western_sites(Expedition &trip)
 {
@@ -6283,7 +6418,7 @@ void western_sites(const std::filesystem::path &directory)
     play_western_sites(trip);
 }
 
-// Valjevo Castle (docs/audits/valjevo-castle.md): through Stojanow Gate and
+// Valjevo Castle (docs/PROJECT-REFERENCE.md): through Stojanow Gate and
 // the old town, the castle's inner gate opened with its password, Al-Hyam
 // Dazid's notes, the maze into the inner tower, the messenger and Genheeris,
 // Tyranthraxus beaten in his audience hall, and the way back to the city.
@@ -6537,7 +6672,7 @@ void valjevo_castle(const std::filesystem::path &directory)
     play_valjevo_castle(trip, heard);
 }
 
-// Valhingen Graveyard (docs/audits/valhingen-graveyard.md): the way in from
+// Valhingen Graveyard (docs/PROJECT-REFERENCE.md): the way in from
 // the city's north edge, the mystic who joins, the black marble crypt's coffin
 // sanctified, the vampire in its pit and, fled to its coffin, destroyed there,
 // and the way back out to the wilderness.
@@ -6665,7 +6800,7 @@ void valhingen_graveyard(const std::filesystem::path &directory)
     play_valhingen_graveyard(trip);
 }
 
-// Mendor's Library (docs/audits/mendors-library.md), east of the Cadorna
+// Mendor's Library (docs/PROJECT-REFERENCE.md), east of the Cadorna
 // Textile House: entered by the house's east edge and saved there, the
 // wizard-locked doors opened with Knock, a book of history found by looking in
 // the stacks, the basilisk fought for its treasure, the jar and the buried
@@ -6808,7 +6943,7 @@ void reload_cadorna_chain(const std::filesystem::path &save, const std::filesyst
           "Revisiting the chain's rooms after the reload repeats none of it");
 }
 
-// The Cadorna Textile House (docs/audits/cadorna-textile-house.md), south of
+// The Cadorna Textile House (docs/PROJECT-REFERENCE.md), south of
 // Podol Plaza: a save there, its exits to areas not in the game yet refused,
 // a fall down the dry well, the courtyard's drum, Grishnak and her treasure,
 // the ogre chief and Cadorna's box taken sealed, Skullcrusher unchained with
@@ -6952,7 +7087,7 @@ void cadorna_textile_house(Expedition &trip, const std::filesystem::path &folder
     check(town.snapshot().area_id == 18, "The textile house's north edge leads back to Podol Plaza");
 }
 
-// Podol Plaza's roaming group table, roll by roll (docs/audits/podol-plaza.md):
+// Podol Plaza's roaming group table, roll by roll (docs/PROJECT-REFERENCE.md):
 // from the save made on entering, each of the nine group rolls (0x9F86) is
 // forced by reseeding the script's dice, and the group met on the next plaza
 // step must be the one the script's tables give for that roll.
@@ -7032,7 +7167,7 @@ void podol_group_rolls(const std::filesystem::path &save, const std::filesystem:
     }
 }
 
-// Podol Plaza (docs/audits/podol-plaza.md), off the council's mission:
+// Podol Plaza (docs/PROJECT-REFERENCE.md), off the council's mission:
 // entered by Kuto's Well's west edge, Stojanow Gate north and back, a
 // roaming group met on the plaza, the robed orc fought for his holy symbols,
 // a camp made, and the way back east to Kuto's Well.
@@ -7283,6 +7418,29 @@ void write_slums_fixtures(const std::filesystem::path &save, const std::filesyst
         walk_to(hobgoblins.town, hobgoblins.party, 0, 1, bash, true, true);
         face(hobgoblins.town, hobgoblins.party, 2);
         write_campaign_file(folder / "hobgoblins.ogs",
+                            encode_campaign(*hobgoblins.party, &hobgoblins.town,
+                                            campaign_asset_identity(directory)));
+        namespace fx = srd5::detail;
+        auto state = hobgoblins.party->checkpoint();
+        // Cora and Darin have healthy counterparts with matching HP. Poison
+        // both so at least one can be checked while someone else is acting.
+        for (const auto slot : {2U, 3U})
+        {
+            const auto id = state.slots.at(slot);
+            const auto member = std::ranges::find(state.roster, id, &PartyMember::id);
+            check(member != state.roster.end(),
+                  "the Slums condition fixture keeps both party members");
+            opengold::test::set_condition(
+                hobgoblins.party->rule_module(), *member, member->vitals.hit_points, false,
+                [](fx::EffectState &effects)
+                {
+                    // The approach uses the six-second step setting, leaving
+                    // one round of venom to see on the combat card.
+                    fx::apply_poisoned(effects, {.scope = 9, .actor = 99}, "Venom", 12'000);
+                });
+        }
+        hobgoblins.party->restore(std::move(state));
+        write_campaign_file(folder / "hobgoblins-conditions.ogs",
                             encode_campaign(*hobgoblins.party, &hobgoblins.town,
                                             campaign_asset_identity(directory)));
     }
@@ -8938,6 +9096,9 @@ void original_campaign(const std::filesystem::path &directory, const std::filesy
         {"temple",
          [&]
          {
+             // Like a player facing the temple's horde of orcs, the party
+             // first spends its gold on plate mail for every armored member.
+             buy_earned_gear(trip, true);
              play_temple_of_bane(trip, directory);
              home();
          }},
@@ -8949,7 +9110,6 @@ void original_campaign(const std::filesystem::path &directory, const std::filesy
          }},
         {"castle", [&]
          {
-             buy_earned_gear(trip, true);
              stay_at_inn(trip);
              std::string heard;
              drive_through_stojanow_gate(trip, heard);
@@ -9276,7 +9436,7 @@ void record_route(const std::filesystem::path &directory, const std::filesystem:
 }
 
 // An override in data/encounters/overrides.json changes what a script loads
-// (dev_tools/docs/creature-stats-editor-interface.md), and the game refuses one
+// (dev_tools/combat_sprite_catalog/README.md), and the game refuses one
 // that does not match the player's script. The Slums orcs at (13,1) are one of
 // record 13 (ECL2:20 0x9E5E) and three of record 4 (0x9E65).
 void encounter_overrides(const std::filesystem::path &directory)
@@ -10021,6 +10181,22 @@ void installed_first_expedition(const std::filesystem::path &executable,
         write_campaign_file(fixture, encode_campaign(*trainees.party, &trainees.town, assets));
         written_fixtures.insert("OPENGOLD_HALL_FIXTURE");
     }
+    // tests/sting_view_tests.gd steps into the same hall with the original
+    // rules' new fighters, whom the hall turns away unless STING trains them.
+    if (const auto *fixture = std::getenv("OPENGOLD_ORIGINAL_HALL_FIXTURE"))
+    {
+        const auto party = original_fighters(directory);
+        auto town =
+            por::RolfTourSession::load(directory, repository_encounters(), {}, game_monsters());
+        use_shop_data(town);
+        town.companion_rules(party->character_rules(), repository_companions());
+        town.campaign_party(party);
+        settle(town, party);
+        walk_to(town, party, 8, 1);
+        face(town, party, 0);
+        write_campaign_file(fixture, encode_campaign(*party, &town, assets));
+        written_fixtures.insert("OPENGOLD_ORIGINAL_HALL_FIXTURE");
+    }
     // A level-3 Hunter Ranger and a level-3 Circle of the Land Druid saved
     // right after a Long Rest ("-long.ogs") and a Short Rest ("-short.ogs"),
     // with the choices those rests can change still open, for screenshots.
@@ -10239,6 +10415,7 @@ int main(int argc, char **argv)
                 return 0;
             }
             original_hall_tests();
+            original_hall_sting_tests();
             staged_monster_records(directory);
             original_rules_orcs(directory);
             original_script_treasure_experience();

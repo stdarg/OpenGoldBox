@@ -150,9 +150,9 @@ String CreatureEditor::fight(const String &site, const godot::PackedInt32Array &
         [&]
         {
             std::vector<unsigned> party;
-            for (std::int64_t n = 0; n < levels.size(); ++n)
+            for (const auto level : levels)
             {
-                party.push_back(static_cast<unsigned>(levels[n]));
+                party.push_back(static_cast<unsigned>(level));
             }
             return data_.value().fight(text_of(site), party, static_cast<unsigned>(challenge));
         });
@@ -176,13 +176,16 @@ String CreatureEditor::chances() const
         });
 }
 
-String CreatureEditor::import(const String &edits, const String &date, bool write) const
+String CreatureEditor::import(const String &edits, const String &date, ImportMode mode) const
 {
     return answer(
         [&]
         {
-            const opengold::edits::ImportOptions options{
-                repository_, {}, game_directory_, write, text_of(date)};
+            const opengold::edits::ImportOptions options{.repository = repository_,
+                                                         .edits_file = {},
+                                                         .game_directory = game_directory_,
+                                                         .write = mode == ImportMode::publish,
+                                                         .date = text_of(date)};
             return opengold::edits::report_json(
                 opengold::edits::import_edits(options, text_of(edits), "the editor's edits"),
                 opengold::edits::ReportFiles::diffs);
@@ -191,12 +194,12 @@ String CreatureEditor::import(const String &edits, const String &date, bool writ
 
 String CreatureEditor::check(const String &edits, const String &date) const
 {
-    return import(edits, date, false);
+    return import(edits, date, ImportMode::preview);
 }
 
 String CreatureEditor::publish(const String &edits, const String &date)
 {
-    const auto report = import(edits, date, true);
+    const auto report = import(edits, date, ImportMode::publish);
     if (!report.begins_with("{\"ok\": false"))
     {
         const auto reopened = open(utf8(repository_.string()), utf8(game_directory_.string()));

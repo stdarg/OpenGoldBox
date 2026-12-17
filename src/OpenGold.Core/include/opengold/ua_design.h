@@ -11,7 +11,7 @@
 #include <vector>
 
 // An adventure made with Unlimited Adventures' construction kit: the files of
-// its design folder (NAME.DSN), over the kit's own (docs/games/ua.md, Designs).
+// its design folder (NAME.DSN), over the kit's own (docs/PROJECT-REFERENCE.md, Designs).
 namespace opengold::ua
 {
 

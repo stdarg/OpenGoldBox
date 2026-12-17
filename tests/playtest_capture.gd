@@ -2,7 +2,7 @@ extends SceneTree
 
 # Play-test capture: runs the combat demo with a chosen party and, on each party
 # member's first turn, saves a screenshot and lists the Bonus Action dropdown and
-# the A-key action cycle. Not a CTest check; see docs/COMBAT-DEMO.md.
+# the A-key action cycle. Not a CTest check; see docs/PROJECT-REFERENCE.md.
 #   godot --path src/OpenGoldBox/godot --script ../../../tests/playtest_capture.gd -- \
 #       --combat-demo --combat-demo-party=druid,warlock --combat-demo-level=4 \
 #       --playtest-out=/tmp/playtest
@@ -37,11 +37,11 @@ func record_turn(combat: Node, index: int) -> String:
     var who := turn_text(combat)
     report.append("== " + who)
     report.append("Status: " + combat.get_node("StatusStack/Turn").text.replace("\n", " | "))
-    var dropdown: OptionButton = combat.get_node("CunningAction")
+    var dropdown: OptionButton = combat.get_node("%CunningAction")
     if dropdown.visible:
         for i in range(dropdown.item_count):
             report.append("  Bonus Action: " + dropdown.get_item_text(i) + (" (unavailable)" if dropdown.is_item_disabled(i) else ""))
-    var cantrips: OptionButton = combat.get_node("ActionChoices/Spells/Cantrip")
+    var cantrips: OptionButton = combat.get_node("%ActionChoices/Spells/Cantrip")
     if cantrips.visible:
         for i in range(cantrips.item_count):
             report.append("  Spell dropdown: " + cantrips.get_item_text(i))
@@ -84,10 +84,10 @@ func run() -> void:
     var reaction_captured := false
     for step in range(400):
         # Answer pop-ups: keep Initiative, decline reactions, keep Temporary HP.
-        var decline: Button = combat.get_node("Decline")
+        var decline: Button = combat.get_node("%Decline")
         if decline.visible and not reaction_captured:
             reaction_captured = true
-            report.append("  Reaction prompt: " + combat.get_node("Prompt").text.replace("\n", " | ") + " [" + combat.get_node("React").text + "]")
+            report.append("  Reaction prompt: " + combat.get_node("Prompt").text.replace("\n", " | ") + " [" + combat.get_node("%React").text + "]")
             await capture("%02d-reaction" % index)
             index += 1
         if press(combat, ["Keep initiative", "Decline reaction", "Keep current"]):
@@ -98,7 +98,7 @@ func run() -> void:
         if step == 0 or who != last_turn:
             report.append("-- " + who)
             last_turn = who
-        var end_button: Button = combat.get_node("End")
+        var end_button: Button = combat.get_node("%End")
         if end_button.visible and not end_button.disabled and not done.has(who) and who.ends_with(" turn"):
             done[who] = true
             await record_turn(combat, index)

@@ -3,6 +3,7 @@
 #include "opengold/character_creator.h"
 #include "opengold/dice.h"
 #include "opengold/srd5.h"
+#include "opengold/srd5_species_facts.h"
 #include "status_effects.h"
 #include "test_support.h"
 #include <algorithm>
@@ -398,6 +399,22 @@ void species_choice_checks()
     const auto wood = fighter(
         "elf", {{"species:elf:lineage", "wood_elf"}, {"species:elf:keen_senses", "perception"}});
     check(speed(wood) == 35 && speed(fighter("elf")) == 30, "A Wood Elf moves 35 feet");
+    // What the creation page says of each species is what its character gets.
+    for (const std::string species : {"dragonborn", "dwarf", "elf", "gnome", "goliath", "halfling",
+                                      "human", "orc", "tiefling"})
+    {
+        const auto facts = srd5::species_facts(species);
+        const auto offered = groups(species);
+        check(facts.speed_feet == speed(fighter(species)) &&
+                  facts.chooses_size ==
+                      (std::ranges::find(offered, "species:" + species + ":size") !=
+                       offered.end()) &&
+                  facts.small == (species == "gnome" || species == "halfling") &&
+                  facts.wood_elf_speed_feet.has_value() == (species == "elf"),
+              "The page's facts of a species: " + species);
+    }
+    check(srd5::species_facts("elf").wood_elf_speed_feet == speed(wood),
+          "The page's Wood Elf Speed");
     const auto &skills = wood.sheet().training.skills;
     check(std::any_of(skills.begin(), skills.end(),
                       [](const auto &s)

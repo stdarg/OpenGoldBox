@@ -49,12 +49,21 @@ def extract():
     paths += [ROOT / "src/OpenGold.Rules.Srd5/src" / name for name in SRD_SOURCES]
     for path in paths:
         content = path.read_text(encoding="utf-8-sig")
-        patterns = [rf'\b(?:N_|i18n::(?:text|utf8|format|formatted))\(\s*({LITERAL})']
         if path.suffix == ".tscn":
-            patterns = [rf'^(?:text|title|tooltip_text|placeholder_text) = ({LITERAL})']
-        for pattern in patterns:
-            for match in re.finditer(pattern, content, re.M):
-                add(ast.literal_eval(match[1]), path, content.count("\n", 0, match.start()) + 1)
+            # Each scene node can specify one context for its translatable properties.
+            line = 1
+            for section in re.split(r"(?m)(?=^\[node )", content):
+                metadata = re.search(rf'^metadata/i18n_context = ({LITERAL})', section, re.M)
+                context = ast.literal_eval(metadata[1]) if metadata else ""
+                for match in re.finditer(rf'^(?:text|title|tooltip_text|placeholder_text) = ({LITERAL})', section, re.M):
+                    add(ast.literal_eval(match[1]), path, line + section.count("\n", 0, match.start()), context=context)
+                line += section.count("\n")
+            continue
+        for match in re.finditer(rf'\b(?:N_|i18n::(?:text|utf8|format|formatted))\(\s*({LITERAL})', content):
+            add(ast.literal_eval(match[1]), path, content.count("\n", 0, match.start()) + 1)
+        for match in re.finditer(rf'i18n::in_context\(\s*({LITERAL})\s*,\s*({LITERAL})', content):
+            add(ast.literal_eval(match[1]), path, content.count("\n", 0, match.start()) + 1,
+                context=ast.literal_eval(match[2]))
         for match in re.finditer(rf'i18n::plural\(\s*({LITERAL})\s*,\s*({LITERAL})', content):
             add(ast.literal_eval(match[1]), path, content.count("\n", 0, match.start()) + 1, ast.literal_eval(match[2]))
         if path.name in SRD_SOURCES:
@@ -87,7 +96,7 @@ def extract():
         add("".join(ast.literal_eval(part) for part in re.findall(LITERAL, match[2])), original_choices, line)
     # The original rules' messages, spells and refusals: their sentences, and
     # every spell name in the spell table.
-    for name in ("combat_session.cpp", "combat_session_impl.h", "ground_combat.cpp",
+    for name in ("combat_session.cpp", "combat_session_impl.h", "ground_combat.cpp", "ground_ai.cpp",
                  "area_forecast.cpp", "combat_checkpoint.cpp", "game_specials.cpp",
                  "monster_ai.cpp", "rules_module.cpp", "history_entries.cpp", "spells.cpp"):
         source = ROOT / "src/OpenGold.Rules.Original/src" / name
@@ -150,10 +159,11 @@ def read_po(path):
 
 
 def catalog(messages, language, previous):
+    plural_rule = "n > 1" if language == "fr" else "n != 1"
     header = ("Project-Id-Version: OpenGoldBox\n" + f"Language: {language}\n" +
               "MIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n" +
-              "Plural-Forms: nplurals=2; plural=(n != 1);\n")
-    lines = ["# OpenGoldBox translations. See docs/LOCALIZATION.md.", 'msgid ""', "msgstr " + quoted(header), ""]
+              f"Plural-Forms: nplurals=2; plural=({plural_rule});\n")
+    lines = ["# OpenGoldBox translations. See docs/PROJECT-REFERENCE.md.", 'msgid ""', "msgstr " + quoted(header), ""]
     for key, info in sorted(messages.items()):
         context, source = key
         old = previous.get(key, {})
@@ -205,11 +215,11 @@ def main():
         errors = []
         if not (LOCALE / "messages.pot").exists() or (LOCALE / "messages.pot").read_text(encoding="utf-8") != expected:
             errors.append("messages.pot is stale; run tools/localization.py")
-        for language in ("en", "es"):
+        for language in ("en", "es", "fr"):
             errors += validate(messages, language)
         if errors:
             raise SystemExit("\n".join(errors))
-        print(f"Localization: {len(messages)} messages; English and Spanish complete; placeholders and BBCode valid.")
+        print(f"Localization: {len(messages)} messages; English, Spanish and French complete; placeholders and BBCode valid.")
     else:
         # A reformat or a concatenated template can hide a message from the
         # extractor; regenerating would then silently delete its translations.
@@ -221,7 +231,7 @@ def main():
         # Write "\n" on every platform; text mode would write "\r\n" on Windows.
         with open(LOCALE / "messages.pot", "w", encoding="utf-8", newline="\n") as out:
             out.write(catalog(messages, "", {}))
-        for language in ("en", "es"):
+        for language in ("en", "es", "fr"):
             path = LOCALE / f"{language}.po"
             content = catalog(messages, language, read_po(path))
             with open(path, "w", encoding="utf-8", newline="\n") as out:

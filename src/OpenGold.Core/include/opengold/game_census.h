@@ -8,7 +8,7 @@
 
 #include "opengold/gold_box_game.h"
 
-// The reading census (docs/GAMES.md, phase 1): every file of a game's folder
+// The reading census (docs/CAMPAIGN-GUIDE.md, phase 1): every file of a game's folder
 // put through the decoders the game uses, to show what OpenGoldBox can read.
 namespace opengold
 {

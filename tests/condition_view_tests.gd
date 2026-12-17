@@ -18,16 +18,16 @@ func run_checks() -> void:
     combat.set_process(false) # Keep the real enemy AI from racing UI assertions.
     var blindness: Button = combat.get_node("Blindness")
     var roster: RichTextLabel = combat.get_node("StatusStack/Roster")
-    var log: RichTextLabel = combat.get_node("LogStack/Log")
+    var log: RichTextLabel = combat.get_node("%Log")
     require(not blindness.disabled, "Prepared fixture offers Blindness")
     require(blindness.focus_mode == Control.FOCUS_ALL, "Blindness has keyboard focus")
     require(blindness.tooltip_text.contains("level 2"), "Control explains its spell-slot cost")
     for size in [Vector2i(1120, 800), Vector2i(1280, 900)]:
         root.size = size
         await settle()
-        require(blindness.get_global_rect().end.x <= size.x, "Blindness stays inside window")
+        require(blindness.get_global_rect().end.x <= root.get_visible_rect().size.x, "Blindness stays inside window")
         require(not blindness.get_global_rect().intersects(combat.get_node("SpellSlot").get_global_rect()), "Spell buttons do not overlap")
-        require(not (combat.get_node("End").visible and combat.get_node("React").visible and combat.get_node("End").get_global_rect().intersects(combat.get_node("React").get_global_rect())), "Visible turn and reaction controls do not overlap")
+        require(not (combat.get_node("%End").visible and combat.get_node("%React").visible and combat.get_node("%End").get_global_rect().intersects(combat.get_node("%React").get_global_rect())), "Visible turn and reaction controls do not overlap")
     blindness.emit_signal("pressed")
     require(combat.get_node("Prompt").text.contains("Blindness"), "Selecting spell changes targeting mode")
     var canvas: Control = combat.get_node("BattlefieldScroll/Canvas")
@@ -42,7 +42,7 @@ func run_checks() -> void:
     click.button_index = MOUSE_BUTTON_LEFT
     click.pressed = true
     click.position = canvas.get_global_transform_with_canvas() * local
-    root.push_input(click)
+    root.push_input(click, true)
     await settle()
     require(roster.text.contains("Blinded"), "Failed save displays condition beside monster")
     require(log.text.contains("Constitution save") and log.text.contains("DC 13"), "Log explains the saving throw")

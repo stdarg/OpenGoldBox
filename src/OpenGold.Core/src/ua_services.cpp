@@ -1,16 +1,18 @@
 // The event kinds of an Unlimited Adventures design that offer a town's
 // services, test or bill a member, guide the party or bring an NPC along
-// (docs/games/ua.md, Events). Their menus are the kit's own words, which the
+// (docs/PROJECT-REFERENCE.md, Events). Their menus are the kit's own words, which the
 // snapshot carries as host messages for the view to translate; the
 // designer's texts are shown as written.
 #include "opengold/ua_session.h"
 
 #include "opengold/coin_purse.h"
+#include "opengold/original_rules.h"
 
 #include <algorithm>
 #include <cctype>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace opengold::ua
 {
@@ -171,7 +173,7 @@ unsigned rated_price(unsigned price, unsigned rate)
     static constexpr std::array<unsigned, 8> divisors{100, 50, 20, 10, 5, 4, 3, 2};
     static constexpr std::array<unsigned, 8> multipliers{2, 3, 4, 5, 10, 20, 50, 100};
     // The kit reads past its table above rate 19; the highest rate stands in
-    // (docs/ORIGINAL-RULES.md, Bugs).
+    // (docs/CAMPAIGN-GUIDE.md, Bugs).
     rate = std::min(rate, 19U);
     price = std::max(price, 1U);
     if (rate == 0)
@@ -326,16 +328,72 @@ void UaSession::hall_menu(const EventRecord &event, ServiceEnd end)
 {
     const auto fee = rated_price(1000, event[9]);
     say_kit({"Training costs {fee} platinum. Who will train?", {{"fee", std::to_string(fee)}}});
-    pick_member(
-        [this, event, end, fee](MemberId id)
+
+    struct Action
+    {
+        MemberId member;
+        bool change_class;
+    };
+
+    std::vector<Action> actions;
+    std::vector<Message> choices;
+    for (const auto id : party_members())
+    {
+        const auto &member = party_->member(id);
+        const auto &sheet = member.character.sheet();
+        choices.push_back({"{name}", {{"name", sheet.name}}});
+        actions.push_back({id, false});
+        if (event[8] != 0 && original::changes_class(sheet, member.vitals) &&
+            !original::class_change_options(sheet).empty())
         {
-            if (!id)
+            choices.push_back({"{name}: change class", {{"name", sheet.name}}});
+            actions.push_back({id, true});
+        }
+    }
+    choices.push_back({"Exit", {}});
+    ask_kit(std::move(choices),
+            [this, event, end, fee, actions = std::move(actions)](std::size_t index)
             {
-                end(0);
-                return;
-            }
-            train_member(event, end, fee, id);
-        });
+                if (index >= actions.size())
+                {
+                    end(0);
+                }
+                else if (actions[index].change_class)
+                {
+                    choose_class(event, end, actions[index].member);
+                }
+                else
+                {
+                    train_member(event, end, fee, actions[index].member);
+                }
+            });
+}
+
+void UaSession::choose_class(const EventRecord &event, ServiceEnd end, MemberId id)
+{
+    const auto &sheet = party_->member(id).character.sheet();
+    const auto options = original::class_change_options(sheet);
+    say_kit({"Pick a new class for {name}.", {{"name", sheet.name}}});
+    std::vector<Message> choices;
+    for (const auto slot : options)
+    {
+        choices.push_back(
+            {"{class}", {{"class", std::string(original::class_slot_label(slot)), true}}});
+    }
+    choices.push_back({"Back", {}});
+    ask_kit(std::move(choices),
+            [this, event, end, id, options](std::size_t index)
+            {
+                if (index < options.size())
+                {
+                    party_->keep_class_change(id, original::class_change(options[index]));
+                    say_kit({"{name} is now a 1st level {class}.",
+                             {{"name", member_name(id)},
+                              {"class", std::string(original::class_slot_label(options[index])),
+                               true}}});
+                }
+                hall_menu(event, end);
+            });
 }
 
 void UaSession::train_member(const EventRecord &event, ServiceEnd end, unsigned fee, MemberId id)
@@ -391,7 +449,7 @@ void UaSession::train_member(const EventRecord &event, ServiceEnd end, unsigned 
         choice.training["hall"] = taught;
         // A magic-user's level picks a spell, and so does a ranger's past 8
         // (the rules offer it then); the kit's ranger past 8 picked one
-        // whichever class rose (docs/ORIGINAL-RULES.md, Bugs).
+        // whichever class rose (docs/CAMPAIGN-GUIDE.md, Bugs).
         const auto rises = [&rising](std::string_view klass)
         {
             return std::ranges::find(rising, klass) != rising.end();
@@ -629,6 +687,7 @@ void UaSession::shop_menu(const EventRecord &event, ServiceEnd end)
                     end(0);
                 }
             });
+    shop_menu_ticket_ = snapshot_.continue_ticket;
 }
 
 void UaSession::shop_buy(const EventRecord &event, ServiceEnd end)
@@ -666,7 +725,8 @@ void UaSession::shop_buy(const EventRecord &event, ServiceEnd end)
                 }
                 const auto &item = wares[choice];
                 const auto buyer = party_->selected();
-                const auto price = shop_price(item, event[5]);
+                // DOS shop_buy stores the quoted long in an unsigned 16-bit price.
+                const auto price = static_cast<std::uint16_t>(shop_price(item, event[5]));
                 if (gold_value(party_->state().wealth, party_->coin_rates()) <
                     platinum_in_gold(price))
                 {
@@ -676,7 +736,7 @@ void UaSession::shop_buy(const EventRecord &event, ServiceEnd end)
                 }
                 try
                 {
-                    party_->take_item(buyer, item);
+                    party_->take_item(buyer, item, ItemAcquisition::shop_or_loot);
                 }
                 catch (const std::runtime_error &)
                 {
@@ -700,67 +760,123 @@ void UaSession::shop_sell(const EventRecord &event, ServiceEnd end, bool identif
     std::vector<std::uint64_t> ids;
     for (const auto &item : items)
     {
-        choices.push_back({"{item}", {{"item", item.name}}});
-        ids.push_back(item.id);
+        if (identify || can_sell_item(seller, item.id))
+        {
+            choices.push_back({"{item}", {{"item", item.name}}});
+            ids.push_back(item.id);
+        }
     }
     choices.push_back({"Exit", {}});
     ask_kit(std::move(choices),
             [this, event, end, identify, seller, ids](std::size_t choice)
             {
-                const auto back = [this, event, end]
-                {
-                    wait_for_return(
-                        [this, event, end]
-                        {
-                            shop_menu(event, end);
-                        });
-                };
-                if (choice >= ids.size())
+                if (choice >= ids.size() || party_->selected() != seller)
                 {
                     shop_menu(event, end);
                     return;
                 }
-                if (identify)
-                {
-                    constexpr unsigned identify_price = 20;
-                    if (gold_value(party_->state().wealth, party_->coin_rates()) <
-                            platinum_in_gold(identify_price) ||
-                        !party_->identify_at_shop(seller, ids[choice]))
-                    {
-                        say_kit({"Not enough money.", {}});
-                    }
-                    else
-                    {
-                        say_kit({"The item is identified.", {}});
-                    }
-                    back();
-                    return;
-                }
-                // Half the shop's price; nothing for a cursed item or one of
-                // no value, which the shop only takes away (shop.c).
-                const auto &sources = party_->member(seller).item_sources;
-                const auto found = sources.find(ids[choice]);
-                unsigned price = 0;
-                if (found != sources.end() && found->second.stored.value != 0 &&
-                    found->second.stored.cursed_raw == 0)
-                {
-                    price = shop_price(found->second, event[5]);
-                    price = price > 1 ? price / 2 : price;
-                }
-                party_->drop(seller, ids[choice]);
-                if (price != 0)
-                {
-                    party_->add_coins(Coin::platinum, price);
-                }
-                say_kit({"Sold for {price} platinum.", {{"price", std::to_string(price)}}});
-                back();
+                quote_shop_service(event, end, identify, seller, ids[choice]);
             });
+}
+
+bool UaSession::can_sell_item(MemberId seller, std::uint64_t item) const
+{
+    const auto &holder = party_->member(seller);
+    return (holder.npc_source.empty() || !member_active(seller)) &&
+           std::ranges::find(holder.equipped, item) == holder.equipped.end() &&
+           holder.character.inventory().find(item).has_value();
+}
+
+void UaSession::quote_shop_service(const EventRecord &event, ServiceEnd end, bool identify,
+                                   MemberId seller, std::uint64_t item)
+{
+    const auto &holder = party_->member(seller);
+    const auto carried = holder.character.inventory().find(item);
+    const auto found = holder.item_sources.find(item);
+    const auto back = [this, event, end] { shop_menu(event, end); };
+    if (!carried || (!identify && !can_sell_item(seller, item)))
+    {
+        back();
+        return;
+    }
+    const auto &name = carried->get().name;
+    unsigned offer = 0;
+    if (identify)
+    {
+        if (found != holder.item_sources.end() && found->second.stored.type == 0x49)
+        {
+            say_kit({"Remove the items from the bundle first.", {}});
+            wait_for_return(back);
+            return;
+        }
+        say_kit({"Identify {item} for 20 platinum?", {{"item", name}}});
+    }
+    else
+    {
+        if (found != holder.item_sources.end() && found->second.stored.value != 0 &&
+            found->second.stored.cursed_raw == 0)
+        {
+            offer = rated_price(found->second.stored.value * carried->get().quantity, event[5]);
+            if (offer > 1)
+            {
+                offer /= 2;
+            }
+        }
+        if (offer)
+        {
+            say_kit({"Sell {item} for {price} platinum?",
+                     {{"item", name}, {"price", std::to_string(offer)}}});
+        }
+        else
+        {
+            say_kit({"I can pay nothing for {item}. Shall I dispose of it?", {{"item", name}}});
+        }
+    }
+    ask_yes_no([this, identify, seller, item, offer, back](bool accepted)
+    {
+        if (!accepted || party_->selected() != seller ||
+            !party_->member(seller).character.inventory().find(item) ||
+            (!identify && !can_sell_item(seller, item)))
+        {
+            back();
+            return;
+        }
+        if (identify)
+        {
+            if (gold_value(party_->state().wealth, party_->coin_rates()) < platinum_in_gold(20))
+            {
+                say_kit({"Not enough money.", {}});
+            }
+            else if (party_->identify_at_shop(seller, item))
+            {
+                say_kit({"The item is identified.", {}});
+            }
+            else
+            {
+                say_kit({"I can tell you nothing new about that item.", {}});
+            }
+        }
+        else
+        {
+            try
+            {
+                party_->sell_for(seller, item, Coin::platinum, offer);
+                say_kit({"Sold for {price} platinum.", {{"price", std::to_string(offer)}}});
+            }
+            catch (const std::runtime_error &error)
+            {
+                say_kit({error.what(), {}});
+            }
+        }
+        wait_for_return(back);
+    });
 }
 
 // Kind 9: a temple's cures at byte 4's level and byte 5's rate, and the
 // donations that may run event 0Ch (evcmds.c, event_temple; temple.c).
 void UaSession::temple_event(const EventRecord &event, bool in_town, ServiceEnd end)
 {
+    temple_child_on_leave_ = 0;
     const auto welcome = in_town ? 0 : word_at(event, 0xD);
     if (welcome != 0)
     {
@@ -797,33 +913,48 @@ void UaSession::temple_menu(const EventRecord &event, bool in_town, ServiceEnd e
     {
         choices.push_back({"Appraise", {}});
     }
+    // temple_shop exposes Repair only in a standalone, free temple of level seven or higher.
+    const bool repairs =
+        !in_town && event[4] >= 7 && event[5] == 0 && party_->rule_module().offers_temple_repair();
+    const auto repair_at = choices.size();
+    if (repairs)
+    {
+        choices.push_back({"Repair", {}});
+    }
     choices.push_back({"Leave", {}});
-    ask_kit(std::move(choices),
-            [this, event, in_town, end, donations, appraises](std::size_t choice)
+    ask_kit(
+        std::move(choices),
+        [this, event, in_town, end, donations, appraises, repairs, repair_at](std::size_t choice)
+        {
+            const std::size_t donate_at = donations ? 1 : 0;
+            const std::size_t appraise_at = donate_at + (appraises ? 1 : 0);
+            if (choice == 0)
             {
-                const std::size_t donate_at = donations ? 1 : 0;
-                const std::size_t appraise_at = donate_at + (appraises ? 1 : 0);
-                if (choice == 0)
-                {
-                    temple_heal(event, in_town, end);
-                }
-                else if (donations && choice == donate_at)
-                {
-                    donate(event, in_town, end);
-                }
-                else if (appraises && choice == appraise_at)
-                {
-                    appraise(
-                        [this, event, in_town, end]
-                        {
-                            temple_menu(event, in_town, end);
-                        });
-                }
-                else
-                {
-                    end(0);
-                }
-            });
+                temple_heal(event, in_town, end);
+            }
+            else if (donations && choice == donate_at)
+            {
+                donate(event, in_town, end);
+            }
+            else if (appraises && choice == appraise_at)
+            {
+                appraise(
+                    [this, event, in_town, end]
+                    {
+                        temple_menu(event, in_town, end);
+                    });
+            }
+            else if (repairs && choice == repair_at)
+            {
+                party_->repair_at_temple();
+                temple_menu(event, in_town, end);
+            }
+            else
+            {
+                looking_ = false;
+                end(std::exchange(temple_child_on_leave_, 0));
+            }
+        });
 }
 
 void UaSession::temple_heal(const EventRecord &event, bool in_town, ServiceEnd end)
@@ -855,15 +986,31 @@ void UaSession::temple_heal(const EventRecord &event, bool in_town, ServiceEnd e
                 pick_member(
                     [this, event, in_town, end, offer](MemberId id)
                     {
-                        if (id)
+                        const auto price = rated_price(offer.price, event[5]);
+                        const auto finish = [this, event, in_town, end, offer, price, id](bool accepted)
                         {
-                            cure(offer.service, rated_price(offer.price, event[5]), id);
-                        }
-                        wait_for_return(
-                            [this, event, in_town, end]
+                            if (id && accepted)
                             {
-                                temple_menu(event, in_town, end);
-                            });
+                                cure(offer.service, price, id);
+                            }
+                            wait_for_return(
+                                [this, event, in_town, end]
+                                {
+                                    temple_menu(event, in_town, end);
+                                });
+                        };
+                        // temple.c, temple_pay: free treatment needs no payment confirmation.
+                        if (id && price && party_->temple_service_helps(id, offer.service))
+                        {
+                            say_kit({"{service} costs {price} platinum. Pay for the cure?",
+                                     {{"service", std::string(offer.name), true},
+                                      {"price", std::to_string(price)}}});
+                            ask_yes_no(finish);
+                        }
+                        else
+                        {
+                            finish(true);
+                        }
                     });
             });
 }
@@ -901,18 +1048,16 @@ void UaSession::donate(const EventRecord &event, bool in_town, ServiceEnd end)
                     if (amount != 0 && pay_platinum(amount))
                     {
                         donated_ += amount;
+                        if (!in_town && event[0xC] != 0 && donated_ >= long_at(event, 8))
+                        {
+                            donated_ = 0;
+                            temple_child_on_leave_ = event[0xC];
+                        }
                         say_kit({"Thank you for your generous donation.", {}});
                     }
                     else if (amount != 0)
                     {
                         say_kit({"Not enough money.", {}});
-                    }
-                    // A tithe reaching the goal (bytes 8 to 11) runs event 0Ch.
-                    if (!in_town && event[0xC] != 0 && donated_ >= long_at(event, 8))
-                    {
-                        donated_ = 0;
-                        end(event[0xC]);
-                        return;
                     }
                     wait_for_return(
                         [this, event, in_town, end]
@@ -1540,6 +1685,9 @@ void UaSession::add_npc_event(const EventRecord &event)
                         }
                         const auto id =
                             party_->recruit(monster_key(event[8]), std::move(*character));
+                        // The newcomer is the current character (mon_add).
+                        party_->select(PartySlot{
+                            static_cast<unsigned>(std::ranges::find(slots, id) - slots.begin())});
                         const int most = party_->hit_point_maximum(id);
                         const int wanted = std::clamp(most * event[9] / 100, 1, 250);
                         if (wanted < party_->member(id).vitals.hit_points)
@@ -1589,17 +1737,20 @@ void UaSession::encounter_turn(const EventRecord &event)
                                                             "Talk"};
     std::vector<Message> choices;
     std::vector<unsigned> actions;
-    for (std::size_t k = 0; k < labels.size(); ++k)
+    constexpr std::size_t approach = 0, fight = 2, talk = 4;
+    for (std::size_t index = 0; index < labels.size(); ++index)
     {
-        const auto button = event[9 + k];
-        const bool restricted = (button & 0x10) != 0;
-        const bool shown = (button & 8) && !(restricted && k == 0 && encounter_range_ <= 1) &&
-                           !(restricted && (k == 2 || k == 4) && encounter_range_ >= 2);
-        if (shown)
+        const auto button = event[9 + index];
+        const bool enabled = (button & 8) != 0;
+        const bool range_restricted = (button & 0x10) != 0;
+        const bool out_of_range = (index == approach && encounter_range_ <= 1) ||
+                                  ((index == fight || index == talk) && encounter_range_ >= 2);
+        if (!enabled || (range_restricted && out_of_range))
         {
-            choices.push_back({std::string(labels[k]), {}});
-            actions.push_back(button & 7U);
+            continue;
         }
+        choices.push_back({std::string(labels[index]), {}});
+        actions.push_back(button & 7U);
     }
     if (choices.empty())
     {

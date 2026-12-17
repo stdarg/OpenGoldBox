@@ -15,7 +15,7 @@ namespace opengold
 {
 
 // What the game's exploration view asks of the adventure it plays
-// (docs/games/ua.md, The seam): a DAX game's campaign
+// (docs/PROJECT-REFERENCE.md, The seam): a DAX game's campaign
 // (DaxExplorationSession) or a design made with Unlimited Adventures' kit
 // (ua::UaSession). Both speak through the same snapshot, commands, answers
 // and fights. What only a DAX campaign has (shops, treasure piles, its
@@ -80,6 +80,7 @@ class ExplorationSession
     [[nodiscard]] virtual bool can_leave() const = 0;
     // The player may change the selected member now.
     [[nodiscard]] virtual bool can_select_member() const = 0;
+    virtual void party_selection_changed() {}
     // The member will fight for the monsters in the next fight.
     [[nodiscard]] virtual bool turns_on_party(MemberId id) const = 0;
 

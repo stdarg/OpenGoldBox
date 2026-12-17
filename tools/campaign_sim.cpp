@@ -798,6 +798,30 @@ CampaignEncounter arena_encounter(const ToolContext &context, unsigned width, co
     return arena;
 }
 
+// Limit the encounter to the XP budget and to one creature per living party member.
+void fit_fight_to_party(Fight &fight, const CampaignParty &party)
+{
+    std::vector<unsigned> levels;
+    for (const auto id : living(party))
+    {
+        levels.push_back(party.member(id).character.sheet().level);
+    }
+
+    std::vector<EncounterGroup> sizes;
+    for (const auto &group : fight.groups)
+    {
+        sizes.push_back({group.kind.fit_xp, group.count});
+    }
+
+    const auto counts =
+        fit_encounter_to_budget(sizes, encounter_xp_budget(levels, default_encounter_challenge),
+                                static_cast<unsigned>(levels.size()));
+    for (std::size_t g = 0; g < fight.groups.size(); ++g)
+    {
+        fight.groups[g].count = counts[g];
+    }
+}
+
 // Plays one arena fight; true on victory. Width 0 is the trolls' own room in the
 // Slums (`slums`), with the campaign's usual placement.
 bool arena_fight(const ToolContext &context, const PartyPlan &plan,
@@ -806,23 +830,7 @@ bool arena_fight(const ToolContext &context, const PartyPlan &plan,
 {
     auto party = level_four_party(context, plan, members, loadout);
     auto fight = troll_fight();
-    std::vector<unsigned> levels;
-    std::vector<EncounterGroup> sizes;
-    for (const auto id : living(*party))
-    {
-        levels.push_back(party->member(id).character.sheet().level);
-    }
-    for (const auto &group : fight.groups)
-    {
-        sizes.push_back({group.kind.fit_xp, group.count});
-    }
-    const auto counts =
-        fit_encounter_to_budget(sizes, encounter_xp_budget(levels, default_encounter_challenge),
-                                static_cast<unsigned>(levels.size()));
-    for (std::size_t g = 0; g < fight.groups.size(); ++g)
-    {
-        fight.groups[g].count = counts[g];
-    }
+    fit_fight_to_party(fight, *party);
     CombatDemo combat(context.module());
     combat.campaign_party(party);
     if (width)
@@ -930,27 +938,7 @@ RunResult play(const ToolContext &context, const PartyPlan &plan,
         {
             paying.insert(paying.end(), group.count, group.kind.record);
         }
-        // The session fits every encounter, the four-orc search too, to the XP
-        // budget and to one creature per living character.
-        {
-            std::vector<unsigned> levels;
-            std::vector<EncounterGroup> sizes;
-            for (const auto id : living(*party))
-            {
-                levels.push_back(party->member(id).character.sheet().level);
-            }
-            for (const auto &group : fight.groups)
-            {
-                sizes.push_back({group.kind.fit_xp, group.count});
-            }
-            const auto counts = fit_encounter_to_budget(
-                sizes, encounter_xp_budget(levels, default_encounter_challenge),
-                static_cast<unsigned>(levels.size()));
-            for (std::size_t g = 0; g < fight.groups.size(); ++g)
-            {
-                fight.groups[g].count = counts[g];
-            }
-        }
+        fit_fight_to_party(fight, *party);
         CampaignEncounter encounter;
         encounter.field = battlefield(maps, step.place);
         add_enemies(context, encounter, fight);

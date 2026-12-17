@@ -1,6 +1,7 @@
 #ifndef OPENGOLD_ORIGINAL_COMBAT_H
 #define OPENGOLD_ORIGINAL_COMBAT_H
 #include "opengold/original_rules.h"
+#include <functional>
 #include "opengold/pool_radiance.h"
 #include "opengold/rules.h"
 
@@ -13,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-// Fights under the original rules (docs/ORIGINAL-RULES.md, plan step 4): the
+// Fights under the original rules (docs/CAMPAIGN-GUIDE.md, plan step 4): the
 // rules module the game's combat runs through, and the numbers a creature
 // fights with.
 namespace opengold::original
@@ -110,17 +111,31 @@ inline constexpr int champions_effect_offset = 1400;
 // and spells'): Pool of Radiance's as they are; Curse's that work as Pool of
 // Radiance's of the same number as they are, its fumbling as Pool of
 // Radiance's helplessness (31), and the rest curse_effect_offset higher
-// (docs/ORIGINAL-RULES.md, Curse of the Azure Bonds); Secret's as the earlier
+// (docs/CAMPAIGN-GUIDE.md, Curse of the Azure Bonds); Secret's as the earlier
 // game's effect that works as it does, and the rest secret_effect_offset
 // higher (Secret of the Silver Blades); Pools of Darkness's as Secret's but
-// those that work otherwise (docs/ORIGINAL-RULES.md, Pools of Darkness);
+// those that work otherwise (docs/CAMPAIGN-GUIDE.md, Pools of Darkness);
 // Unlimited Adventures' monsters' as
 // the effect that does what the kit's does, and the rest kit_effect_offset
-// higher (docs/games/ua.md, Monsters' effects); Gateway's as Curse's but for
+// higher (docs/PROJECT-REFERENCE.md, Monsters' effects); Gateway's as Curse's but for
 // its own (gateway_effect_offset higher), and Treasures' as Pools of
 // Darkness's to 127, its own past them vga_effect_offset higher
-// (docs/ORIGINAL-RULES.md).
+// (docs/CAMPAIGN-GUIDE.md).
 [[nodiscard]] int canonical_effect(int code, GoldBoxGame game) noexcept;
+// The condition granted by a protective Barkskin cast, or zero for other handlers.
+[[nodiscard]] int barkskin_spell_effect(GoldBoxGame game) noexcept;
+
+// The native Mirror Image strength and the value of one image in a stored
+// effect. Older remake saves may contain only the image count.
+[[nodiscard]] int mirror_image_strength(GoldBoxGame game, int count, int caster_level) noexcept;
+[[nodiscard]] int mirror_image_unit(GoldBoxGame game, int strength) noexcept;
+[[nodiscard]] int dispel_percent(GoldBoxGame game, int caster_level, int strength) noexcept;
+
+inline constexpr int friends_effect = 14;
+
+// Restore the remaining duration and bonus of a legacy campaign Friends spell.
+void restore_friends(const rules::CharacterSheet &caster, rules::VitalState &state, int bonus,
+                     int minutes);
 
 struct Effect
 {
@@ -128,9 +143,21 @@ struct Effect
     int minutes{};
     int strength{};
     bool on_remove{};
+    // A record rebuilt from a DOS effect sidecar. Keep its native number:
+    // several native IDs can share a handler, but use different transfer/cleanup tables.
+    std::uint8_t saved_native_id{};
 
     bool operator==(const Effect &) const = default;
 };
+
+void change_conditions(const rules::CharacterSheet &sheet, rules::VitalState &state,
+                       const std::function<void(std::vector<Effect> &)> &change);
+
+[[nodiscard]] std::vector<Effect> saved_character_effects(std::span<const por::EffectRecord> rows,
+                                                          GoldBoxGame game);
+[[nodiscard]] std::vector<Effect> sequel_effects(std::span<const Effect> effects,
+                                                 GoldBoxGame earlier, GoldBoxGame sequel);
+void remove_finished_imported_effects(std::vector<Effect> &effects, GoldBoxGame game);
 
 // An item a creature can use in a fight (viewchar.pas, UseItem): a scroll
 // with up to three spells, or another item with a spell or power (spell
@@ -157,6 +184,15 @@ struct UsableItem
 // original's status PETRIFIED) until Stone to Flesh: its state outside fights
 // says so in its description.
 inline constexpr std::string_view stoned_description = "Turned to stone.";
+inline constexpr std::string_view animated_description = "Animated";
+inline constexpr std::string_view gone_description = "Gone.";
+
+[[nodiscard]] constexpr bool party_repair_game(GoldBoxGame game) noexcept
+{
+    return game == GoldBoxGame::pools_of_darkness ||
+           game == GoldBoxGame::treasures_of_the_savage_frontier ||
+           game == GoldBoxGame::dark_queen_of_krynn || game == GoldBoxGame::unlimited_adventures;
+}
 
 // Native level drain keeps its exact rolls and XP transition in the fight's
 // continuation. These values are progression receipts, never timed effects.
@@ -269,8 +305,10 @@ struct Combatant
     // adds.
     std::vector<Effect> effects;
 
+    bool kit_spell_table{}; // Selects the title-specific encoding of memorized and item powers.
     [[nodiscard]] std::string encode() const;
-    [[nodiscard]] static std::optional<Combatant> decode(std::string_view data);
+    [[nodiscard]] static std::optional<Combatant> decode(std::string_view data,
+                                                         std::optional<GoldBoxGame> game = {});
     bool operator==(const Combatant &) const = default;
 };
 
@@ -306,6 +344,11 @@ inline constexpr int beheading_proof = 128;
 // Proof against poison: Pools of Darkness's AI steps into a cloud unafraid
 // (its immunity bit 10h).
 inline constexpr int poison_proof = 256;
+// Native creature-type byte bits 0, 2 or 6, used by the later animal-invisibility handlers.
+inline constexpr int animal_invisibility_mask = 0x10000;
+// Late AD&D native type bit 40h for Hold Animal; immunity bit 08h for death magic.
+inline constexpr int hold_animal = 0x20000, immune_to_death_magic = 0x40000;
+inline constexpr int mind_spell_target = 0x2000; // Native immunity byte bit 2.
 // Gateway to the Savage Frontier's ghoul and stone golem, by their records'
 // names, which its two options change (Content::ghouls_spare_elves and
 // Content::stone_golem_needs_plus_two): the ghoul's paralyzing hit is its
@@ -322,6 +365,28 @@ struct CarriedItem
     por::ItemTemplate type;
 };
 
+// What combatant_from_record made a character's THAC0, damage and Armor Class
+// of, part by part, for a sheet to explain them (rules::SheetDisplayRules).
+// Each part is what the fight's own number took, noted as it was taken.
+struct CombatantBreakdown
+{
+    int base_thac0{20};
+    // What each lowered the THAC0 by.
+    int strength_to_hit{}, dexterity_to_hit{}, enchantment_to_hit{}, ammunition_to_hit{},
+        race_skill_to_hit{}, hoopak_to_hit{};
+    // What each added to the damage; the weapon type's own modifier is none
+    // of them.
+    int strength_damage{}, enchantment_damage{}, ammunition_damage{};
+    // The Armor Class parts in the original's order and scale, where more is
+    // better: Dexterity, shield, other items, ring, body armor.
+    std::array<int, 5> armor_adjustments{};
+    // The weapon, the body armor and the shield that count, among `carried`.
+    const CarriedItem *weapon{}, *armor{}, *shield{};
+};
+
+// Recalculate current Strength and the attacks it affects after an effect changes.
+void recalculate_combat_strength(Combatant &numbers, GoldBoxGame game);
+
 // A creature as its record and items make it fight. As the original does at
 // the start of every fight and turn (charhlp.pas, RecalcStats): its own
 // THAC0, Armor Class, Hit Points, movement and attacks, with Strength unarmed
@@ -331,7 +396,8 @@ struct CarriedItem
 // current Hit Points included (eclvm.pas, EclLoadMonster).
 [[nodiscard]] Combatant combatant_from_record(const por::CharacterRecord &record,
                                               std::span<const CarriedItem> carried = {},
-                                              std::span<const por::EffectRecord> effects = {});
+                                              std::span<const por::EffectRecord> effects = {},
+                                              CombatantBreakdown *breakdown = nullptr);
 
 // A creature's ability scores as its readied items make them (fxengine.pas,
 // RecalcAbility, as viewchar.pas's ToggleItemEffect calls it), by the item's
@@ -368,6 +434,14 @@ struct CarriedItem
 // none before that, nor for anyone else.
 [[nodiscard]] por::ClassLevels active_earlier_levels(const por::CharacterRecord &record);
 
+// Native record columns corresponding to the rules' eight internal class slots.
+[[nodiscard]] por::ClassLevels record_levels(const ClassLevels &levels) noexcept;
+// Recover the current native class columns after an in-fight level drain.
+[[nodiscard]] por::ClassLevels live_scroll_levels(const por::CharacterRecord &reader,
+                                                  const ClassLevels &live) noexcept;
+// The DOS UseItem scroll roll. Only a 75% result consumes a percentile roll.
+[[nodiscard]] unsigned scroll_read_chance(const por::CharacterRecord &reader) noexcept;
+
 // The item types of a game's arrows and quarrels (charhlp.pas, RecalcStats):
 // 73 and 28 in Pool of Radiance and Curse, 30 and 12 in Secret, Pools of
 // Darkness and Unlimited Adventures; Pools of Darkness's crossbows also
@@ -390,6 +464,10 @@ struct AmmunitionTypes
 // sword: 36, 37 and 41 to 44, and in Secret 18, 19 and 22 to 26
 // (charhlp.pas, WeaponAdjust).
 [[nodiscard]] bool elf_weapon(std::uint8_t type, GoldBoxGame game) noexcept;
+// The race code a fight knows a character of the race by: the original's 1
+// (dwarf) to 7 (human), which the Krynn races count as (a kender as a
+// halfling, 5).
+[[nodiscard]] int fight_race_code(Race race, GoldBoxGame game);
 
 // The conditions that outlast a fight and a day's rest until they are cured
 // or run out, by the fight's numbers: blindness (33), disease (34, 43, 44,
@@ -405,6 +483,10 @@ struct AmmunitionTypes
 // hands (340) and the week's cures of disease (341, its strength the cures
 // spent); the Strength a disease has wasted (601, OpenGoldBox's own, its
 // strength the points); and Spiritual Hammer (23), whose hammer goes with it.
+constexpr int pool_animation = 32;
+constexpr unsigned pool_animated_npc = 0xB2, pool_animated_member = 0xB3;
+void apply_pool_animation(Combatant &target, bool npc);
+void end_pool_animation(Combatant &target);
 [[nodiscard]] bool lasting_condition(const Effect &effect, GoldBoxGame game) noexcept;
 
 // Whether the game lets its Scroll of Protection from Dragon Breath be read
@@ -434,6 +516,12 @@ struct HammerMaking
 
 [[nodiscard]] HammerMaking hammer_making(GoldBoxGame game) noexcept;
 
+// ItemReadable/item_casts: some titles identify scrolls by item number even
+// when their templates use the generic ready slot.
+[[nodiscard]] bool original_scroll_type(GoldBoxGame game, unsigned type, unsigned slot) noexcept;
+// Removes one stored spell and updates the native spell-count name component.
+void clear_scroll_entry(por::ItemRecord &item, unsigned entry, GoldBoxGame game);
+
 // Whether an item is Spiritual Hammer's hammer, which the original knows by
 // its type and name word (EffSpiritualHammer).
 [[nodiscard]] bool is_spiritual_hammer(const por::ItemRecord &item, GoldBoxGame game) noexcept;
@@ -451,6 +539,9 @@ inline constexpr int kit_rotting = kit_effect_offset + 172;
 // takes it off the sheet's score (RulesModule::clock_changes). Past the
 // kit's last effect (228), so no record of the kit's names it.
 inline constexpr int charisma_rotted = kit_effect_offset + 251;
+// UA's native weekly paladin allowance, carried separately from its cooldown.
+// The number of cures already spent remains on the cooldown, as in older saves.
+inline constexpr int ua_cure_allowance = kit_effect_offset + 249;
 // A party member's age in years, OpenGoldBox's own marker (its strength): a
 // member's numbers carry it into a fight, where Haste and Youth change it,
 // and the game keeps the change in the member's level history
@@ -472,11 +563,13 @@ struct CarriedState
 };
 
 [[nodiscard]] CarriedState carried_state(std::string_view resources, GoldBoxGame game);
+// The DOS victory divisor and payout both exclude disabled and animated members.
+[[nodiscard]] bool enabled_for_battle_experience(const rules::VitalState &state, GoldBoxGame game);
 // A rested member's state: its lasting conditions, or empty for none.
 [[nodiscard]] std::string rested_state(std::span<const Effect> conditions);
 // The tags of the records this module writes into a campaign save as text
 // (rules::VitalState::resources). Each names its record's layout, which the
-// save version covers (docs/SAVES.md): a new tag needs a new save version.
+// save version covers (docs/CAMPAIGN-GUIDE.md): a new tag needs a new save version.
 [[nodiscard]] std::vector<std::string_view> saved_record_formats();
 
 // The items a creature can use in a fight among those it carries
@@ -529,6 +622,16 @@ enum class ReadyRefusal
                                                            std::span<const CarriedItem> readied,
                                                            const ItemUser &user,
                                                            GoldBoxGame game);
+// The readied items, by their indices in `readied`, that stand in the way
+// of readying `chosen`: the one whose place or stack of arrows or quarrels
+// it would take (place_taken), and those whose hands it needs (hands_full).
+// A two-handed item needs every hand, so a shield and any other weapon go
+// for it; a one-handed item needs the hand of a two-handed one. Where the
+// rules cannot tell which (a third ring, or two one-handed items beside a
+// one-handed one), that refusal names none.
+[[nodiscard]] std::vector<std::size_t> items_in_the_way(const CarriedItem &chosen,
+                                                        std::span<const CarriedItem> readied,
+                                                        GoldBoxGame game);
 // A creature's record as a fight keeps it to work its numbers out again as
 // it readies an item (combatant_from_record): the fields those numbers read.
 [[nodiscard]] std::string encode_fight_record(const por::CharacterRecord &record);
@@ -562,9 +665,9 @@ struct Content
     // square's own cost, diagonals past a wall's corner, a large creature
     // paying for its top-left square, the computer keeping its last
     // half-moves, and a last half-move lost as a move ends. Off, they move as
-    // OpenGoldBox did before (docs/DEVIATIONS.md).
+    // OpenGoldBox did before (docs/PROJECT-REFERENCE.md).
     bool original_movement{true};
-    // Gateway's two options (docs/CONFIGURATION.md), both off by default, as
+    // Gateway's two options (docs/CAMPAIGN-GUIDE.md), both off by default, as
     // the original plays: on, a ghoul's touch never paralyzes an elf, the
     // AD&D 2nd edition rule (rules::RulesModule::spare_elves_from_ghouls),
     // and the stone golem takes harm only from a weapon of +2 or better

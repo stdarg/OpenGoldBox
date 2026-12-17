@@ -38,7 +38,7 @@ func run_checks() -> void:
     require(not current_scene.get_node("Save").visible and not current_scene.get_node("Load").visible, "No player combat saving")
     for name in ["level1", "cleric", "available", "level3", "level4", "pending"]:
         await load_fixture(name)
-        var surge: Button = current_scene.get_node("ActionChoices/ActionSurge")
+        var surge: Button = current_scene.get_node("%ActionChoices/ActionSurge")
         var entitled: bool = name not in ["level1", "cleric"]
         require(surge.visible == entitled, "Button appears only for entitled Fighters")
         if entitled:
@@ -50,15 +50,15 @@ func run_checks() -> void:
         await settle()
         current_scene.set_process(false)
         await load_fixture("level4")
-        var surge: Button = current_scene.get_node("ActionChoices/ActionSurge")
+        var surge: Button = current_scene.get_node("%ActionChoices/ActionSurge")
         require(surge.text == ("Action Surge (1/1)" if locale == "en" else "Oleada de acción (1/1)"), "Translated resource label")
         for size in [Vector2i(1120, 800), Vector2i(1920, 1080)]:
             root.size = size
             await settle()
-            var rush: Button = current_scene.get_node("ActionChoices/AdrenalineRush")
+            var rush: Button = current_scene.get_node("%ActionChoices/AdrenalineRush")
             require(surge.global_position.y == rush.global_position.y and surge.global_position.x > rush.get_global_rect().end.x, "Surge is beside Adrenaline Rush")
-            require(surge.get_global_rect().end.x < root.size.x - 300, "Translated control fits before party sidebar")
-            require(surge.get_global_rect().end.y <= current_scene.get_node("LogStack/Log").global_position.y, "Log does not overlap the control row")
+            require(surge.get_global_rect().end.x < root.get_visible_rect().size.x - 300, "Translated control fits before party sidebar")
+            require(surge.get_global_rect().end.y <= current_scene.get_node("%Log").global_position.y, "Log does not overlap the control row")
             require(surge.focus_mode == Control.FOCUS_ALL, "Button supports keyboard focus")
             if not captures.is_empty():
                 DirAccess.make_dir_recursive_absolute(captures)
@@ -67,13 +67,13 @@ func run_checks() -> void:
         surge.grab_focus()
         await key(KEY_ENTER)
         require(surge.visible and surge.disabled and surge.text.ends_with("(0/1)"), "Focused Enter spends exactly one use and retains the disabled button")
-        require(current_scene.get_node("LogStack/LogHeader").text.contains("Action Surge action ready" if locale == "en" else "Acción de Oleada de acción disponible"), "Focused Enter activates without ending the turn")
+        require(current_scene.get_node("%LogHeader").text.contains("Action Surge action ready" if locale == "en" else "Acción de Oleada de acción disponible"), "Focused Enter activates without ending the turn")
     # An Orc Fighter with Magic Initiate cantrips and a handaxe: Dash,
     # Adrenaline Rush, Action Surge and the spell row stay within the
     # battlefield's width, wrapping at the smallest window, and the thrown
     # weapon row and the log move down below them. Nothing covers anything.
-    var row := ["ActionChoices/Dash", "ActionChoices/AdrenalineRush", "ActionChoices/ActionSurge", "ActionChoices/Spells/CantripLabel", "ActionChoices/Spells/Cantrip", "ActionChoices/Spells/CastCantrip"]
-    var below := ["ThrownWeaponLabel", "ThrownWeapon", "Throw"]
+    var row := ["%ActionChoices/Dash", "%ActionChoices/AdrenalineRush", "%ActionChoices/ActionSurge", "%ActionChoices/Spells/CantripLabel", "%ActionChoices/Spells/Cantrip", "%ActionChoices/Spells/CastCantrip"]
+    var below := ["%ThrownWeaponLabel", "%ThrownWeapon", "%Throw"]
     for locale in ["en", "es"]:
         TranslationServer.set_locale(locale)
         change_scene_to_file("res://scenes/combat_demo.tscn")
@@ -84,18 +84,23 @@ func run_checks() -> void:
             root.size = size
             await settle()
             var edge: float = current_scene.get_node("BattlefieldScroll").get_global_rect().end.x
-            var log_top: float = current_scene.get_node("LogStack/Log").global_position.y
+            var log_top: float = current_scene.get_node("%Log").global_position.y
             var shown := row + below
             for i in shown.size():
                 var control: Control = current_scene.get_node(shown[i])
                 require(control.is_visible_in_tree(), "Shown for this Fighter: " + shown[i])
                 require(control.get_global_rect().end.x <= edge, shown[i] + " stays within the battlefield's width at " + str(size.x))
+                # The command rows scroll; the pane moves them only on its next layout.
+                var commands: ScrollContainer = current_scene.get_node("CommandScroll")
+                commands.ensure_control_visible(control)
+                await settle()
+                require(commands.get_global_rect().grow(1).encloses(control.get_global_rect()), shown[i] + " scrolls fully into its command pane")
                 require(control.get_global_rect().end.y <= log_top, "Log does not overlap " + shown[i])
                 for other in shown.slice(i + 1):
                     require(not control.get_global_rect().intersects(current_scene.get_node(other).get_global_rect()), shown[i] + " does not overlap " + other)
-            var surge: Control = current_scene.get_node("ActionChoices/ActionSurge")
-            var spells: Control = current_scene.get_node("ActionChoices/Spells/Cantrip")
-            require((spells.global_position.y > surge.global_position.y) == (size.x == 1120), "The spell row wraps only where the row does not fit")
+            var surge: Control = current_scene.get_node("%ActionChoices/ActionSurge")
+            var spells: Control = current_scene.get_node("%ActionChoices/Spells/Cantrip")
+            require(not spells.get_global_rect().intersects(surge.get_global_rect()), "Reflow keeps spells and Action Surge individually reachable")
             for name in below:
                 require(current_scene.get_node(name).global_position.y >= spells.get_global_rect().end.y, name + " is below the spell row")
             if not captures.is_empty():
@@ -107,7 +112,7 @@ func run_checks() -> void:
     await settle()
     current_scene.set_process(false)
     await load_fixture("available")
-    var surge: Button = current_scene.get_node("ActionChoices/ActionSurge")
+    var surge: Button = current_scene.get_node("%ActionChoices/ActionSurge")
     for down in [true, false]:
         var event := InputEventMouseButton.new()
         event.button_index = MOUSE_BUTTON_LEFT; event.pressed = down
@@ -120,13 +125,13 @@ func run_checks() -> void:
     await choose("Action Surge")
     require(current_scene.get_node("Prompt").text == "Selected: Action Surge. Press Space to use it.", "Action Surge, used on oneself, asks for Space rather than a click")
     await key(KEY_SPACE)
-    require(current_scene.get_node("LogStack/Log").get_parsed_text().contains("uses Action Surge"), "Existing keyboard action activates the feature")
+    require(current_scene.get_node("%Log").get_parsed_text().contains("uses Action Surge"), "Existing keyboard action activates the feature")
     await choose("Dash")
     await key(KEY_SPACE)
-    require(current_scene.get_node("LogStack/LogHeader").text.contains("Move 60 ft | Action ready"), "Extra Dash retains ordinary action")
+    require(current_scene.get_node("%LogHeader").text.contains("Move 60 ft | Action ready"), "Extra Dash retains ordinary action")
     await choose("Dash")
     await key(KEY_SPACE)
-    require(current_scene.get_node("LogStack/LogHeader").text.contains("Move 90 ft | Action spent"), "Second Dash spends the ordinary action")
+    require(current_scene.get_node("%LogHeader").text.contains("Move 90 ft | Action spent"), "Second Dash spends the ordinary action")
     var prompts := ""
     for i in range(18):
         await key(KEY_A)

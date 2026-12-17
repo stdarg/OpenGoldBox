@@ -33,10 +33,8 @@ death_knights_items_for_dark_queen(const std::filesystem::path &folder)
     return [tables](const por::Equipment &from) -> std::optional<por::Equipment>
     {
         auto item = from.stored;
-        // The native importer drops type 54. Ammunition is omitted under
-        // the project's unlimited ranged-ammunition policy.
-        if (item.type == 54 || item.type == 30 || item.type == 12 || item.type == 74 ||
-            item.type >= tables->types.size())
+        // The native importer drops type 54 and retains arrows and quarrels.
+        if (item.type == 54 || item.type >= tables->types.size())
         {
             return std::nullopt;
         }

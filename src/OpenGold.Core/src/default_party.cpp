@@ -582,8 +582,8 @@ MemberId add_original_member(CampaignParty &party, const DefaultPartyMember &mem
         look_under(member.appearance.value_or(por::CharacterAppearance{}), chosen.race, true)));
     // What a created character joins with (CharacterCreator::starting_gold).
     const auto &numbers = *party.member(id).character.sheet().original;
-    party.add_coins(Coin::gold, static_cast<std::uint32_t>(numbers.gold));
-    party.add_coins(Coin::platinum, static_cast<std::uint32_t>(numbers.platinum));
+    party.add_coins(Coin::gold, static_cast<std::uint32_t>(numbers.gold), id);
+    party.add_coins(Coin::platinum, static_cast<std::uint32_t>(numbers.platinum), id);
     for (const auto &item : chosen.items)
     {
         party.purchase(id, original_item(item)); // It has no value: it costs nothing.
@@ -661,7 +661,7 @@ void memorize(CampaignParty &party, std::span<const DefaultPartyMember> members,
     {
         return;
     }
-    for (std::size_t n = 0; n < members.size(); ++n)
+    for (std::size_t n = 0; n < members.size() && party.state().spell_rest; ++n)
     {
         const auto &waiting = party.state().spell_rest->members;
         if (std::ranges::find(waiting, ids[n]) == waiting.end())

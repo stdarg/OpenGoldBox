@@ -109,6 +109,15 @@ constexpr std::size_t wild_tiles = 38;
 constexpr std::array<std::uint8_t, wild_tiles> wild_step_cost{0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 2,
                                                               1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 0, 0, 0,
                                                               1, 1, 1, 1, 1, 0, 0, 2, 1, 0, 1, 1};
+// Their heights for sight (combtab.c's tile_info height and block bytes,
+// approach.c's line_clear): only trees and lone trees, 2 high, stop a line,
+// so water stops a step but not an arrow.
+constexpr std::array<std::uint8_t, wild_tiles> wild_clearance{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                                              1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                                              1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1};
+constexpr std::array<std::uint8_t, wild_tiles> wild_blocking{2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 2, 2, 0,
+                                                             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                                             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 // The tiles wild_map lays: open ground, a tree's crown above its trunk, a
 // lone tree, brush, grass and stones.
 constexpr std::uint8_t open_ground = 37, first_crown = 0, first_trunk = 5, first_lone_tree = 10,
@@ -325,6 +334,8 @@ FightField wilderness_field(const DesignFiles &files, unsigned set,
     for (const auto tile : field.tiles)
     {
         board.terrain.push_back(wild_terrain(tile));
+        board.clearance.push_back(wild_clearance[tile]);
+        board.blocking.push_back(wild_blocking[tile]);
     }
     // Out of doors every square is under the sky.
     board.plants.assign(field.tiles.size(), true);

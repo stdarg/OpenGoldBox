@@ -8,7 +8,7 @@
 
 // Curse of the Azure Bonds' creature records (MONnCHA.DAX), the 422-byte layout
 // that replaced Pool of Radiance's 285 bytes. Items (63 bytes) and effects
-// (9 bytes) keep Pool of Radiance's layout. The fields: docs/games/curse.md.
+// (9 bytes) keep Pool of Radiance's layout. The fields: docs/PROJECT-REFERENCE.md.
 namespace opengold::curse
 {
 

@@ -58,8 +58,11 @@ var missile_drawn := false
 func shown_on_screen(combat: Control, missile: Dictionary, screen: Image) -> bool:
     var visuals: Dictionary = combat.battlefield_visuals()
     var size: float = combat.get_node("CombatLayout").base_tile * visuals["zoom"]
-    var to_screen: Transform2D = combat.get_node("BattlefieldScroll/Canvas").get_global_transform_with_canvas()
-    var visible_area: Rect2 = combat.get_node("BattlefieldScroll").get_global_rect()
+    # The window's stretch takes the canvas to the screen's pixels: a window
+    # smaller than 1920 x 1080, as on a narrower screen, draws the canvas scaled.
+    var stretch: Transform2D = root.get_final_transform()
+    var to_screen: Transform2D = stretch * combat.get_node("BattlefieldScroll/Canvas").get_global_transform_with_canvas()
+    var visible_area: Rect2 = stretch * combat.get_node("BattlefieldScroll").get_global_rect()
     var art: Image = missile["texture"].get_image()
     var opaque := 0
     var matching := 0
@@ -113,7 +116,7 @@ func check_weapon_sets() -> bool:
         check_missiles(combat)
         if sets.values().has("ranged") and hit_seen and miss_seen and missile_drawn: return true
         if combat.get_node("StatusStack/Turn").text.contains(tr("Party incapacitated / defeat")): return false
-        for name in ["Decline", "End"]:
+        for name in ["%Decline", "%End"]:
             var b: Button = combat.get_node(name)
             if b.is_visible_in_tree() and not b.disabled:
                 b.pressed.emit(); break

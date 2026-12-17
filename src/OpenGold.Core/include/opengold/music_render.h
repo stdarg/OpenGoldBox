@@ -12,7 +12,7 @@
 
 // The later games' music made audible: a song of a music bank played as the
 // games' music driver plays it on an AdLib card, through FmSynth. How the
-// driver plays a song: docs/games/later-sound.md, "Playing the music".
+// driver plays a song: docs/PROJECT-REFERENCE.md, "Playing the music".
 namespace opengold
 {
 

@@ -34,6 +34,7 @@ struct SpentGear
 {
     unsigned record{};
     std::vector<std::pair<std::size_t, unsigned>> uses_left;
+    bool equipment_destroyed{};
 };
 
 // The treasure a fight or a script gives the party (host_treasure.cpp): the

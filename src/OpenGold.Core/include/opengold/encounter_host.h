@@ -7,6 +7,7 @@
 // through TourHost (tour_host.h), lent for each call.
 
 #include "opengold/campaign_encounter.h"
+#include "opengold/buck_rogers_upkeep.h"
 #include "opengold/campaign_party.h"
 #include "opengold/ecl_machine.h"
 #include "opengold/encounter_data.h"
@@ -21,6 +22,11 @@
 #include <set>
 #include <string>
 #include <vector>
+
+namespace opengold::test
+{
+struct TourAccess;
+}
 
 namespace opengold::por
 {
@@ -86,7 +92,7 @@ class EncounterHost
 
     [[nodiscard]] bool menu_open() const noexcept
     {
-        return encounter_menu_.has_value();
+        return encounter_menu_.has_value() || buck_aftermath_.has_value();
     }
 
     bool choose_encounter(TourHost &tour, std::size_t choice);
@@ -141,11 +147,10 @@ class EncounterHost
     // What the treasure a fight won is worth in experience: under rules that
     // play the original's records, its coins, gems, jewelry and magic; else
     // nothing.
-    [[nodiscard]] unsigned treasure_experience(const TourHost &tour, const PendingLoot &loot) const;
-    // Each member's share of a fight's experience: under rules that play the
-    // original's records, the total divided among the party, as the original
-    // does; otherwise the total, each member earning it.
-    [[nodiscard]] unsigned experience_share(const TourHost &tour, unsigned total) const;
+    [[nodiscard]] unsigned treasure_experience(const TourHost &tour, const PendingLoot &loot,
+                                               const PendingLoot *additional = nullptr) const;
+    void award_experience(TourHost &tour, unsigned total, const std::string &reward,
+                          const rules::Snapshot *battle = nullptr, MemberId champion = {}) const;
     // The export of the original creature `record` of `area`'s bank, if any.
     [[nodiscard]] static const ExportedMonster *
     exported_creature(const TourHost &tour, const PhlanResources &area, unsigned record);
@@ -179,6 +184,7 @@ class EncounterHost
     static constexpr EclAddress darkness_break_point{0x1B}, darkness_party_move_mod{0x1C};
 
   private:
+    friend struct opengold::test::TourAccess;
     // What the members who fought for the monsters leave once a fight ends:
     // each leaves the party, and a beaten one's gear and its record's
     // experience go to the victors.
@@ -204,6 +210,24 @@ class EncounterHost
     [[nodiscard]] bool resolve_buck_rogers_combat(TourHost &tour, const rules::Snapshot &result);
     void finish_buck_rogers_fight(TourHost &tour, std::uint64_t request,
                                   std::uint16_t combat_result, unsigned defeated);
+
+    struct BuckGroundAftermath
+    {
+        std::vector<MemberId> members, left_behind;
+        std::vector<original::TeamMember> crew;
+        std::optional<original::InjuryTreatment> care;
+        RandomState random;
+        std::optional<unsigned> experience_share;
+        std::uint16_t result{};
+        unsigned defeated{};
+        bool fled{};
+    };
+
+    std::optional<BuckGroundAftermath> buck_aftermath_;
+    void present_buck_ground_care(TourHost &tour);
+    bool choose_buck_ground_care(TourHost &tour, std::size_t choice);
+    void end_buck_ground_aftermath(TourHost &tour);
+
     // After the fight on a boarded ship's decks (post-combat mode 2): the
     // repairs, the captured ship's fuel and the ship fight's experience.
     void repair_after_boarding(TourHost &tour, std::uint64_t request);

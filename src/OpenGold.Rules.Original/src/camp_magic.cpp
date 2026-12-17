@@ -16,6 +16,29 @@ namespace opengold::original
 
 using namespace rules;
 
+int roll_wound_cure(int number, GoldBoxGame game, int caster_deity, RandomState &random)
+{
+    if (number == cure_critical_wounds && game == GoldBoxGame::champions_of_krynn)
+    {
+        return 0; // Champions' SpellCureCriticalWounds has an empty body.
+    }
+    const bool serious = number == cure_serious_wounds;
+    const bool critical = number == cure_critical_wounds;
+    const int dice = critical ? 3 : serious ? 2 : 1;
+    int healed = critical ? 3 : serious ? 1 : 0;
+    // Both Pascal games' magic.pas and Dark Queen's spellfx.c roll Mishakal's
+    // d8 before the normal dice. The cleric's god belongs to the caster.
+    if (krynn_game(game) && caster_deity == 4 && number != druid_cure_light_wounds)
+    {
+        healed += roll_die(random, 8);
+    }
+    for (int die = 0; die < dice; ++die)
+    {
+        healed += roll_die(random, 8);
+    }
+    return healed;
+}
+
 // Disease as its cures take it away (temple.pas, cureDiseaseEffects): the
 // helplessness it brings, disease and its losses of Strength and Hit Points,
 // and in Pool of Radiance rot and mummy rot.
@@ -42,9 +65,7 @@ std::vector<int> disease_codes(GoldBoxGame game)
     return codes;
 }
 
-// What a temple's Heal cures besides wounds: in Secret blindness, disease and
-// feeblemind, in Treasures blindness and feeblemind (their temple.pas,
-// CureWounds), elsewhere nothing.
+// The conditions a title's temple Heal removes, distinct from a memorized Heal.
 std::vector<int> heal_cures(GoldBoxGame game)
 {
     if (game == GoldBoxGame::secret_of_the_silver_blades)
@@ -53,8 +74,21 @@ std::vector<int> heal_cures(GoldBoxGame game)
         cured.insert(cured.end(), {blind, feebleminded});
         return cured;
     }
+    if (game == GoldBoxGame::champions_of_krynn)
+    {
+        // CureWounds(4) removes all six entries in gdconsts.diseaseEffects,
+        // and effect 68. Old combat spells can also leave canonical Feeblemind.
+        auto cured = disease_codes(game);
+        cured.insert(cured.end(), {blind, canonical_effect(50, game), canonical_effect(57, game),
+                                   canonical_effect(68, game), feebleminded});
+        return cured;
+    }
+    if (game == GoldBoxGame::death_knights_of_krynn)
+    {
+        return {blind};
+    }
     if (game == GoldBoxGame::treasures_of_the_savage_frontier ||
-        game == GoldBoxGame::death_knights_of_krynn)
+        game == GoldBoxGame::dark_queen_of_krynn || game == GoldBoxGame::unlimited_adventures)
     {
         return {blind, feebleminded};
     }
@@ -65,7 +99,7 @@ std::vector<int> heal_cures(GoldBoxGame game)
 // a day's rest its sheet's.
 std::vector<int> spells_left(const CharacterSheet &sheet, const VitalState &state)
 {
-    if (const auto last = Combatant::decode(state.resources))
+    if (const auto last = Combatant::decode(state.resources,game_of(sheet.identity)))
     {
         return last->spells;
     }
@@ -140,22 +174,6 @@ void waste_away(const CharacterSheet &sheet, VitalState &state, std::vector<Effe
     }
 }
 
-// The member's state with its conditions changed: its last fight's numbers
-// keep the change, or after a rest only its conditions do.
-void change_conditions(const CharacterSheet &sheet, VitalState &state,
-                       const std::function<void(std::vector<Effect> &)> &change)
-{
-    auto carried = carried_state(state.resources, game_of(sheet.identity));
-    if (carried.last_fight)
-    {
-        change(carried.last_fight->effects);
-        state.resources = carried.last_fight->encode();
-        return;
-    }
-    change(carried.conditions);
-    state.resources = rested_state(carried.conditions);
-}
-
 // Takes the conditions of these codes away; true when one was there.
 bool cure(const CharacterSheet &sheet, VitalState &state, std::span<const int> codes)
 {
@@ -204,8 +222,7 @@ int camp_caster_level(const CharacterSheet &caster, const Spell &known)
     {
         return 12;
     }
-    if (game_of(caster.identity) == GoldBoxGame::death_knights_of_krynn ||
-        game_of(caster.identity) == GoldBoxGame::dark_queen_of_krynn)
+    if (krynn_game(game_of(caster.identity)))
     {
         const auto &n = *caster.original;
         const int phase = n.robe_order >= 1 && n.robe_order <= 3
@@ -214,8 +231,11 @@ int camp_caster_level(const CharacterSheet &caster, const Spell &known)
         return game_of(caster.identity) == GoldBoxGame::dark_queen_of_krynn
                    ? dark_queen_caster_level(n.class_levels, known.caster_class, n.robe_order,
                                              phase)
-                   : death_knights_caster_level(n.class_levels, known.caster_class, n.robe_order,
-                                                phase);
+                   : ega_krynn_caster_level(
+                         game_of(caster.identity) == GoldBoxGame::champions_of_krynn
+                             ? active_class_levels(n)
+                             : n.class_levels,
+                         known.caster_class, n.robe_order, phase, game_of(caster.identity));
     }
     const auto levels = active_class_levels(original_numbers(caster));
     if (known.caster_class == SpellClass::druid)
@@ -329,9 +349,13 @@ void lay_camp_effect(const CharacterSheet &caster, int caster_level, const Chara
                    : number == mirror_image               ? roll_die(random_state, 4)
                                                           : level;
     int code = known.effect;
-    if (number == mirror_image && game_of(caster.identity) == GoldBoxGame::dark_queen_of_krynn)
+    if (code == 0)
     {
-        strength = (strength << 5) | level;
+        return;
+    }
+    if (number == mirror_image)
+    {
+        strength = mirror_image_strength(game_of(caster.identity), strength, level);
     }
     // Mind Blank lasts a day (magic.pas, CalcSpellDuration). Protection from
     // Fire gives a ranger the druid's protection, which lasts until it has
@@ -362,7 +386,7 @@ void lay_camp_effect(const CharacterSheet &caster, int caster_level, const Chara
 
 // Dispel Magic on a member in camp (magic.pas, SpellDispelMagic): each
 // condition it carries of a strength below 255 has its level in the
-// strength's low 4 bits, and goes on a d100 within 50%, 5% more for each
+// strength's low 4 or 5 bits, and goes on a d100 within 50%, 5% more for each
 // level the caster has above it or 2% less for each below. OpenGoldBox's own
 // markers (a paladin's gifts used, its numbers from 600 on) are no effects
 // of the original's and stay.
@@ -370,17 +394,12 @@ void dispel_in_camp(int caster_level, const CharacterSheet &target, VitalState &
                     RandomState &random_state)
 {
     const auto game = game_of(target.identity);
+    bool collapsed = false;
     const auto dispellable = [game](const Effect &e)
     {
         constexpr int first_marker = 600;
         return lasting_condition(e, game) && e.strength < 255 && e.code != laid_on_hands &&
                e.code != cured_this_week && e.code < first_marker;
-    };
-    const auto chance = [caster_level](const Effect &e)
-    {
-        const int effect_level = e.strength & 0x0F;
-        return caster_level >= effect_level ? 50 + 5 * (caster_level - effect_level)
-                                            : 50 - 2 * (effect_level - caster_level);
     };
     change_conditions(target, state,
                       [&](std::vector<Effect> &effects)
@@ -388,29 +407,79 @@ void dispel_in_camp(int caster_level, const CharacterSheet &target, VitalState &
                           std::erase_if(effects,
                                         [&](const Effect &e)
                                         {
-                                            return dispellable(e) &&
-                                                   roll_die(random_state, 100) <= chance(e);
+                                            const bool removed =
+                                                dispellable(e) &&
+                                                roll_die(random_state, 100) <=
+                                                    dispel_percent(game, caster_level, e.strength);
+                                            if (removed && game == GoldBoxGame::pool_of_radiance &&
+                                                e.code == pool_animation)
+                                                collapsed = true;
+                                            return removed;
                                         });
                       });
+    if (collapsed)
+    {
+        auto carried = carried_state(state.resources, game);
+        auto target_numbers = carried.last_fight.value_or(character_combatant(target));
+        if (!carried.last_fight)
+            target_numbers.effects = std::move(carried.conditions);
+        end_pool_animation(target_numbers);
+        target_numbers.spells.clear();
+        target_numbers.hit_points = 0;
+        state = {0, true, target_numbers.encode(), {}};
+    }
 }
+
+namespace
+{
+int acting_paladin_level(const CharacterSheet &sheet, const VitalState &state)
+{
+    if (game_of(sheet.identity) == GoldBoxGame::unlimited_adventures &&
+        (state.hit_points <= 0 || state.dead || state.description == stoned_description))
+    {
+        return 0;
+    }
+    return level_in(active_class_levels(original_numbers(sheet)), ClassSlot::paladin);
+}
+} // namespace
 
 // What a paladin may still do: lay on hands today, and cure disease this week.
 bool may_lay_on_hands(const CharacterSheet &sheet, const VitalState &state)
 {
-    return level_in(active_class_levels(original_numbers(sheet)), ClassSlot::paladin) > 0 &&
+    return acting_paladin_level(sheet, state) > 0 &&
            !condition(conditions_of(sheet, state), laid_on_hands);
+}
+
+void renew_ua_cure_allowance(std::vector<Effect> &effects, int paladin_level)
+{
+    std::erase_if(effects,
+                  [](const Effect &effect)
+                  {
+                      return effect.code == ua_cure_allowance;
+                  });
+    effects.push_back({ua_cure_allowance, 0, paladin_level / 5 + 1, false});
 }
 
 int cures_left(const CharacterSheet &sheet, const VitalState &state)
 {
-    const int paladin = level_in(active_class_levels(original_numbers(sheet)), ClassSlot::paladin);
+    const int paladin = acting_paladin_level(sheet, state);
     if (paladin == 0)
     {
         return 0;
     }
     const auto conditions = conditions_of(sheet, state);
     const auto *spent = condition(conditions, cured_this_week);
-    return (paladin - 1) / 5 + 1 - (spent ? spent->strength : 0);
+    int allowance = (paladin - 1) / 5 + 1;
+    if (game_of(sheet.identity) == GoldBoxGame::unlimited_adventures)
+    {
+        // Older saves without the native allowance retain their former capacity
+        // until the weekly timer next refreshes it.
+        if (const auto *stored = condition(conditions, ua_cure_allowance))
+        {
+            allowance = stored->strength;
+        }
+    }
+    return allowance - (spent ? spent->strength : 0);
 }
 
 // What casting a camp spell, or a paladin's gift, spends from the member's

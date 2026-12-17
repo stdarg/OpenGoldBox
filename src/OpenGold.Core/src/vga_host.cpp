@@ -1,6 +1,8 @@
 // The 256-color engine's script commands the session answers where its numbers
-// mean other commands in the other games (docs/games/darkness.md, Scripts).
+// mean other commands in the other games (docs/PROJECT-REFERENCE.md, Scripts).
 #include "opengold/rolf_tour.h"
+#include "opengold/ecl_party_host.h"
+#include "opengold/original_combat.h"
 #include "area_loading.h"
 #include "dark_queen_campaign.h"
 #include "opengold/original_game.h"
@@ -29,7 +31,7 @@ constexpr unsigned footstep_sound = 10, first_sound_effect = 2, last_sound_effec
                    last_played_sound_effect = 12, first_music_sound = 0x80;
 
 // The current character's record, from 401h: the bytes of its fields the
-// scripts read (docs/games/darkness.md, Creatures).
+// scripts read (docs/PROJECT-REFERENCE.md, Creatures).
 constexpr std::uint16_t record_cell = 0x401;
 constexpr std::size_t record_size = 510;
 
@@ -56,13 +58,6 @@ std::optional<Equipment> VgaHost::vga_item(TourHost &tour, unsigned number, std:
     if (number != random_scroll)
     {
         const auto found = tour.town_resources().item_definitions.find(number);
-        if (tour.game() == GoldBoxGame::dark_queen_of_krynn &&
-            found != tour.town_resources().item_definitions.end() &&
-            (found->second.stored.type == 30 || found->second.stored.type == 12 ||
-             found->second.stored.type == 74))
-        {
-            return std::nullopt;
-        }
         return found == tour.town_resources().item_definitions.end() ? std::nullopt
                                                                      : std::optional{found->second};
     }
@@ -161,6 +156,24 @@ void VgaHost::stage_vga_treasure(TourHost &tour, const EclRequest &request)
             loot.items.push_back(std::move(*item));
         }
     }
+    if (tour.plays_original_records() &&
+        (tour.game() == GoldBoxGame::pools_of_darkness ||
+         tour.game() == GoldBoxGame::treasures_of_the_savage_frontier))
+    {
+        // EclTreasure pushes each new item onto the list head. The three
+        // longword money pools carry across calls until COMBAT or CLEAR MONSTERS.
+        std::ranges::reverse(loot.items);
+        auto &treasure = tour.treasure_service();
+        if (treasure.staged())
+        {
+            auto prior = treasure.take_staged();
+            for (std::size_t n = platinum; n < loot.wealth.size(); ++n)
+                loot.wealth[n] += prior.wealth[n];
+            std::ranges::move(prior.items, std::back_inserter(loot.items));
+        }
+        for (std::size_t n = 0; n < loot.items.size(); ++n)
+            loot.items[n].index = n;
+    }
     tour.treasure_service().stage(std::move(loot));
 }
 
@@ -210,8 +223,8 @@ void VgaHost::vga_area_step(TourHost &tour)
 {
     // Native wilderness scripts move between their two views themselves,
     // or refuse impassable terrain, and suppress the ordinary viewport step.
-    if (tour.game() == GoldBoxGame::dark_queen_of_krynn &&
-        tour.script_machine().variable(tour.game_cell(EclAddress{0x6DC9})) == 255)
+    if (krynn_game(tour.game()) &&
+        tour.script_machine().variable(tour.game_cell(EclAddress{0x6DC9})) >= 255)
     {
         return;
     }
@@ -264,7 +277,8 @@ EclHostReply VgaHost::vga_spell(TourHost &tour, unsigned spell, EclAddress place
         }
     }
     reply.writes.push_back({place, found});
-    reply.writes.push_back({member, caster_slot});
+    reply.writes.push_back(
+        {member, static_cast<std::uint16_t>(tour.script_member_index(PartySlot{caster_slot}))});
     return reply;
 }
 
@@ -390,7 +404,9 @@ EclHostReply VgaHost::vga_find_npc(const TourHost &tour, const std::string &name
                                });
         if (member_name == name)
         {
-            found = static_cast<std::uint16_t>(n | (member.vitals.dead ? out_of_play : 0));
+            found = static_cast<std::uint16_t>(
+                tour.script_member_index(PartySlot{static_cast<unsigned>(n)}) |
+                (member.vitals.dead ? out_of_play : 0));
         }
     }
     EclHostReply reply;
@@ -467,7 +483,8 @@ void VgaHost::add_vga_record(const TourHost &tour, PartySlot slot, EclHostReply 
                 }
             }
         }
-        record[field::gender] = member.character.creation_data().gender == "female" ? 1 : 0;
+        record[field::gender] = static_cast<std::uint16_t>(
+            original::gender_from_id(member.character.creation_data().gender));
         record[field::npc] = member.npc_source.empty() ? 0 : 0x80;
         // Every member shows the party's platinum, gems and jewelry: the party
         // owns them all.
@@ -664,8 +681,20 @@ Image VgaHost::treasures_overland_view(const TourHost &tour) const
     return view;
 }
 
-void RolfTourSession::cast_outside_combat(MemberId caster, MemberId patient,
-                                          const std::string &action)
+bool RolfTourSession::read_scroll_outside_combat(MemberId reader, std::uint64_t item,
+                                                 MemberId patient, std::string_view action)
+{
+    return apply_camp_spell(reader, patient, std::string(action), item);
+}
+
+bool RolfTourSession::cast_outside_combat(MemberId caster, MemberId patient,
+                                         const std::string &action)
+{
+    return apply_camp_spell(caster, patient, action, std::nullopt);
+}
+
+bool RolfTourSession::apply_camp_spell(MemberId caster, MemberId patient, const std::string &action,
+                                      std::optional<std::uint64_t> scroll)
 {
     log_player("member " + std::to_string(caster) + " casts " + action);
     if (!campaign_ || campaign_->in_combat())
@@ -676,19 +705,55 @@ void RolfTourSession::cast_outside_combat(MemberId caster, MemberId patient,
     {
         throw std::runtime_error("No one can cast spells in this area");
     }
+    constexpr std::string_view hot = "cast:magic_user:fire_shield:hot";
+    constexpr std::string_view cold = "cast:magic_user:fire_shield:cold";
+    const bool underwater =
+        game() == GoldBoxGame::dark_queen_of_krynn && machine_.variable(EclAddress{0x003C}) != 0;
+    if (!scroll && action == hot && underwater)
+    {
+        const auto actions = campaign_->camp_actions(caster);
+        if (std::ranges::find(actions, hot, &rules::CampAction::id) == actions.end() ||
+            !campaign_->cast_exploration_spell("magic_user:fire_shield", caster))
+        {
+            throw std::runtime_error("That spell cannot be cast now");
+        }
+        return false;
+    }
     const auto selected = selected_character_.index < campaign_->state().slots.size()
                               ? campaign_->state().slots[selected_character_.index]
                               : MemberId{};
     const auto before_hp = selected ? campaign_->member(selected).vitals.hit_points : 0;
-    campaign_->use_camp_action(caster, patient, action);
+    const bool was_animated =
+        selected && game() == GoldBoxGame::pool_of_radiance &&
+        campaign_->member(selected).vitals.description == original::animated_description;
+    if (scroll)
+    {
+        if (!campaign_->read_scroll(caster, *scroll, patient, action, underwater))
+            return false;
+    }
+    else
+    {
+        campaign_->use_camp_action(caster, patient, action);
+    }
     // A journey/camp menu can retain a loaded character record. Keep its HP
     // current after the player's spell, so the next LOAD cannot undo healing.
     if (selected && machine_.pending_request() &&
         campaign_->member(selected).vitals.hit_points != before_hp)
     {
-        const std::array updates{EclMemoryWrite{
-            game_cell(ecl_character_hit_points),
-            static_cast<std::uint16_t>(campaign_->member(selected).vitals.hit_points)}};
+        std::vector<EclMemoryWrite> updates{
+            {game_cell(ecl_character_hit_points),
+             static_cast<std::uint16_t>(campaign_->member(selected).vitals.hit_points)}};
+        if (game() == GoldBoxGame::pool_of_radiance &&
+            was_animated !=
+                (campaign_->member(selected).vitals.description == original::animated_description))
+        {
+            const auto reply = party_character_reply(*campaign_, selected_character_);
+            for (const auto &write : reply.writes)
+                if (write.address == ecl_character_npc || write.address == ecl_character_status ||
+                    write.address == ecl_character_allegiance ||
+                    write.address == EclAddress{0x6C1B})
+                    updates.push_back(write);
+        }
         if (!machine_.refresh_host_variables(machine_.pending_request()->id, updates))
         {
             throw EclError("Cannot refresh the selected character after casting");
@@ -697,12 +762,22 @@ void RolfTourSession::cast_outside_combat(MemberId caster, MemberId patient,
     constexpr EclAddress last_spell{0x4B};
     constexpr std::uint16_t awaiting_spell = 0xFF;
     constexpr std::string_view cast_prefix = "cast:";
+    auto name = std::string_view(action);
+    if (scroll)
+    {
+        const auto start = name.find(cast_prefix);
+        if (start == std::string_view::npos)
+            return true;
+        name.remove_prefix(start);
+    }
     const auto canonical = opengold::original::spell_number(
-        action.starts_with(cast_prefix) ? action.substr(cast_prefix.size()) : action);
+        name == hot || name == cold     ? "magic_user:fire_shield"
+        : name.starts_with(cast_prefix) ? name.substr(cast_prefix.size())
+                                        : name);
     if (game() != GoldBoxGame::treasures_of_the_savage_frontier || !canonical || !can_leave() ||
         machine_.variable(last_spell) != awaiting_spell)
     {
-        return;
+        return true;
     }
     // The script reads the spell by the game's own number.
     for (int number = 1; number <= 0xFF; ++number)
@@ -716,6 +791,7 @@ void RolfTourSession::cast_outside_combat(MemberId caster, MemberId patient,
     pending_movement_.reset();
     begin_event(EventTrigger::step);
     advance(0);
+    return true;
 }
 
 void VgaHost::treasures_program(TourHost &tour, const EclRequest &request, unsigned number)
@@ -822,6 +898,11 @@ std::string VgaHost::next_luck_reading(TourHost &tour)
 
 void VgaHost::repair_party(TourHost &tour)
 {
+    if (tour.campaign()->rule_module().offers_temple_repair())
+    {
+        tour.campaign()->repair_at_temple();
+        return;
+    }
     // Every member's feeblemind, blindness, disease and poison cured, the
     // dead but elves resurrected, the stoned made flesh, every drained level
     // restored, and every Hit Point back.
@@ -857,7 +938,8 @@ bool VgaHost::camp_offers_fix(const TourHost &tour) const
     const bool fixes = tour.game() == GoldBoxGame::treasures_of_the_savage_frontier ||
                        tour.game() == GoldBoxGame::secret_of_the_silver_blades ||
                        tour.game() == GoldBoxGame::curse_of_the_azure_bonds ||
-                       tour.game() == GoldBoxGame::gateway_to_the_savage_frontier;
+                       tour.game() == GoldBoxGame::gateway_to_the_savage_frontier ||
+                       tour.game() == GoldBoxGame::pools_of_darkness || krynn_game(tour.game());
     return fixes && tour.campaign() && tour.can_leave() &&
            (tour.script_machine().variable(tour.game_cell(ecl_rest_interruption_chance)) < always ||
             tour.script_machine().variable(tour.game_cell(ecl_rest_check_interval)) != every_step);
@@ -984,13 +1066,57 @@ std::optional<unsigned> VgaHost::fix_rest(TourHost &tour, unsigned minutes, cons
     return interrupted;
 }
 
+namespace
+{
+bool has_fix_spell_record(const rules::CharacterSheet::Original &numbers)
+{
+    // chargen.pas allocates the block for every class except these three.
+    const auto profession = static_cast<original::Profession>(numbers.profession);
+    return profession != original::Profession::fighter &&
+           profession != original::Profession::thief &&
+           profession != original::Profession::fighter_thief;
+}
+
+bool fix_finds_curse(TourHost &tour, MemberId id)
+{
+    // Fix examines the curse effect on the member. A cursed item alone doesn't count.
+    const auto &member = tour.campaign()->member(id);
+    return tour.campaign()->rule_module().temple_service_helps(
+        member.character.sheet(), member.vitals, rules::TempleService::remove_curse);
+}
+
+void fix_selected_blindness(TourHost &tour, MemberId patient, unsigned count,
+                            VgaHost::FixOutcome &outcome)
+{
+    using rules::TempleService;
+    if (count == 0 ||
+        !tour.campaign()->temple_service_helps(patient, TempleService::cure_blindness))
+        return;
+    // These versions check the patient, then cure the current character, retaining the count.
+    const auto selected = tour.campaign()->state().slots.at(tour.selected_character().index);
+    if (!selected)
+        return;
+    if (tour.campaign()->temple_service_helps(selected, TempleService::cure_blindness))
+        tour.campaign()->temple_service(selected, TempleService::cure_blindness, 0);
+    outcome.words.push_back({"{name} regains sight",
+                             {{"name", tour.campaign()->member(selected).character.sheet().name}}});
+}
+} // namespace
+
 VgaHost::FixOutcome VgaHost::fix_party(TourHost &tour, const Dice &dice)
 {
-    if (tour.game() == GoldBoxGame::secret_of_the_silver_blades)
+    using enum GoldBoxGame;
+    const auto game = tour.game();
+    if ((game == death_knights_of_krynn && tour.script_machine().variable(EclAddress{0x4be5})) ||
+        ((game == pools_of_darkness || game == dark_queen_of_krynn) && magic_barred(tour)))
+    {
+        return {};
+    }
+    if (game == secret_of_the_silver_blades || game == death_knights_of_krynn)
     {
         return secret_fix_party(tour, dice);
     }
-    if (tour.game() == GoldBoxGame::curse_of_the_azure_bonds)
+    if (game == curse_of_the_azure_bonds || game == champions_of_krynn)
     {
         return curse_fix_party(tour, dice);
     }
@@ -998,6 +1124,7 @@ VgaHost::FixOutcome VgaHost::fix_party(TourHost &tour, const Dice &dice)
     {
         return gateway_fix_party(tour, dice);
     }
+    const bool treasures = game == treasures_of_the_savage_frontier;
     using rules::TempleService;
     FixOutcome outcome;
     const auto members = tour.campaign()->state().slots;
@@ -1080,8 +1207,9 @@ VgaHost::FixOutcome VgaHost::fix_party(TourHost &tour, const Dice &dice)
                    (knows(id, "cleric:heal") ? cleric[5] * 50 : 0);
         cures.neutralize_poison += knows(id, "cleric:neutralize_poison") ? slots(cleric[3]) : 0;
         cures.raise_dead += knows(id, "cleric:raise_dead") ? slots(cleric[4]) : 0;
-        cures.remove_curse += (knows(id, "cleric:remove_curse") ? slots(cleric[2]) : 0) +
-                              (knows(id, "magic_user:remove_curse") ? slots(mage[3]) : 0);
+        cures.remove_curse +=
+            (knows(id, "cleric:remove_curse") ? slots(cleric[2]) : 0) +
+            (knows(id, "magic_user:remove_curse") ? slots(mage[treasures ? 3 : 2]) : 0);
         cures.stone_to_flesh += knows(id, "magic_user:stone_to_flesh") ? slots(mage[5]) : 0;
         cures.cure_blindness += knows(id, "cleric:cure_blindness") ? slots(cleric[2]) : 0;
         cures.resurrection += knows(id, "cleric:resurrection") ? slots(cleric[5]) : 0;
@@ -1146,24 +1274,36 @@ VgaHost::FixOutcome VgaHost::fix_party(TourHost &tour, const Dice &dice)
             const bool feebleminded = cures.heal > 0 && tour.campaign()->temple_service_helps(
                                                             id, TempleService::cure_feeblemind);
             cure(cures.heal, TempleService::cure_feeblemind, "{name} is healed");
-            cure(cures.stone_to_flesh, TempleService::stone_to_flesh,
-                 "{name} is changed back to flesh");
-            cure(cures.neutralize_poison, TempleService::neutralize_poison, "{name} is detoxified");
-            if (cures.resurrection > 0)
+            if (!tour.campaign()->stone_to_flesh_blocked(id))
             {
+                cure(cures.stone_to_flesh, TempleService::stone_to_flesh,
+                     "{name} is changed back to flesh");
+            }
+            cure(cures.neutralize_poison, TempleService::neutralize_poison, "{name} is detoxified");
+            const auto race = static_cast<original::Race>(
+                tour.campaign()->member(id).character.sheet().original->race);
+            const bool can_raise = treasures || (race != original::Race::elf &&
+                                                 race != original::Race::silvanesti_elf &&
+                                                 race != original::Race::qualinesti_elf);
+            if (can_raise && cures.resurrection > 0)
+            {
+                if (!treasures && tour.campaign()->member(id).vitals.dead)
+                    cures.raise_dead = 0;
                 cure(cures.resurrection, TempleService::resurrection,
                      "{name} has been resurrected");
             }
-            else
+            else if (can_raise)
             {
                 cure(cures.raise_dead, TempleService::raise_dead,
                      "{name} has been raised from the dead");
             }
-            cure(cures.remove_curse, TempleService::remove_curse, "{name} is relieved of a curse");
-            if (!feebleminded)
-            {
+            if (treasures || fix_finds_curse(tour, id))
+                cure(cures.remove_curse, TempleService::remove_curse,
+                     "{name} is relieved of a curse");
+            if (!feebleminded && !treasures)
+                fix_selected_blindness(tour, id, cures.cure_blindness, outcome);
+            else if (!feebleminded)
                 cure(cures.cure_blindness, TempleService::cure_blindness, "{name} regains sight");
-            }
         }
     };
     outcome.interrupted_after = fix_rest(tour, longest, dice);
@@ -1199,10 +1339,17 @@ VgaHost::FixOutcome VgaHost::fix_party(TourHost &tour, const Dice &dice)
     cure_party();
     for (const auto id : members)
     {
-        if (id)
-        {
-            healing -= tour.campaign()->restore_hit_points(id, healing);
-        }
+        if (!id || tour.campaign()->temple_service_helps(id, TempleService::stone_to_flesh))
+            continue;
+        // Dark Queen's fx_heal with show=0 refuses native rot recovery (D7h).
+        if (game == dark_queen_of_krynn &&
+            tour.campaign()
+                ->rule_module()
+                .script_has_effect(tour.campaign()->profile(id), tour.campaign()->member(id).vitals,
+                                   0xd7)
+                .value_or(false))
+            continue;
+        healing -= tour.campaign()->restore_hit_points(id, healing);
     }
     // A second rest for the cures the first left undone, as many of each as
     // are needed and the slots allow.
@@ -1214,16 +1361,27 @@ VgaHost::FixOutcome VgaHost::fix_party(TourHost &tour, const Dice &dice)
         {
             continue;
         }
-        drained += levels_drained(id);
+        // Dark Queen advances the local pointers for these two needs in fix_needs;
+        // neither pointed-to count increases.
+        if (game != dark_queen_of_krynn)
+            drained += levels_drained(id);
         feebleminded +=
             tour.campaign()->temple_service_helps(id, TempleService::cure_feeblemind) ? 1 : 0;
-        dead_members +=
-            tour.campaign()->temple_service_helps(id, TempleService::raise_dead) ? 1 : 0;
-        stoned += tour.campaign()->temple_service_helps(id, TempleService::stone_to_flesh) ? 1 : 0;
+        if (game != dark_queen_of_krynn &&
+            tour.campaign()->temple_service_helps(id, TempleService::raise_dead) &&
+            (treasures || tour.campaign()->member(id).character.sheet().race != "elf"))
+            ++dead_members;
+        stoned += tour.campaign()->temple_service_helps(id, TempleService::stone_to_flesh) &&
+                          !tour.campaign()->stone_to_flesh_blocked(id)
+                      ? 1
+                      : 0;
         poisoned +=
             tour.campaign()->temple_service_helps(id, TempleService::neutralize_poison) ? 1 : 0;
-        blind += tour.campaign()->temple_service_helps(id, TempleService::cure_blindness) ? 1 : 0;
-        cursed += tour.campaign()->temple_service_helps(id, TempleService::remove_curse) ? 1 : 0;
+        if (treasures || !tour.campaign()->temple_service_helps(id, TempleService::cure_feeblemind))
+            blind +=
+                tour.campaign()->temple_service_helps(id, TempleService::cure_blindness) ? 1 : 0;
+        cursed += treasures ? tour.campaign()->temple_service_helps(id, TempleService::remove_curse)
+                            : fix_finds_curse(tour, id);
     }
     for (const auto id : members)
     {
@@ -1244,6 +1402,8 @@ VgaHost::FixOutcome VgaHost::fix_party(TourHost &tour, const Dice &dice)
     const unsigned raising = cures.resurrection > 0
                                      ? std::min(cures.resurrection, dead_members) * 105
                                      : std::min(cures.raise_dead, dead_members) * 75;
+    if (!treasures && cures.resurrection == 0)
+        cures.raise_dead = 0; // ComputeCureTime / cure_clock clears the count after timing it.
     const unsigned curing =
         raising + std::min(cures.restoration, drained) * 105 +
         std::min(cures.heal, feebleminded) * 90 + std::min(cures.stone_to_flesh, stoned) * 90 +
@@ -1259,6 +1419,7 @@ VgaHost::FixOutcome VgaHost::fix_party(TourHost &tour, const Dice &dice)
 
 VgaHost::FixOutcome VgaHost::curse_fix_party(TourHost &tour, const Dice &dice)
 {
+    const bool champions = tour.game() == GoldBoxGame::champions_of_krynn;
     using rules::TempleService;
     FixOutcome outcome;
     const auto members = tour.campaign()->state().slots;
@@ -1267,7 +1428,8 @@ VgaHost::FixOutcome VgaHost::curse_fix_party(TourHost &tour, const Dice &dice)
     int missing = 0;
     for (const auto id : members)
     {
-        if (id && !tour.campaign()->temple_service_helps(id, TempleService::stone_to_flesh))
+        if (id && (champions ||
+                   !tour.campaign()->temple_service_helps(id, TempleService::stone_to_flesh)))
         {
             missing += tour.campaign()->hit_point_maximum(id) -
                        std::max(tour.campaign()->member(id).vitals.hit_points, 0);
@@ -1335,20 +1497,27 @@ VgaHost::FixOutcome VgaHost::curse_fix_party(TourHost &tour, const Dice &dice)
     // slot of them; the longest member's. A party missing fewer Hit Points
     // than the members' minutes rests as many times less. The original
     // counts a member who cannot cast with the one before it, and never
-    // clears those minutes (docs/ORIGINAL-RULES.md, Bugs).
+    // clears those minutes (docs/CAMPAIGN-GUIDE.md, Bugs).
     unsigned light = 0, serious = 0, critical = 0, longest = 0, minutes = 0;
+    unsigned first = 0, fourth = 0, fifth = 0;
     for (const auto id : members)
     {
-        if (!standing(id))
-        {
+        if (!id)
             continue;
+        if (standing(id))
+        {
+            const auto &cleric =
+                tour.campaign()->member(id).character.sheet().original->cleric_slots;
+            first = slots(cleric[0]);
+            fourth = slots(cleric[3]);
+            fifth = slots(cleric[4]);
+            light += first;
+            serious += fourth;
+            critical += fifth;
         }
-        const auto &cleric = tour.campaign()->member(id).character.sheet().original->cleric_slots;
-        const unsigned first = slots(cleric[0]), fourth = slots(cleric[3]),
-                       fifth = slots(cleric[4]);
-        light += first;
-        serious += fourth;
-        critical += fifth;
+        else if (!champions)
+            continue;
+        // Champions leaves the previous caster's times in place for a down member.
         unsigned base = 0;
         if (first > 0)
         {
@@ -1603,6 +1772,7 @@ VgaHost::FixOutcome VgaHost::gateway_fix_party(TourHost &tour, const Dice &dice)
 
 VgaHost::FixOutcome VgaHost::secret_fix_party(TourHost &tour, const Dice &dice)
 {
+    const bool death_knights = tour.game() == GoldBoxGame::death_knights_of_krynn;
     using rules::TempleService;
     FixOutcome outcome;
     const auto members = tour.campaign()->state().slots;
@@ -1664,6 +1834,43 @@ VgaHost::FixOutcome VgaHost::secret_fix_party(TourHost &tour, const Dice &dice)
         }
         for (const auto &spell : tour.campaign()->memorized_spells(id))
         {
+            if (death_knights)
+            {
+                // CampFixMenu reads the spell byte directly. In particular byte 66
+                // counts as Stone to Flesh here, whatever the spell table names it.
+                const auto number = original::spell_number(spell, tour.game());
+                switch (number ? original::native_spell(*number, tour.game()) : 0)
+                {
+                case 3:
+                case 58:
+                    healing += roll(2, 1);
+                    break;
+                case 71:
+                    healing += roll(3, 3);
+                    break;
+                case 53:
+                    healing += roll(4, 5);
+                    ++cures.heal;
+                    break;
+                case 67:
+                    ++cures.neutralize_poison;
+                    break;
+                case 75:
+                    ++cures.raise_dead;
+                    break;
+                case 43:
+                case 89:
+                    ++cures.remove_curse;
+                    break;
+                case 66:
+                    ++cures.stone_to_flesh;
+                    break;
+                case 37:
+                    ++cures.cure_blindness;
+                    break;
+                }
+                continue;
+            }
             if (spell == "cleric:cure_light_wounds" || spell == "druid:cure_light_wounds")
             {
                 healing += roll(1, 0);
@@ -1699,22 +1906,28 @@ VgaHost::FixOutcome VgaHost::secret_fix_party(TourHost &tour, const Dice &dice)
     // party missing fewer Hit Points than the members' minutes rests as
     // many times less.
     unsigned light = 0, serious = 0, critical = 0, heals = 0, longest = 0, minutes = 0;
+    unsigned first = 0, druid = 0, fourth = 0, fifth = 0, sixth = 0;
     for (const auto id : members)
     {
-        if (!standing(id) ||
-            tour.campaign()->member(id).character.sheet().scores[rules::Ability::wisdom] <= 3)
-        {
+        if (!id)
             continue;
+        const auto &sheet = tour.campaign()->member(id).character.sheet();
+        if (standing(id) && sheet.scores[rules::Ability::wisdom] > 3 &&
+            (!death_knights || has_fix_spell_record(*sheet.original)))
+        {
+            const auto &cleric = sheet.original->cleric_slots;
+            first = slots(cleric[0]);
+            druid = slots(sheet.original->druid_slots[1]);
+            fourth = slots(cleric[3]);
+            fifth = slots(cleric[4]);
+            sixth = slots(cleric[5]);
+            light += first + druid;
+            serious += fourth;
+            critical += fifth;
+            heals += sixth;
         }
-        const auto &numbers = *tour.campaign()->member(id).character.sheet().original;
-        const auto &cleric = numbers.cleric_slots;
-        const unsigned first = slots(cleric[0]), druid = slots(numbers.druid_slots[1]),
-                       fourth = slots(cleric[3]), fifth = slots(cleric[4]),
-                       sixth = slots(cleric[5]);
-        light += first + druid;
-        serious += fourth;
-        critical += fifth;
-        heals += sixth;
+        else if (!death_knights)
+            continue;
         unsigned base = 0;
         if (first > 0)
         {
@@ -1778,18 +1991,26 @@ VgaHost::FixOutcome VgaHost::secret_fix_party(TourHost &tour, const Dice &dice)
             };
             const bool healed =
                 cure(cures.heal, TempleService::cure_feeblemind, "{name} is healed");
-            if (healed && tour.campaign()->temple_service_helps(id, TempleService::cure_disease))
+            if (!death_knights && healed &&
+                tour.campaign()->temple_service_helps(id, TempleService::cure_disease))
             {
                 tour.campaign()->temple_service(id, TempleService::cure_disease, 0);
             }
             cure(cures.stone_to_flesh, TempleService::stone_to_flesh,
                  "{name} is changed back to flesh");
             cure(cures.neutralize_poison, TempleService::neutralize_poison, "{name} is detoxified");
-            cure(cures.raise_dead, TempleService::raise_dead,
-                 "{name} has been raised from the dead");
-            cure(cures.remove_curse, TempleService::remove_curse, "{name} is relieved of a curse");
-            if (!healed && !cure(cures.cure_disease, TempleService::cure_disease,
-                                 "{name} is cured of disease"))
+            const auto &race = tour.campaign()->member(id).character.sheet().race;
+            if (!death_knights ||
+                (race != "silvanesti_elf" && race != "qualinesti_elf" && race != "krynn_half_elf"))
+                cure(cures.raise_dead, TempleService::raise_dead,
+                     "{name} has been raised from the dead");
+            if (!death_knights || fix_finds_curse(tour, id))
+                cure(cures.remove_curse, TempleService::remove_curse,
+                     "{name} is relieved of a curse");
+            if (!healed && death_knights)
+                fix_selected_blindness(tour, id, cures.cure_blindness, outcome);
+            else if (!healed && !cure(cures.cure_disease, TempleService::cure_disease,
+                                      "{name} is cured of disease"))
             {
                 cure(cures.cure_blindness, TempleService::cure_blindness, "{name} regains sight");
             }
@@ -1843,7 +2064,9 @@ VgaHost::FixOutcome VgaHost::secret_fix_party(TourHost &tour, const Dice &dice)
         dead_members +=
             tour.campaign()->temple_service_helps(id, TempleService::raise_dead) ? 1 : 0;
         stoned += tour.campaign()->temple_service_helps(id, TempleService::stone_to_flesh) ? 1 : 0;
-        cursed += tour.campaign()->temple_service_helps(id, TempleService::remove_curse) ? 1 : 0;
+        cursed += death_knights
+                      ? fix_finds_curse(tour, id)
+                      : tour.campaign()->temple_service_helps(id, TempleService::remove_curse);
         poisoned +=
             tour.campaign()->temple_service_helps(id, TempleService::neutralize_poison) ? 1 : 0;
         if (tour.campaign()->temple_service_helps(id, TempleService::cure_feeblemind))
@@ -1871,7 +2094,8 @@ VgaHost::FixOutcome VgaHost::secret_fix_party(TourHost &tour, const Dice &dice)
         cures.neutralize_poison += slots(numbers.cleric_slots[3]);
         cures.remove_curse += slots(numbers.magic_user_slots[3]) + slots(numbers.cleric_slots[2]);
         cures.cure_blindness += slots(numbers.cleric_slots[2]);
-        cures.cure_disease += slots(numbers.cleric_slots[2]);
+        if (!death_knights)
+            cures.cure_disease += slots(numbers.cleric_slots[2]);
     }
     const unsigned curing =
         std::min(cures.heal, feebleminded) * 90 + std::min(cures.stone_to_flesh, stoned) * 90 +
@@ -2146,10 +2370,11 @@ std::string VgaHost::romance_text(TourHost &tour, unsigned entry)
     };
     const auto pronoun = [&](MemberId id)
     {
-        return in_party(id) &&
-                       tour.campaign()->member(id).character.creation_data().gender == "female"
-                   ? std::string("HER")
-                   : std::string("HIS");
+        const auto gender =
+            in_party(id) ? original::gender_from_id(
+                               tour.campaign()->member(id).character.creation_data().gender)
+                         : original::Gender::male;
+        return std::string(original::possessive_pronoun(gender));
     };
     // A third member: the first standing one neither of the pair nor named
     // last time; else the one named last, if it stands; else the leader

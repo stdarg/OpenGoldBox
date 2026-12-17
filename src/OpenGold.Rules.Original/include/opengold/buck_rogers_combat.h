@@ -14,7 +14,7 @@
 #include <vector>
 
 // Ground combat in the two Buck Rogers games, Countdown to Doomsday and Matrix
-// Cubed, under their original rules (docs/games/countdown.md, "Ground
+// Cubed, under their original rules (docs/PROJECT-REFERENCE.md, "Ground
 // combat"). The combat session keeps its grid, turns and computer play; these
 // are the game-keyed rules it asks: the numbers a creature fights with, the
 // ascending attack roll, range and cover, what stops a hit, backstabs and
@@ -63,8 +63,9 @@ inline constexpr std::uint8_t weapon = 0, armor = 1, jetpack = 2, goggles = 3, b
 // dazzle grenades and Battle Armor with fields (C_Item, charhlp.pas).
 namespace ground_item
 {
-inline constexpr std::uint8_t sonic_stunner = 15, stun_grenade = 35, dazzle_grenade = 36,
-                              battle_armor_with_fields = 24;
+inline constexpr std::uint8_t sonic_stunner = 15, plasma = 17, rocket_launcher = 18,
+                              battle_armor_with_fields = 24, explosive = 33, gas = 34,
+                              stun_grenade = 35, dazzle_grenade = 36, chaff = 37, mist = 38;
 } // namespace ground_item
 
 // The statuses of the new commands (dodging to using a jetpack) leave a
@@ -93,6 +94,7 @@ struct GroundEffect
     int code{};
     int minutes{};
     int strength{};
+    std::uint8_t on_remove{};
     bool operator==(const GroundEffect &) const = default;
 };
 
@@ -109,7 +111,10 @@ bool give_ground_effect(std::vector<GroundEffect> &effects, GroundEffect given, 
 void remove_incapacitating(std::vector<GroundEffect> &effects);
 // A round passes: effects with minutes left lose one, and those that run out
 // go (gametime.pas TimeOutEffects).
-void age_ground_effects(std::vector<GroundEffect> &effects);
+void age_ground_effects(std::vector<GroundEffect> &effects, int minutes = 1);
+// Decode the DOS nine-byte linked-list records. The last four bytes are discarded pointers.
+[[nodiscard]] std::optional<std::vector<GroundEffect>>
+decode_ground_effects(std::span<const std::uint8_t> bytes);
 
 // A creature as a fight takes it in and gives it back: its record, its items
 // and ITEMS' rows by type, of which a fight needs those its items name. As
@@ -125,11 +130,14 @@ struct GroundRecord
     // the .hid file), where SWAP ITEM LISTS puts the gear a script takes
     // away; a fight never reads it.
     std::vector<buck_rogers::Item> alternate_items{};
+    std::vector<GroundEffect> effects{};
 };
+
+[[nodiscard]] TeamMember ground_team_member(const GroundRecord &record);
 
 // The tag of the record encode_ground_record writes, which a party member
 // keeps in its vital state (CampaignParty::keep_game_record).
-inline constexpr std::string_view ground_record_format = "OGBUCKROGERS 2";
+inline constexpr std::string_view ground_record_format = "OGBUCKROGERS 3";
 [[nodiscard]] std::string encode_ground_record(const GroundRecord &record);
 [[nodiscard]] std::optional<GroundRecord> decode_ground_record(std::string_view text);
 
@@ -154,6 +162,10 @@ readied_weapon(std::span<const buck_rogers::Item> items,
 // launcher readied.
 [[nodiscard]] int readied_weapon_range(std::span<const buck_rogers::Item> items,
                                        std::span<const buck_rogers::ItemType> types);
+// Range while evaluating a particular weapon with the actor's current launcher.
+[[nodiscard]] int ground_weapon_range(const buck_rogers::ItemType &type,
+                                      std::span<const buck_rogers::Item> items,
+                                      std::span<const buck_rogers::ItemType> types);
 // The projectile an item fires, 5 to 12 (its special bytes; cbtacts.pas
 // MakeAttack), or 0: the grenades, the plasma thrower and the rocket
 // launcher.
@@ -189,6 +201,7 @@ struct GroundNumbers
                                            std::span<const buck_rogers::Item> items,
                                            std::span<const buck_rogers::ItemType> types,
                                            bool side_tactics);
+void apply_ground_numbers(buck_rogers::Creature &creature, const GroundNumbers &numbers) noexcept;
 // The armor class dodging adds (RecalcStats): 2 below level 4, half the
 // level from there.
 [[nodiscard]] int dodge_armor_bonus(int level) noexcept;
@@ -199,7 +212,7 @@ struct GroundNumbers
 [[nodiscard]] bool ground_attack_hits(int natural, int attack_bonus, int modifier,
                                       int target) noexcept;
 // What the difficulty adds to the party's side's rolls, Novice +2 to Admiral
-// -3 (AttackRoll; docs/BUCK-ROGERS.md, Difficulty).
+// -3 (AttackRoll; docs/PROJECT-REFERENCE.md, Difficulty).
 enum class BuckRogersDifficulty : unsigned
 {
     novice,
@@ -252,7 +265,7 @@ struct AttackSetting
 // drawn more than one attack, struck along its own facing or one direction
 // to either side. The original's test missed one of the eight such pairs
 // (facing north, struck heading north-west); here every pair counts
-// (docs/games/countdown.md, Bugs).
+// (docs/PROJECT-REFERENCE.md, Bugs).
 [[nodiscard]] bool rear_attack(int defender_facing, int attack_direction, int attacks_drawn,
                                bool one_square) noexcept;
 // A backstab's place (cbtacts.pas IsBackstab): a weapon of range below 2,
@@ -288,6 +301,9 @@ struct HitDefense
 // A Sonic Stunner's hit stuns for 1d4 + 4 rounds unless a save 0 is made
 // (cbtacts.pas RollAttacks); it does no damage.
 [[nodiscard]] int stun_rounds(RandomState &random);
+
+// EffSpitAcid rolls 2d8 once on a 30 percent hit and no damage dice on a miss.
+[[nodiscard]] int acid_spit_damage(RandomState &random) noexcept;
 
 // The saving throws a fight rolls, by category (the record's saves).
 namespace ground_save
@@ -348,11 +364,9 @@ struct ProjectileKind
 
 // A blast's damage and the minutes its effect lasts (cbtacts.pas
 // CombatLaunchProjectile): the weapon's dice, bonus and plus rolled once for
-// every creature it reaches; the dazzle grenade blinds for 1d6 + 1; the stun
-// grenade's dice are the minutes of its stun and it does no damage; any
-// other effect lasts 255 minutes. The gas grenade's dice are 0d0, so the
-// original left its victims helpless for good; here its gas lasts 1d6 + 1
-// rounds, as the cloud's does (docs/games/countdown.md, Bugs).
+// every creature it reaches. Dazzle blinds for 1d6 + 1. Direct gas and stun
+// convert the damage roll to an effect timer. A stock gas grenade rolls 0d0,
+// giving an untimed effect. Entering a gas cloud rolls its own 1d6 + 1.
 struct Blast
 {
     int damage{}, minutes{255};
@@ -525,7 +539,7 @@ struct MenuSituation
 // two squares from the last in every direction (cbtacts.pas
 // CombatUseJetpack), and lands on the last of them it may stand on, or stays
 // where it was. The original's rows ran from one above to three below, so
-// the lurch drifted south; here it runs two either way (docs/games/countdown.md,
+// the lurch drifted south; here it runs two either way (docs/PROJECT-REFERENCE.md,
 // Bugs).
 [[nodiscard]] rules::Cell lurch_step(rules::Cell from, RandomState &random) noexcept;
 inline constexpr int lurch_steps = 11;

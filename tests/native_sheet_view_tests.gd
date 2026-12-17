@@ -67,7 +67,7 @@ func reach_party() -> void:
 
 func name_of(text: String) -> String:
 	for name in IMPORT_ROWS:
-		if text.contains(name + "\nLevel "): return name
+		if text.contains(name + "\nLevel ") or text.begins_with(name + "\n"): return name
 	require(false, "An actual imported winner heads its sheet: " + text)
 	return ""
 
@@ -78,11 +78,12 @@ func inspect_sheet(text: String, sheets: Dictionary) -> void:
 	var expected: String = IMPORT_ROWS[name]
 	if promoted and name in ["knight 2", "knight 3"]:
 		expected = "Knight order: Sword"
+	# Death Knights' own sheet names the order, robe and deity too
+	# (viewchar.pas), from the same stored record (issue 862).
 	for label in ["Knight order:", "Robe order:", "Deity:"]:
-		require(text.contains(label) == (not non_native and expected.begins_with(label)),
-			name + " shows only its relevant stored Native identity: expected " + expected + "\n" + text)
-	if not non_native:
-		require(text.contains(expected), name + " shows its current stored identity: " + expected + "\n" + text)
+		require(text.contains(label) == expected.begins_with(label),
+			name + " shows only its relevant stored identity: expected " + expected + "\n" + text)
+	require(text.contains(expected), name + " shows its current stored identity: " + expected + "\n" + text)
 	sheets[name] = text
 
 func inspect_import(sheets: Dictionary) -> void:
@@ -107,7 +108,7 @@ func inspect_import(sheets: Dictionary) -> void:
 		await press(dialog.get_node("Margin/Rows/Buttons/Add"))
 		var roster: ItemList = screen.get_node("PartyPanel/Roster")
 		await pick(roster, roster.item_count - 1)
-		inspect_sheet(screen.get_node("PartyPanel/Sheet").get_parsed_text(), sheets)
+		inspect_sheet(party_sheet(screen), sheets)
 
 func inspect_loaded(sheets: Dictionary) -> void:
 	await settle()
@@ -125,14 +126,22 @@ func inspect_loaded(sheets: Dictionary) -> void:
 			await settle()
 			var sheet: Window = current_scene.get_node("TownSheet")
 			require(sheet.visible, "The ordinary exploration member sheet opens")
-			inspect_sheet(sheet.get_node("Text").get_parsed_text(), sheets)
+			# A D&D member's is the character sheet of issue 862; its name heads it.
+			var page: Control = sheet.get_node("Sheet")
+			inspect_sheet(page.sheet_text() if page.visible else sheet.get_node("Text").get_parsed_text(), sheets)
 			await press(sheet.get_node("Close"))
 	else:
 		var roster: ItemList = current_scene.get_node("PartyPanel/Roster")
 		require(roster.is_visible_in_tree() and roster.item_count >= 6, "The loaded source shows its ordinary party roster")
 		for row in range(6):
 			await pick(roster, row)
-			inspect_sheet(current_scene.get_node("PartyPanel/Sheet").get_parsed_text(), sheets)
+			inspect_sheet(party_sheet(current_scene), sheets)
+
+# The party screen's sheet: the character sheet of issue 862 for a D&D member
+# under the original rules, the text sheet otherwise.
+func party_sheet(screen: Node) -> String:
+	var page: Control = screen.get_node("PartyPanel/CharacterSheet")
+	return page.sheet_text() if page.visible else screen.get_node("PartyPanel/Sheet").get_parsed_text()
 
 func run_checks() -> void:
 	if StartupView.game_folder("DKK").is_empty() or (not non_native and StartupView.game_folder("DQK").is_empty()):

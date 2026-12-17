@@ -81,6 +81,22 @@ std::optional<NativeDrain> decode_native_drain(std::string_view data)
     return loss;
 }
 
+std::optional<int> decode_temple_hp(std::string_view data)
+{
+    if (!data.starts_with(temple_hp_word))
+    {
+        return std::nullopt;
+    }
+    data.remove_prefix(temple_hp_word.size());
+    int maximum{};
+    const auto [end, error] = std::from_chars(data.data(), data.data() + data.size(), maximum);
+    if (error != std::errc{} || end != data.data() + data.size() || maximum < 1)
+    {
+        throw std::invalid_argument("Unreadable temple hit point maximum");
+    }
+    return maximum;
+}
+
 std::string encode_raised(rules::Revival by)
 {
     return std::string(raised_word) + (by == rules::Revival::temple ? " temple" : " spell");

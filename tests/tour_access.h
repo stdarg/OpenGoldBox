@@ -23,6 +23,50 @@ struct TourAccess
         town.machine_.bind_variable(address, value);
     }
 
+    // Synthetic combat scripts start after Dark Queen's opening LOAD FILES.
+    static void dark_queen_combat_set(por::RolfTourSession &town, unsigned set)
+    {
+        town.dark_queen_combat_set_ = set;
+    }
+
+    static void battle_award(por::RolfTourSession &town, unsigned total, const std::string &reward,
+                             const rules::Snapshot &result)
+    {
+        town.encounters_.award_experience(town, total, reward, &result);
+    }
+
+    static unsigned loot_experience(por::RolfTourSession &town, const por::PendingLoot &loot,
+                                    const por::PendingLoot *additional = nullptr)
+    {
+        return town.encounters_.treasure_experience(town, loot, additional);
+    }
+
+    // Run the Buck LOAD MONSTER handler with a known installed combat icon.
+    static std::vector<rules::Participant>
+    load_buck_monsters(por::RolfTourSession &town, std::uint16_t creature, unsigned count)
+    {
+        const auto current = town.current_script_;
+        const auto bank = std::ranges::find_if(town.town_->script_banks,
+                                               [](const auto &entry)
+                                               {
+                                                   return entry.second == 1;
+                                               });
+        if (bank == town.town_->script_banks.end())
+        {
+            throw std::logic_error("Missing Buck Rogers script disk one");
+        }
+        town.current_script_ = bank->first;
+        const auto icon = town.town_->buck_rogers_icons.at(1).at(2); // first DAX directory ID
+        por::EclRequest request;
+        request.instruction = por::EclInstruction{
+            0, 0, 0x0b, {{0, creature}, {0, static_cast<std::uint16_t>(count)}, {0, icon}}};
+        town.encounters_.forget_staged();
+        town.encounters_.stage_buck_rogers_creatures(town, request);
+        town.current_script_ = current;
+        return town.encounters_.staged_enemies_.empty() ? town.encounters_.staged_allies_
+                                                        : town.encounters_.staged_enemies_;
+    }
+
     // Takes the running event as the one that freed Secret's soul (cell 4CD9
     // set to 1 by script 99's SAVE, which a test cannot reach): the cell is
     // set while the party is idle, and this forgets it was set before.
@@ -45,6 +89,27 @@ struct TourAccess
         town.vga_.vga_play_sound(town, sound);
     }
 
+    static void offer_shop_stock(por::RolfTourSession &town, std::vector<por::Equipment> stock)
+    {
+        town.shop_service_.shop_stock() = std::move(stock);
+        town.shop_service_.enter_shop(town, 0, {});
+    }
+
+    static por::PendingLoot encounter_loot(const por::RolfTourSession &town, unsigned area,
+                                           unsigned record, bool destroyed)
+    {
+        return town.encounter_loot(area, {record}, "disintegrate:loot", true,
+                                   {{record, {}, destroyed}});
+    }
+
+    // Present a known item through the normal treasure-pile transaction.
+    static void offer_loot(por::RolfTourSession &town, por::PendingLoot loot)
+    {
+        town.treasure_service_.add_loot(std::move(loot));
+        town.treasure_service_.pile_loot(town);
+        town.treasure_service_.open_treasure(town, 1, {}, {});
+    }
+
     // A copy of the script machine, to try dice on without touching the session.
     static por::EclMachine machine(const por::RolfTourSession &town)
     {
@@ -55,6 +120,27 @@ struct TourAccess
     static por::EclHostReply character_reply(const por::RolfTourSession &town, PartySlot slot)
     {
         return town.character_reply(slot);
+    }
+
+    // The member the script takes as selected, and choosing it.
+    static PartySlot selected_character(const por::RolfTourSession &town)
+    {
+        return town.selected_character();
+    }
+
+    static void select_character(por::RolfTourSession &town, PartySlot slot)
+    {
+        town.select_character(slot);
+    }
+
+    // Reloads the selected character's record from the party, as each event's
+    // start does, for a test that changes the party between run_from calls.
+    static void reload_selected_record(por::RolfTourSession &town)
+    {
+        for (const auto &write : town.character_reply(town.selected_character_).writes)
+        {
+            town.machine_.bind_variable(write.address, write.value);
+        }
     }
 
     // Isolated protocol checks only: executes an actual instruction of the
@@ -214,6 +300,14 @@ struct TourAccess
         return town.town_->programs;
     }
 
+    // Start an isolated service script indoors using the installed 3D district
+    // and the same area-kind value its native LOAD FILES entry publishes.
+    static void enter_indoor_map(por::RolfTourSession &town, unsigned map)
+    {
+        town.change_area(map);
+        town.machine_.bind_variable(town.game_cell(por::ecl_in_3d_area), 1);
+    }
+
     // The maps of the session's areas, by the script that loads each first.
     static std::map<unsigned, unsigned> area_scripts(const por::RolfTourSession &town)
     {
@@ -267,6 +361,19 @@ struct TourAccess
         if (!town.machine_.start_at_for_inspection(address))
         {
             throw std::runtime_error("The script has no instruction there");
+        }
+        town.event_stage_ = por::EventStage::search;
+        town.snapshot_.phase = por::TourPhase::running;
+        ++town.snapshot_.revision;
+        town.advance(0);
+    }
+
+    // Run a second event on the same map without EclInit clearing its visit flags.
+    static void revisit_instruction(por::RolfTourSession &town, std::uint32_t address)
+    {
+        if (!town.can_leave() || !town.machine_.start_at_for_inspection(address))
+        {
+            throw std::runtime_error("Cannot revisit the installed event");
         }
         town.event_stage_ = por::EventStage::search;
         town.snapshot_.phase = por::TourPhase::running;

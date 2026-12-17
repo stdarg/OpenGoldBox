@@ -452,7 +452,8 @@ void CharacterCreationView::advancement_check()
             throw std::runtime_error(
                 "Fighter must retain separate creation and advancement grants");
         }
-        const auto text = presentation::sheet_text(application_settings(*this), fighter);
+        const auto text = presentation::sheet_text(application_settings(*this),
+                                                     campaign_->rule_module(), fighter);
         if (!text.contains(i18n::text("Savage Attacker")) || !text.contains(i18n::text("Defense")))
         {
             throw std::runtime_error("Sheet must display both acquired feats");
@@ -532,7 +533,7 @@ void CharacterCreationView::advancement_check()
         {
             throw std::runtime_error("Confirmed Archery lacks its entitlement grant");
         }
-        if (!presentation::sheet_text(application_settings(*this),
+        if (!presentation::sheet_text(application_settings(*this), campaign_->rule_module(),
                                       campaign_->member(archer).character)
                  .contains(i18n::text("Archery")))
         {

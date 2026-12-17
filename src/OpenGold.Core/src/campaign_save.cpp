@@ -1,5 +1,7 @@
 #include "opengold/campaign_save.h"
+#include "opengold/buck_rogers_combat.h"
 #include "opengold/diagnostic_log.h"
+#include "opengold/original_combat.h"
 #include "opengold/path_text.h"
 #include "opengold/save_file.h"
 #include "opengold/ua_design.h"
@@ -19,6 +21,37 @@ namespace
 {
 constexpr std::size_t limit = 16 * 1024 * 1024;
 constexpr std::string_view campaign_magic = "OPENGOLD-CAMPAIGN ";
+
+// v59 and v60 share the outer campaign and vault field layout. v60 adds a
+// Buck Rogers effect list to the opaque draft and vital-state records.
+std::optional<unsigned> readable_version(std::string_view header)
+{
+    if (header == std::to_string(save_version))
+    {
+        return save_version;
+    }
+    if (header == "63")
+    {
+        return 63;
+    }
+    if (header == "62")
+    {
+        return 62;
+    }
+    if (header == "61")
+    {
+        return 61;
+    }
+    if (header == "60")
+    {
+        return 60;
+    }
+    if (header == "59")
+    {
+        return 59;
+    }
+    return std::nullopt;
+}
 
 struct BuckWilderness
 {
@@ -178,6 +211,8 @@ template <bool Reading> struct SaveCodec
     bool describing{};
     std::string schema;
     unsigned depth{};
+    unsigned source_version{save_version};
+    bool champions_purses{};
 
     explicit SaveCodec(std::string_view bytes)
         requires reading
@@ -470,11 +505,38 @@ template <bool Reading> struct SaveCodec
         fields(v.replaced, v.replacement);
     }
 
+    // Migrations act on typed fields, so player text that looks like a record stays literal.
+    void migrate_rules_record(Visited<std::string> value)
+    {
+        if constexpr (reading)
+        {
+            if (source_version == 59)
+            {
+                require(!value.starts_with("rested2") && !value.starts_with("combatant16") &&
+                            !value.starts_with("combatant17"),
+                        "Unknown Original effect record in a version 59 save");
+            }
+            if (value.starts_with("OGBUCKROGERS "))
+            {
+                const auto decoded = original::decode_ground_record(value);
+                require(decoded.has_value(), "Invalid Buck Rogers save record");
+                if (source_version == 59)
+                {
+                    require(value.starts_with("OGBUCKROGERS 1 ") ||
+                                value.starts_with("OGBUCKROGERS 2 "),
+                            "Unknown Buck Rogers record in a version 59 save");
+                    value = original::encode_ground_record(*decoded);
+                }
+            }
+        }
+    }
+
     void field(Visited<rules::CharacterDraft> v)
     {
         fields(v.race, v.gender, v.character_class, v.alignment, v.background, v.name,
                v.target_classes, v.rolls, v.assignment, v.adjustment, v.rolled, v.training,
                v.cantrips, v.spells, v.rules_data);
+        migrate_rules_record(v.rules_data);
     }
 
     void field(Visited<rules::SpellChoices> v)
@@ -555,9 +617,47 @@ template <bool Reading> struct SaveCodec
         fields(v.weapon_to_hit, v.weapon_damage, v.armor_base_ac, v.ac_adjustment, v.save_bonus);
     }
 
+    void field(Visited<por::ScrollRecord> v)
+    {
+        fields(v.stored, v.base, v.decoded_name, v.unidentified_name);
+        require(describing || v.stored.type == 39 || v.stored.type == 40,
+                "Invalid scroll in bundle");
+    }
+
     void field(Visited<por::Equipment> v)
     {
         fields(v.index, v.stored, v.base, v.bonuses, v.decoded_name, v.unidentified_name);
+        // Every following ordinary save field starts with a number or a quoted
+        // string. A tagged subchain leaves ordinary item records byte-compatible.
+        if (source_version < 63)
+            return;
+        bool linked = !v.bundle_scrolls.empty();
+        if constexpr (reading)
+        {
+            stream >> std::ws;
+            linked = stream.peek() == 'B';
+        }
+        if (const auto children = part("tag B (linked scrolls)", linked))
+        {
+            require(describing || v.stored.type == 73, "Invalid scroll bundle");
+            if constexpr (reading)
+            {
+                stream.get();
+                v.bundle_scrolls.resize(v.stored.stack_size);
+            }
+            else if (!describing)
+            {
+                stream << "B ";
+            }
+            require(describing ||
+                        (v.stored.stack_size && v.bundle_scrolls.size() == v.stored.stack_size),
+                    "Invalid scroll bundle count");
+            if (describing)
+                describe_element("one scroll per native bundle count", por::ScrollRecord{});
+            else
+                for (auto &scroll : v.bundle_scrolls)
+                    field(scroll);
+        }
     }
 
     void field(Visited<RestTicket> v)
@@ -592,6 +692,7 @@ template <bool Reading> struct SaveCodec
     void field(Visited<rules::VitalState> v)
     {
         fields(v.hit_points, v.dead, v.resources, v.description);
+        migrate_rules_record(v.resources);
     }
 
     void member(Visited<PartyMember> v)
@@ -599,6 +700,10 @@ template <bool Reading> struct SaveCodec
         fields(v.id, v.npc_source, v.vitals, v.equipped, v.morale, v.experience,
                v.last_rest_minutes, v.item_sources, v.creation_source, v.quick,
                v.hall_experience_level, v.gear_preference);
+        if (const auto personal = part("Original Champions individual wealth", champions_purses))
+        {
+            field(v.personal_wealth);
+        }
         // Grants are derived by replaying creation and advancement. Storing them
         // lets a load detect rules that would rebuild a different character.
         auto grants = v.character.sheet().grants;
@@ -1225,6 +1330,46 @@ template <class Codec, class Tour> void RolfTourSession::save(Codec &codec, Tour
                     "Missing visited district knowledge");
         }
     }
+    // The camp a script's PROGRAM 9 offered stays open, and the script goes
+    // on from its saved place once the party leaves it (version 64). Every
+    // field after it starts with a number, so the tag leaves a save without
+    // such a camp as earlier versions wrote it.
+    bool camp_continues = tour.script_after_camp_.has_value();
+    if constexpr (Codec::reading)
+    {
+        codec.stream >> std::ws;
+        camp_continues = codec.source_version >= 64 && codec.stream.peek() == 'C';
+        tour.script_after_camp_.reset();
+    }
+    if (const auto camp = codec.part("tag C (a camp its script goes on from)", camp_continues))
+    {
+        std::uint32_t address = tour.script_after_camp_.value_or(0);
+        if constexpr (Codec::reading)
+        {
+            codec.stream.get();
+        }
+        else if (!codec.describing)
+        {
+            codec.stream << "C ";
+        }
+        codec.field(address);
+        if constexpr (Codec::reading)
+        {
+            bool continues = false;
+            try
+            {
+                (void)Codec::program(tour.machine_).instruction(address);
+                continues = true;
+            }
+            catch (const por::EclError &)
+            {
+                // No instruction there: a damaged save.
+            }
+            require(continues, "Invalid saved camp continuation");
+            tour.script_after_camp_ = address;
+            s.camp_offered = true;
+        }
+    }
     if constexpr (Codec::reading)
     {
         s.phase = por::TourPhase::completed;
@@ -1298,6 +1443,7 @@ void write_campaign(SaveWriter &out, const CampaignParty &party, const por::Rolf
     {
         out.field(played.folder);
     }
+    out.champions_purses = game == GoldBoxGame::champions_of_krynn && party.uses_personal_wealth();
     out.field(state);
     bool has_town = town != nullptr;
     out.field(has_town);
@@ -1377,8 +1523,14 @@ std::optional<std::string> refused_save_version(std::string_view message)
 namespace
 {
 // The save's body, once its header and checksum hold. The version comes first:
-// a save of any version but save_version is refused before anything else is read.
-std::string_view checked_save(std::string_view bytes)
+// supported versions then use the same checksum and the matching field migrations.
+struct CheckedSave
+{
+    std::string_view body;
+    unsigned version{};
+};
+
+CheckedSave checked_save(std::string_view bytes)
 {
     require(bytes.size() <= limit, "Campaign save too large");
     const auto header_end = bytes.find('\n');
@@ -1388,7 +1540,8 @@ std::string_view checked_save(std::string_view bytes)
     require(!version.empty() && version.size() <= 9 &&
                 version.find_first_not_of("0123456789") == std::string_view::npos,
             "Unsupported campaign save version");
-    if (version != std::to_string(save_version))
+    const auto supported = readable_version(version);
+    if (!supported)
     {
         throw std::runtime_error(other_version_refusal(version));
     }
@@ -1397,7 +1550,146 @@ std::string_view checked_save(std::string_view bytes)
     const auto body = bytes.substr(end + 1);
     require(bytes.substr(header_end + 1, end - header_end - 1) == std::to_string(fingerprint(body)),
             "Campaign save checksum mismatch");
-    return body;
+    return {body, *supported};
+}
+
+// Older Dark Queen campaigns omitted these supplies. The migration can run on
+// a party-room save with no adventure assets open, so retain the two native
+// starter records' gameplay values here and verify them against ITEM.DAT.
+por::Equipment dark_queen_legacy_missiles(bool arrows)
+{
+    por::Equipment equipment;
+    auto &item = equipment.stored;
+    item.type = arrows ? 30 : 12;
+    item.name_components = {0, 112, item.type};
+    item.magic_bonus = 2;
+    item.weight = arrows ? 2 : 1;
+    item.value = arrows ? 1500 : 500;
+    item.stack_size = 40;
+    item.write_item_fields();
+    static constexpr std::array<std::uint8_t, 16> arrow_type{10, 0, 1, 6, 0,  2,   0,  1,
+                                                      0,  1, 6, 0, 22, 252, 18, 0};
+    static constexpr std::array<std::uint8_t, 16> bolt_type{10,  0, 1, 4, 0, 1,   0,  1,
+                                                     128, 1, 4, 0, 0, 248, 18, 0};
+    equipment.base = por::decode_item_templates(arrows ? arrow_type : bolt_type,
+                                                GoldBoxGame::dark_queen_of_krynn)
+                         ->front();
+    equipment.bonuses = por::equipment_bonuses(item, equipment.base);
+    equipment.decoded_name = arrows ? "Arrow +2" : "Bolt +2";
+    equipment.unidentified_name = arrows ? "Arrow" : "Bolt";
+    return equipment;
+}
+
+void migrate_dark_queen_launchers(PartyMember &member)
+{
+    namespace bit = por::item_property;
+    for (const bool arrows : {true, false})
+    {
+        bool equipped_launcher = false, owns_launcher = false, has_missiles = false;
+        for (const auto &[id, source] : member.item_sources)
+        {
+            const auto &type = source.base;
+            if (arrows ? source.stored.type == 30
+                       : source.stored.type == 12 || source.stored.type == 74)
+                has_missiles = true;
+            if (type.worn_location != 0 || !type.has(bit::fires_ammunition) ||
+                !type.has(arrows ? bit::fires_arrows : bit::fires_quarrels))
+                continue;
+            owns_launcher = true;
+            equipped_launcher |= std::ranges::find(member.equipped, id) != member.equipped.end();
+        }
+        if (!owns_launcher || has_missiles)
+            continue;
+        const auto ammo = dark_queen_legacy_missiles(arrows);
+        const auto id =
+            member.character.add_item({.definition_id = por::original_item_key(ammo.stored),
+                                       .name = ammo.label(),
+                                       .quantity = 40,
+                                       .original_type = ammo.stored.type});
+        member.item_sources.emplace(id, ammo);
+        if (equipped_launcher)
+            member.equipped.push_back(id);
+    }
+}
+
+// Version 59 stored one active Original Friends spell on the entire party.
+void migrate_party(unsigned version, GoldBoxGame game, const rules::Identity &identity,
+                   PartyState &party)
+{
+    if (version < 63 && identity.module == "opengold.original" && !is_buck_rogers(game))
+    {
+        for (auto &member : party.roster)
+        {
+            auto inventory = member.character.inventory();
+            for (const auto &[id, source] : member.item_sources)
+            {
+                const auto &record = source.stored;
+                if (source.base.worn_location == 10 && (record.type == 39 || record.type == 40) &&
+                    std::ranges::any_of(record.effect_codes,
+                                        [](auto byte)
+                                        {
+                                            return (byte & 0x7f) != 0;
+                                        }) &&
+                    (vga_engine(game) || game == GoldBoxGame::unlimited_adventures ||
+                     game == GoldBoxGame::secret_of_the_silver_blades ||
+                     game == GoldBoxGame::champions_of_krynn ||
+                     game == GoldBoxGame::death_knights_of_krynn))
+                    inventory.set_quantity(id, std::max<unsigned>(1, record.stack_size));
+            }
+            member.character.replace_inventory(std::move(inventory));
+        }
+    }
+    if (version < 62 && game == GoldBoxGame::dark_queen_of_krynn &&
+        identity.module == "opengold.original")
+    {
+        for (auto &member : party.roster)
+            migrate_dark_queen_launchers(member);
+    }
+    if (version < 61 && game == GoldBoxGame::champions_of_krynn &&
+        identity.module == "opengold.original")
+    {
+        CampaignParty::distribute_champions_wealth(party);
+    }
+    // Earlier kit saves kept ITEM.DAT's decoded fields beside an empty raw
+    // item. Its inventory key came from that empty record (sometimes with
+    // just the identification or stack byte changed). Rebuild both together.
+    if (game == GoldBoxGame::unlimited_adventures && identity.module == "opengold.original")
+    {
+        for (auto &member : party.roster)
+        {
+            auto inventory = member.character.inventory();
+            for (auto &[id, source] : member.item_sources)
+            {
+                auto &record = source.stored;
+                const auto item = inventory.find(id);
+                if (record.raw[46] != 0 || !item ||
+                    item->get().definition_id != por::original_item_key(record))
+                {
+                    continue;
+                }
+                record.write_item_fields();
+                inventory.redefine(id, por::original_item_key(record));
+            }
+            member.character.replace_inventory(std::move(inventory));
+        }
+    }
+    if (version != 59 || identity.module != "opengold.original" || is_buck_rogers(game))
+    {
+        return;
+    }
+    if (party.friends_member && party.time_minutes < party.friends_until)
+    {
+        const auto remaining = party.friends_until - party.time_minutes;
+        const auto member = std::ranges::find(party.roster, party.friends_member, &PartyMember::id);
+        require(member != party.roster.end() && party.friends_bonus > 0 &&
+                    remaining <= static_cast<std::uint64_t>(std::numeric_limits<int>::max()),
+                "Invalid saved Friends spell");
+        original::restore_friends(member->character.sheet(), member->vitals, party.friends_bonus,
+                                  static_cast<int>(remaining));
+    }
+    party.friends_member = {};
+    party.friends_bonus = 0;
+    party.friends_until = 0;
 }
 
 void validate_saved_member(const PartyMember &member, const rules::RulesModule &module)
@@ -1450,13 +1742,15 @@ SavedCampaign decode_campaign(std::string_view bytes, const rules::CharacterRule
                               const rules::RulesModule &module, std::string_view assets,
                               const std::function<por::RolfTourSession()> &make_town_template)
 {
-    SaveReader in(checked_save(bytes));
+    const auto checked = checked_save(bytes);
+    SaveReader in(checked.body);
+    in.source_version = checked.version;
     in.creation = &creation;
     in.module = &module;
     rules::Identity identity;
     std::string asset;
     in.fields(identity, asset);
-    // Only the save version decides whether a save loads (docs/SAVES.md): the
+    // Only the save version decides whether a save loads (docs/CAMPAIGN-GUIDE.md): the
     // rules module is checked because a save is read by the module it names,
     // not the module's version or content.
     require(identity.module == module.identity().module, "Campaign rules module mismatch");
@@ -1476,8 +1770,32 @@ SavedCampaign decode_campaign(std::string_view bytes, const rules::CharacterRule
         result.design.emplace();
         in.field(result.design->folder);
     }
+    in.champions_purses = checked.version >= 61 && result.game == GoldBoxGame::champions_of_krynn &&
+                          module.plays_original_records();
     in.field(result.party);
     CampaignParty::validate(result.party);
+    migrate_party(checked.version, result.game, identity, result.party);
+    if (in.champions_purses)
+    {
+        std::array<std::uint64_t, 7> total{};
+        bool active = false;
+        for (const auto &m : result.party.roster)
+        {
+            if (std::ranges::find(result.party.slots, m.id) == result.party.slots.end())
+            {
+                require(m.personal_wealth == Purse{},
+                        "Inactive Champions member holds party money");
+                continue;
+            }
+            active = true;
+            for (unsigned i = 0; i < total.size(); ++i)
+            {
+                total[i] += m.personal_wealth[i];
+            }
+        }
+        require(!active || std::ranges::equal(total, result.party.wealth),
+                "Champions member balances disagree with the pooled purse");
+    }
     for (const auto &m : result.party.roster)
     {
         validate_saved_member(m, module);
@@ -1505,7 +1823,9 @@ SavedCampaign decode_campaign(std::string_view bytes, const rules::CharacterRule
 
 CampaignRules saved_campaign_rules(std::string_view bytes)
 {
-    SaveReader in(checked_save(bytes));
+    const auto checked = checked_save(bytes);
+    SaveReader in(checked.body);
+    in.source_version = checked.version;
     CampaignRules saved;
     std::string asset;
     unsigned game_number{};
@@ -1566,7 +1886,7 @@ std::string campaign_asset_identity(const std::filesystem::path &directory)
         return out.str();
     }
     // Unlimited Adventures' kit has no DAX archives: its saves hold the
-    // kit's item types and items (docs/games/ua.md, Saving and loading a game).
+    // kit's item types and items (docs/PROJECT-REFERENCE.md, Saving and loading a game).
     if (ua::is_kit_folder(directory))
     {
         std::ostringstream out;
@@ -1648,8 +1968,8 @@ por::VaultContents por::decode_vault(std::string_view bytes)
     require(bytes.starts_with(vault_magic) && version_end != bytes.npos,
             "This is not an OpenGoldBox vault.");
     const auto version = bytes.substr(vault_magic.size(), version_end - vault_magic.size());
-    require(version == std::to_string(save_version),
-            "The vault was written by another version of OpenGoldBox.");
+    const auto supported = readable_version(version);
+    require(supported.has_value(), "The vault was written by another version of OpenGoldBox.");
     const auto sum_end = bytes.find('\n', version_end + 1);
     require(sum_end != bytes.npos, "The vault's file is damaged.");
     const auto body = bytes.substr(sum_end + 1);
@@ -1657,8 +1977,11 @@ por::VaultContents por::decode_vault(std::string_view bytes)
                 std::to_string(fingerprint(body)),
             "The vault's file is damaged.");
     SaveReader in(body);
+    in.source_version = *supported;
     por::VaultContents vault;
     in.fields(vault.money, vault.items);
+    in.stream >> std::ws;
+    require(in.stream.eof(), "The vault's file is damaged.");
     return vault;
 }
 } // namespace opengold

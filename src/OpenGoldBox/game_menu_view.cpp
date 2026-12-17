@@ -27,12 +27,9 @@ using presentation::required_node;
 
 namespace
 {
-// The Options screen's languages, as settings.cfg names them.
-constexpr std::array<const char *, 2> language_codes{"en", "es"};
-
 // Each volume's slider, by settings::SoundKind.
-constexpr std::array<const char *, 2> volume_sliders{"Options/Interface/Volume/SoundEffects",
-                                                     "Options/Interface/Volume/Music"};
+constexpr std::array<const char *, 2> volume_sliders{"Options/Interface/Page/Volume/SoundEffects",
+                                                     "Options/Interface/Page/Volume/Music"};
 constexpr std::array<settings::SoundKind, 2> volume_kinds{settings::SoundKind::effects,
                                                           settings::SoundKind::music};
 
@@ -87,7 +84,7 @@ void GameMenuView::_ready()
         .connect("pressed", presentation::guarded(this, &GameMenuView::exit_to_desktop));
     required_node<Button>(*this, "Options/Close")
         .connect("pressed", presentation::guarded(this, &GameMenuView::close_options));
-    required_node<Button>(*this, "Options/Interface/NewArtChoose")
+    required_node<Button>(*this, "Options/Interface/Page/Choices/NewArtChoose")
         .connect("pressed", presentation::guarded(this, &GameMenuView::choose_new_art_folder));
     required_node<FileDialog>(*this, "Options/Interface/NewArtDialog")
         .connect("dir_selected", presentation::guarded(this, &GameMenuView::new_art_folder_chosen));
@@ -154,8 +151,8 @@ void GameMenuView::open_options_alone()
 {
     options_alone_ = true;
     may_change_art_folder_ = true;
-    // Before a game, the settings are there for the SRD games to come.
-    srd_rules_ = true;
+    // Until a campaign is active, show the options for the new-game default.
+    srd_rules_ = new_game_rules.set == GameRules::Set::srd;
     required_node<Control>(*this, "Menu").hide();
     show();
     open_options();
@@ -231,17 +228,17 @@ void GameMenuView::open_options()
         .call("set_value_no_signal", settings::encounter_challenge());
     required_node<Control>(*this, "Options/Gameplay/Scroll/Page/Choices/CombatSpeed")
         .call("set_value_no_signal", settings::combat_speed());
-    required_node<Control>(*this, "Options/Interface/Zoom")
+    required_node<Control>(*this, "Options/Interface/Page/Choices/Zoom")
         .call("set_value_no_signal", settings::combat_zoom_percent());
     for (std::int64_t kind : {0, 1})
     {
         show_volume(kind);
     }
-    required_node<OptionButton>(*this, "Options/Interface/WallArt")
+    required_node<OptionButton>(*this, "Options/Interface/Page/Choices/WallArt")
         .select(settings::original_wall_art() ? 1 : 0);
-    required_node<OptionButton>(*this, "Options/Interface/CombatArt")
+    required_node<OptionButton>(*this, "Options/Interface/Page/Choices/CombatArt")
         .select(settings::original_combat_art() ? 1 : 0);
-    required_node<OptionButton>(*this, "Options/Interface/PortraitArt")
+    required_node<OptionButton>(*this, "Options/Interface/Page/Choices/PortraitArt")
         .select(settings::original_portraits() ? 1 : 0);
     show_new_art_folder();
     required_node<OptionButton>(*this, "Options/Gameplay/Scroll/Page/Choices/AutoEquip")
@@ -277,14 +274,15 @@ void GameMenuView::open_options()
     show_party_spell_limits();
     show_game_options();
     const auto language = application_settings(*this).language();
-    const auto found = std::find_if(language_codes.begin(), language_codes.end(),
-                                    [&](const char *code)
-                                    {
-                                        return language == code;
-                                    });
-    required_node<OptionButton>(*this, "Options/Interface/Language")
-        .select(found == language_codes.end() ? 0
-                                              : static_cast<int>(found - language_codes.begin()));
+    auto &picker = required_node<OptionButton>(*this, "Options/Interface/Page/Choices/Language");
+    for (int index = 0; index < picker.get_item_count(); ++index)
+    {
+        if (String(picker.get_item_metadata(index)) == language)
+        {
+            picker.select(index);
+            break;
+        }
+    }
     auto &rows = required_node<Control>(*this, "Options/Gameplay/Scroll/Page/Abilities/Rows");
     for (std::size_t row = 0; row < i18n::monster_ability_options.size(); ++row)
     {
@@ -460,13 +458,16 @@ void GameMenuView::build_options()
                                           .bind(static_cast<std::int64_t>(row)));
         presentation::attach_child(rows, std::move(line));
     }
-    auto &language = required_node<OptionButton>(*this, "Options/Interface/Language");
+    auto &language = required_node<OptionButton>(*this, "Options/Interface/Page/Choices/Language");
     // Each language under its own name, as the first-run language choice shows them.
-    language.add_item("English");
-    language.add_item(String::utf8("Español"));
+    for (const auto &entry : settings::languages)
+    {
+        language.add_item(String::utf8(entry.native_name));
+        language.set_item_metadata(language.get_item_count() - 1, entry.code);
+    }
     language.connect("item_selected",
                      presentation::guarded(this, &GameMenuView::language_selected));
-    required_node<Control>(*this, "Options/Interface/Zoom")
+    required_node<Control>(*this, "Options/Interface/Page/Choices/Zoom")
         .connect("value_changed", presentation::guarded(this, &GameMenuView::zoom_changed));
     for (std::int64_t kind : {0, 1})
     {
@@ -476,9 +477,9 @@ void GameMenuView::build_options()
     }
     // The new art or the original game's (#274).
     for (const auto &[path, selected] :
-         {std::pair{"Options/Interface/WallArt", &GameMenuView::wall_art_selected},
-          std::pair{"Options/Interface/CombatArt", &GameMenuView::combat_art_selected},
-          std::pair{"Options/Interface/PortraitArt", &GameMenuView::portrait_art_selected}})
+         {std::pair{"Options/Interface/Page/Choices/WallArt", &GameMenuView::wall_art_selected},
+          std::pair{"Options/Interface/Page/Choices/CombatArt", &GameMenuView::combat_art_selected},
+          std::pair{"Options/Interface/Page/Choices/PortraitArt", &GameMenuView::portrait_art_selected}})
     {
         auto &art = required_node<OptionButton>(*this, path);
         art.add_item(i18n::text(N_("New")));
@@ -516,7 +517,7 @@ void GameMenuView::ability_selected(std::int64_t index, std::int64_t row)
 
 // The encounter challenge and the monster abilities balance the SRD rules
 // only: under the original rules every difficulty plays the original's fights
-// as they were (docs/ORIGINAL-RULES.md), but in an Unlimited Adventures
+// as they were (docs/CAMPAIGN-GUIDE.md), but in an Unlimited Adventures
 // design, where Design difficulty says how it plays.
 void GameMenuView::show_srd_balance()
 {
@@ -581,7 +582,8 @@ void GameMenuView::restore_ability_defaults()
 
 void GameMenuView::language_selected(std::int64_t index)
 {
-    application_settings(*this).save_language(language_codes.at(static_cast<std::size_t>(index)));
+    auto &picker = required_node<OptionButton>(*this, "Options/Interface/Page/Choices/Language");
+    application_settings(*this).save_language(picker.get_item_metadata(static_cast<int>(index)));
 }
 
 void GameMenuView::zoom_changed(double value)
@@ -629,11 +631,11 @@ void GameMenuView::portrait_art_selected(std::int64_t index)
 void GameMenuView::show_new_art_folder(const String &problem)
 {
     const auto folder = settings::new_art_directory();
-    required_node<Label>(*this, "Options/Interface/NewArtFolder")
+    required_node<Label>(*this, "Options/Interface/Page/Choices/NewArtFolder")
         .set_text(folder.is_empty() ? i18n::text(N_("None")) : folder);
-    required_node<Button>(*this, "Options/Interface/NewArtChoose")
+    required_node<Button>(*this, "Options/Interface/Page/Choices/NewArtChoose")
         .set_disabled(!may_change_art_folder_);
-    required_node<Label>(*this, "Options/Interface/NewArtNote")
+    required_node<Label>(*this, "Options/Interface/Page/NewArtNote")
         .set_text(
             !problem.is_empty() ? i18n::text(problem.utf8().get_data())
             : !may_change_art_folder_

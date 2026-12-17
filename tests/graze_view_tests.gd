@@ -21,7 +21,7 @@ func run_checks() -> void:
             var dialog: Window = current_scene.get_node("OptionalEffect")
             require(dialog.visible, "Actual weapon miss opens optional Graze")
             require(dialog.get_node("Use").has_focus(), "Use receives keyboard focus")
-            require(current_scene.get_node("End").disabled, "Original Action is spent and other actions wait")
+            require(current_scene.get_node("End" if demo else "%End").disabled, "Original Action is spent and other actions wait")
             await capture("graze-" + locale + "-" + str(size.x)); expect_native("pending")
             var escape := InputEventKey.new(); escape.keycode = KEY_ESCAPE; escape.pressed = true
             dialog.window_input.emit(escape); await settle()

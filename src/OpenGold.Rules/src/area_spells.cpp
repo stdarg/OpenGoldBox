@@ -5,7 +5,7 @@
 #include <cstddef>
 
 // How a computer-run party member weighs an area spell's likely harm to its
-// own side against its likely harm to the enemies (docs/ORIGINAL-RULES.md,
+// own side against its likely harm to the enemies (docs/CAMPAIGN-GUIDE.md,
 // Party area spells; the user's decision, 2026-11-21).
 namespace opengold::rules
 {

@@ -2,6 +2,10 @@
 #include "opengold/exploration_view.h"
 #include "opengold/npc_portraits.h"
 #include "opengold/shop_data.h"
+#include "opengold/character_creator.h"
+#include "opengold/original.h"
+#include "opengold/original_content.h"
+#include "original_creation_support.h"
 #include "repository_data.h"
 #include "installed_games.h"
 #include "test_support.h"
@@ -544,6 +548,97 @@ bool walk_to(RolfTourSession &town, unsigned tx, unsigned ty, bool shop = false)
     return false;
 }
 
+void phlan_ammunition(const RolfTourSession &finished, const std::filesystem::path &directory)
+{
+    using namespace opengold;
+    constexpr auto game = GoldBoxGame::pool_of_radiance;
+    const auto shops =
+        load_shop_data(std::filesystem::path(OPENGOLD_SOURCE_DIR) / "data/shops").shops;
+    for (const auto [type, weapon, quantity] :
+         std::array<std::array<unsigned, 3>, 2>{{{73, 44, 10}, {28, 46, 20}}})
+    {
+        auto town = finished.detached_copy();
+        town.shops(shops, ShopStock::original);
+        const std::shared_ptr<const rules::CharacterRules> creation =
+            original::character_rules(original::default_aging, game);
+        auto party = std::make_shared<CampaignParty>(
+            original::rules_module(load_original_content(directory, game)), creation);
+        CharacterCreator creator(creation, 25);
+        creator.select(rules::CreationField::race, "human");
+        creator.select(rules::CreationField::character_class, "fighter");
+        creator.name("Archer");
+        test::walk_original_creation(creator);
+        const auto id = party->add_pc(creator.create_character());
+        town.attach_restored_party(party);
+        town.set_auto_equip(std::nullopt);
+        check(walk_to(town, 8, 11, true) && town.snapshot().phase == TourPhase::shopping,
+              "The party enters the original armory at 8,11");
+        const auto &stock = town.shop_stock();
+        const auto row = [&](unsigned item_type)
+        {
+            const auto found = std::ranges::find_if(stock,
+                                                    [&](const auto &item)
+                                                    {
+                                                        return item.stored.type == item_type;
+                                                    });
+            check(found != stock.end(), "The armory carries type " + std::to_string(item_type));
+            return static_cast<std::size_t>(found - stock.begin());
+        };
+        const auto ammo = row(type), launcher = row(weapon);
+        const auto &native = town.resources()->treasure.at(53).at(type == 73 ? 10 : 29).stored;
+        check(native.type == type && native.stack_size == quantity && native.value == 0 &&
+                  stock[ammo].stored.stack_size == quantity && town.shop_price(ammo) == 1,
+              "ITEM3:53 gets the one-gold minimum for its matching native stack");
+        const auto ticket = town.snapshot().continue_ticket;
+        check(!town.buy(ticket, ammo) && party->purse_gold() == 0 &&
+                  party->member(id).character.inventory().items().empty() && stock.size() == 57,
+              "An unpaid purchase leaves the stock, purse and inventory intact");
+        party->add_coins(Coin::gold, town.shop_price(launcher) + 1);
+        check(town.buy(ticket, launcher) && town.buy(ticket, ammo) && party->purse_gold() == 0,
+              "The party pays for both the launcher and its ammunition");
+        const auto &items = party->member(id).character.inventory().items();
+        check(items.size() == 2 && items[1].quantity == quantity,
+              "The shopper receives the full stack");
+        const auto ammo_id = items[1].id;
+        (void)party->equip(id, items[0].id);
+        (void)party->equip(id, ammo_id);
+        rules::Encounter fight;
+        fight.battlefield = {8, 5, std::vector<rules::Terrain>(40, rules::Terrain::open)};
+        fight.participants = party->participants();
+        fight.participants.front().cell = {1, 2};
+        rules::Participant enemy;
+        enemy.id = id + 1;
+        enemy.name = "Kobold";
+        enemy.definition = "MON2CHA.DAX:0";
+        enemy.side = rules::Side::opposition;
+        enemy.cell = {5, 2};
+        fight.participants.push_back(enemy);
+        auto battle = party->rule_module().create(std::move(fight), 47);
+        bool shot = false;
+        for (unsigned n = 0; !shot && n < 20; ++n)
+        {
+            const auto commands = battle->legal_commands();
+            const bool our_turn = battle->snapshot().actor == id;
+            const auto command = std::ranges::find_if(commands,
+                                                      [&](const auto &order)
+                                                      {
+                                                          return our_turn
+                                                                     ? order.verb == "ranged" &&
+                                                                           order.target == enemy.id
+                                                                     : order.verb == "end";
+                                                      });
+            check(command != commands.end() && battle->submit(*command),
+                  "A matching purchased stack supplies a shot");
+            shot = our_turn;
+        }
+        const auto result = battle->snapshot();
+        const auto &used =
+            std::ranges::find(result.combatants, id, &rules::CombatantView::id)->item_uses_left;
+        check(shot && std::ranges::find(used, std::pair{ammo_id, quantity - 1}) != used.end(),
+              "Firing the purchased ammunition removes exactly one missile");
+    }
+}
+
 void installed_town(const RolfTourSession &finished)
 {
     // Reach every numbered town location through actual movement and doors.
@@ -862,6 +957,7 @@ void installed(const std::filesystem::path &directory)
     std::cout << "Installed tour complete: " << prompts << " prompts, " << tour.snapshot().redraws
               << " redraws.\n";
     installed_town(tour);
+    phlan_ammunition(tour, directory);
 }
 } // namespace
 

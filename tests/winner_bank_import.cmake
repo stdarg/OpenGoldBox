@@ -1,5 +1,5 @@
 # The series' next game's party screen brings in the winning party the game
-# before banked at its win (winner_bank_import_tests.gd, docs/SAVES.md, The
+# before banked at its win (winner_bank_import_tests.gd, docs/CAMPAIGN-GUIDE.md, The
 # winning party). Skipped unless Pool of Radiance's, EARLIER's and SEQUEL's
 # files are found (find_games.cmake).
 #

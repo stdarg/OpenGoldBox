@@ -1,5 +1,5 @@
 // The event loop of an Unlimited Adventures design and its kinds of event
-// (docs/games/ua.md, Events). The kit runs them in one call that waits for
+// (docs/PROJECT-REFERENCE.md, Events). The kit runs them in one call that waits for
 // the player inside; here a kind that waits for the player leaves a Pending
 // answer, and the loop goes on from where it stopped once it comes.
 #include "opengold/ua_session.h"
@@ -36,17 +36,16 @@ using por::TourPhase;
 [[nodiscard]] std::vector<std::string> menu_options(const std::string &menu)
 {
     std::vector<std::string> options;
-    for (std::size_t at = 0; at < menu.size(); ++at)
+    for (const char character : menu)
     {
-        if (menu[at] != '~' && menu[at] != '^')
+        if (character == '~' || character == '^')
         {
-            if (!options.empty())
-            {
-                options.back() += menu[at];
-            }
-            continue;
+            options.emplace_back();
         }
-        options.emplace_back();
+        else if (!options.empty())
+        {
+            options.back() += character;
+        }
     }
     for (auto &option : options)
     {
@@ -189,6 +188,7 @@ void UaSession::after_kind()
 void UaSession::end_events()
 {
     running_ = false;
+    looking_ = false;
     event_stack_.clear();
     if (adventure_won_)
     {
@@ -262,6 +262,12 @@ bool UaSession::event_passes(unsigned n, const EventRecord &event)
         case 11:
             ok = flag(value) != 0 && flag(value) != 0x80 && flag(value) != 0xFF;
             break;
+        case 12:
+            ok = party_ && party_->finding_traps();
+            break;
+        case 13:
+            ok = !party_ || !party_->finding_traps();
+            break;
         case 16:
             ok = party_has_class_group(value);
             break;
@@ -269,9 +275,8 @@ bool UaSession::event_passes(unsigned n, const EventRecord &event)
             ok = party_has_race(value);
             break;
         default:
-            // Kinds 12 to 15 ask about two magical effects on the party
-            // (effects 13h and 18h), which the party never has yet.
-            ok = (event[1] >> 3) == 13 || (event[1] >> 3) == 15;
+            // The other native effect checked here is 18h (conditions 14 and 15).
+            ok = (event[1] >> 3) == 15;
             break;
         }
     }
@@ -567,6 +572,8 @@ void UaSession::treasure_event(const EventRecord &event, bool now)
     }
     if (now)
     {
+        looking_ = false;
+        award_treasure_experience(0, active_members());
         offer_treasure();
     }
 }
@@ -769,7 +776,7 @@ void UaSession::utilities_event(const EventRecord &event)
         quest_flags_[event[13]] = result ? 1 : 0;
     }
     // The designer's end of the adventure (bit 10h): the kit leaves it there;
-    // OpenGoldBox shows the game won (docs/games/ua.md, The end).
+    // OpenGoldBox shows the game won (docs/PROJECT-REFERENCE.md, The end).
     if (event[4] & 0x10)
     {
         party_lost_ = true;
@@ -788,8 +795,12 @@ void UaSession::experience_event(const EventRecord &event)
                             return;
                         }
                         const bool everyone = !(event[7] & 4);
-                        party_->grant_script_experience(long_at(event, 8),
-                                                        everyone ? MemberId{} : party_->selected());
+                        auto recipients = active_members();
+                        if (!everyone)
+                        {
+                            std::erase_if(recipients, [this](MemberId id) { return id != party_->selected(); });
+                        }
+                        party_->grant_script_experience(long_at(event, 8), recipients);
                     });
 }
 

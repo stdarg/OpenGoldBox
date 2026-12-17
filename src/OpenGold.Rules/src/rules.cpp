@@ -61,6 +61,12 @@ CharacterSheet EquipmentRules::sheet_as_worn(const CharacterSheet &sheet,
     return sheet;
 }
 
+CharacterSheet EquipmentRules::spell_target_as_worn(const CharacterSheet &sheet,
+                                             std::span<const std::string>) const
+{
+    return sheet;
+}
+
 bool EquipmentRules::cursed_item(std::string_view item) const
 {
     return parse_item_key(item).power == ItemPower::cursed;

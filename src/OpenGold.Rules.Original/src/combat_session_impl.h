@@ -13,6 +13,8 @@
 #include "line_walk.h"
 #include "outlook_dice.h"
 
+#include "opengold/buck_rogers_terrain.h"
+#include "opengold/original_class_facts.h"
 #include "opengold/buck_rogers_combat.h"
 #include "opengold/buck_rogers_ship_combat.h"
 #include "opengold/buck_rogers_upkeep.h"
@@ -63,6 +65,9 @@ constexpr rules::StepCosts half_moves{2, 3, 2, 4, 0};
 // All earlier 27/28/29/30/31 layouts remain readable.
 constexpr std::string_view checkpoint_format = "OGORIGINALCOMBAT 32";
 constexpr std::string_view dark_queen_checkpoint_format = "OGORIGINALCOMBAT 33";
+constexpr std::string_view moving_checkpoint_format = "OGORIGINALCOMBAT 35";
+constexpr std::string_view moving_dark_queen_checkpoint_format = "OGORIGINALCOMBAT 36";
+constexpr std::string_view destroyed_equipment_checkpoint_format = "OGORIGINALCOMBAT 39";
 constexpr std::string_view allyless_checkpoint_format = "OGORIGINALCOMBAT 30";
 constexpr std::string_view allyless_dark_queen_checkpoint_format = "OGORIGINALCOMBAT 31";
 constexpr std::string_view costless_checkpoint_format = "OGORIGINALCOMBAT 27";
@@ -72,6 +77,8 @@ constexpr std::string_view costless_dark_queen_checkpoint_format = "OGORIGINALCO
 constexpr unsigned rounds_without_attacks = 15;
 // Champions' removed creatures wait for a gating power, never a timed arrival.
 // Reuse the existing off-field arrival state and its saved representation.
+constexpr std::string_view summoning_checkpoint_format = "OGORIGINALCOMBAT 37";
+constexpr std::string_view summoning_dark_queen_checkpoint_format = "OGORIGINALCOMBAT 38";
 constexpr int gated_reserve_round = std::numeric_limits<int>::max();
 
 enum class Condition : unsigned
@@ -163,7 +170,7 @@ constexpr int spell_proof = 640, disease_proof = 676, halved_below_plus_three = 
               hurt_more_by_magical_fire = 768, eats_armor = 786, blow_proof = 793,
               gorgon_breath = 795, fire_less_by_the_die = 819, eye_rays = 717, rot_touch = 770,
               kit_rotting = original::kit_rotting;
-// The kit's items' own, while readied (docs/games/ua.md, Items' special
+// The kit's items' own, while readied (docs/PROJECT-REFERENCE.md, Items' special
 // effects): a ring of fire resistance, boots of speed, a giant-slaying sword
 // and a vorpal blade.
 constexpr int fire_resistance_ring = 661, speed_boots = 674, kit_giant_bane = 675, vorpal = 715;
@@ -345,6 +352,15 @@ template <class Range, class Matches> auto *first_matching(Range &range, const M
 // (viewchar.pas, ToggleReadyItem): its record, readied or not, with what is
 // left of it, and its type; its inventory entry (0 for a monster's own) and
 // name; its count as the fight began (held_count); and whether it is spent.
+struct HeldScroll
+{
+    CarriedItem carried;
+    std::string name;
+};
+
+// A bundle command uses its physical inventory row even as its child spell rows change.
+inline constexpr int bundle_ordinal = 256;
+
 struct Held
 {
     CarriedItem carried;
@@ -357,6 +373,14 @@ struct Held
     // Spiritual Hammer's hammer, which is no item of the party's and goes
     // with its spell (effhndlr.pas, EffSpiritualHammer).
     bool conjured{};
+    std::vector<HeldScroll> linked_scrolls;
+    std::vector<unsigned> spells_read;
+    bool reveals_all{}, reveals_cleric{};
+
+    [[nodiscard]] bool was_bundle() const
+    {
+        return !linked_scrolls.empty() || !spells_read.empty();
+    }
 };
 
 // A Buck Rogers creature in the fight (buck_rogers_combat.h): its record,
@@ -368,7 +392,6 @@ struct Held
 struct GroundFighter
 {
     GroundRecord gear;
-    std::vector<GroundEffect> effects;
     int dying_count{}, tie_break{}, to_hit{}, armor_class_bonus{};
     // It has attacked this round: readying a weapon can then only lower its
     // attacks (cbtacts.pas RecalcAttacksLeft).
@@ -376,7 +399,7 @@ struct GroundFighter
 
     [[nodiscard]] bool has(int code) const noexcept
     {
-        return has_ground_effect(effects, code);
+        return has_ground_effect(gear.effects, code);
     }
 
     [[nodiscard]] buck_rogers::Creature &creature() noexcept
@@ -407,6 +430,7 @@ struct Fighter
     bool weighs_unreadied{};
     // The fight changed which items it has readied.
     bool readied_changed{};
+    bool equipment_destroyed{}; // Disintegrate removed the entire creature inventory.
     // A party member's items as its inventory knows them: each usable item's
     // inventory ID by its place (UsableItem::ordinal), and the item its
     // missile shoots, whose counts left the snapshot reports.
@@ -569,6 +593,15 @@ int paced(const Fighter &f, int rate);
 int caster_level(const Fighter &caster, const Spell &spell, GoldBoxGame game);
 int spell_range(const Spell &spell, int level);
 int doubled_distance(Cell a, Cell b);
+[[nodiscard]] bool can_target(const Fighter &attacker, const Fighter &target, GoldBoxGame game);
+[[nodiscard]] std::vector<EntityId> krynn_target_order(const rules::Battlefield &board,
+                                                       std::span<const Fighter> fighters,
+                                                       const Fighter &actor, int range, bool sight);
+[[nodiscard]] bool acquire_combat_target(const rules::Battlefield &board,
+                                         std::span<const Fighter> fighters, Fighter &actor,
+                                         int range, bool relaxed, bool force_new, GoldBoxGame game,
+                                         RandomState &random);
+bool can_aim_at_ground(const rules::Battlefield &board, Cell caster, Cell aim, int range);
 bool underwater_spell(int number);
 bool spell_built(int number);
 bool magic_resists(const Fighter &target, int caster_level, int roll_100);
@@ -665,17 +698,30 @@ class Session final : public rules::CombatSession
             std::uint64_t seed, unsigned morale, bool outdoors, bool escape_ends_fight,
             int party_facing, int party_move_modifier, bool crystals, bool frightening_surprise,
             int turning_tries, int turning_penalty, std::uint64_t time_minutes, bool zero_gravity,
-            bool underwater, bool gateway_underwater)
+            bool underwater, bool gateway_underwater, std::vector<bool> summoning_ground)
         : identity_(std::move(identity)), board_(std::move(board)), fighters_(std::move(fighters)),
-          random_{seed}, morale_threshold_(std::min(morale, 100U)), outdoors_(outdoors),
-          underwater_(underwater), escape_ends_fight_(escape_ends_fight),
-          gateway_underwater_(gateway_underwater), party_facing_(party_facing),
-          party_move_modifier_(party_move_modifier), crystals_(crystals),
-          frightening_surprise_(frightening_surprise), turning_tries_(turning_tries),
-          turning_penalty_(turning_penalty), starting_time_minutes_(time_minutes),
-          zero_gravity_(zero_gravity)
+          summoning_ground_(std::move(summoning_ground)), random_{seed},
+          morale_threshold_(std::min(morale, 100U)), outdoors_(outdoors), underwater_(underwater),
+          escape_ends_fight_(escape_ends_fight), gateway_underwater_(gateway_underwater),
+          party_facing_(party_facing), party_move_modifier_(party_move_modifier),
+          crystals_(crystals), frightening_surprise_(frightening_surprise),
+          turning_tries_(turning_tries), turning_penalty_(turning_penalty),
+          starting_time_minutes_(time_minutes), zero_gravity_(zero_gravity)
     {
         rules::validate_battlefield(board_);
+        if (!board_.buck_terrain.empty() &&
+            (!buck_rogers() || board_.buck_terrain.size() != board_.terrain.size() ||
+             board_.move_cost.size() != board_.terrain.size() || board_.buck_first_tile > 1 ||
+             std::ranges::any_of(board_.buck_terrain,
+                                 [](unsigned kind)
+                                 {
+                                     return kind == 0 || kind > combat_terrain_kinds;
+                                 })))
+        {
+            throw std::invalid_argument("Invalid Buck Rogers battlefield terrain");
+        }
+        if (!summoning_ground_.empty() && summoning_ground_.size() != board_.terrain.size())
+            throw std::invalid_argument("Summoning terrain does not match the battlefield");
         // Each creature starts turned along the party's facing, the party's
         // enemies back toward it (combatst.pas, InitCreatureCombatData), or
         // toward the party from the side it was dealt to (PlaceAllCreatures).
@@ -724,6 +770,7 @@ class Session final : public rules::CombatSession
     [[nodiscard]] std::vector<Cell> movement_reach(EntityId actor) const override;
     bool submit(const rules::Command &command) override;
     void turn_against_party(const std::vector<EntityId> &turning) override;
+    [[nodiscard]] bool sting_victory() override;
     [[nodiscard]] std::string save() const override;
     [[nodiscard]] std::optional<rules::AreaOutlook> area_outlook(EntityId caster, unsigned spell,
                                                                  Cell aim) const override;
@@ -734,6 +781,7 @@ class Session final : public rules::CombatSession
     rules::Identity identity_;
     rules::Battlefield board_;
     std::vector<Fighter> fighters_;
+    std::vector<bool> summoning_ground_;
     RandomState random_;
     unsigned round_{};
     std::uint64_t revision_{1};
@@ -792,6 +840,15 @@ class Session final : public rules::CombatSession
     // The dying members a win woke unconscious, with their bleeding: they
     // are dying again if the party fights on (continue_battle).
     std::vector<std::pair<EntityId, int>> woken_by_win_;
+
+    struct MoveOrigin
+    {
+        Cell cell;
+        int half_moves{}, direction{};
+        bool facing_left{};
+    };
+
+    std::optional<MoveOrigin> move_origin_;
     // A member under the player's command attacked its own side (Attack
     // Ally, turn_against_party), which the scripts hear of.
     bool allies_attacked_{};
@@ -851,6 +908,8 @@ class Session final : public rules::CombatSession
     // damage_dice_count), which the kit's effects weigh fire by; 0 for any
     // other damage, which has no dice to weigh.
     int damage_dice_{};
+    // The currently resolving spell row, including saves made by its secondary effects.
+    const Spell *resolving_spell_{};
     // A Buck Rogers fight (buck_rogers_combat.h): in zero gravity
     // (rules::Encounter::zero_gravity), its clouds of chaff, mist and gas,
     // and the sides whose tactics roll made this round.
@@ -870,6 +929,8 @@ class Session final : public rules::CombatSession
     void move_as_the_original(bool on)
     {
         original_movement_ = on;
+        if (!on)
+            move_origin_.reset();
     }
 
     void follow_gateway_options(const Content &content)
@@ -913,15 +974,18 @@ class Session final : public rules::CombatSession
     // neither rule.
     [[nodiscard]] bool class_bound_magic() const
     {
-        const auto game = game_of(identity_);
-        return curse_engine() || secret_engine() || treasures() ||
-               game == GoldBoxGame::champions_of_krynn ||
-               game == GoldBoxGame::death_knights_of_krynn;
+        return armor_bars_human_magic(game_of(identity_));
     }
 
     [[nodiscard]] bool kit() const
     {
         return game_of(identity_) == GoldBoxGame::unlimited_adventures;
+    }
+
+    [[nodiscard]] bool later_spell_clouds() const
+    {
+        return darkness() || treasures() || kit() ||
+               game_of(identity_) == GoldBoxGame::dark_queen_of_krynn;
     }
 
     [[nodiscard]] bool darkness() const
@@ -937,6 +1001,23 @@ class Session final : public rules::CombatSession
     [[nodiscard]] bool treasures() const
     {
         return game_of(identity_) == GoldBoxGame::treasures_of_the_savage_frontier;
+    }
+
+    // Whether each leg of a bolt costs only the ground it walks (Curse's,
+    // Secret's, Gateway's and Champions' LightningPath), not all the bolt has
+    // walked again at each (Pool of Radiance's, which the others keep here).
+    [[nodiscard]] bool bolt_legs_count_apart() const
+    {
+        switch (game_of(identity_))
+        {
+        case GoldBoxGame::curse_of_the_azure_bonds:
+        case GoldBoxGame::secret_of_the_silver_blades:
+        case GoldBoxGame::gateway_to_the_savage_frontier:
+        case GoldBoxGame::champions_of_krynn:
+            return true;
+        default:
+            return false;
+        }
     }
 
     // Countdown to Doomsday and Matrix Cubed, whose creatures fight by their
@@ -993,19 +1074,19 @@ class Session final : public rules::CombatSession
     }
 
     // Whether the fight plays Secret's rules where Pools of Darkness's
-    // reconstruction does as Secret's does (docs/ORIGINAL-RULES.md, Pools of
+    // reconstruction does as Secret's does (docs/CAMPAIGN-GUIDE.md, Pools of
     // Darkness); Treasures', on the same engine, is not checked yet.
     [[nodiscard]] bool secret_engine() const
     {
         return secret() || darkness();
     }
 
-    // Secret, Pools of Darkness and Unlimited Adventures order each round
-    // once as it begins, ties broken by a d2 (Secret's and Darkness's
-    // combat.pas, OrderCreatures; the kit's combat.c and cbaction.c).
+    // These engines order the whole round before giving anyone a turn
+    // (combat.pas, OrderCreatures; Dark Queen and the kit's combat.c).
     [[nodiscard]] bool ordered_rounds() const
     {
-        return secret_engine() || kit() ||
+        return secret_engine() || treasures() || kit() ||
+               game_of(identity_) == GoldBoxGame::dark_queen_of_krynn ||
                game_of(identity_) == GoldBoxGame::death_knights_of_krynn || buck_rogers();
     }
 
@@ -1078,6 +1159,10 @@ class Session final : public rules::CombatSession
     void end_actions(Fighter &fighter);
     void note_attack(const Fighter &attacker, Fighter &defender);
     void make_attack(Fighter &attacker, Fighter &defender, bool from_behind);
+    [[nodiscard]] bool can_target(const Fighter &attacker, const Fighter &target) const
+    {
+        return detail::can_target(attacker, target, game_of(identity_));
+    }
     [[nodiscard]] std::optional<std::string> attack_verb(const Fighter &attacker,
                                                          const Fighter &target) const;
     [[nodiscard]] bool enemy_next_to(const Fighter &f) const;
@@ -1085,6 +1170,9 @@ class Session final : public rules::CombatSession
     bool sweep(Fighter &attacker, Fighter &defender);
     void step_to(Fighter &mover, Cell next);
     void free_attacks(Fighter &mover, Cell next);
+    [[nodiscard]] std::vector<EntityId> ranked_ids(std::span<const Cell> origins, int range,
+                                                   bool ground) const;
+    [[nodiscard]] std::vector<Fighter *> ranked_targets(const Fighter &origin, int range);
     void guards_strike(Fighter &mover);
     [[nodiscard]] bool can_bandage(const Fighter &bandager, const Fighter &dying) const;
     // Harm by its element's bits (the original's elementMask): 1 fire, 0x10 acid.
@@ -1096,7 +1184,7 @@ class Session final : public rules::CombatSession
     [[nodiscard]] int love_modifier(const Fighter &attacker, const Fighter &defender) const;
     // Whether the computer plays a party member: a lover in a frenzy or a
     // berserker.
-    [[nodiscard]] bool frenzied(const Fighter &f) const;
+    [[nodiscard]] bool forced_quick(const Fighter &f) const;
     void release(Fighter &holder, int code);
     void on_hit(Fighter &attacker, Fighter &defender, int phase, int primary_hits, int natural,
                 int attack_roll);
@@ -1125,7 +1213,7 @@ class Session final : public rules::CombatSession
     bool turn_on_nearest(Fighter &f);
     void turn_undead(Fighter &cleric);
     void treasures_turn_undead(Fighter &turner);
-    [[nodiscard]] bool may_turn(const Fighter &f) const;
+    [[nodiscard]] bool may_turn(const Fighter &f, bool computer = false) const;
     [[nodiscard]] Fighter *strongest_undead(const Fighter &turner, int highest_level);
     void darkness_turn_undead(Fighter &cleric);
     void begin_cast(Fighter &caster, int spell_number);
@@ -1163,18 +1251,17 @@ class Session final : public rules::CombatSession
     template <typename Dice>
     [[nodiscard]] bool image_takes_it(const Effect &images, Dice &dice) const
     {
-        const int count = game_of(identity_) == GoldBoxGame::dark_queen_of_krynn
-                              ? images.strength >> 5
-                              : images.strength;
+        const int count = images.strength / mirror_image_unit(game_of(identity_), images.strength);
         return dice(count + 1) > 1;
     }
 
     [[nodiscard]] bool aura_protects(const Fighter &attacker, const Fighter &defender) const;
     bool add_with_message(Fighter &target, Effect added, bool negates, bool saved, int element,
-                          int caster_level, const Spell *known);
+                          int caster_level, const Spell *known, bool check_resistance = true);
     template <typename Dice>
     [[nodiscard]] bool refuses_effect(const Fighter &target, int code, int element,
-                                      int caster_level, const Spell *known, Dice &dice) const;
+                                      int caster_level, const Spell *known, Dice &dice,
+                                      bool check_resistance = true) const;
     void nonweapon_damage(Fighter &target, int damage, int save_result, bool saved, int element,
                           int caster_level, int spell_number, bool single_target);
 
@@ -1245,7 +1332,7 @@ class Session final : public rules::CombatSession
     [[nodiscard]] bool in_cloud(const Fighter &f, CloudKind kind) const;
     void breathe_cloud(Fighter &f, bool round_ends = false);
     void breathe_stinking_cloud(Fighter &f);
-    void breathe_darkness_stench(Fighter &f);
+    [[nodiscard]] bool spared_stinking_cloud(const Fighter &f) const;
     void breathe_cloudkill(Fighter &f);
     void breathe_darkness_cloudkill(Fighter &f);
     [[nodiscard]] int cloud_caster_level(CloudKind kind, int spell_number) const;
@@ -1254,6 +1341,7 @@ class Session final : public rules::CombatSession
     void lightning_path(Cell origin, Cell aim, int length, int damage, int level, bool bounce,
                         int save = 4, int element = 12, int spell_number = 51);
     [[nodiscard]] bool turns_bolt(Cell cell) const;
+    [[nodiscard]] bool ends_bolt_leg(Cell cell) const;
     template <typename Strike>
     void bolt_walk(Cell origin, Cell aim, int length, bool bounce, const Strike &strike) const;
     template <typename Strike>
@@ -1324,7 +1412,7 @@ class Session final : public rules::CombatSession
     [[nodiscard]] std::vector<EntityId> slain_by_word(const std::vector<EntityId> &targets,
                                                       const Most &most_hit_points) const;
     void cut_by_blades(Fighter &f, bool may_save);
-    [[nodiscard]] bool turns_aside_slaying(Fighter &target);
+    [[nodiscard]] bool turns_aside_slaying(Fighter &target, bool bypass_images = false);
     void secret_poison(Fighter &victim, int modifier);
     void swallow_whole(Fighter &swallower, Fighter &victim);
     void iron_golem_absorbs(Fighter &golem, int damage, int element);
@@ -1350,8 +1438,8 @@ class Session final : public rules::CombatSession
     void champions_turn_start(Fighter &f);
     void kender_yell(Fighter &f);
     [[nodiscard]] bool cell_free(const Fighter &f) const;
+    void summon_reserves(Fighter &caster);
     void stand_up(Fighter &f, int hit_points, std::string_view message);
-    [[nodiscard]] bool can_target(const Fighter &attacker, const Fighter &target) const;
     [[nodiscard]] bool turned_aside(Fighter &defender);
     [[nodiscard]] int weapon_damage_defenses(Fighter &attacker, Fighter &defender, int damage,
                                              int phase, int primary_attacks, int &primary_hits);
@@ -1361,9 +1449,11 @@ class Session final : public rules::CombatSession
     [[nodiscard]] bool saving_throw(const Fighter &f, int save, int modifier,
                                     const Fighter *caster = nullptr, int element = 0);
     [[nodiscard]] bool saves_with(const Fighter &f, int natural, int save, int modifier,
-                                  const Fighter *caster = nullptr, int element = 0) const;
+                                  const Fighter *caster = nullptr, int element = 0,
+                                  bool spell_uses_spell_save = false) const;
     [[nodiscard]] double save_chance(const Fighter &f, int save, int modifier,
-                                     const Fighter *caster = nullptr, int element = 0) const;
+                                     const Fighter *caster = nullptr, int element = 0,
+                                     bool spell_uses_spell_save = false) const;
 
     // A saving throw's natural roll: a dancer's is always a 1 (fxengine.pas,
     // RollSavingThrow).
@@ -1388,7 +1478,7 @@ class Session final : public rules::CombatSession
     [[nodiscard]] bool ai_decides(const Fighter &f, int number, int least_priority,
                                   AreaAims &area_aims) const;
     bool ai_aim(Fighter &f);
-    // A party member's area spells (docs/ORIGINAL-RULES.md, Party area spells).
+    // A party member's area spells (docs/CAMPAIGN-GUIDE.md, Party area spells).
     class Forecast;
     [[nodiscard]] bool weighs_area_spell(const Fighter &f, int number) const;
     [[nodiscard]] std::optional<Cell> party_area_aim(const Fighter &f, int number) const;
@@ -1455,7 +1545,23 @@ class Session final : public rules::CombatSession
     [[nodiscard]] bool ground_turn_starts(Fighter &f);
     void ground_attack(Fighter &attacker, Fighter &defender);
     void ground_launch(Fighter &attacker, Cell aim);
+
+    struct GroundAim
+    {
+        Cell cell;
+        int weight{};
+    };
+
+    [[nodiscard]] GroundAim ground_ai_aim(const Fighter &f, std::size_t weapon);
+    [[nodiscard]] int ground_ai_weapon_priority(const Fighter &f, std::size_t item,
+                                                const Fighter &target, bool area);
+    bool ground_ai_equip(Fighter &f, bool area);
+    bool ground_ai_move_attack(Fighter &f);
+    void ground_recalculate_attacks(Fighter &f);
+    void ground_blast_terrain(Cell cell);
+    void ground_scan_blast(Cell aim, int radius);
     void ground_inflict(Fighter &target, int damage);
+    void ground_monster_specials(Fighter &attacker);
     void ground_down(Fighter &f);
     void ground_end_round();
     [[nodiscard]] bool ground_cloud_at(Cell cell, CloudMatter matter) const;
@@ -1560,14 +1666,15 @@ std::vector<EntityId> Session::slain_by_word(const std::vector<EntityId> &target
 // nothing, so an outlook may weigh each way it can go (each_way).
 template <typename Dice>
 bool Session::refuses_effect(const Fighter &target, int code, int element, int caster_level,
-                             const Spell *known, Dice &dice) const
+                             const Spell *known, Dice &dice, bool check_resistance) const
 {
     const auto is = [code](std::initializer_list<int> codes)
     {
         return std::find(codes.begin(), codes.end(), code) != codes.end();
     };
     bool immune = target.has(effect::aurak_invulnerable) ||
-                  (resists_magic_at_all(target) && magic_resists(target, caster_level, dice(100)));
+                  (check_resistance && resists_magic_at_all(target) &&
+                   magic_resists(target, caster_level, dice(100)));
     immune = immune || (target.has(107) && is({effect::sleep, effect::charm}) && dice(100) <= 90);
     immune = immune || (target.has(124) && is({effect::sleep, effect::charm}) && dice(100) <= 30);
     immune = immune || (target.has(108) && is({effect::charm, effect::sleep}));
@@ -1583,7 +1690,7 @@ bool Session::refuses_effect(const Fighter &target, int code, int element, int c
     const bool spell_effect = known && known->caster_class != SpellClass::item;
     immune = immune || (target.has(329) && known);
     // A dracolich shrugs off fear, enfeeblement and feeblemind (Curse's 133,
-    // which it checked too late to work, docs/ORIGINAL-RULES.md, Bugs).
+    // which it checked too late to work, docs/CAMPAIGN-GUIDE.md, Bugs).
     immune = immune || (target.has(333) && is({342, effect::enfeebled, 268}));
     immune = immune || (target.has(263) && spell_effect && known->level < 4);
     immune = immune || (target.has(310) && (element & 2));
@@ -1609,7 +1716,7 @@ bool Session::refuses_effect(const Fighter &target, int code, int element, int c
     immune = immune || (target.has(effect::disease_proof) && code == diseased);
     // A readied Periapt of Health keeps disease off its wearer, though the
     // original's handler for its effect (76) is empty (the user, 2026-12-01;
-    // docs/DEVIATIONS.md).
+    // docs/PROJECT-REFERENCE.md).
     immune = immune || (secret() && target.has(effect::disease_immunity) && code == diseased);
     // A Treasures stone guardian takes no effect at all (its 142, NullifyAttack),
     // and a stone golem none from a spell but Stone to Flesh (EffSlowAura).
@@ -1739,7 +1846,7 @@ Session::Defended Session::defended_harm(const Fighter &target, int damage, int 
         damage = 0;
     }
     // A shambling mound takes in electricity and grows: 1d8 Hit Points, past
-    // its maximum (Curse's added 8 and threw its 1d8 away, docs/ORIGINAL-RULES.md, Bugs).
+    // its maximum (Curse's added 8 and threw its 1d8 away, docs/CAMPAIGN-GUIDE.md, Bugs).
     if ((element & 4) && target.has(284) && damage > 0)
     {
         damage = 0;
@@ -1844,6 +1951,9 @@ void Session::bolt_walk(Cell origin, Cell aim, int length, bool bounce, const St
         LineWalk walk(target, {target.x + (target.x - origin.x) * sign * budget,
                                target.y + (target.y - origin.y) * sign * budget});
         bool blocked = false;
+        // How far this way the legs before went. The original kept it past a
+        // turn, so the first leg after took its byte wrapping (Bugs).
+        int walked_before = 0;
         do
         {
             bool off_field = false;
@@ -1856,8 +1966,8 @@ void Session::bolt_walk(Cell origin, Cell aim, int length, bool bounce, const St
                     more = walk.next();
                     here = standing_at(walk.at);
                     off_field = !board_.contains(walk.at);
-                } while (more && !(here && here != last) && !off_field &&
-                         board_.at(walk.at) == rules::Terrain::open && walk.distance < budget);
+                } while (more && (here == 0 || here == last) && !off_field &&
+                         !ends_bolt_leg(walk.at) && walk.distance < budget);
             }
             last = here;
             if (off_field)
@@ -1880,7 +1990,9 @@ void Session::bolt_walk(Cell origin, Cell aim, int length, bool bounce, const St
                 bounce = false;
                 last = 0;
             }
-            budget = walk.distance < budget ? budget - walk.distance : 0;
+            const int leg = bolt_legs_count_apart() ? walk.distance - walked_before : walk.distance;
+            budget = leg < budget ? budget - leg : 0;
+            walked_before = walk.distance;
         } while (!blocked && budget > 0);
     }
 }
@@ -1895,7 +2007,7 @@ void Session::bolt_walk(Cell origin, Cell aim, int length, bool bounce, const St
 // first leg after, its byte wrapping, so the turned bolt most often ended at
 // the first creature it met; and at the field's edge it struck the square
 // before again, hitting the creature it had just hit a second time (obvious
-// bugs, fixed: docs/ORIGINAL-RULES.md, Bugs).
+// bugs, fixed: docs/CAMPAIGN-GUIDE.md, Bugs).
 template <typename Strike>
 void Session::treasures_bolt_walk(Cell origin, Cell aim, int length, bool near_bounce_doubles,
                                   const Strike &strike) const
@@ -1921,8 +2033,8 @@ void Session::treasures_bolt_walk(Cell origin, Cell aim, int length, bool near_b
                     more = walk.next();
                     off_field = !board_.contains(walk.at);
                     here = off_field ? 0 : standing_at(walk.at);
-                    rough = !off_field && board_.at(walk.at) != rules::Terrain::open;
-                } while (more && !(here && here != last) && !off_field && !rough &&
+                    rough = !off_field && ends_bolt_leg(walk.at);
+                } while (more && (here == 0 || here == last) && !off_field && !rough &&
                          walk.distance < budget);
             }
             if (off_field)

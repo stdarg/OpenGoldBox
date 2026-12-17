@@ -1,13 +1,7 @@
 extends SceneTree
 
-# Modify Character on the real screens under the original rules
-# (docs/ORIGINAL-RULES.md, Modify Character): a character made page by page
-# joins the party, and the party screen's Modify character changes its scores
-# and Hit Points by the keyboard and the mouse, within its limits; Escape
-# leaves it as it was, Enter keeps the changes. From Curse on the name changes
-# too, Treasures' magic-user chooses its spell book again, and Unlimited
-# Adventures also offers Modify on the roll.
-#
+# D&D creation now uses a limited point budget. Neither the old character
+# editor nor Unlimited Adventures' per-roll override may bypass that budget.
 # Pool of Radiance opens the creation scene with --original-rules. Another
 # game starts from the startup scene with --game=FOLDER and --rules=original
 # (Unlimited Adventures with --ua-design=FOLDER too), run by
@@ -18,13 +12,13 @@ var folder := ""
 var srd := false
 var ua_design := ""
 var shots := ""
-var champions_cleric := false
+var krynn_cleric := false
 
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--game="): folder = arg.trim_prefix("--game=")
 		if arg == "--rules=srd": srd = true
-		if arg == "--cleric-deity-check": champions_cleric = true
+		if arg == "--cleric-deity-check": krynn_cleric = true
 		if arg.begins_with("--ua-design="): ua_design = arg.trim_prefix("--ua-design=")
 		if arg.begins_with("--shots="): shots = arg.trim_prefix("--shots=")
 	call_deferred("run_checks")
@@ -78,7 +72,7 @@ func choose(text: String) -> void:
 func game_files_here() -> bool:
 	if folder.is_empty() or folder == "POOLRAD": return true
 	var here := StartupView.game_folder(folder)
-	var game_file := "CKIT.EXE" if folder == "UA" else "CBODY.DAX"
+	var game_file: String = {"UA": "CKIT.EXE", "DQK": "DQK.EXE"}.get(folder, "CBODY.DAX")
 	if folder == "UA" and not DirAccess.dir_exists_absolute(ua_design): return false
 	return not here.is_empty() and FileAccess.file_exists(here.path_join(game_file))
 
@@ -103,21 +97,6 @@ func reach_creation() -> void:
 	require(current_scene != null and current_scene.name == "CharacterCreation", folder + " must reach the creation screen")
 	await settle()
 
-func modify_dialog() -> Window:
-	return current_scene.get_node("ModifyModal")
-
-func value(row: int) -> String:
-	return (modify_dialog().get_node("Margin/Rows/Grid/Value" + str(row)) as Label).text
-
-func row_text(row: int) -> String:
-	return (modify_dialog().get_node("Margin/Rows/Grid/Row" + str(row)) as Button).text
-
-func button(part: String, row: int) -> Button:
-	return modify_dialog().get_node("Margin/Rows/Grid/" + part + str(row))
-
-# Ticks the first boxes of each spell group until its count is met, as a
-# player fills Treasures' page of choices.
-# A page may build its boxes again after each tick, so each is found anew.
 func fill_choices(container: Node) -> void:
 	for tick in range(100):
 		var next: CheckBox = null
@@ -130,8 +109,6 @@ func fill_choices(container: Node) -> void:
 		next.set_pressed(true)
 		await settle(2)
 
-# Name, race, class, alignment, the roll (and on the kit's roll its Modify),
-# any page of choices, the look and the sheet, then Add to party.
 func make_character(class_name_shown: String) -> void:
 	var name: LineEdit = current_scene.get_node("Name")
 	name.text = "Tordek"
@@ -140,11 +117,22 @@ func make_character(class_name_shown: String) -> void:
 	await choose("Human")
 	await press(current_scene, "Next")
 	await choose(class_name_shown)
+	if krynn_cleric:
+		# The Class page names what each deity grants its cleric.
+		var page: String = current_scene.get_node("Description").get_parsed_text()
+		for fact in ["Its deity grants spells of its own", "Granted spells a day", "Kiri-Jolith", "Remove Curse; Bless; Charm Person", "Spells known at the start", "Cleric scrolls", "Casts their spells every time"]:
+			require(page.contains(fact), "The cleric's class page says \"%s\"" % fact)
+	if folder == "TREASURE":
+		# Treasures keeps helms from its magic-users, and its ring of wizardry
+		# from everyone else.
+		var page: String = current_scene.get_node("Description").get_parsed_text()
+		for fact in ["Helms", "Rings"]:
+			require(page.contains(fact), "The magic-user's class page has a row of %s" % fact)
 	await press(current_scene, "Next")
 	await choose("Neutral Good" if class_name_shown != "Paladin" else "Lawful Good")
-	await press(current_scene, "Next")
-	if champions_cleric:
+	if krynn_cleric:
 		var faith: OptionButton = current_scene.get_node("Background")
+		require(not faith.get_global_rect().intersects(current_scene.get_node("Choices").get_global_rect()), "Deity and alignment must not overlap")
 		require(faith.is_visible_in_tree() and current_scene.get_node("BackgroundLabel").text == "Deity", "The native cleric exposes the existing deity selector")
 		var selected := false
 		for i in range(faith.item_count):
@@ -156,14 +144,27 @@ func make_character(class_name_shown: String) -> void:
 				await settle()
 				break
 		require(selected and faith.get_item_text(faith.selected) == "Mishakal", "The cleric keeps the selected deity")
-	await press(current_scene, "Roll")
+		root.size = Vector2i(1920, 1080)
+		await settle()
+		require(not faith.get_global_rect().intersects(current_scene.get_node("Choices").get_global_rect()), "Wide alignment list leaves room for the deity")
+		await shot("krynn-cleric-deity")
+		root.size = Vector2i(1120, 800)
+		await settle()
+	await press(current_scene, "Next")
+	require(not current_scene.get_node("Background").is_visible_in_tree(), "No deity choice on Attributes")
+	if krynn_cleric:
+		await press(current_scene, "Back")
+		var retained: OptionButton = current_scene.get_node("Background")
+		require(retained.is_visible_in_tree() and retained.get_item_text(retained.selected) == "Mishakal", "Back preserves the cleric's deity on Alignment")
+		await press(current_scene, "Next")
+	await press(current_scene, "Attributes/Main/Scroll/Body/Tables/ScoresColumn/Budget/Roll")
 	if folder in ["COK", "DKK"]:
 		require(current_scene.get_node("SwapHint").text.contains("Steel"), "Champions creation shows starting steel")
-	if champions_cleric: await shot("champions-cleric-deity")
 	var on_roll: Button = current_scene.get_node("ModifyRoll")
-	require(on_roll.visible == (folder == "UA"), "Only the kit's roll offers Modify")
-	if folder == "UA":
-		await modify_on_the_roll()
+	require(not on_roll.visible, "No unrestricted editing on the roll")
+	await shot("attributes")
+	await preload("creation_points.gd").finish(self)
+	await settle()
 	for page in range(6):
 		if current_scene.get_node("AddParty").is_visible_in_tree(): break
 		if current_scene.get_node("Training").is_visible_in_tree():
@@ -171,23 +172,6 @@ func make_character(class_name_shown: String) -> void:
 		await press(current_scene, "Next")
 	await press(current_scene, "AddParty")
 	require(current_scene.get_node("PartyPanel/Roster").item_count == 1, "The character joins the party")
-
-# The kit's roll: Modify there shows no name, and Keep changes the roll.
-func modify_on_the_roll() -> void:
-	var dexterity: Button = current_scene.get_node("Score1")
-	var before := dexterity.text
-	await shot("roll-with-modify")
-	await press(current_scene, "ModifyRoll")
-	var dialog := modify_dialog()
-	require(dialog.visible and not dialog.get_node("Margin/Rows/NameRow").visible, "The roll's Modify shows no name")
-	await shot("modify-on-roll")
-	if not button("Lower", 1).disabled:
-		await press(dialog, "Margin/Rows/Grid/Lower1")
-		await press(dialog, "Margin/Rows/Buttons/Keep")
-		require(not dialog.visible and dexterity.text == str(int(before) - 1),
-			"Keep lowers the roll's Dexterity: " + before + " to " + dexterity.text)
-	else:
-		await press(dialog, "Margin/Rows/Buttons/Exit")
 
 func run_checks() -> void:
 	if not game_files_here():
@@ -211,75 +195,8 @@ func run_checks() -> void:
 		print("Modify view passed: the SRD offers none.")
 		quit(0)
 		return
-	await make_character("Cleric" if champions_cleric else "Magic-User" if folder == "TREASURE" else "Fighter")
-	require(modify.visible and not modify.disabled, "A new member can be modified")
-	await press(screen, "PartyPanel/ActionRow1/Modify")
-	var dialog := modify_dialog()
-	require(dialog.visible, "Modify character opens its window")
-	var renames := not folder.is_empty() and folder != "POOLRAD"
-	require(dialog.get_node("Margin/Rows/NameRow").visible == renames, "The name changes from Curse on")
-	require((dialog.get_node("Margin/Rows/Title") as Label).text == TranslationServer.translate("Modify {name}").format({"name": "Tordek"}), "The window names the character")
-	require(row_text(0).begins_with("> " + TranslationServer.translate("Strength")), "Strength's row is chosen first: " + row_text(0))
-	var treasures := folder == "TREASURE"
-	require(dialog.get_node("Margin/Rows/Spells").visible == treasures, "Only Treasures' magic-user chooses its spell book")
-	await shot("modify-" + (folder if not folder.is_empty() else "POOLRAD"))
-	var strength := value(0)
-	var hit_points := int(value(6))
-
-	# The keyboard: Down to the Hit Points, Right to their highest, Left a step.
-	for step in range(6): await key(KEY_DOWN)
-	require(row_text(6).begins_with("> " + TranslationServer.translate("Hit Points")) and not row_text(0).begins_with(">"), "Down moves to the Hit Points")
-	for step in range(200):
-		if button("Raise", 6).disabled: break
-		await key(KEY_RIGHT)
-	var highest := int(value(6))
-	require(button("Raise", 6).disabled and highest >= hit_points, "Right raises the Hit Points to their highest")
-	await key(KEY_LEFT)
-	require(int(value(6)) == highest - 1, "Left lowers them a point")
-	await key(KEY_UP)
-	require(row_text(5).begins_with("> " + TranslationServer.translate("Charisma")), "Up moves back a row")
-
-	# Escape leaves the character as it was.
-	await key(KEY_ESCAPE)
-	require(not dialog.visible, "Escape closes the window")
-	await press(screen, "PartyPanel/ActionRow1/Modify")
-	require(value(0) == strength and int(value(6)) == hit_points, "Escape keeps nothing")
-
-	# The mouse: Strength down to the fighter's 9 (a magic-user's race's 3).
-	for step in range(220):
-		if button("Lower", 0).disabled: break
-		await press(dialog, "Margin/Rows/Grid/Lower0")
-	var lowest := "6" if champions_cleric else "3" if treasures else "9"
-	require(value(0) == lowest, "Strength stops at its class's minimum: " + value(0))
-	if renames:
-		var field: LineEdit = dialog.get_node("Margin/Rows/NameRow/Name")
-		field.text = ""
-		field.text_changed.emit("")
-		await settle()
-		require((dialog.get_node("Margin/Rows/Buttons/Keep") as Button).disabled, "A name is needed to keep")
-		field.text = "Tarn"
-		field.text_changed.emit("Tarn")
-		await settle()
-	if treasures:
-		var heading: Label = dialog.get_node("Margin/Rows/Spells/List/Heading0")
-		require(heading.text.begins_with(TranslationServer.translate("Magic-user spells of level 1") + " ("), "The spell book's first level: " + heading.text)
-		var first: CheckBox = null
-		for box in dialog.get_node("Margin/Rows/Spells/List").get_children():
-			if box is CheckBox and box.button_pressed:
-				first = box
-				break
-		require(first != null, "The spells chosen at creation are ticked")
-		first.button_pressed = false
-		await settle()
-		require((dialog.get_node("Margin/Rows/Buttons/Keep") as Button).disabled, "Keep waits for the spell book")
-		await fill_choices(dialog.get_node("Margin/Rows/Spells/List"))
-	await shot("modify-changed-" + (folder if not folder.is_empty() else "POOLRAD"))
-	await key(KEY_ENTER)
-	require(not dialog.visible, "Enter keeps the changes: " + (dialog.get_node("Margin/Rows/Status") as Label).text)
-	var roster: ItemList = screen.get_node("PartyPanel/Roster")
-	require(roster.get_item_text(0).contains("Tarn" if renames else "Tordek"), "The roster shows the name: " + roster.get_item_text(0))
-	await press(screen, "PartyPanel/ActionRow1/Modify")
-	require(value(0) == lowest, "The member kept its Strength")
-	await press(dialog, "Margin/Rows/Buttons/Exit")
+	await make_character("Cleric" if krynn_cleric else "Magic-User" if folder == "TREASURE" else "Fighter")
+	require(not modify.visible, "No unrestricted editing after joining the party")
+	await shot("party-after-creation")
 	print("Modify view passed: " + (folder if not folder.is_empty() else "POOLRAD") + ".")
 	quit(0)

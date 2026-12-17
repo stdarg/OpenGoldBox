@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Saves by game (docs/GAMES.md, phase 3 step 1.7): each game keeps its saves
+# Saves by game (docs/CAMPAIGN-GUIDE.md, phase 3 step 1.7): each game keeps its saves
 # in its own folder, as each original had its SAVE folder, and its save and
 # load screens list only that game's. A save of another game, put among them
 # by hand, starts its own game when loaded. Run by tests/settings_check.cmake;

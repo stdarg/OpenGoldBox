@@ -1,6 +1,6 @@
 // Finding a game's folder by its files (opengold/game_finder.h), in a made-up
 // home folder: never the player's own, so no check lists the real Desktop,
-// Documents or Downloads. Each game's folder holds only the empty file
+// Documents, Downloads, Music, Pictures or Movies. Each game's folder holds only the empty file
 // identify_game tells it by.
 #include "opengold/game_finder.h"
 #include "test_support.h"
@@ -123,11 +123,15 @@ void never_lists_private_or_hidden_folders()
     scratch.game("home/Desktop/POOLRAD", pool);
     scratch.game("home/Downloads/POOLRAD", pool);
     scratch.game("home/Library/POOLRAD", pool);
+    scratch.game("home/Music/POOLRAD", pool);
+    scratch.game("home/Pictures/POOLRAD", pool);
+    scratch.game("home/Movies/POOLRAD", pool);
     scratch.game("home/.games/POOLRAD", pool);
     scratch.game("home/games/.POOLRAD", pool);
     scratch.game("home/Documents/CURSE", curse);
     check(!find_game_folder(pool, scratch.from("home/src/OpenGold")),
-          "Desktop, Documents, Downloads, Library and hidden folders are not looked in");
+          "Desktop, Documents, Downloads, Library, Music, Pictures, Movies and hidden folders are "
+          "not looked in");
     check(!find_game_folder(curse, scratch.from("home/Documents/OpenGold/build")),
           "A start inside Documents does not list Documents on the way up");
     const auto found = scratch.game("home/POOLRAD", pool);
@@ -181,7 +185,7 @@ void named_folders_are_matched_by_their_files()
           "A named folder holding another game leaves the search to find this one");
 }
 
-// What startup does with a game's folder (docs/TECH.md, "Finding the games'
+// What startup does with a game's folder (docs/PROJECT-REFERENCE.md, "Finding the games'
 // folders"): a chosen folder still holding the game is played from; a found
 // one is shown for the player to confirm; with neither the player picks one.
 void the_chosen_folder_wins_while_it_holds_the_game()

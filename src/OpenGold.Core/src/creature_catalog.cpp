@@ -416,8 +416,10 @@ bool Equipment::identified() const noexcept
 
 void Equipment::identify() noexcept
 {
-    stored.hidden_name_words = 0;
-    stored.raw[53] = 0;
+    // Only the low three bits hide name words. Krynn also stores robe-order
+    // permissions in this byte.
+    stored.hidden_name_words &= 0xF8;
+    stored.raw[53] = stored.hidden_name_words;
 }
 
 std::string Equipment::label() const

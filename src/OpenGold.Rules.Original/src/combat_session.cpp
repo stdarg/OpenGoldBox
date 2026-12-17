@@ -1,7 +1,8 @@
 #include "combat_session_impl.h"
+#include "camp_magic.h"
 
 // A fight under the original rules, as Pool of Radiance's combat units play it
-// (docs/ORIGINAL-RULES.md, "Combat"): melee and missiles.
+// (docs/CAMPAIGN-GUIDE.md, "Combat"): melee and missiles.
 namespace opengold::original::detail
 {
 
@@ -158,15 +159,15 @@ int caster_level(const Fighter &caster, const Spell &spell, GoldBoxGame game)
     {
         return 12;
     }
-    if (game == GoldBoxGame::death_knights_of_krynn || game == GoldBoxGame::dark_queen_of_krynn)
+    if (krynn_game(game))
     {
         const auto *moon = caster.find_effect(dkk_effect::casting_moon);
         const int encoded = moon ? moon->strength : 3;
         return game == GoldBoxGame::dark_queen_of_krynn
                    ? dark_queen_caster_level(caster.numbers.class_levels, spell.caster_class,
                                              encoded / 4, encoded % 4)
-                   : death_knights_caster_level(caster.numbers.class_levels, spell.caster_class,
-                                                encoded / 4, encoded % 4);
+                   : ega_krynn_caster_level(caster.numbers.class_levels, spell.caster_class,
+                                            encoded / 4, encoded % 4, game);
     }
     if (game == GoldBoxGame::pool_of_radiance)
     {
@@ -198,8 +199,14 @@ int spell_range(const Spell &spell, int level)
     {
         return 1;
     }
-    const int range = spell.range_fixed + spell.range_per_level * level;
+    const int range = (spell.range_fixed + spell.range_per_level * level) / spell.range_divisor;
     return range == 0 && spell.area != 0 ? 1 : range;
+}
+
+bool can_aim_at_ground(const rules::Battlefield &board, Cell caster, Cell aim, int range)
+{
+    return board.contains(aim) && !rules::blocks_movement(board.at(aim)) &&
+           doubled_distance(caster, aim) / 2 <= range && clear_line(board, caster, aim);
 }
 
 // The original's doubled distance between two squares along a line: 2 a
@@ -302,20 +309,21 @@ void Session::begin_round()
         ground_begin_round();
         return;
     }
+    const bool ega_calendar = game_of(identity_) == GoldBoxGame::champions_of_krynn ||
+                              game_of(identity_) == GoldBoxGame::death_knights_of_krynn;
     rules::CharacterSheet::Original calendar;
-    if (game_of(identity_) == GoldBoxGame::death_knights_of_krynn)
+    if (ega_calendar)
     {
         const auto passed = static_cast<std::uint64_t>(round_ - 1);
         if (starting_time_minutes_ > std::numeric_limits<std::uint64_t>::max() - passed)
         {
             throw std::overflow_error("Combat calendar overflow");
         }
-        death_knights_calendar(calendar,
-                               death_knights_calendar_day(starting_time_minutes_ + passed));
+        krynn_calendar(calendar, krynn_calendar_day(starting_time_minutes_ + passed));
     }
     for (auto &f : fighters_)
     {
-        if (game_of(identity_) == GoldBoxGame::death_knights_of_krynn)
+        if (ega_calendar)
         {
             if (auto *moon = f.find_effect(dkk_effect::casting_moon))
             {
@@ -425,6 +433,7 @@ void Session::reorder_after_cast(Fighter &caster)
 // order still able to act does. With none left the round ends.
 void Session::next_actor()
 {
+    move_origin_.reset();
     actor_ = 0;
     while (outcome_ == rules::Outcome::ongoing)
     {
@@ -470,7 +479,7 @@ void Session::next_actor()
             best->guarding = false;
             if (best->ground)
             {
-                if (!ground_turn_starts(*best) || check_morale(*best))
+                if (!ground_turn_starts(*best))
                 {
                     continue;
                 }
@@ -706,7 +715,8 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
         ground_attack(attacker, defender);
         return;
     }
-    const int turns_while_below = curse_engine() ? 2 : 3;
+    const bool later_backstab = treasures() || kit() || native_weighs_spells();
+    const int turns_while_below = curse_engine() || later_backstab ? 2 : 3;
     if (defender.flank_count < turns_while_below && !from_behind)
     {
         defender.direction = direction_toward(defender.cell, attacker.cell);
@@ -725,7 +735,7 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
     {
         stabbable = one_square;
     }
-    else if (secret_engine())
+    else if (secret_engine() || later_backstab)
     {
         stabbable = one_square && adjacent(attacker, defender);
     }
@@ -737,26 +747,27 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
     // Blindness leaves both Armor Classes 4 worse (effhndlr.pas, EffBlind);
     // coughing leaves the rear one 2 worse, no worse than 10, and the front as
     // bad (EffCoughing).
-    // Faerie Fire leaves both 2 worse (Curse made them better, docs/ORIGINAL-RULES.md, Bugs).
+    // Faerie Fire leaves both 2 worse (Curse made them better, docs/CAMPAIGN-GUIDE.md, Bugs).
     // Pools of Darkness's dance leaves both 4 worse and Iron Skin 4 better
     // (effhndlr.pas, EffDancing, EffIronSkin). Secret's boots of speed leave
     // both 2 better, after Shield's (EffBootsOfSpeed, last of condition 11).
-    const int blind = (defender.has(effect::blind) ? 4 : 0) + (defender.has(207) ? 2 : 0) +
-                      (defender.has(effect::dancing) ? 4 : 0) -
-                      (defender.has(effect::iron_skin) ? 4 : 0) -
-                      (secret() && defender.has(effect::boots_of_speed) ? 2 : 0);
+    const int sight_penalty = (defender.has(effect::blind) ? 4 : 0) + (defender.has(207) ? 2 : 0) +
+                              (defender.has(effect::dancing) ? 4 : 0) -
+                              (defender.has(effect::iron_skin) ? 4 : 0) -
+                              (secret() && defender.has(effect::boots_of_speed) ? 2 : 0);
     const bool coughs = defender.has(effect::coughing);
     const int rear = coughs ? std::max(std::min(defender.numbers.rear_armor_class + 2, 10),
                                        defender.numbers.rear_armor_class)
                             : defender.numbers.rear_armor_class;
     // Secret, Curse and Gateway take 4 from the Armor Class from behind for a
     // backstab (RollAttacks).
-    const int backstab_armor_class = rear + (secret_engine() || curse_engine() ? 4 : 2);
+    const int backstab_armor_class =
+        rear + (secret_engine() || curse_engine() || later_backstab ? 4 : 2);
     const int armor_class = (backstab ? backstab_armor_class
                              : behind ? rear
                              : coughs ? rear
                                       : front) +
-                            blind;
+                            sight_penalty;
     if (defender.helpless())
     {
         slay_helpless(attacker, defender);
@@ -828,20 +839,24 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
             }
             // A backstab multiplies the blow by (thief level - 1) div 4 + 2: x2
             // at levels 1-4, x3 at 5-8, x4 from 9 (CalcWeaponDamage). Pool's
-            // own level div 4 + 2 is a bug fixed (docs/DEVIATIONS.md,
+            // own level div 4 + 2 is a bug fixed (docs/PROJECT-REFERENCE.md,
             // BACKSTAB-1). Secret multiplies after the effects on the blow, so
             // the multiple covers a ranger's bonus too; Pools of Darkness by 5
             // at most.
-            const int backstab_multiple = (attacker.numbers.thief_level - 1) / 4 + 2;
-            if (backstab && !secret_engine())
+            const int backstab_multiple =
+                native_weighs_spells() && attacker.numbers.thief_level == 0
+                    ? 5
+                    : (attacker.numbers.thief_level - 1) / 4 + 2;
+            if (backstab && !secret_engine() && !later_backstab)
             {
                 damage *= backstab_multiple;
             }
             damage = weapon_damage_defenses(attacker, defender, damage, phase, primary_attacks,
                                             primary_hits);
-            if (backstab && secret_engine())
+            if (backstab && (secret_engine() || later_backstab))
             {
-                damage *= darkness() ? std::min(backstab_multiple, 5) : backstab_multiple;
+                damage *= darkness() || later_backstab ? std::min(backstab_multiple, 5)
+                                                       : backstab_multiple;
             }
             log({"{attacker} hits {name} for {damage}.",
                  {{"attacker", attacker.name},
@@ -908,6 +923,22 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
 // harder, and a protected one 2 harder for an attacker of the alignment it is
 // protected from. The original lost that 2 to a roll made after it (an
 // obvious bug, fixed).
+namespace
+{
+bool animal_invisibility_penalty(const Fighter &attacker, const Fighter &defender, GoldBoxGame game)
+{
+    if (!defender.has(269))
+        return false;
+    if (game == GoldBoxGame::curse_of_the_azure_bonds ||
+        game == GoldBoxGame::gateway_to_the_savage_frontier)
+    {
+        return attacker.numbers.creature_type == 19;
+    }
+    return (defender.numbers.traits & trait::animal_invisibility_mask) != 0 &&
+           !defender.has(effect::see_invisible);
+}
+} // namespace
+
 int attack_modifier(const Fighter &attacker, const Fighter &defender, GoldBoxGame game)
 {
     int modifier = (attacker.has(effect::bless) ? 1 : 0) - (attacker.has(effect::curse) ? 1 : 0);
@@ -915,6 +946,9 @@ int attack_modifier(const Fighter &attacker, const Fighter &defender, GoldBoxGam
     modifier -= defender.has(effect::aurak_combat_bonus) ? 2 : 0;
     // Blindness and Bestow Curse take 4 from the attacker's rolls (effhndlr.pas, 33, 36).
     modifier -= attacker.has(effect::blind) ? 4 : 0;
+    modifier -= animal_invisibility_penalty(attacker, defender, game) ? 4 : 0;
+    const int barkskin_effect = barkskin_spell_effect(game);
+    modifier -= barkskin_effect != 0 && defender.has(barkskin_effect) ? 1 : 0;
     modifier -= attacker.has(dkk_effect::smoked) ? 2 : 0;
     if (defender.has(dkk_effect::dispel_evil_ward) &&
         (attacker.numbers.traits & trait::dispel_evil))
@@ -1044,26 +1078,104 @@ void Session::shoot(Fighter &attacker, Fighter &target)
     numbers.weapon_type = -1;
 }
 
+// BuildTargetList sorts the visible icons, including allies, before CountTargets
+// filters for enemies. Each multi-square icon contributes its nearest visible pair.
+std::vector<EntityId> Session::ranked_ids(std::span<const Cell> origin, int range,
+                                          bool ground) const
+{
+    struct Target
+    {
+        EntityId id;
+        int distance, direction;
+    };
+
+    std::vector<Target> targets;
+    for (const auto &fighter : fighters_)
+    {
+        if (!fighter.able())
+        {
+            continue;
+        }
+        std::optional<Target> nearest;
+        // BuildTargetList keeps the first shortest visible pair, visiting
+        // the target's icon squares first and the mover's squares second.
+        for (const auto to : squares_of(fighter))
+        {
+            for (const auto from : origin)
+            {
+                const LineWalk line(from, to);
+                const int gap = 2 * line.major() + line.minor();
+                if (gap > 2 * range + 1 || (nearest && gap >= nearest->distance))
+                    continue;
+                const bool visible = ground ? ground_walk(from, to, range, false).reached
+                                            : clear_line(board_, from, to);
+                if (visible)
+                {
+                    nearest = Target{fighter.id, gap, direction_toward(from, to)};
+                }
+            }
+        }
+        if (nearest)
+        {
+            targets.push_back(*nearest);
+        }
+    }
+    // SortTargets uses pairwise swaps. Its equal-distance direction rule
+    // leaves some pairs unordered, so it is not a standard sort comparator.
+    for (std::size_t i = 0; i < targets.size(); ++i)
+    {
+        for (std::size_t j = i + 1; j < targets.size(); ++j)
+        {
+            auto &a = targets[i];
+            auto &b = targets[j];
+            if (b.distance < a.distance || (b.distance == a.distance && b.direction < a.direction &&
+                                            b.direction % 2 <= a.direction % 2))
+            {
+                std::swap(a, b);
+            }
+        }
+    }
+    std::vector<EntityId> order;
+    for (const auto &target : targets)
+        order.push_back(target.id);
+    return order;
+}
+
+std::vector<Fighter *> Session::ranked_targets(const Fighter &source, int range)
+{
+    std::vector<Fighter *> targets;
+    for (const auto id : ranked_ids(squares_of(source), range, source.ground.has_value()))
+        targets.push_back(find(id));
+    return targets;
+}
+
 // A fighter sweeps through level-0 enemies: when the defender is one, next to
 // it, and more of them stand around it than it has attacks this round, it
 // strikes each once, the defender first, up to its attack level (cbtacts.pas,
 // SweepAttack).
 bool Session::sweep(Fighter &attacker, Fighter &defender)
 {
-    if (attacker.attacks_left[0] >= attacker.sweep_budget || defender.numbers.level != 0 ||
-        !adjacent(attacker, defender))
+    // Pools and Treasures call MakeAttack directly for the chosen defender.
+    if (darkness() || treasures() || attacker.attacks_left[0] >= attacker.sweep_budget ||
+        defender.numbers.level != 0 || !adjacent(attacker, defender))
     {
         return false;
     }
-    std::vector<Fighter *> weak{&defender};
-    for (auto &f : fighters_)
-    {
-        if (&f != &defender && f.side != attacker.side && f.able() && f.numbers.level == 0 &&
-            adjacent(attacker, f))
-        {
-            weak.push_back(&f);
-        }
-    }
+    auto weak = ranked_targets(attacker, 1);
+    std::erase_if(weak,
+                  [&](const Fighter *f)
+                  {
+                      return f->side == attacker.side;
+                  });
+    const auto selected = std::ranges::find(weak, &defender);
+    if (selected == weak.end())
+        return false;
+    std::iter_swap(weak.begin(), selected);
+    std::erase_if(weak,
+                  [](const Fighter *f)
+                  {
+                      return f->numbers.level != 0;
+                  });
     if (static_cast<int>(weak.size()) <= attacker.attacks_left[0])
     {
         return false;
@@ -1135,13 +1247,19 @@ void Session::free_attacks(Fighter &mover, Cell next)
 // (cbtacts.pas, GuardersAttack).
 void Session::guards_strike(Fighter &mover)
 {
-    for (auto &guard : fighters_)
+    if (std::ranges::none_of(fighters_,
+                             [&](const Fighter &f)
+                             {
+                                 return f.guarding && f.side != mover.side;
+                             }))
+        return;
+    for (auto *target : ranked_targets(mover, 1))
     {
-        if (!mover.able() || !guard.guarding || guard.side == mover.side || !guard.able() ||
-            guard.helpless() || !adjacent(guard, mover))
-        {
+        if (!mover.able())
+            break;
+        auto &guard = *target;
+        if (!guard.guarding || guard.side == mover.side || guard.helpless())
             continue;
-        }
         guard.guarding = false;
         if (guard.attacks() == 0)
         {
@@ -1861,14 +1979,15 @@ void Session::drain_levels(Fighter &victim, int levels)
     log({levels == 1 ? "{name} is drained a level." : "{name} is drained 2 levels.",
          {{"name", victim.name}}});
     auto &numbers = victim.numbers;
-    if (game_of(identity_) == GoldBoxGame::dark_queen_of_krynn && numbers.native_progression)
+    if (uses_native_drain(game_of(identity_)) && numbers.native_progression)
     {
         for (int n = 0; n < levels && victim.condition != Condition::gone; ++n)
         {
             auto &progression = *numbers.native_progression;
             const auto loss =
                 roll_native_drain(progression, numbers.class_levels, numbers.max_hit_points,
-                                  numbers.constitution, progression.race, random_);
+                                  numbers.constitution, progression.race, random_,
+                                  game_of(identity_), victim.record ? &*victim.record : nullptr);
             if (!loss)
             {
                 break;
@@ -1918,7 +2037,7 @@ void Session::drain_levels(Fighter &victim, int levels)
                 std::min(victim.attacks_left[0],
                          attacks_this_round(paced(victim, numbers.attacks[0].rate_per_two_rounds),
                                             static_cast<int>(round_)));
-            trim_native_spells(numbers);
+            trim_native_spells(numbers, game_of(identity_));
             if (loss->dead || victim.has(effect::animated))
             {
                 victim.condition = Condition::gone;
@@ -2053,7 +2172,7 @@ void Session::start_aiming(Fighter &caster, int spell_number)
 // downed but not the dead, Secret's Stone to Flesh a statue.
 bool Session::reachable_by_spell(const Fighter &caster, const Fighter &target, int spell) const
 {
-    constexpr int heal = 236, druid_cure = 298, stone_to_flesh = 313;
+    constexpr int druid_cure = 298;
     const auto &known = *game_spell(spell);
     const bool heals = spell == 3 || spell == heal || spell == druid_cure;
     const bool slows_poison =
@@ -2103,10 +2222,6 @@ std::vector<rules::Command> Session::aiming_commands(const Fighter &caster) cons
         // The flames, hot or cold (SpellFireShield's menu).
         for (const auto flames : {Flames::hot, Flames::cold})
         {
-            if (underwater_ && flames == Flames::hot)
-            {
-                continue;
-            }
             auto choice = command("flames");
             choice.label = flames == Flames::hot ? "Hot flames" : "Cold flames";
             choice.item = static_cast<unsigned>(flames);
@@ -2122,9 +2237,7 @@ std::vector<rules::Command> Session::aiming_commands(const Fighter &caster) cons
             for (int x = 0; x < board_.width; ++x)
             {
                 const Cell cell{x, y};
-                if (rules::blocks_movement(board_.at(cell)) ||
-                    doubled_distance(caster.cell, cell) / 2 > range ||
-                    !clear_line(board_, caster.cell, cell))
+                if (!can_aim_at_ground(board_, caster.cell, cell, range))
                 {
                     continue;
                 }
@@ -2136,28 +2249,6 @@ std::vector<rules::Command> Session::aiming_commands(const Fighter &caster) cons
     }
     else
     {
-        if (game_of(identity_) == GoldBoxGame::dark_queen_of_krynn && area == 15)
-        {
-            // Native case15 singles out a creature, or uses the high nibble
-            // as a radius around empty ground (cbaction.c, combat_spell_targets).
-            const int range = spell_range(known, caster_level(caster, known, game_of(identity_)));
-            for (int y = 0; y < board_.height; ++y)
-            {
-                for (int x = 0; x < board_.width; ++x)
-                {
-                    const Cell cell{x, y};
-                    if (standing_at(cell) || board_.at(cell) == rules::Terrain::obstacle ||
-                        doubled_distance(caster.cell, cell) / 2 > range ||
-                        !clear_line(board_, caster.cell, cell))
-                    {
-                        continue;
-                    }
-                    auto aim = command("aim");
-                    aim.destination = cell;
-                    commands.push_back(aim);
-                }
-            }
-        }
         for (const auto &f : fighters_)
         {
             if (reachable_by_spell(caster, f, caster.aiming))
@@ -2274,6 +2365,19 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
 {
     const int number = caster.aiming;
     const auto &known = *game_spell(number);
+
+    struct RestoreSpell
+    {
+        const Spell *&current;
+        const Spell *previous;
+
+        ~RestoreSpell()
+        {
+            current = previous;
+        }
+    } restore{resolving_spell_, resolving_spell_};
+
+    resolving_spell_ = &known;
     const int level = caster_level(caster, known, game_of(identity_));
     caster.aiming = caster.picks_left = 0;
     caster.picked.clear();
@@ -2304,6 +2408,12 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
     if (underwater_ && !underwater_spell(number))
     {
         log({"That has no effect underwater!", {}});
+        end_actions(caster);
+        return;
+    }
+    if (number == 180 && champions())
+    {
+        // Champions' SpellInvisibilityToAnimals is an empty procedure.
         end_actions(caster);
         return;
     }
@@ -2378,7 +2488,9 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
             {
                 continue;
             }
-            f.hit_points = std::min(f.hit_points + roll(8), f.numbers.max_hit_points);
+            const auto healed = roll_wound_cure(number, game_of(identity_),
+                                                caster.record ? caster.record->deity : 0, random_);
+            f.hit_points = std::min(f.hit_points + healed, f.numbers.max_hit_points);
             if (f.condition == Condition::dying)
             {
                 f.condition = Condition::unconscious;
@@ -2411,7 +2523,7 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
                 treasures() ? f.numbers.race == 0 &&
                                   ((f.numbers.traits & trait::person) == 0 || f.numbers.large)
                             : f.numbers.creature_type > 1 || f.numbers.large;
-            if (!secret_engine() && !champions() && refused)
+            if (!secret_engine() && !champions() && !kit() && refused)
             {
                 log({"{name} is unaffected.", {{"name", f.name}}});
                 continue;
@@ -2431,10 +2543,10 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
         break;
     case 15:
     {
-        // Magic Missile: a missile of 1d4+1 for every two levels, the first at
-        // level 1. The original's level div 2 gave none at level 1, against
-        // its manual (an obvious bug, fixed).
-        const int missiles = (level + 1) / 2;
+        // Pool's SpellMagicMissile truncates the level before rolling; later
+        // games grant the next missile at each odd level.
+        const int missiles =
+            game_of(identity_) == GoldBoxGame::pool_of_radiance ? level / 2 : (level + 1) / 2;
         cast_generic(caster, number, level, targets, roll_dice(missiles, 4) + missiles, 8);
         break;
     }
@@ -2473,11 +2585,10 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
     }
     case 32:
     {
-        // Native packs 1d4 images above its five-bit caster level.
+        // Late games pack 1d4 images together with the caster level.
         const int minutes = known.minutes_fixed + known.minutes_per_level * level;
         const int images = roll(4);
-        const int strength =
-            game_of(identity_) == GoldBoxGame::dark_queen_of_krynn ? (images << 5) | level : images;
+        const int strength = mirror_image_strength(game_of(identity_), images, level);
         add_with_message(caster, {effect::mirror_image, minutes, strength, false}, false, false, 0,
                          level, &known);
         break;
@@ -2814,8 +2925,19 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
         // back (magic.pas, SpellFireShield: Curse's and Gateway's effect 143,
         // Secret's 112, Pools of Darkness's and Treasures' FIRE_SHIELD).
         const int minutes = known.minutes_fixed + known.minutes_per_level * level;
-        const bool hot =
-            !underwater_ && (flames == Flames::random ? roll(10) > 5 : flames == Flames::hot);
+        const auto game = game_of(identity_);
+        const bool two_choices = game == GoldBoxGame::pools_of_darkness ||
+                                 game == GoldBoxGame::treasures_of_the_savage_frontier ||
+                                 game == GoldBoxGame::death_knights_of_krynn ||
+                                 game == GoldBoxGame::dark_queen_of_krynn ||
+                                 game == GoldBoxGame::unlimited_adventures;
+        const bool hot = flames == Flames::random ? (two_choices ? roll(2) == 1 : roll(10) > 5)
+                                                  : flames == Flames::hot;
+        if (underwater_ && hot)
+        {
+            log({"That has no effect underwater!", {}});
+            break;
+        }
         (void)add_with_message(caster, {hot ? 250 : 254, minutes, level, false}, false, false, 0,
                                level, &known);
         caster.numbers.effects.push_back({effect::retaliating_shield, minutes, level, false});
@@ -2850,9 +2972,14 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
     {
         // Curse's cures (ovr023): Cure Serious Wounds 2d8+1, Cure Critical
         // Wounds 3d8+3, a healing power 2d4+2.
-        const int healed = number == 158   ? roll_dice(2, 8) + 1
-                           : number == 171 ? roll_dice(3, 8) + 3
-                                           : roll_dice(2, 4) + 2;
+        const int healed = number == 199
+                               ? roll_dice(2, 4) + 2
+                               : roll_wound_cure(number, game_of(identity_),
+                                                 caster.record ? caster.record->deity : 0, random_);
+        if (!healed)
+        {
+            break;
+        }
         for (const auto id : targets)
         {
             auto &f = *find(id);
@@ -2925,7 +3052,7 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
     case 194:
     {
         // Hold Monster: Hold Person's saves, on any creature (Curse let it
-        // hold only what Hold Person can, docs/ORIGINAL-RULES.md, Bugs).
+        // hold only what Hold Person can, docs/CAMPAIGN-GUIDE.md, Bugs).
         const int count = static_cast<int>(targets.size());
         const int modifier = count == 1 ? -3 : count == 2 ? -1 : 0;
         for (auto id = targets.rbegin(); id != targets.rend(); ++id)
@@ -2946,7 +3073,8 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
                 log({"{name} is unaffected.", {{"name", target.name}}});
                 continue;
             }
-            if (!saving_throw(target, 4, 0, &caster))
+            if (!saving_throw(target, 4, 0, &caster) &&
+                (target.numbers.traits & trait::immune_to_death_magic) == 0)
             {
                 log({"{name} is slain.", {{"name", target.name}}});
                 kill(target);
@@ -3036,19 +3164,12 @@ void Session::age_the_hasted()
 
 namespace
 {
-// An item that holds spells to read: its type sits in slots 11 to 13
-// (magic.pas, ItemReadable).
-bool readable_item(const CarriedItem &c)
-{
-    return c.type.worn_location > 10 && c.type.worn_location < 14;
-}
-
 // What the inventory counts of an item: a scroll the bits of its spells left,
 // a charged item its charges, a stack its size, anything else one.
-int held_count(const CarriedItem &c)
+int held_count(const CarriedItem &c, GoldBoxGame game)
 {
     const auto &bytes = c.item.effect_codes;
-    if (readable_item(c))
+    if (original_scroll_type(game, c.item.type, c.type.worn_location))
     {
         int bits = 0;
         for (std::size_t at = 0; at < bytes.size(); ++at)
@@ -3114,8 +3235,7 @@ std::vector<Held> Session::held_now(const Fighter &f) const
         {
             if (now->spells[at] == 0)
             {
-                raw.effect_codes[at] = 0;
-                raw.raw[60 + at] = 0;
+                clear_scroll_entry(raw, static_cast<unsigned>(at), game_of(identity_));
             }
         }
         if (!now->scroll && usable.charges > 0)
@@ -3635,27 +3755,30 @@ bool Session::armor_bars_spell(const Fighter &caster, int number) const
 // Whether the reader is reading a scroll's spell, not using another item.
 bool Session::scroll_in_use(const Fighter &reader) const
 {
+    if (reader.using_item >= bundle_ordinal)
+        return true;
     const auto &items = reader.numbers.items;
     const auto item = std::ranges::find(items, reader.using_item, &UsableItem::ordinal);
     return item != items.end() && item->scroll;
 }
 
-// Whether a scroll's spell goes off for its reader (viewchar.pas, UseItem):
-// always for a magic-user or cleric, now or before a change of class; for a
-// thief above level 9 three times in four; never for anyone else.
+namespace
+{
+// Ongoing fights retain the starting record and the levels currently left after drain.
+por::CharacterRecord scroll_reader_profile(const Fighter &reader, GoldBoxGame game)
+{
+    auto profile = reader.record.value_or(por::CharacterRecord{});
+    profile.game = game;
+    profile.levels = reader.record ? live_scroll_levels(profile, reader.numbers.class_levels)
+                                   : record_levels(reader.numbers.class_levels);
+    return profile;
+}
+} // namespace
+
 bool Session::reads_scroll(const Fighter &reader)
 {
-    const auto &levels = reader.numbers.class_levels;
-    const auto earlier =
-        reader.record ? reader.record->levels_before_class_change : por::ClassLevels{};
-    const bool caster = levels[static_cast<std::size_t>(ClassSlot::magic_user)] > 0 ||
-                        levels[static_cast<std::size_t>(ClassSlot::cleric)] > 0 ||
-                        earlier.mage > 0 || earlier.cleric > 0;
-    if (!class_bound_magic() || caster)
-    {
-        return true;
-    }
-    return levels[static_cast<std::size_t>(ClassSlot::thief)] > 9 && roll(100) <= 75;
+    const auto chance = scroll_read_chance(scroll_reader_profile(reader, game_of(identity_)));
+    return chance == 100 || (chance && roll(100) <= static_cast<int>(chance));
 }
 
 // What using an item spends (viewchar.pas, UseItem): a scroll the spell read,
@@ -3663,6 +3786,64 @@ bool Session::reads_scroll(const Fighter &reader)
 // An item of no charges never runs out.
 void Session::spend_item(Fighter &user, int ordinal, int number)
 {
+    if (ordinal >= bundle_ordinal)
+    {
+        const auto before = held_now(user);
+        auto after = before;
+        auto &held = after.at(static_cast<std::size_t>(ordinal - bundle_ordinal));
+        const auto game = game_of(identity_);
+        const auto code = static_cast<unsigned>(native_spell(number, game));
+        held.reveals_all |= user.has(effect::read_magic);
+        held.reveals_cleric |= scroll_cleric(scroll_reader_profile(user, game));
+        for (auto &child : held.linked_scrolls)
+            if (held.reveals_all || (held.reveals_cleric && child.carried.type.worn_location == 12))
+                child.carried.item.raw[53] = child.carried.item.hidden_name_words &= 0xf8;
+        for (auto it = held.linked_scrolls.begin(); it != held.linked_scrolls.end(); ++it)
+        {
+            auto &raw = it->carried.item;
+            auto &codes = raw.effect_codes;
+            const auto slot = std::find_if(codes.rbegin(), codes.rend(),
+                                           [code](auto b)
+                                           {
+                                               return (b & 0x7fU) == code;
+                                           });
+            if (slot == codes.rend())
+                continue;
+            clear_scroll_entry(raw, static_cast<unsigned>(slot.base() - codes.begin() - 1), game);
+            held.spells_read.push_back(code);
+            const auto was = held.linked_scrolls.size();
+            if (std::ranges::none_of(codes,
+                                     [](auto b)
+                                     {
+                                         return b != 0;
+                                     }))
+                held.linked_scrolls.erase(it);
+            if (held.linked_scrolls.empty())
+                held.gone = true;
+            else if (held.linked_scrolls.size() == 1)
+            {
+                const bool ready = held.carried.item.readied();
+                held.carried = held.linked_scrolls.front().carried;
+                held.name = held.linked_scrolls.front().name;
+                if (was == 1)
+                    set_readied(held, ready);
+            }
+            else
+            {
+                held.carried.item.raw[57] = held.carried.item.stack_size =
+                    static_cast<std::uint8_t>(held.linked_scrolls.size());
+                held.name = "Bundle of " + std::to_string(held.linked_scrolls.size()) + " Scrolls";
+            }
+            if (held.gone || !held.carried.item.readied())
+            {
+                place_readied(after, ordinal - bundle_ordinal, false);
+                user.readied_changed = true;
+            }
+            rework_gear(user, before, std::move(after));
+            return;
+        }
+        return;
+    }
     auto &items = user.numbers.items;
     const auto item = std::find_if(items.begin(), items.end(),
                                    [ordinal](const UsableItem &i)
@@ -3675,8 +3856,8 @@ void Session::spend_item(Fighter &user, int ordinal, int number)
     }
     if (item->scroll)
     {
-        if (const auto read = std::find(item->spells.begin(), item->spells.end(), number);
-            read != item->spells.end())
+        if (const auto read = std::find(item->spells.rbegin(), item->spells.rend(), number);
+            read != item->spells.rend())
         {
             *read = 0;
         }
@@ -3817,6 +3998,10 @@ void Session::cast_generic(Fighter &caster, int number, int level,
         {
             saved = true;
         }
+        if (number == 308 && (darkness() || treasures() || kit() ||
+                              game_of(identity_) == GoldBoxGame::dark_queen_of_krynn))
+            saved = saved || (target.numbers.traits & trait::hold_animal) == 0 ||
+                    (treasures() && (target.numbers.traits & trait::person) == 0);
         if (known.range_fixed == 255)
         {
             const int natural = roll(20);
@@ -3894,6 +4079,12 @@ bool Session::refuses_spell(const Fighter &target, int number) const
 {
     constexpr int charm_person = 10, slay_living = 176, charm_person_or_mammal = 296,
                   death_spell = 310;
+    const bool native_vga = kit() || game_of(identity_) == GoldBoxGame::dark_queen_of_krynn;
+    if (native_vga && (number == charm_person || number == charm_person_or_mammal))
+        return (number == charm_person && target.numbers.large) ||
+               (target.numbers.race == 0 && (target.numbers.traits & trait::mammal) == 0);
+    if (number == death_spell && (target.numbers.traits & trait::immune_to_death_magic) != 0)
+        return true;
     if (champions() && (number == charm_person || number == 506))
     {
         // The native person flag admits humanoid monsters; draconians and
@@ -3924,6 +4115,7 @@ bool Session::refuses_spell(const Fighter &target, int number) const
     case charm_person_or_mammal:
         return monster && (traits & trait::mammal) == 0;
     case slay_living:
+        return secret() && (traits & trait::unliving) != 0;
     case death_spell:
         return (traits & trait::unliving) != 0;
     default:
@@ -3969,9 +4161,8 @@ bool resists_magic_at_all(const Fighter &target)
 void Session::cast_secret_spell(Fighter &caster, int number, int level,
                                 const std::vector<EntityId> &targets, Cell aim)
 {
-    constexpr int heal = 236, harm = 256, barkskin = 290, death_spell = 310, disintegrate = 311,
-                  stone_to_flesh = 313, flesh_to_stone = 314, delayed_blast_fireball = 315,
-                  mass_invisibility = 316, power_word_stun = 317;
+    constexpr int harm = 256, death_spell = 310, disintegrate = 311, flesh_to_stone = 314,
+                  delayed_blast_fireball = 315, mass_invisibility = 316, power_word_stun = 317;
     constexpr int diseased = 34;
     const auto &known = *game_spell(number);
     const auto roll_dice = [this](int count, int sides)
@@ -3986,9 +4177,15 @@ void Session::cast_secret_spell(Fighter &caster, int number, int level,
     };
     switch (number)
     {
-    case heal:
     case barkskin:
+        if (barkskin_spell_effect(game_of(identity_)) != 0)
+        {
+            cast_generic(caster, number, level, targets, 0, 0);
+            break;
+        }
         // Secret's table casts Barkskin as Heal (spellFns[90]).
+        [[fallthrough]];
+    case heal:
         for (const auto id : targets)
         {
             heal_all_but_1d4(*find(id));
@@ -4001,8 +4198,12 @@ void Session::cast_secret_spell(Fighter &caster, int number, int level,
             auto &target = *find(id);
             (void)add_with_message(target, {diseased, 0, level, false}, false, false, 8, level,
                                    &known);
-            nonweapon_damage(target, target.hit_points - roll(4), 0, false, 8, level, number,
-                             false);
+            if (target.hit_points > 4 ||
+                (!kit() && game_of(identity_) != GoldBoxGame::dark_queen_of_krynn))
+            {
+                nonweapon_damage(target, target.hit_points - roll(4), 0, false, 8, level, number,
+                                 false);
+            }
         }
         break;
     case death_spell:
@@ -4021,6 +4222,21 @@ void Session::cast_secret_spell(Fighter &caster, int number, int level,
             if (number == disintegrate)
             {
                 kill(target, "{name} disintegrates.");
+                const auto game = game_of(identity_);
+                if (vga_engine(game) || game == GoldBoxGame::unlimited_adventures)
+                {
+                    target.equipment_destroyed = true;
+                    if (target.record)
+                    {
+                        const auto before = held_now(target);
+                        auto after = before;
+                        for (auto &held : after)
+                            held.gone = true;
+                        rework_gear(target, before, std::move(after));
+                    }
+                    target.numbers.items.clear();
+                    target.readied_changed = true;
+                }
             }
             else
             {
@@ -4048,7 +4264,15 @@ void Session::cast_secret_spell(Fighter &caster, int number, int level,
                      {{"name", target.name}}});
                 continue;
             }
-            if (target.condition != Condition::stoned || !cell_free(target))
+            const bool eyes =
+                game_of(identity_) == GoldBoxGame::dark_queen_of_krynn &&
+                std::ranges::any_of(target.held,
+                                    [](const Held &held)
+                                    {
+                                        return !held.gone && held.carried.item.readied() &&
+                                               dark_queen_petrification_eyes(held.carried.item);
+                                    });
+            if (target.condition != Condition::stoned || eyes || !cell_free(target))
             {
                 log({"{name} is unaffected.", {{"name", target.name}}});
                 continue;
@@ -4105,7 +4329,7 @@ void Session::cast_secret_spell(Fighter &caster, int number, int level,
 void Session::cast_strength_spell(Fighter &caster, int number, int level,
                                   const std::vector<EntityId> &targets)
 {
-    constexpr int enlarge = 12, reduce = 13, giant_strength = 59;
+    constexpr int giant_strength = 59;
     const auto &known = *game_spell(number);
     const int minutes = known.minutes_fixed + known.minutes_per_level * level;
     const auto game = game_of(identity_);
@@ -4153,46 +4377,9 @@ void Session::cast_strength_spell(Fighter &caster, int number, int level,
     }
 }
 
-// A creature's Strength again (fxengine.pas, RecalcAbility): its own, less
-// what a disease has wasted, or the best its Enlarge and Strength effects
-// give; a change moves its blows' to-hit and damage when they take Strength.
 void Session::recount_strength(Fighter &f)
 {
-    auto &n = f.numbers;
-    int base = n.natural_strength, exceptional = n.natural_exceptional_strength;
-    if (const auto *wasted = f.find_effect(effect::strength_wasted); wasted && wasted->strength > 0)
-    {
-        base = std::max(3, base - wasted->strength);
-        exceptional = 0;
-    }
-    for (const auto &e : n.effects)
-    {
-        if (e.code != effect::enlarged && e.code != effect::strengthened &&
-            !(game_of(identity_) == GoldBoxGame::dark_queen_of_krynn && e.code == 113))
-        {
-            continue;
-        }
-        const auto [given, given_exceptional] = strength_of_code(e.strength);
-        if (stronger_than(given, given_exceptional, base, exceptional))
-        {
-            base = given;
-            exceptional = given_exceptional;
-        }
-    }
-    if (n.strength_counts)
-    {
-        n.thac0 += strength_to_hit_bonus(n.strength, n.exceptional_strength) -
-                   strength_to_hit_bonus(base, exceptional);
-        const int more_damage = strength_damage_bonus(base, exceptional) -
-                                strength_damage_bonus(n.strength, n.exceptional_strength);
-        n.attacks[0].modifier += more_damage;
-        if (n.large_attack)
-        {
-            n.large_attack->modifier += more_damage;
-        }
-    }
-    n.strength = base;
-    n.exceptional_strength = exceptional;
+    recalculate_combat_strength(f.numbers, game_of(identity_));
 }
 
 // Out of doors a fireball catches only those within 2 squares of its aim,
@@ -4279,7 +4466,6 @@ void Session::delayed_blast_goes_off(Fighter &caster, int index)
 // Point but 1d4; one already that close to its maximum gains none.
 void Session::heal_all_but_1d4(Fighter &target)
 {
-    constexpr int feebleminded = 268;
     bool cured = false;
     for (const int disease : {31, 34, 43, 44})
     {
@@ -4337,9 +4523,8 @@ void Session::cast_darkness_spell(Fighter &caster, int number, int level,
                                   const std::vector<EntityId> &targets, Cell aim)
 {
     constexpr int blade_barrier = 301, energy_drain = 303, destruction = 304, hold_animal = 308,
-                  protection_from_fire = 309, mass_charm = 320, irresistible_dance = 321,
-                  power_word_blind = 323, meteor_swarm = 324, power_word_kill = 325,
-                  monster_summoning = 326;
+                  mass_charm = 320, irresistible_dance = 321, power_word_blind = 323,
+                  meteor_swarm = 324, power_word_kill = 325, monster_summoning = 326;
     const auto &known = *game_spell(number);
     switch (number)
     {
@@ -4431,9 +4616,7 @@ void Session::cast_darkness_spell(Fighter &caster, int number, int level,
         cast_power_word_kill(targets);
         break;
     case monster_summoning:
-        // It gates in creatures that wait off the field for it, which no
-        // fight of OpenGoldBox's keeps (SpellMonsterSummoning).
-        log({"{name}'s summons is not answered.", {{"name", caster.name}}});
+        summon_reserves(caster);
         break;
     default:
         break;
@@ -4487,7 +4670,10 @@ Session::mass_charm_takes(const Fighter &caster, int level,
         const auto &target = *find(id);
         const bool person =
             target.numbers.race != 0 || (target.numbers.traits & trait::person) != 0;
-        if ((darkness() && !person) || target.numbers.large || target.side == caster.side)
+        const bool native_vga = kit() || game_of(identity_) == GoldBoxGame::dark_queen_of_krynn;
+        const bool refused = native_vga ? (target.numbers.traits & trait::mind_spell_target) == 0
+                                        : ((darkness() && !person) || target.numbers.large);
+        if (refused || target.side == caster.side)
         {
             takes.emplace_back(id, MassCharmTake::unaffected);
             continue;
@@ -4504,24 +4690,18 @@ Session::mass_charm_takes(const Fighter &caster, int level,
     return takes;
 }
 
-// Power Word Blind blinds those within reach, the nearest first, up to 100
-// Hit Points of them in all: for 1d4+1 rounds, ten times as long when they
-// have fewer than 51 between them (SpellPowerWordBlind, which worked the time
-// out and then blinded them for good, docs/ORIGINAL-RULES.md, Bugs).
+// Power Word Blind takes up to 100 maximum HP of targets in distance order.
 void Session::cast_power_word_blind(const std::vector<EntityId> &targets)
 {
     const auto &known = *game_spell(323);
     const auto blinded = blinded_by_word(targets, true_most_hit_points);
-    int total = 0;
+    // The DOS handler consumes a duration roll but passes the table duration
+    // (zero, lasting until cured) to the effect installer.
+    (void)roll(4);
     for (const auto id : blinded)
     {
-        total += find(id)->numbers.max_hit_points;
-    }
-    const int rounds = (roll(4) + 1) * (total < 51 ? 10 : 1);
-    for (const auto id : blinded)
-    {
-        (void)add_with_message(*find(id), {effect::blind, rounds, 0, false}, false, false, 0, 0,
-                               &known);
+        (void)add_with_message(*find(id), {effect::blind, known.minutes_fixed, 0, false}, false,
+                               false, 0, 0, &known);
     }
 }
 
@@ -4604,7 +4784,7 @@ void Session::cast_power_word_kill(const std::vector<EntityId> &targets)
 {
     for (const auto id : slain_by_word(targets, true_most_hit_points))
     {
-        if (auto &target = *find(id); !turns_aside_slaying(target))
+        if (auto &target = *find(id); !turns_aside_slaying(target, true))
         {
             kill(target, "{name} is slain.");
         }
@@ -4616,25 +4796,26 @@ void Session::cast_power_word_kill(const std::vector<EntityId> &targets)
 // image takes it for its caster. Magic resistance does not turn it, as the
 // original weighs resistance only against an effect or magical damage
 // (CheckSpellResistance).
-bool Session::turns_aside_slaying(Fighter &target)
+bool Session::turns_aside_slaying(Fighter &target, bool bypass_images)
 {
     if (target.has(effect::iron_golem))
     {
         log({"{name} is unaffected.", {{"name", target.name}}});
         return true;
     }
-    return mirror_absorbs(target);
+    return !bypass_images && mirror_absorbs(target);
 }
 
 // An effect added as a spell adds it (fxengine.pas, AddEffectWithMessage): the
 // target's immunities may nullify it, a save that negates refuses it, and an
 // effect it has already is replaced by a longer or lasting one.
 bool Session::add_with_message(Fighter &target, Effect added, bool negates, bool saved, int element,
-                               int caster_level, const Spell *known)
+                               int caster_level, const Spell *known, bool check_resistance)
 {
     const int code = added.code;
     auto dice = fight_dice();
-    if (refuses_effect(target, code, element, caster_level, known, dice) || (negates && saved))
+    if (refuses_effect(target, code, element, caster_level, known, dice, check_resistance) ||
+        (negates && saved))
     {
         log({"{name} is unaffected.", {{"name", target.name}}});
         return false;
@@ -4794,7 +4975,7 @@ void Session::cast_sleep(int level, Cell aim)
 std::vector<EntityId> Session::sleep_takes(Cell aim, int pool) const
 {
     std::vector<EntityId> taken;
-    for (const auto id : within(aim, game_spell(21)->area & 7))
+    for (const auto id : ranked_ids(std::array{aim}, game_spell(21)->area & 7, false))
     {
         const auto &f = *find(id);
         if (f.has(effect::sleep) || f.has(effect::animated))
@@ -4802,10 +4983,11 @@ std::vector<EntityId> Session::sleep_takes(Cell aim, int pool) const
             continue;
         }
         const int highest = f.numbers.level;
-        const int cost = highest <= 1   ? 1
-                         : highest == 2 ? 2
-                         : highest == 3 ? 4
-                         : highest == 4 ? 6
+        const int cost = highest == 0 && game_of(identity_) == GoldBoxGame::dark_queen_of_krynn ? 20
+                         : highest <= 1                                                         ? 1
+                         : highest == 2                                                         ? 2
+                         : highest == 3                                                         ? 4
+                         : highest == 4                                                         ? 6
                          : highest == 5 ? (f.numbers.race == 0 ? 10 : 20)
                                         : 20;
         if (cost > pool)
@@ -4899,15 +5081,15 @@ void Session::lose_image(Fighter &target)
 {
     log({"{name} loses an image.", {{"name", target.name}}});
     auto *images = target.find_effect(effect::mirror_image);
-    const bool packed = game_of(identity_) == GoldBoxGame::dark_queen_of_krynn;
-    const int count = packed ? images->strength >> 5 : images->strength;
+    const int unit = mirror_image_unit(game_of(identity_), images->strength);
+    const int count = images->strength / unit;
     if (count <= 1)
     {
         target.remove(effect::mirror_image);
     }
     else
     {
-        images->strength = packed ? ((count - 1) << 5) | (images->strength & 0x1F) : count - 1;
+        images->strength -= unit;
     }
 }
 
@@ -4946,12 +5128,29 @@ bool Session::turns_bolt(Cell cell) const
     return board_.contains(cell) && board_.at(cell) == rules::Terrain::obstacle;
 }
 
+// Whether a bolt's leg ends on a square (magic.pas, LightningPath): ground
+// costing more than a plain step, such as a wall or Curse's rough dungeon
+// floor (terrain 26). The board's own costs count where each leg pays only
+// its own ground (bolt_legs_count_apart, and Treasures); where each pays all
+// the bolt has walked, a leg ending on rough ground would shorten the bolt,
+// so there only the terrain does.
+bool Session::ends_bolt_leg(Cell cell) const
+{
+    if (!board_.contains(cell) || board_.at(cell) != rules::Terrain::open)
+    {
+        return true;
+    }
+    const auto square = static_cast<std::size_t>(cell.y * board_.width + cell.x);
+    return (bolt_legs_count_apart() || treasures()) && !board_.move_cost.empty() &&
+           board_.move_cost[square] > 1;
+}
+
 // The bolt runs on from the aim, away from the caster (magic.pas,
 // LightningPath): each leg goes to the next creature, the field's edge (where
 // the bolt ends), rough ground, or the end of its length; a wall turns it back
 // past the caster, costing 8 more when the wall is within 4 squares of it.
-// Each leg takes the whole distance walked so far from what is left, as the
-// original counts it.
+// Each leg takes the whole distance walked so far from what is left, as Pool
+// of Radiance counts it; Curse and the games after it take only the leg's own.
 void Session::lightning_path(Cell origin, Cell aim, int length, int damage, int level, bool bounce,
                              int save, int element, int spell_number)
 {
@@ -4977,6 +5176,21 @@ void Session::lay_cloud(Fighter &caster, int level, Cell aim, CloudKind kind)
     }
     const auto cloud = cloud_over(caster.id, index, aim, kind);
     const auto squares = cloud.squares();
+    // The later spell handlers save the first occurrence of each icon before
+    // exposing anyone; its footprint can occupy several of the covered cells.
+    std::vector<EntityId> occupants;
+    // patchDirections starts at the center, then walks clockwise from east.
+    // Keep the stored coverage indices compatible with existing checkpoints.
+    static constexpr std::array<std::size_t, 9> clockwise{0, 5, 8, 7, 6, 4, 1, 2, 3};
+    for (std::size_t n = 0; n < squares.size(); ++n)
+    {
+        const auto at = later_spell_clouds() && kind == CloudKind::deadly ? clockwise[n] : n;
+        if (!cloud.covers[at])
+            continue;
+        const auto id = standing_at(squares[at]);
+        if (id && (!later_spell_clouds() || std::ranges::find(occupants, id) == occupants.end()))
+            occupants.push_back(id);
+    }
     clouds_.push_back(cloud);
     if (kind == CloudKind::blades)
     {
@@ -4985,13 +5199,8 @@ void Session::lay_cloud(Fighter &caster, int level, Cell aim, CloudKind kind)
         caster.numbers.effects.push_back(
             {effect::blade_barrier, 3 * level, level + index * 16, true});
         log({"{name} raises a barrier of whirling blades.", {{"name", caster.name}}});
-        for (const auto square : squares)
-        {
-            if (const auto id = standing_at(square))
-            {
-                cut_by_blades(*find(id), true);
-            }
-        }
+        for (const auto id : occupants)
+            cut_by_blades(*find(id), true);
         return;
     }
     const bool stinking = kind == CloudKind::stinking;
@@ -4999,13 +5208,8 @@ void Session::lay_cloud(Fighter &caster, int level, Cell aim, CloudKind kind)
         {stinking ? effect::stinking_cloud : effect::cloudkill, level, level + index * 16, true});
     log({stinking ? "{name} creates a noxious cloud." : "{name} creates a poisonous cloud.",
          {{"name", caster.name}}});
-    for (const auto square : squares)
-    {
-        if (const auto id = standing_at(square))
-        {
-            breathe_cloud(*find(id));
-        }
-    }
+    for (const auto id : occupants)
+        breathe_cloud(*find(id));
 }
 
 // A cloud of the kind laid at a square, covering its squares on the field
@@ -5055,23 +5259,15 @@ bool Session::breathes_clouds_freely(const Fighter &f) const
 }
 
 // What the clouds do to one in them (fxengine.pas, ConsiderTerrainEffects).
-// Pools of Darkness's has its own stench and cloudkill, and passes over the
-// stench as the round ends (combat.pas, EndOfRound, skipCloud).
+// The later engines skip Stinking Cloud at round end (EndOfRound, skipCloud).
 void Session::breathe_cloud(Fighter &f, bool round_ends)
 {
-    if (darkness())
-    {
-        if (!round_ends)
-        {
-            breathe_darkness_stench(f);
-        }
-        breathe_darkness_cloudkill(f);
-    }
-    else
-    {
+    if (!round_ends || !later_spell_clouds())
         breathe_stinking_cloud(f);
+    if (later_spell_clouds())
+        breathe_darkness_cloudkill(f);
+    else
         breathe_cloudkill(f);
-    }
     cut_by_blades(f, false);
     if (f.able() && in_cloud(f, CloudKind::acid))
     {
@@ -5171,57 +5367,47 @@ void Session::breathe_darkness_cloudkill(Fighter &f)
     kill(f);
 }
 
-// Pools of Darkness's stinking cloud (fxengine.pas, ConsiderTerrainEffects):
-// the undead, the nauseous and one its record calls unliving or proof against
-// poison breathe it unharmed; the rest save against paralysis, one that saves
-// coughing for 1d4+1 rounds and losing the spell it was casting, one that
-// fails helpless with nausea for 1d4+1.
-void Session::breathe_darkness_stench(Fighter &f)
+bool Session::spared_stinking_cloud(const Fighter &f) const
 {
-    constexpr int spared = trait::unliving | trait::poison_proof;
-    if (!f.able() || !in_cloud(f, CloudKind::stinking) || f.numbers.undead_level > 0 ||
-        f.has(effect::nausea) || (f.numbers.traits & spared) != 0)
+    if (later_spell_clouds())
     {
-        return;
+        const auto game = game_of(identity_);
+        constexpr auto immunity =
+            trait::unliving | trait::immune_to_death_magic | trait::poison_proof;
+        // Older checkpoints can retain the native record even when the
+        // derived combatant does not yet carry its immunity flags.
+        return f.numbers.undead_level > 0 || f.has(effect::nausea) ||
+               (f.numbers.traits & immunity) != 0 ||
+               (f.record && (f.record->target_flags & 0x18) != 0) ||
+               ((kit() || game == GoldBoxGame::dark_queen_of_krynn) &&
+                f.has(canonical_effect(0x8F, game)));
     }
+    return f.has(effect::coughing) || f.has(effect::nausea) || f.has(effect::animated) ||
+           f.has(111) || f.has(125) || breathes_clouds_freely(f);
+}
+
+// fx_terrain_apply and ConsiderTerrainEffects: entering a cloud or receiving
+// one in place rolls the save before the duration, then tries to add the
+// effect. The later engines interrupt a pending spell when coughing takes hold.
+void Session::breathe_stinking_cloud(Fighter &f)
+{
+    if (!f.able() || !in_cloud(f, CloudKind::stinking) || spared_stinking_cloud(f))
+        return;
     const auto &known = *game_spell(34);
-    if (!saving_throw(f, 0, 0))
-    {
-        add_with_message(f, {effect::nausea, roll(4) + 1, 255, false}, false, false, 0, 0, &known);
-        return;
-    }
-    add_with_message(f, {effect::coughing, roll(4) + 1, 255, false}, false, true, 0, 0, &known);
-    if (f.pending_spell || f.aiming)
+    const bool late = later_spell_clouds();
+    const bool saved = saving_throw(f, 0, 0);
+    const int duration = !saved || late ? roll(4) + 1 : 1;
+    const auto *acting = find(actor_);
+    const int level = late ? caster_level(acting ? *acting : f, known, game_of(identity_)) : 0;
+    const bool check_resistance = !treasures() || acting != &f;
+    const bool applied =
+        add_with_message(f, {saved ? effect::coughing : effect::nausea, duration, 255, false},
+                         false, saved, 0, level, &known, check_resistance);
+    if (late && saved && applied && (f.pending_spell || f.aiming))
     {
         lose_spell(f);
         end_actions(f);
     }
-}
-
-// One in a stinking cloud saves against paralysis: saved, it coughs for the
-// round; failed, nausea leaves it helpless for 1d4+1 rounds. One coughing,
-// nauseous, animated or immune to poison breathes it unharmed.
-void Session::breathe_stinking_cloud(Fighter &f)
-{
-    if (!f.able() || !in_cloud(f, CloudKind::stinking) || f.has(effect::coughing) ||
-        f.has(effect::nausea) || f.has(effect::animated) || f.has(111) || f.has(125) ||
-        breathes_clouds_freely(f))
-    {
-        return;
-    }
-    const auto &known = *game_spell(34);
-    const bool native = game_of(identity_) == GoldBoxGame::dark_queen_of_krynn;
-    // Native terrain dispatch uses the current actor's casting level:
-    // the caster on initial placement, the creature on its later turn.
-    const auto *acting = find(actor_);
-    const int level = native ? caster_level(acting ? *acting : f, known, game_of(identity_)) : 0;
-    if (saving_throw(f, 0, 0))
-    {
-        add_with_message(f, {effect::coughing, native ? roll(4) + 1 : 1, 255, false}, false, true,
-                         0, level, &known);
-        return;
-    }
-    add_with_message(f, {effect::nausea, roll(4) + 1, 255, false}, false, false, 0, level, &known);
 }
 
 // An effect ends before its time, its handler running as it goes: a charm
@@ -5238,7 +5424,12 @@ void Session::remove_with_handler(Fighter &f, std::size_t node)
     if (ended.code == effect::animated)
     {
         // It collapses, dead again, what it was before (effhndlr.pas, EffAnimateDead).
-        if (f.before_animation)
+        if (game_of(identity_) == GoldBoxGame::pool_of_radiance)
+        {
+            end_pool_animation(f.numbers);
+            f.before_animation.reset();
+        }
+        else if (f.before_animation)
         {
             auto numbers = *f.before_animation;
             numbers.spells.clear();
@@ -5299,7 +5490,8 @@ bool Session::dispellable(const Effect &e) const
     const bool treasures_kept =
         treasures() && (e.code == effect::in_love || e.code == effect::crushes ||
                         (e.code >= effect::stone_golem && e.code <= effect::grabs_6d4));
-    return e.code != effect::age_in_years && !treasures_kept && e.strength < 255;
+    return e.code != effect::age_in_years && e.code != ua_cure_allowance && !treasures_kept &&
+           e.strength < 255;
 }
 
 // The percent chance Dispel Magic of a caster's level takes an effect: 50,
@@ -5307,10 +5499,7 @@ bool Session::dispellable(const Effect &e) const
 // low 4 bits, or Native's low 5) or 2 less for each below.
 int Session::dispel_chance(const Effect &e, int caster_level) const
 {
-    const int effect_level =
-        e.strength & (game_of(identity_) == GoldBoxGame::dark_queen_of_krynn ? 0x1F : 0x0F);
-    return caster_level >= effect_level ? 50 + 5 * (caster_level - effect_level)
-                                        : 50 - 2 * (effect_level - caster_level);
+    return dispel_percent(game_of(identity_), caster_level, e.strength);
 }
 
 // Animate Dead (magic.pas, the animation): up to the caster's level of the
@@ -5331,11 +5520,16 @@ void Session::animate_dead(Fighter &caster, int level)
         f.before_animation = f.numbers;
         f.own_side = f.side;
         f.side = caster.side;
-        f.numbers.undead_level = 2;
-        f.numbers.movement = 6;
-        f.numbers.attack_level = 0;
-        f.numbers.spells.clear();
-        f.numbers.creature_type = 4;
+        if (game_of(identity_) == GoldBoxGame::pool_of_radiance)
+            apply_pool_animation(f.numbers, f.numbers.morale >= non_player);
+        else
+        {
+            f.numbers.undead_level = 2;
+            f.numbers.movement = 6;
+            f.numbers.attack_level = 0;
+            f.numbers.spells.clear();
+            f.numbers.creature_type = 4;
+        }
         f.condition = Condition::okay;
         f.hit_points = f.numbers.max_hit_points;
         f.overkill = 0;
@@ -5401,6 +5595,33 @@ constexpr std::array<std::array<int, 10>, 13> turning_table{{
     {99, 99, 99, 99, 99, 99, 99, 20, 19, 13},
 }};
 
+namespace
+{
+int cleric_or_paladin_turning_level(const Fighter &actor)
+{
+    const auto &levels = actor.numbers.class_levels;
+    int cleric = level_in(levels, ClassSlot::cleric),
+        paladin = level_in(levels, ClassSlot::paladin);
+    if (actor.record && actor.record->game == GoldBoxGame::unlimited_adventures &&
+        actor.record->race == 7)
+    {
+        // The kit's class_level takes the larger of the current and active
+        // previous class. The current class must first exceed the change level.
+        const auto now = std::ranges::find_if(levels,
+                                              [](int level)
+                                              {
+                                                  return level > 0;
+                                              });
+        if (now != levels.end() && *now > actor.record->level_at_class_change)
+        {
+            cleric = std::max<int>(cleric, actor.record->levels_before_class_change.cleric);
+            paladin = std::max<int>(paladin, actor.record->levels_before_class_change.paladin);
+        }
+    }
+    return std::max(cleric, paladin - 2);
+}
+} // namespace
+
 // Turning undead, once a fight (cbtacts.pas, CombatTurnUndead): one d20 for
 // the whole attempt against up to 1d12 undead enemies in sight, the lowest
 // first and the nearest of those; each it beats is turned, or destroyed, and
@@ -5413,14 +5634,15 @@ void Session::turn_undead(Fighter &cleric)
         treasures_turn_undead(cleric);
         return;
     }
-    if (darkness() || game_of(identity_) == GoldBoxGame::dark_queen_of_krynn)
+    if (darkness() || champions() || kit())
     {
         darkness_turn_undead(cleric);
         return;
     }
     cleric.tried_turning = true;
     log({"{name} turns undead.", {{"name", cleric.name}}});
-    const int level = cleric.numbers.class_levels[static_cast<std::size_t>(ClassSlot::cleric)];
+    const int level = gateway() ? cleric_or_paladin_turning_level(cleric)
+                                : level_in(cleric.numbers.class_levels, ClassSlot::cleric);
     const auto column = static_cast<std::size_t>(level <= 8 ? level - 1 : level <= 13 ? 8 : 9);
     int budget = roll(12);
     int at_least = 6;
@@ -5456,8 +5678,11 @@ void Session::turn_undead(Fighter &cleric)
         any = true;
         if (need > 0)
         {
-            target->turned = true;
             log({"{name} is turned.", {{"name", target->name}}});
+            if (gateway())
+                put_out_of_play(*target, Condition::fled);
+            else
+                target->turned = true;
         }
         else
         {
@@ -5481,6 +5706,41 @@ void Session::turn_undead(Fighter &cleric)
     end_actions(cleric);
 }
 
+namespace
+{
+// Champions' gdconsts.pas indexes the actual turning level, with no level brackets.
+constexpr std::array<std::array<int, 13>, 12> champions_turning_table{
+    {{10, 7, 4, 1, 1, 0, 0, -1, -1, -1, -1, -1, -1},
+     {13, 10, 7, 1, 1, 0, 0, 0, -1, -1, -1, -1, -1},
+     {16, 13, 10, 4, 1, 1, 0, 0, 0, 0, 0, 0, 0},
+     {19, 16, 13, 7, 4, 1, 1, 0, 0, 0, 0, 0, 0},
+     {20, 19, 16, 10, 7, 4, 1, 1, 0, 0, 0, 0, 0},
+     {99, 20, 19, 13, 10, 7, 4, 1, 1, 1, 1, 1, 1},
+     {99, 99, 20, 16, 13, 10, 7, 4, 1, 1, 1, 1, 1},
+     {99, 99, 99, 20, 16, 13, 10, 7, 4, 4, 4, 4, 4},
+     {99, 99, 99, 99, 20, 16, 13, 10, 7, 7, 7, 7, 7},
+     {99, 99, 99, 99, 99, 20, 16, 13, 10, 10, 10, 10, 10},
+     {99, 99, 99, 99, 99, 99, 20, 16, 13, 10, 10, 10, 10},
+     {99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99}}};
+
+int champions_cleric_level(const Fighter &f)
+{
+    const auto &levels = f.numbers.class_levels;
+    const int cleric = levels[static_cast<std::size_t>(ClassSlot::cleric)];
+    constexpr int native_human = 6;
+    if (!f.record || f.record->race != native_human)
+        return cleric;
+    const auto current = std::ranges::find_if(levels,
+                                              [](int level)
+                                              {
+                                                  return level > 0;
+                                              });
+    return cleric + (current != levels.end() && *current > f.record->level_at_class_change
+                         ? f.record->levels_before_class_change.cleric
+                         : 0);
+}
+} // namespace
+
 // Pools of Darkness's turning (cbtacts.pas, CombatTurnUndead and
 // FindTurnUndeadTarget): its column is the better of the cleric's level and
 // the paladin's less 2 (to 8, 9 to 13, 14 up), less the area's penalty
@@ -5493,39 +5753,56 @@ void Session::turn_undead(Fighter &cleric)
 // Destruction goes on to at least six. The turner's actions end.
 void Session::darkness_turn_undead(Fighter &cleric)
 {
-    ++cleric.turn_attempts;
+    // Older EGA checkpoints saved a spent attempt as a boolean.
+    cleric.turn_attempts =
+        std::max(cleric.turn_attempts, static_cast<int>(cleric.tried_turning)) + 1;
     log({"{name} turns undead.", {{"name", cleric.name}}});
-    const auto level = [&cleric](ClassSlot slot)
-    {
-        return cleric.numbers.class_levels[static_cast<std::size_t>(slot)];
-    };
-    const bool native = game_of(identity_) == GoldBoxGame::dark_queen_of_krynn;
-    const int deity_bonus = native && cleric.record && cleric.record->deity == 2 ? 2 : 0;
+    const bool ega_champions = game_of(identity_) == GoldBoxGame::champions_of_krynn;
+    const bool ega_krynn =
+        ega_champions || game_of(identity_) == GoldBoxGame::death_knights_of_krynn;
+    const int deity_bonus = champions() && cleric.record && cleric.record->deity == 2 ? 2 : 0;
     const int best =
-        std::max(level(ClassSlot::cleric), level(ClassSlot::paladin) - 2) + deity_bonus;
+        (ega_champions ? champions_cleric_level(cleric) : cleric_or_paladin_turning_level(cleric)) +
+        deity_bonus;
     const int full_column = best <= 8 ? best : best <= 13 ? 9 : 10;
-    const int column = turning_penalty_ > full_column ? 0 : full_column - turning_penalty_;
+    const int column = ega_champions ? best : std::max(0, full_column - turning_penalty_);
+    std::optional<int> budget;
+    if (ega_champions)
+        budget = roll(12);
     const int natural = roll(20);
     int highest = static_cast<int>(turning_table.size());
-    std::optional<int> budget;
     int at_least = 6;
     bool any = false;
     while (!budget || *budget > 0)
     {
         Fighter *target = nullptr;
-        for (auto &f : fighters_)
+        if (ega_krynn)
         {
-            const int undead = f.numbers.undead_level;
-            if (f.side == cleric.side || !f.able() || f.turned || undead < 1 || undead > highest ||
-                !sees(board_, cleric, f))
+            for (const auto id : krynn_target_order(board_, fighters_, cleric, 255, true))
             {
-                continue;
+                auto *candidate = find(id);
+                const int rank = candidate->numbers.undead_level;
+                if (!candidate->turned && rank > 0 && rank <= highest &&
+                    (!target || rank > target->numbers.undead_level))
+                    target = candidate;
             }
-            if (!target || undead > target->numbers.undead_level ||
-                (undead == target->numbers.undead_level &&
-                 distance(cleric, f) < distance(cleric, *target)))
+        }
+        else
+        {
+            for (auto &f : fighters_)
             {
-                target = &f;
+                const int undead = f.numbers.undead_level;
+                if (f.side == cleric.side || !f.able() || f.turned || undead < 1 ||
+                    undead > highest || !sees(board_, cleric, f))
+                {
+                    continue;
+                }
+                if (!target || undead > target->numbers.undead_level ||
+                    (undead == target->numbers.undead_level &&
+                     distance(cleric, f) < distance(cleric, *target)))
+                {
+                    target = &f;
+                }
             }
         }
         if (!target)
@@ -5533,10 +5810,15 @@ void Session::darkness_turn_undead(Fighter &cleric)
             break;
         }
         highest = target->numbers.undead_level;
-        constexpr int never = 99;
-        const int need = column == 0 ? never
-                                     : turning_table[static_cast<std::size_t>(highest - 1)]
-                                                    [static_cast<std::size_t>(column - 1)];
+        int need = 99;
+        if (ega_champions)
+        {
+            if (highest <= static_cast<int>(champions_turning_table.size()) && column > 0 &&
+                column <= 13)
+                need = champions_turning_table[highest - 1][column - 1];
+        }
+        else if (column > 0)
+            need = turning_table[highest - 1][column - 1];
         if (!budget)
         {
             budget = need < 0 ? roll(6) + 6 : roll(12);
@@ -5581,14 +5863,35 @@ void Session::darkness_turn_undead(Fighter &cleric)
 // LOAD MONSTER's undeadCount). In Pools of Darkness a cleric or a paladin past
 // level 2, as often as the fight's LOAD MONSTERs brought undead
 // (turnUndeadLimit).
-bool Session::may_turn(const Fighter &f) const
+bool Session::may_turn(const Fighter &f, bool computer) const
 {
     const auto &levels = f.numbers.class_levels;
-    if (darkness() || game_of(identity_) == GoldBoxGame::dark_queen_of_krynn)
+    const auto game = game_of(identity_);
+    if (game == GoldBoxGame::champions_of_krynn || game == GoldBoxGame::death_knights_of_krynn)
     {
-        return (levels[static_cast<std::size_t>(ClassSlot::cleric)] > 0 ||
-                levels[static_cast<std::size_t>(ClassSlot::paladin)] > 2) &&
-               f.turn_attempts < turning_tries_;
+        if (std::max(f.turn_attempts, static_cast<int>(f.tried_turning)) >= turning_tries_ ||
+            std::ranges::none_of(fighters_,
+                                 [](const Fighter &other)
+                                 {
+                                     return other.numbers.undead_level > 0;
+                                 }))
+            return false;
+        const int cleric = levels[static_cast<std::size_t>(ClassSlot::cleric)];
+        if (game == GoldBoxGame::death_knights_of_krynn)
+            return cleric > 0 || levels[static_cast<std::size_t>(ClassSlot::paladin)] > 2;
+        // Champions' Quick compares the old cleric level directly with the threshold;
+        // the player's menu instead asks EarlierClassActive about the new class.
+        if (computer)
+            return cleric > 0 || (f.record && f.record->levels_before_class_change.cleric >
+                                                  f.record->level_at_class_change);
+        return champions_cleric_level(f) > 0;
+    }
+    if (gateway())
+        return cleric_or_paladin_turning_level(f) > 0 && !f.tried_turning;
+    if (darkness() || kit() || game == GoldBoxGame::dark_queen_of_krynn)
+    {
+        const int attempts = std::max(f.turn_attempts, static_cast<int>(f.tried_turning));
+        return cleric_or_paladin_turning_level(f) > 0 && attempts < turning_tries_;
     }
     if (!treasures())
     {
@@ -5763,10 +6066,10 @@ void Session::attached_turn(Fighter &f)
 
     // A shambling mound crushes its engulfed victim with two blows of 2d8;
     // an owlbear squeezes its hugged one with one (Curse; its owlbear's
-    // squeeze was never called, docs/ORIGINAL-RULES.md, Bugs).
+    // squeeze was never called, docs/CAMPAIGN-GUIDE.md, Bugs).
     // Gateway's owlbear squeezes with two (its BiteAndHold), its stirge
     // drinks with two blows of 1d4, and its squid squeezes with two of 1d2
-    // (its 156 was never called, docs/ORIGINAL-RULES.md, Bugs).
+    // (its 156 was never called, docs/CAMPAIGN-GUIDE.md, Bugs).
     struct Squeeze
     {
         int code, blows, sides;
@@ -5933,6 +6236,13 @@ void Session::expire(Fighter &f, const Effect &ended)
 {
     switch (ended.code)
     {
+    case cured_this_week:
+        if (game_of(identity_) == GoldBoxGame::unlimited_adventures)
+        {
+            const int level = level_in(f.numbers.class_levels, ClassSlot::paladin);
+            renew_ua_cure_allowance(f.numbers.effects, level);
+        }
+        break;
     case dq_effect::green_fire:
         if (f.downed())
         {
@@ -5999,6 +6309,13 @@ void Session::expire(Fighter &f, const Effect &ended)
         if (treasures() || darkness())
         {
             f.turned = false;
+        }
+        break;
+    case effect::charm:
+        // The kit calls the charm removal handler when its timer expires (fx_charm).
+        if (kit())
+        {
+            f.side = f.own_side;
         }
         break;
     case 337:
@@ -6087,6 +6404,8 @@ void Session::combat_start()
     bool feared = false;
     for (auto &f : fighters_)
     {
+        if (!summoning_ground_.empty() && f.arrival_round == gated_reserve_round)
+            continue;
         // Native raw151 has a registered handler but no resident trigger;
         // keep its inherent metadata instead of starting the older game's counter.
         if (champions() && game_of(identity_) != GoldBoxGame::dark_queen_of_krynn)
@@ -6396,6 +6715,58 @@ void Session::went_down(Fighter &f, int element)
     }
 }
 
+// magic.pas and spellfx.c walk the roster from its head, looking north then
+// clockwise around each anchor. At the end they try the caster once more.
+void Session::summon_reserves(Fighter &caster)
+{
+    auto reserve = std::ranges::find(fighters_, gated_reserve_round, &Fighter::arrival_round);
+    int placed = 0;
+    const auto try_anchor = [&](Cell anchor)
+    {
+        for (unsigned dir = 0; dir < 8 && placed < 2 && reserve != fighters_.end() &&
+                               reserve->arrival_round == gated_reserve_round;
+             ++dir)
+        {
+            const Cell cell{anchor.x + step_x[dir], anchor.y + step_y[dir]};
+            if (!board_.contains(cell) ||
+                !summoning_ground_[static_cast<std::size_t>(cell.y * board_.width + cell.x)])
+                continue;
+            const auto before = reserve->cell;
+            reserve->cell = cell;
+            const bool fits = std::ranges::all_of(
+                squares_of(*reserve),
+                [&](Cell square)
+                {
+                    return board_.contains(square) && !rules::blocks_movement(board_.at(square));
+                });
+            if (!fits || !cell_free(*reserve))
+            {
+                reserve->cell = before;
+                continue;
+            }
+            reserve->side = reserve->own_side = caster.side;
+            reserve->arrival_round = 0;
+            stand_up(*reserve, reserve->numbers.max_hit_points, "{name} gates in.");
+            ++reserve;
+            ++placed;
+        }
+    };
+    if (!summoning_ground_.empty() && reserve != fighters_.end())
+    {
+        for (const auto &anchor : fighters_)
+        {
+            if (anchor.arrival_round == gated_reserve_round || placed == 2 ||
+                reserve == fighters_.end() || reserve->arrival_round != gated_reserve_round)
+                break;
+            try_anchor(anchor.cell);
+        }
+        if (placed < 2)
+            try_anchor(caster.cell);
+    }
+    if (!placed)
+        log({"{name}'s summons is not answered.", {{"name", caster.name}}});
+}
+
 bool Session::cell_free(const Fighter &f) const
 {
     const auto mine = squares_of(f);
@@ -6433,7 +6804,7 @@ void Session::stand_up(Fighter &f, int hit_points, std::string_view message)
 // an invisible one unless it sees the invisible, not a blinking one before it
 // has acted this round, and nothing that holds up a mirror or holy symbol to a
 // gazing monster.
-bool Session::can_target(const Fighter &attacker, const Fighter &target) const
+bool can_target(const Fighter &attacker, const Fighter &target, GoldBoxGame game)
 {
     if (target.has(effect::invisible) && !attacker.has(effect::see_invisible))
     {
@@ -6450,8 +6821,11 @@ bool Session::can_target(const Fighter &attacker, const Fighter &target) const
     }
     // Invisibility to animals: an animal that cannot see the invisible
     // cannot single it out (Curse, AffectInvisToAnimals).
-    if (target.has(269) && attacker.numbers.creature_type == 19 &&
-        !attacker.has(effect::see_invisible))
+    if (animal_invisibility_penalty(attacker, target, game) &&
+        (game == GoldBoxGame::secret_of_the_silver_blades ||
+         ((game == GoldBoxGame::curse_of_the_azure_bonds ||
+           game == GoldBoxGame::gateway_to_the_savage_frontier) &&
+          !attacker.has(effect::see_invisible))))
     {
         return false;
     }
@@ -6847,13 +7221,16 @@ int Session::weapon_damage_defenses(Fighter &attacker, Fighter &defender, int da
     // A ranger adds its level against giants (Curse, AffectRangerVsGiant); in
     // Secret and Pools of Darkness against the creatures its flags name, and
     // in the kit those its monster types do, from next to them
-    // (EffRangerDamageBonus; the kit's effects.c, 105). Gateway's flags name
-    // them too, near or far (its EffRangerDamageBonus).
+    // (EffRangerDamageBonus; the kit's effects.c, 105). Gateway and the EGA
+    // Krynn games use bit 08h at any distance (EffRangerDamageBonus).
+    const auto game = game_of(identity_);
+    const bool flag_at_any_range = gateway() || game == GoldBoxGame::champions_of_krynn ||
+                                   game == GoldBoxGame::death_knights_of_krynn;
     const bool ranger_foe =
         secret_engine() || kit() || game_of(identity_) == GoldBoxGame::dark_queen_of_krynn
             ? (defender.numbers.traits & trait::ranger_foe) && adjacent(attacker, defender)
-        : gateway() ? (defender.numbers.traits & trait::ranger_foe) != 0
-                    : (defender.numbers.kin & kin::giant) != 0;
+        : flag_at_any_range ? (defender.numbers.traits & trait::ranger_foe) != 0
+                            : (defender.numbers.kin & kin::giant) != 0;
     if (attacker.has(334) && ranger_foe && damage > 0)
     {
         damage += attacker.numbers.class_levels[static_cast<std::size_t>(ClassSlot::ranger)];
@@ -6961,13 +7338,14 @@ bool Session::saving_throw(const Fighter &f, int save, int modifier, const Fight
 
 // The chance a saving throw saves, each way its natural roll falls weighed.
 double Session::save_chance(const Fighter &f, int save, int modifier, const Fighter *caster,
-                            int element) const
+                            int element, bool spell_uses_spell_save) const
 {
     double chance = 0;
     each_way<bool>(
         [&](auto &&draw)
         {
-            return saves_with(f, save_die(f, draw), save, modifier, caster, element);
+            return saves_with(f, save_die(f, draw), save, modifier, caster, element,
+                              spell_uses_spell_save);
         },
         [&](double way, bool saved)
         {
@@ -6984,7 +7362,7 @@ double Session::save_chance(const Fighter &f, int save, int modifier, const Figh
 // sets the modifier whole. A script's saving throw counts these too
 // (RollSavingThrow), with no element and no caster.
 int saving_throw_modifier(const Combatant &saver, int save, int modifier, int element,
-                          GoldBoxGame game)
+                          GoldBoxGame game, bool spell_uses_spell_save)
 {
     const auto has = [&saver](int code)
     {
@@ -7012,7 +7390,10 @@ int saving_throw_modifier(const Combatant &saver, int save, int modifier, int el
     // (effects.c, fx_barkskin).
     const bool native = game == GoldBoxGame::dark_queen_of_krynn;
     modifier += has(effect::luck) && !native ? 1 : 0;
-    modifier += native && !(element & 8) && has(canonical_effect(13, game)) ? 1 : 0;
+    const int barkskin_effect = barkskin_spell_effect(game);
+    const bool helps_save =
+        game == GoldBoxGame::death_knights_of_krynn ? !spell_uses_spell_save : !(element & 8);
+    modifier += barkskin_effect != 0 && helps_save && has(barkskin_effect) ? 1 : 0;
     modifier += has(effect::shield) ? 1 : 0;
     modifier -= has(effect::blind) ? 4 : 0;
     modifier -= has(effect::bestow_curse) ? 4 : 0;
@@ -7032,11 +7413,12 @@ int saving_throw_modifier(const Combatant &saver, int save, int modifier, int el
     {
         modifier += 2;
     }
-    // Dark Queen's mage of a robe saves 1 worse in its moon's phase 0 and 1
-    // better in phase 2 (fxcore.c, fx_saving_throw), the phases that also
-    // move its caster level.
+    // Death Knights (RollSavingThrow) and Dark Queen (fx_saving_throw)
+    // use the mage's robe moon; Champions reads a different DOS byte.
     const auto moon = std::ranges::find(saver.effects, dkk_effect::casting_moon, &Effect::code);
-    if (native && moon != saver.effects.end())
+    if ((native || game == GoldBoxGame::death_knights_of_krynn) &&
+        saver.class_levels[static_cast<std::size_t>(ClassSlot::magic_user)] > 0 &&
+        moon != saver.effects.end() && moon->strength / 4 >= 1 && moon->strength / 4 <= 3)
     {
         const int phase = moon->strength % 4;
         modifier += phase == 0 ? -1 : phase == 2 ? 1 : 0;
@@ -7066,7 +7448,8 @@ bool makes_saving_throw(const Combatant &saver, GoldBoxGame game, int natural, i
     }
     modifier += around.prayer;
     modifier += around.warded_from_caster ? 2 : 0;
-    modifier = saving_throw_modifier(saver, save, modifier, around.element, game);
+    modifier = saving_throw_modifier(saver, save, modifier, around.element, game,
+                                     around.spell_uses_spell_save);
     const int total = natural + saver.save_bonus + modifier;
     return total >= 0 && total >= saver.saving_throws[static_cast<std::size_t>(save)];
 }
@@ -7074,9 +7457,13 @@ bool makes_saving_throw(const Combatant &saver, GoldBoxGame game, int natural, i
 // A saving throw in a fight: the saver's surroundings are the Prayer it is
 // in and whether a protection wards it against the caster's alignment.
 bool Session::saves_with(const Fighter &f, int natural, int save, int modifier,
-                         const Fighter *caster, int element) const
+                         const Fighter *caster, int element, bool spell_uses_spell_save) const
 {
-    SaveSurroundings around{.prayer = prayer_bonus(f), .element = element};
+    SaveSurroundings around{.prayer = prayer_bonus(f),
+                            .element = element,
+                            .spell_uses_spell_save =
+                                spell_uses_spell_save ||
+                                (resolving_spell_ && resolving_spell_->save_type == 4)};
     if (caster)
     {
         const int alignment = caster->numbers.alignment;
@@ -7097,7 +7484,7 @@ void Session::update_hostile_hit_points()
     int left = 0, whole = 0;
     for (const auto &f : fighters_)
     {
-        if (f.side != Side::opposition)
+        if (f.side != Side::opposition || f.arrival_round == gated_reserve_round)
         {
             continue;
         }
@@ -7158,7 +7545,7 @@ bool Session::check_morale(Fighter &f)
         log({"{name} is forced to flee.", {{"name", f.name}}});
         return false;
     }
-    if (f.numbers.morale < non_player)
+    if (f.ground ? f.ground->creature().companion == 0 : f.numbers.morale < non_player)
     {
         return false;
     }
@@ -7189,7 +7576,7 @@ bool Session::check_morale(Fighter &f)
     {
         return false;
     }
-    if (highest_enemy_movement(f) <= movement_of(f))
+    if (highest_enemy_movement(f) <= movement_of(f) && (!gateway() || f.numbers.intelligence >= 3))
     {
         f.fleeing = true;
         log({"{name} flees in panic.", {{"name", f.name}}});
@@ -7197,7 +7584,17 @@ bool Session::check_morale(Fighter &f)
     }
     if (f.numbers.intelligence > 5)
     {
-        put_out_of_play(f, Condition::surrendered);
+        // Buck's CheckMorale sends a team companion away with its Hit Points.
+        // An opposing companion instead becomes unconscious at zero.
+        const bool leaves_team = f.ground && f.side == Side::party;
+        put_out_of_play(f, leaves_team ? Condition::fled : Condition::surrendered);
+        if (f.ground)
+        {
+            auto &creature = f.ground->creature();
+            creature.hit_points = static_cast<std::uint16_t>(f.hit_points);
+            set_status(creature,
+                       leaves_team ? BuckRogersStatus::fleeing : BuckRogersStatus::unconscious);
+        }
         log({"{name} surrenders.", {{"name", f.name}}});
         return true;
     }
@@ -7313,7 +7710,25 @@ void Session::settle_outcome()
     }
     else if (!side_standing(Side::opposition))
     {
-        win_fight();
+        // Pool's postcbt.pas requires a surviving player character. Animated
+        // party members can fight, but cannot carry a defeated party to victory.
+        const bool animated_party = game_of(identity_) == GoldBoxGame::pool_of_radiance &&
+                                    std::ranges::any_of(fighters_,
+                                                        [](const Fighter &f)
+                                                        {
+                                                            return f.side == Side::party &&
+                                                                   f.able() &&
+                                                                   f.has(pool_animation);
+                                                        });
+        if (animated_party && std::ranges::none_of(fighters_,
+                                                   [](const Fighter &f)
+                                                   {
+                                                       return f.side == Side::party && f.able() &&
+                                                              f.numbers.morale < non_player;
+                                                   }))
+            outcome_ = rules::Outcome::defeat;
+        else
+            win_fight();
     }
     if (outcome_ != rules::Outcome::ongoing)
     {
@@ -7344,13 +7759,19 @@ void Session::settle_outcome()
                 {
                     set_status(creature, BuckRogersStatus::okay);
                 }
-                std::erase_if(f.ground->effects,
+                std::erase_if(f.ground->gear.effects,
                               [](const GroundEffect &e)
                               {
                                   return e.code == ground_effect::blind ||
+                                         e.code == ground_effect::scared ||
+                                         e.code == ground_effect::dizzy ||
                                          e.code == ground_effect::helpless ||
                                          e.code == ground_effect::stunned;
                               });
+            }
+            else if (f.side == Side::party)
+            {
+                remove_finished_imported_effects(f.numbers.effects, game_of(identity_));
             }
         }
         log({outcome_ == rules::Outcome::victory ? "The party wins the fight."
@@ -7503,6 +7924,7 @@ rules::Snapshot Session::snapshot() const
     {
         rules::CombatantView view;
         view.id = f->id;
+        view.equipment_destroyed = f->equipment_destroyed;
         view.name = f->name;
         view.definition = f->definition;
         view.side = f->side;
@@ -7518,16 +7940,19 @@ rules::Snapshot Session::snapshot() const
         view.action = f->id == actor_;
         view.conscious = f->able();
         view.dead = f->condition == Condition::dead || f->condition == Condition::gone;
-        view.status = f->condition == Condition::dead          ? "dead"
-                      : f->condition == Condition::dying       ? "dying"
-                      : f->condition == Condition::unconscious ? "unconscious"
-                      : f->condition == Condition::fled
-                          ? (f->arrival_round == gated_reserve_round ? "waiting" : "fled")
-                      : f->condition == Condition::surrendered ? "surrendered"
-                      : f->condition == Condition::gone        ? "gone"
-                      : f->condition == Condition::stoned      ? "stoned"
-                      : f->helpless()                          ? "helpless"
-                                                               : "";
+        view.status =
+            f->condition == Condition::dead          ? "dead"
+            : f->condition == Condition::dying       ? "dying"
+            : f->condition == Condition::unconscious ? "unconscious"
+            : f->condition == Condition::fled
+                ? (f->arrival_round == gated_reserve_round ? "waiting" : "fled")
+            : f->condition == Condition::surrendered ? "surrendered"
+            : f->condition == Condition::gone        ? "gone"
+            : f->condition == Condition::stoned      ? "stoned"
+            : game_of(identity_) == GoldBoxGame::pool_of_radiance && f->has(pool_animation)
+                ? "animated"
+            : f->helpless() ? "helpless"
+                            : "";
         view.fled = f->condition == Condition::fled;
         view.surrendered = f->condition == Condition::surrendered;
         view.panicked = f->fleeing;
@@ -7546,11 +7971,16 @@ rules::Snapshot Session::snapshot() const
                                    !f->ground->computer_plays;
         view.player_controls_ally =
             (native_npc && f->has(dq_effect::led_by_knight)) || led_companion;
-        view.computer_plays = frenzied(*f) || (f->ground && f->ground->computer_plays) ||
+        view.computer_plays = forced_quick(*f) || (f->ground && f->ground->computer_plays) ||
                               (native_npc && !view.player_controls_ally);
-        view.persistent = {keeps ? f->hit_points : 0, view.dead, f->numbers.encode(),
-                           f->condition == Condition::stoned ? std::string(stoned_description)
-                                                             : std::string()};
+        view.persistent = {
+            keeps ? f->hit_points : 0, view.dead, f->numbers.encode(),
+            f->condition == Condition::stoned ? std::string(stoned_description)
+            : keeps && game_of(identity_) == GoldBoxGame::pool_of_radiance && f->has(pool_animation)
+                ? std::string(animated_description)
+            : f->condition == Condition::gone && party_repair_game(game_of(identity_))
+                ? std::string(gone_description)
+                : std::string()};
         // A Buck Rogers creature shows its ascending Armor Class and its
         // record's status, and leaves its record and items as the fight left
         // them: Hit Points, injury, rounds and readied gear
@@ -7594,8 +8024,21 @@ rules::Snapshot Session::snapshot() const
                 {
                     continue;
                 }
-                const int left = item.gone ? 0 : held_count(item.carried);
-                if (left != item.start_count)
+                if (item.was_bundle() && !item.spells_read.empty())
+                {
+                    unsigned remaining = 0;
+                    for (const auto &child : item.linked_scrolls)
+                        remaining += static_cast<unsigned>(
+                            std::ranges::count_if(child.carried.item.effect_codes,
+                                                  [](auto b)
+                                                  {
+                                                      return b != 0;
+                                                  }));
+                    view.bundle_uses.push_back({item.inventory_id, remaining, item.spells_read,
+                                                item.reveals_all, item.reveals_cleric});
+                }
+                const int left = item.gone ? 0 : held_count(item.carried, game_of(identity_));
+                if (!item.was_bundle() && left != item.start_count)
                 {
                     view.item_uses_left.emplace_back(item.inventory_id,
                                                      static_cast<unsigned>(left));
@@ -7670,7 +8113,7 @@ std::vector<rules::Command> Session::legal_commands() const
     }
     // A lover in a frenzy fights under the computer's control (EffInLove), as
     // a berserker does (EffBerserk).
-    if (frenzied(*actor))
+    if (forced_quick(*actor))
     {
         rules::Command quick;
         quick.revision = revision_;
@@ -7724,6 +8167,8 @@ std::vector<rules::Command> Session::legal_commands() const
         command.target = target;
         commands.push_back(command);
     };
+    if (move_origin_)
+        offer("undo_move");
     // Cast, while it may and has a spell ready for a fight (combat.pas, CombatMenu).
     if (actor->cast_allowed && !silenced(*actor) && !actor->has(effect::no_magic))
     {
@@ -7750,23 +8195,52 @@ std::vector<rules::Command> Session::legal_commands() const
     // Use, for a readied item with a spell or power for a fight; a scroll's
     // spells once it is known, or by Read Magic, or a cleric's scroll for a
     // cleric (viewchar.pas, UseItemMenu; magic.pas, the scroll).
-    if (actor->item_use_allowed && !silenced(*actor) &&
-        !((darkness() || game_of(identity_) == GoldBoxGame::dark_queen_of_krynn) &&
-          actor->has(effect::no_magic)))
+    const bool magic_blocks_item_use =
+        (darkness() || game_of(identity_) == GoldBoxGame::dark_queen_of_krynn) &&
+        actor->has(effect::no_magic);
+    if (actor->item_use_allowed && !silenced(*actor) && !magic_blocks_item_use)
     {
-        const bool cleric =
-            actor->numbers.class_levels[static_cast<std::size_t>(ClassSlot::cleric)] > 0;
-        for (const auto &item : actor->numbers.items)
+        const auto game = game_of(identity_);
+        bool cleric = actor->numbers.class_levels[static_cast<std::size_t>(ClassSlot::cleric)] > 0;
+        std::optional<por::CharacterRecord> reader;
+        bool armored = false;
+        if (actor->record && (std::ranges::any_of(actor->numbers.items, &UsableItem::scroll) ||
+                              std::ranges::any_of(actor->held, &Held::was_bundle)))
+        {
+            reader = scroll_reader_profile(*actor, game);
+            cleric = scroll_cleric(*reader);
+        }
+        if (reader &&
+            (game == GoldBoxGame::secret_of_the_silver_blades ||
+             game == GoldBoxGame::dark_queen_of_krynn || game == GoldBoxGame::unlimited_adventures))
+        {
+            std::vector<CarriedItem> worn;
+            for (const auto &h : actor->held)
+                if (!h.gone && h.carried.item.readied())
+                {
+                    worn.push_back(h.carried);
+                    armored |= h.carried.type.worn_location == 2;
+                }
+            reader->current_abilities = abilities_with_items(*actor->record, worn);
+        }
+        const auto offer_item = [&](const UsableItem &item)
         {
             const bool readable = !item.scroll || item.identified ||
                                   actor->has(effect::read_magic) || (cleric && item.slot == 12);
             if (!item.readied || !readable)
             {
-                continue;
+                return;
             }
             for (const int number : item.spells)
             {
                 const auto *known = game_spell(number);
+                if (known && reader && item.scroll &&
+                    !scroll_entry_usable(*reader, *known, armored))
+                {
+                    if (game == GoldBoxGame::secret_of_the_silver_blades)
+                        break;
+                    continue;
+                }
                 if (!known || known->when == 0 || !spell_built(number))
                 {
                     continue;
@@ -7783,6 +8257,26 @@ std::vector<rules::Command> Session::legal_commands() const
                     break;
                 }
             }
+        };
+        for (const auto &item : actor->numbers.items)
+        {
+            const auto n = static_cast<std::size_t>(item.ordinal);
+            if (n < actor->worked_from.size() && actor->held[actor->worked_from[n]].was_bundle())
+                continue;
+            offer_item(item);
+        }
+        for (std::size_t at = 0; at < actor->held.size(); ++at)
+        {
+            const auto &held = actor->held[at];
+            if (held.gone || !held.carried.item.readied())
+                continue;
+            for (const auto &child : held.linked_scrolls)
+                for (auto entry : usable_items(std::span(&child.carried, 1), game_of(identity_)))
+                {
+                    entry.ordinal = bundle_ordinal + static_cast<int>(at);
+                    entry.readied = true;
+                    offer_item(entry);
+                }
         }
     }
     // Ready, for an item a party member carries and may ready, and put away,
@@ -7925,11 +8419,18 @@ bool Session::submit(const rules::Command &command)
         return true;
     }
     auto &actor = *find(actor_);
+    if (command.verb != "move" && command.verb != "undo_move")
+        move_origin_.reset();
     if (actor.ground && ground_submit(actor, command))
     {
     }
     else if (command.verb == "move")
     {
+        if (!actor.ground && original_movement() && !move_origin_)
+        {
+            move_origin_ =
+                MoveOrigin{actor.cell, actor.half_moves, actor.direction, actor.facing_left};
+        }
         // Step by step along the cheapest path, which free attacks and guards may cut short.
         for (const auto cell :
              grid_for(actor).reachable(actor.half_moves).path_to(command.destination))
@@ -7945,7 +8446,31 @@ bool Session::submit(const rules::Command &command)
         if (original_movement() && actor.half_moves < 2)
         {
             actor.half_moves = 0;
+            // These three Move menus leave automatically after the last step.
+            if (curse_engine() || game_of(identity_) == GoldBoxGame::pool_of_radiance)
+                move_origin_.reset();
         }
+        if (!actor.able() || actor.helpless() || outcome_ != rules::Outcome::ongoing)
+            move_origin_.reset();
+    }
+    else if (command.verb == "undo_move")
+    {
+        const auto start = *std::exchange(move_origin_, std::nullopt);
+        actor.half_moves = start.half_moves;
+        actor.direction = start.direction;
+        actor.facing_left = start.facing_left;
+        // The native Dark Queen move_menu forces the final blazing Aurak east.
+        if (game_of(identity_) == GoldBoxGame::dark_queen_of_krynn &&
+            (actor.has(dq_effect::blazing_aurak) ||
+             (actor.has(effect::aurak_invulnerable) && !actor.has(effect::aurak_zap))))
+        {
+            actor.direction = 2;
+            actor.facing_left = false;
+        }
+        if (actor.cell == start.cell || grid_for(actor).can_stop_at(start.cell))
+            actor.cell = start.cell;
+        else
+            end_actions(actor);
     }
     else if (command.verb == "melee")
     {
@@ -7997,11 +8522,9 @@ bool Session::submit(const rules::Command &command)
     {
         const auto &known = *game_spell(actor.aiming);
         const int area = known.area & 0x0F;
-        const bool native_ground = game_of(identity_) == GoldBoxGame::dark_queen_of_krynn &&
-                                   area == 15 && command.target == 0;
-        if ((area >= 8 && area <= 14) || native_ground)
+        if (area >= 8 && area <= 14)
         {
-            const int radius = native_ground ? known.area >> 4 : area & 7;
+            const int radius = area & 7;
             resolve_spell(actor, within(command.destination, radius), command.destination);
         }
         else
@@ -8089,7 +8612,7 @@ bool Session::submit(const rules::Command &command)
     const bool flying = actor_ != 0 && actor.ground && actor.ground->flying && actor.able();
     if (outcome_ == rules::Outcome::ongoing && (actor_ == 0 || !actor.aiming) && !flying &&
         (actor_ == 0 || actor.initiative == 0 || !actor.able() ||
-         (actor.half_moves == 0 && actor.attacks() == 0)))
+         (actor.half_moves == 0 && actor.attacks() == 0 && !move_origin_)))
     {
         next_actor();
     }
@@ -8111,6 +8634,36 @@ void Session::turn_against_party(const std::vector<EntityId> &turning)
         }
     }
     ++revision_;
+}
+
+// Alt+X under STING on a party member's turn (combat.pas, ManualControl;
+// cbtacts.pas, VictoryCheat): each enemy still on the field drops dead, no
+// effect of its death running, and every creature's actions end, so the
+// round ends with the party's win.
+bool Session::sting_victory()
+{
+    const auto *actor = find(actor_);
+    if (game_of(identity_) != GoldBoxGame::pool_of_radiance ||
+        outcome_ != rules::Outcome::ongoing || !actor || actor->side != Side::party)
+    {
+        return false;
+    }
+    log({"The Gods intervene!", {}});
+    for (auto &f : fighters_)
+    {
+        const bool on_the_field = f.condition == Condition::okay ||
+                                  f.condition == Condition::unconscious ||
+                                  f.condition == Condition::dying;
+        if (f.side == Side::opposition && on_the_field)
+        {
+            f.condition = Condition::dead;
+            f.hit_points = 0;
+        }
+        end_actions(f);
+    }
+    ++revision_;
+    next_actor();
+    return true;
 }
 
 namespace
@@ -8190,17 +8743,28 @@ void take_gear(Fighter &f, const rules::Participant &p, const Content &content)
             continue;
         }
         Held h{{*item, content.item_types[item->type]}, carried.inventory_id, carried.name};
+        for (const auto &child : carried.linked_scrolls)
+        {
+            auto raw = por::item_of_original_key(child.definition);
+            if (item->type != 73 || !raw || (raw->type != 39 && raw->type != 40) ||
+                raw->type >= content.item_types.size() || child.readied > 255 ||
+                child.quantity > 255)
+                throw std::runtime_error("Invalid scroll bundle");
+            raw->raw[52] = raw->readied_raw = static_cast<std::uint8_t>(child.readied);
+            raw->raw[57] = raw->stack_size = static_cast<std::uint8_t>(child.quantity);
+            h.linked_scrolls.push_back({{*raw, content.item_types[raw->type]}, child.name});
+        }
         // A hammer an earlier fight conjured goes as its spell does.
         h.conjured = is_spiritual_hammer(*item, content.game);
         const auto count = static_cast<int>(carried.quantity);
-        if (count > 1 && held_count(h.carried) != count)
+        if (count > 1 && held_count(h.carried, content.game) != count)
         {
             h.carried.item.stack_size = static_cast<std::uint8_t>(count);
             h.carried.item.raw[57] = h.carried.item.stack_size;
         }
         set_readied(h, carried.equipment_index >= 0);
         h.readied_order = carried.equipment_index;
-        h.start_count = held_count(h.carried);
+        h.start_count = held_count(h.carried, content.game);
         held.push_back(std::move(h));
     }
     std::vector<int> order;
@@ -8224,7 +8788,7 @@ void take_gear(Fighter &f, const rules::Participant &p, const Content &content)
 
 // What a monster readies from: its record and all it carries, as its
 // numbers were worked out from them.
-void take_monster_gear(Fighter &f, const MonsterGear &gear)
+void take_monster_gear(Fighter &f, const MonsterGear &gear, GoldBoxGame game)
 {
     f.record = gear.record;
     f.weighs_unreadied = true;
@@ -8232,7 +8796,7 @@ void take_monster_gear(Fighter &f, const MonsterGear &gear)
     {
         Held h{gear.carried[at]};
         h.readied_order = h.carried.item.readied() ? static_cast<int>(at) : -1;
-        h.start_count = held_count(h.carried);
+        h.start_count = held_count(h.carried, game);
         f.held.push_back(std::move(h));
         f.worked_from.push_back(static_cast<int>(at));
     }
@@ -8296,7 +8860,7 @@ std::unique_ptr<rules::CombatSession> create_session(rules::Identity identity,
         }
         if (!p.character_profile.empty())
         {
-            const auto numbers = Combatant::decode(p.character_profile);
+            const auto numbers = Combatant::decode(p.character_profile, content.game);
             if (!numbers)
             {
                 throw std::runtime_error("A party member has no original-rules profile: " + f.name);
@@ -8313,10 +8877,28 @@ std::unique_ptr<rules::CombatSession> create_session(rules::Identity identity,
                 if (carried.last_fight)
                 {
                     f.numbers.spells = carried.last_fight->spells;
+                    if (content.game == GoldBoxGame::pool_of_radiance &&
+                        std::ranges::find(carried.conditions, pool_animation, &Effect::code) !=
+                            carried.conditions.end())
+                        apply_pool_animation(f.numbers,
+                                             carried.last_fight->morale == pool_animated_npc);
                 }
+                // The saved list is authoritative, including repeated records of one type.
+                std::erase_if(f.numbers.effects,
+                              [&](const Effect &derived)
+                              {
+                                  return std::ranges::any_of(carried.conditions,
+                                                             [&](const Effect &kept)
+                                                             {
+                                                                 return kept.saved_native_id &&
+                                                                        kept.code == derived.code;
+                                                             });
+                              });
                 for (const auto &kept : carried.conditions)
                 {
-                    if (!f.has(kept.code))
+                    if (kept.saved_native_id ||
+                        std::ranges::find(f.numbers.effects, kept.code, &Effect::code) ==
+                            f.numbers.effects.end())
                     {
                         f.numbers.effects.push_back(kept);
                     }
@@ -8333,7 +8915,7 @@ std::unique_ptr<rules::CombatSession> create_session(rules::Identity identity,
             }
             if (const auto gear = content.gear.find(p.definition); gear != content.gear.end())
             {
-                take_monster_gear(f, gear->second);
+                take_monster_gear(f, gear->second, content.game);
             }
         }
         else
@@ -8368,6 +8950,12 @@ std::unique_ptr<rules::CombatSession> create_session(rules::Identity identity,
         {
             f.condition = Condition::unconscious;
             f.hit_points = 0;
+        }
+        else if (p.summoning_reserve)
+        {
+            f.condition = Condition::fled;
+            f.arrival_round = gated_reserve_round;
+            f.numbers.morale |= 0x32;
         }
         else if (p.arrival_round > 0)
         {
@@ -8414,7 +9002,8 @@ std::unique_ptr<rules::CombatSession> create_session(rules::Identity identity,
         encounter.turning_tries, encounter.turning_penalty, encounter.time_minutes,
         encounter.zero_gravity,
         content.game == GoldBoxGame::dark_queen_of_krynn && encounter.underwater,
-        content.game == GoldBoxGame::gateway_to_the_savage_frontier && encounter.underwater);
+        content.game == GoldBoxGame::gateway_to_the_savage_frontier && encounter.underwater,
+        std::move(encounter.summoning_ground));
     session->know_item_types(content.item_types);
     session->know_item_words(content.buck_rogers_item_words);
     session->play_gazes(gazes_played);

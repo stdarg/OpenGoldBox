@@ -241,8 +241,7 @@ RolfTourSession load_dark_queen_campaign(const std::filesystem::path &folder)
                 continue;
             }
             const auto item = root->item_definitions.find(number);
-            if (item != root->item_definitions.end() && item->second.stored.type != 30 &&
-                item->second.stored.type != 12 && item->second.stored.type != 74)
+            if (item != root->item_definitions.end())
             {
                 goods.push_back(static_cast<std::uint8_t>(number));
             }
@@ -357,4 +356,69 @@ RolfTourSession load_dark_queen_campaign(const std::filesystem::path &folder)
     auto opening = root->programs.at(4);
     return RolfTourSession(GeoMap{}, std::move(opening), {}, 0, {}, std::move(root));
 }
+
+bool RolfTourSession::can_view_quest_items() const
+{
+    return game() == GoldBoxGame::dark_queen_of_krynn && !vga_area_map() &&
+           snapshot_.phase == TourPhase::completed;
+}
+
+std::vector<std::string_view> RolfTourSession::quest_items() const
+{
+    // move.c, quest_list: each nonzero byte names a single item, in this order.
+    static constexpr std::array<std::string_view, 40> names{"Crylokon",
+                                                            "Golden Key",
+                                                            "Rusty Key",
+                                                            "Ring of Deception",
+                                                            "Iron Dragon Scale",
+                                                            "Book of Amrocar",
+                                                            "A Piece of the Oracle",
+                                                            "Two pieces of the Oracle",
+                                                            "Three pieces of the Oracle",
+                                                            "Four pieces of the Oracle",
+                                                            "The Oracle of Tengur",
+                                                            "Circlet of Gold",
+                                                            "Heart Shaped Key",
+                                                            "Clay Pass",
+                                                            "Keyhole Pass",
+                                                            "Lantern Pass",
+                                                            "Sword Pass",
+                                                            "Quill Pass",
+                                                            "Swamp Pass",
+                                                            "Baton Pass",
+                                                            "Incense Pass",
+                                                            "Ziggurat Pass",
+                                                            "Davik Release",
+                                                            "Prison Keys",
+                                                            "Signet Ring",
+                                                            "Odd Contraption",
+                                                            "Thenol Army Uniforms",
+                                                            "Thenol Palace Uniforms",
+                                                            "Big Grey Cat",
+                                                            "Mislaxa Talisman",
+                                                            "Item 30",
+                                                            "Item 31",
+                                                            "Item 32",
+                                                            "Item 33",
+                                                            "Item 34",
+                                                            "Item 35",
+                                                            "Item 36",
+                                                            "Item 37",
+                                                            "Item 38",
+                                                            "Item 39"};
+    std::vector<std::string_view> items;
+    if (can_view_quest_items())
+    {
+        constexpr unsigned first = 0x6F;
+        for (unsigned i = 0; i < names.size(); ++i)
+        {
+            if (machine_.variable(EclAddress{static_cast<std::uint16_t>(first + i)}) != 0)
+            {
+                items.push_back(names[i]);
+            }
+        }
+    }
+    return items;
+}
+
 } // namespace opengold::por

@@ -1,6 +1,13 @@
 ## Use the ./docs folder
-Read ./docs/PRD.md for context and know that useful docs outline key dynamics of game systems. Look at the documents for helpful context.
+Start with [the documentation index](README.md#documentation), then read the relevant
+section of [the project reference](docs/PROJECT-REFERENCE.md) or one of the five
+gameplay guides. The project reference separates current contributor instructions
+from the historical implementation plan.
 Do not blindly read all the documents, just search for relevant documents by name or keywords in the contents.
+
+Before any UI work, including advice, audits, mockups, implementation and verification,
+read and apply [the OpenGoldBox UI style guide](docs/UI-STYLE-GUIDE.md) and use the
+`opengoldbox-ui` skill.
 
 ## 1. Think Before Coding
 
@@ -67,11 +74,13 @@ While working on a task, after each change run only the tests that are directly 
 
 Always run the full test suite for the software you are modifying (the game, the demos, a dev tool) when you complete a task I ask of you, and before pushing the work to main. A change to the game needs the game's suite, not the demos'. Then commit your work and push to origin. Save the date when all tests are run for future reference.
 
+For the game, run that suite with `tools/prepush_tests.py`. It leaves out the playthrough tests (ctest label `playthrough`: the campaign routes, the walks of every map and the earned endings, which take most of a full run's time) when the change touches no campaign or rules code or data: nothing under `src/OpenGold.Core`, `src/OpenGold.Formats`, `src/OpenGold.Rules*` or `data/`, and no native test source (`tests/*.cpp`, `tests/*.h`). A change that touches any of those runs every test; build files, tools, documentation and the Godot project do not. The script compares the work with `origin/main`, prints which suite it runs and why, and takes `--full` to run everything. A run without the playthrough tests counts as the full suite for such a change; when saving the date, say which of the two ran.
+
 Documentation-only changes need no tests.
 
 ## 6. Do your work in git worktrees
 
-Before pushing to origin/main, run the full test suite for the software you are modifying and ensure all tests pass. Always
+Before pushing to origin/main, run the full test suite for the software you are modifying (for the game, `tools/prepush_tests.py`, section 5) and ensure all tests pass. Always
 commit your work when done and push to origin/main.
 
 **ALWAYS update the main checkout when you are done.** After every push, bring the main

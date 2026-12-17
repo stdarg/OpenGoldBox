@@ -12,3 +12,6 @@ tools/git-hooks/* text eol=lf
 
 # The save tests compare each schema byte for byte with the layout they write.
 docs/save-schema/*.txt text eol=lf
+
+# Historical saves include a checksum over exact bytes, including trailing spaces.
+tests/fixtures/*.ogs binary

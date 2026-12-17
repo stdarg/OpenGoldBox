@@ -86,12 +86,30 @@ func answer_original_rules() -> void:
 		await settle()
 		await settle()
 
+# The dialog's sources: the one OpenGoldBox save placed here, then the DOS
+# sources it always offers after the saves (earlier_game_dialog.cpp): Secret's
+# removed characters and each party saved in the Secret folder's SAVE
+# directory, whose slots depend on the developer's copy.
+func lists_only_the_secret_save(sources: Array) -> bool:
+	if sources.size() < 2 or sources[0] != SAVE_NAME or sources[1] != "Removed DOS characters":
+		return false
+	var party_slot := RegEx.create_from_string("^DOS saved party [A-Z]$")
+	for source in sources.slice(2):
+		if party_slot.search(source) == null: return false
+	return true
+
 # The save a player left in Secret, among that game's own saves.
 func place_secret_save() -> void:
 	var saves := ProjectSettings.globalize_path("user://saves/SECRET")
 	DirAccess.make_dir_recursive_absolute(saves)
 	var file := saves.path_join(SAVE_NAME.to_utf8_buffer().hex_encode() + ".ogs")
 	require(DirAccess.copy_absolute(secret_save, file) == OK, "Cannot place the Secret save " + secret_save)
+
+# The party screen's sheet: the character sheet of issue 862 for a D&D member
+# under the original rules, the text sheet otherwise.
+func party_sheet(screen: Node) -> String:
+	var page: Control = screen.get_node("PartyPanel/CharacterSheet")
+	return page.sheet_text() if page.visible else screen.get_node("PartyPanel/Sheet").get_parsed_text()
 
 func run_checks() -> void:
 	place_secret_save()
@@ -110,7 +128,7 @@ func run_checks() -> void:
 	var title: Label = dialog.get_node("Margin/Rows/Title")
 	require(title.text == "Add character from Secret of the Silver Blades", "The dialog names Secret: " + title.text)
 	var saves: ItemList = dialog.get_node("Margin/Rows/Lists/SaveColumn/Saves")
-	require(rows(saves) == [SAVE_NAME], "The dialog lists the Secret save: " + str(rows(saves)))
+	require(lists_only_the_secret_save(rows(saves)), "The dialog lists the Secret save: " + str(rows(saves)))
 	await pick(saves, 0)
 	var members: ItemList = dialog.get_node("Margin/Rows/Lists/MemberColumn/Members")
 	var shown := rows(members)
@@ -128,12 +146,12 @@ func run_checks() -> void:
 	# the party's purse.
 	var roster: ItemList = screen.get_node("PartyPanel/Roster")
 	require(roster.item_count == 1, "The veteran joins the party")
-	var sheet: String = screen.get_node("PartyPanel/Sheet").get_parsed_text()
+	var sheet: String = party_sheet(screen)
 	require(sheet.contains("Veteran"), "The veteran's sheet shows its name:\n" + sheet)
 	var items := rows(screen.get_node("PartyPanel/Inventory"))
 	require(items.size() == 3, "The veteran brings its dagger, boots and cloak: " + str(items))
 	# 1,234 platinum are worth 6,170 gold; Pools of Darkness's own 200 would be 1,000.
-	require(sheet.contains("Party gold 6170"), "The save's 1,234 platinum comes along:\n" + sheet)
+	require(sheet.contains("Party funds 1,234 pp"), "The save's 1,234 platinum comes along:\n" + sheet)
 	await press(dialog, "Margin/Rows/Buttons/Close")
 	require(not dialog.visible, "Close puts the dialog away")
 	print("Pools of Darkness from Secret passed: the save's character, brought in with its items and its money.")

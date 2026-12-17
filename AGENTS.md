@@ -24,7 +24,7 @@
 - Every development machine (macOS, Linux, Windows) keeps the games, their
   manuals and their original source in `~/GoldBox`: `game_files/<GAME>`,
   `docs/<GAME>` and `original_src/<game>`. See
-  [docs/GAMES.md](docs/GAMES.md#where-the-developers-copies-live).
+  [docs/CAMPAIGN-GUIDE.md](docs/CAMPAIGN-GUIDE.md#docs-games-where-the-developers-copies-live).
 - For installed-data tests, set `OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"`; the
   games are too deep for the finder's own search.
 - Check this location before reporting game data as unavailable.
@@ -118,7 +118,7 @@ message is a comment on it.
 
 ## Technology decisions
 
-- Read docs/TECH.md and the relevant requirements before selecting
+- Read docs/PROJECT-REFERENCE.md#docs-tech and the relevant requirements before selecting
   an implementation approach.
 - Follow OpenGoldBox's established Godot 4.x, C++20, and GDExtension
   architecture and documented language boundaries.
@@ -151,12 +151,12 @@ message is a comment on it.
   there are no ammunition items (2026-10-23). Do not add ammunition stock
   requirements, selection, expenditure or recovery, or arrows and quarrels as
   items. Thrown weapons still use physical weapon inventory. See
-  `docs/AMMUNITION.md`. Reintroducing ammunition requires explicit approval.
+  `docs/FEATS-GUIDE.md#docs-ammunition`. Reintroducing ammunition requires explicit approval.
 
-- Start with `docs/SRD-COVERAGE.md` for what is already delivered, then follow
-  `docs/SRD-WORKFLOW.md`. Use `docs/SRD-REPO-MAP.md` for targeted navigation and
-  `docs/SRD-DECISIONS.md` for approvals; do not reload the whole history.
-- Follow `docs/SRD-MODEL-ROUTING.md` before each implementation batch and any
+- Start with `docs/RECOVERY-GUIDE.md#docs-srd-coverage` for what is already delivered, then follow
+  `docs/PROJECT-REFERENCE.md#docs-srd-workflow`. Use `docs/PROJECT-REFERENCE.md#docs-srd-repo-map` for targeted navigation and
+  `docs/SRD-CONTENT-REFERENCE.md#docs-srd-decisions` for approvals; do not reload the whole history.
+- Follow `docs/PROJECT-REFERENCE.md#docs-srd-model-routing` before each implementation batch and any
   authorized delegation. Record and visibly announce model/effort and reason;
   distinguish the requested model from the actual configured model. Re-read
   the recorded assignment after context resets. Escalate after two unsuccessful
@@ -165,7 +165,7 @@ message is a comment on it.
 - Keep one delivery batch active, with fixed acceptance criteria and one
   implementation owner per requirement. Batch related issues/source routes;
   preserve their full acceptance. Use the existing backlog grouping in
-  `docs/SRD-BATCHING-REVIEW.md`. A checklist is the default; report newly
+  `docs/PROJECT-REFERENCE.md`. A checklist is the default; report newly
   discovered work separately rather than automatically creating more issues.
   This execution policy supersedes older mandatory ticket-splitting language;
   it does not supersede feature requirements or review boundaries.
@@ -183,13 +183,13 @@ message is a comment on it.
 - Search with `rg`, then read bounded sections. Reuse current evidence and
   snapshots; refresh affected issues when their state matters. Keep full logs
   outside conversation and return failures or summaries, not truncated dumps.
-- Use `docs/SRD-COVERAGE.md` as the completion record. Handoff holds only current
+- Use `docs/RECOVERY-GUIDE.md#docs-srd-coverage` as the completion record. Handoff holds only current
   state; feature docs hold mechanics/evidence. Link records instead of copying
   delivery narratives. Record tested revision, commands and material limitations.
 - Run focused checks during development; broader required checks on the final
   integrated changes. Never use stale binaries or weaken verification. Preserve
   released-save compatibility; no unapproved reduction in supported history.
-- Use the compact batch card in `docs/SRD-WORKFLOW.md`; record phase timings
+- Use the compact batch card in `docs/PROJECT-REFERENCE.md#docs-srd-workflow`; record phase timings
   and a checkpoint 60 minutes after starting, no later than 90 minutes.
   Measure delivered original requirements, not child-ticket count. Do not
   fabricate past timings or promise a speedup before measuring it.
@@ -203,6 +203,10 @@ message is a comment on it.
 
 ## UI controls
 
+- Before any UI work, including advice, audits, mockups, implementation and
+  verification, read and apply the [OpenGoldBox UI style guide](docs/UI-STYLE-GUIDE.md).
+  When using the UI skill, use the [repository copy](.agents/skills/opengoldbox-ui/SKILL.md)
+  even if a personal copy has the same name.
 - Make interactive elements visibly recognizable as controls. Buttons must look
   like buttons, and selectable rows must visibly communicate that they can be
   selected; do not present actions as indistinguishable plain text.
@@ -215,9 +219,9 @@ message is a comment on it.
 ## Combat sprite generation
 
 - Before generating or regenerating monster combat sprites, read and follow
-  `dev_tools/combat_sprite_catalog/generation/README.md` and `rules.txt` in that
-  directory. Use its prompt preparation and acceptance commands for each bipedal
-  monster weapon set. These rules apply even when a later request only says
+  `dev_tools/combat_sprite_catalog/README.md#dev_tools-combat_sprite_catalog-generation-readme` and
+  `dev_tools/combat_sprite_catalog/generation/rules.txt`. Use its prompt preparation
+  and acceptance commands for each bipedal monster weapon set. These rules apply even when a later request only says
   "regenerate"; do not rely on conversational memory.
 - For every monster, inspect its current saved equipment and enumerate all
   weapon sets before generating art, including weapons not currently readied.

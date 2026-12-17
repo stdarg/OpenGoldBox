@@ -1,3 +1,5 @@
+#include "opengold/champions_records.h"
+#include "opengold/creature_art.h"
 #include "opengold/death_knights_records.h"
 #include "opengold/ecl.h"
 #include "opengold/ecl_machine.h"
@@ -25,9 +27,15 @@
 #include "tour_access.h"
 #include "death_knights_rules.h"
 #include "death_knights_effects.h"
+#include "champions_rules.h"
+#include "rules_module.h"
+#include "combat_session.h"
+#include "camp_magic.h"
+#include "line_walk.h"
 
 #include <algorithm>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -265,6 +273,13 @@ void installed_records()
         const auto creature = opengold::death_knights::decode_creature(raw.bytes);
         check(creature && !creature->name.empty() && creature->raw == raw.bytes,
               "Actual creature fields retain their original record");
+        if (raw.id == 32 || raw.id == 2 || raw.id == 1)
+        {
+            const auto stats = opengold::original::combatant_from_record(*creature);
+            check(static_cast<bool>(stats.traits & opengold::original::trait::ranger_foe) == (raw.id == 32),
+                  "The shipped weretiger is a ranger foe, the blue dragon and skeletal warrior are not");
+        }
+
     }
     const auto spells = opengold::decode_dax_archive(read(folder / "MON1WIZ.DAX"));
     check(spells && spells.records.size() == 14, "Read all 14 actual spell records");
@@ -338,11 +353,12 @@ void native_creation_and_progression_tables()
 void native_spell_numbers_reuse_existing_mechanics()
 {
     using namespace opengold::original;
-    const int barkskin = canonical_spell(2, game);
-    const int resurrection = canonical_spell(7, game);
-    check(spell(barkskin) && spell(barkskin)->caster_class == SpellClass::druid &&
-              spell_id(resurrection) == "cleric:resurrection" &&
-              native_spell(barkskin, game) == 2 && native_spell(resurrection, game) == 7,
+    const int barkskin_spell = canonical_spell(2, game);
+    const int resurrection_spell = canonical_spell(7, game);
+    check(spell(barkskin_spell) && spell(barkskin_spell)->caster_class == SpellClass::druid &&
+              spell_id(resurrection_spell) == "cleric:resurrection" &&
+              native_spell(barkskin_spell, game) == 2 &&
+              native_spell(resurrection_spell, game) == 7,
           "Changed native slots select the correct existing mechanics in both directions");
     check(canonical_spell(36, game) == 0 && !spell(canonical_spell(36, game), game),
           "Empty native slots do not become an unrelated earlier spell");
@@ -445,6 +461,217 @@ void native_creation_profiles_and_training_use_the_right_game()
           "High-level knights use their own attack and save tables");
 }
 
+void ega_constitution_saves_follow_the_class_tables()
+{
+    using namespace opengold;
+    using namespace original;
+    for (const auto title : {GoldBoxGame::champions_of_krynn, game})
+    {
+        const std::shared_ptr<const rules::CharacterRules> creation =
+            character_rules(Aging::original, title);
+        CharacterCreator creator(creation, 604);
+        creator.select(rules::CreationField::race, "hill_dwarf");
+        creator.select(rules::CreationField::character_class, "fighter");
+        creator.name("Saver");
+        test::walk_original_creation(creator);
+        auto hero = creator.create_character().sheet();
+        auto &n = *hero.original;
+        auto &con = hero.scores[rules::Ability::constitution];
+        const auto roll = std::clamp(con * 2 / 7, 0, 5);
+        check(n.saving_throws[0] ==
+                  saving_throws(n.class_levels, title)[0] + (con >= 19 ? 1 : roll),
+              "A newly created dwarf records the native poison save");
+        n.class_levels[0] = 5;
+        const auto base = saving_throws(n.class_levels, title);
+        CarriedItem girdle;
+        girdle.item.effect_codes[2] = 0x86;
+        for (const auto race :
+             {Race::hill_dwarf, Race::mountain_dwarf, Race::kender, Race::krynn_human})
+        {
+            n.race = static_cast<int>(race);
+            for (const auto [score, short_folk, anyone] :
+                 std::array{std::array{3, 0, 0}, std::array{4, 1, 0}, std::array{6, 1, 0},
+                            std::array{7, 2, 0}, std::array{10, 2, 0}, std::array{11, 3, 0},
+                            std::array{13, 3, 0}, std::array{14, 4, 0}, std::array{16, 4, 0},
+                            std::array{17, 4, 0}, std::array{18, 5, 0}, std::array{19, 0, 1},
+                            std::array{20, 0, 1}, std::array{21, 0, 2}, std::array{23, 0, 3},
+                            std::array{25, 0, 4}})
+            {
+                con = score;
+                if (title == game)
+                    recalculate_death_knights_numbers(n, hero.scores);
+                else
+                    recalculate_champions_numbers(n, hero.scores);
+                auto expected = base;
+                expected[0] += anyone + (race == Race::krynn_human ? 0 : short_folk);
+                check(
+                    n.saving_throws == expected &&
+                        character_combatant(hero, {}).saving_throws == expected,
+                    "Both EGA games add Constitution once after choosing each best multiclass save");
+                if (score == 16 && race == Race::hill_dwarf)
+                {
+                    const auto fighter = character_combatant(hero, {});
+                    const int boundary = expected[0] - 4;
+                    check(
+                        !detail::makes_saving_throw(fighter, title, boundary - 1, 0, 0, {}) &&
+                            detail::makes_saving_throw(fighter, title, boundary, 0, 0, {}) &&
+                            detail::saving_throw_modifier(fighter, 4, 0, 0, title) == 4 &&
+                            detail::saving_throw_modifier(fighter, 1, 0, 0, title) == 0,
+                        "The earned racial roll bonus is independent of the recorded poison target");
+                }
+                if (race == Race::krynn_human && score == 17)
+                {
+                    for (bool readied : {false, true})
+                    {
+                        girdle.item.readied_raw = static_cast<std::uint8_t>(readied);
+                        const std::array gear{girdle};
+                        auto dressed = worn_sheet(hero, gear);
+                        auto combat = character_combatant(hero, gear);
+                        check(
+                            dressed.scores[rules::Ability::constitution] == (readied ? 18 : 17) &&
+                                dressed.original->saving_throws[0] == base[0] + (readied ? 5 : 0) &&
+                                combat.saving_throws == dressed.original->saving_throws,
+                            "A readied dwarven girdle grants the adjusted target using its effective CON");
+                    }
+                }
+            }
+        }
+    }
+}
+
+void robe_moon_changes_saving_throw_boundaries()
+{
+    using namespace opengold;
+    using namespace original;
+    for (const auto robe : {0, 1, 2})
+    {
+        for (int phase = 0; phase < 4; ++phase)
+        {
+            Combatant mage;
+            mage.class_levels[static_cast<std::size_t>(ClassSlot::magic_user)] = 6;
+            mage.saving_throws.fill(10);
+            mage.effects.push_back({death_knights_effect::casting_moon, 0, 4 * robe + phase, false});
+            const int threshold = 10 + (robe && phase == 0 ? 1 : robe && phase == 2 ? -1 : 0);
+            check(detail::makes_saving_throw(mage, game, threshold, 4, 0, {}) &&
+                      !detail::makes_saving_throw(mage, game, threshold - 1, 4, 0, {}) &&
+                      detail::makes_saving_throw(mage, game, 20, 4, -20, {}) &&
+                      !detail::makes_saving_throw(mage, game, 1, 4, 20, {}),
+                  "Only the mage's robe moon moves a marginal save; natural 1 and 20 stand");
+            mage.class_levels[static_cast<std::size_t>(ClassSlot::magic_user)] = 0;
+            check(detail::makes_saving_throw(mage, game, 10, 4, 0, {}) &&
+                      !detail::makes_saving_throw(mage, game, 9, 4, 0, {}),
+                  "The moon does not affect a nonmage's save");
+        }
+    }
+}
+
+void champions_moon_calendar_and_prepared_spells()
+{
+    using namespace opengold;
+    using namespace original;
+    constexpr auto title = GoldBoxGame::champions_of_krynn;
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        character_rules(Aging::original, title);
+    Content content;
+    content.game = title;
+    auto party = std::make_shared<CampaignParty>(rules_module(content), creation);
+    const auto &module = party->rule_module();
+    CharacterCreator creator(creation, 627);
+    creator.select(rules::CreationField::race, "krynn_human");
+    creator.select(rules::CreationField::character_class, "magic_user");
+    creator.name("Mage");
+    test::walk_original_creation(creator);
+    const auto id = party->add_pc(creator.create_character());
+    auto hero = party->member(id).character.sheet();
+    auto &n = *hero.original;
+    const auto number = [](std::string_view spell)
+    {
+        return *spell_number(spell, title);
+    };
+    n.class_levels[5] = 6;
+    n.magic_user_slots = {1, 1};
+    n.known_spells = {number("magic_user:magic_missile"), number("magic_user:stinking_cloud"),
+                      number("magic_user:fireball")};
+    const auto context = rules::SpellChoiceContext::long_rest;
+    for (const int robe : {1, 2})
+    {
+        n.robe_order = robe;
+        for (const int phase : {0, 1, 2, 3})
+        {
+            n.krynn_moon_phases[robe - 1] = phase;
+            const int bonus = phase == 1 || phase == 2 ? phase : 0;
+            check(module.spell_choice_options(hero, context).prepared_count ==
+                      static_cast<unsigned>(2 + bonus),
+                  "Each robe receives one shared preparation allowance at its current moon");
+            rules::SpellChoices selected;
+            selected.prepared =
+                std::vector<std::string>{"magic_user:magic_missile", "magic_user:stinking_cloud"};
+            if (bonus >= 1)
+                selected.prepared->push_back("magic_user:magic_missile#2");
+            if (bonus >= 2)
+                selected.prepared->push_back("magic_user:stinking_cloud#2");
+            module.validate_rest_preparations(hero, selected, context);
+            auto overspent = selected;
+            overspent.prepared->push_back("magic_user:fireball");
+            bool refused = false;
+            try
+            {
+                module.validate_rest_preparations(hero, overspent, context);
+            }
+            catch (const std::runtime_error &)
+            {
+                refused = true;
+            }
+            check(refused, "Bonus slots spent at one level leave fewer at every other level");
+            for (int intelligence : {14, 15})
+                for (int mage_level : {5, 6})
+                {
+                    n.class_levels[5] = mage_level;
+                    hero.scores[rules::Ability::intelligence] = intelligence;
+                    check(camp_caster_level(hero, *spell(12, title)) ==
+                              mage_level + (phase == 0                     ? -1
+                                            : phase == 2 && mage_level > 5 ? 1
+                                                                           : 0),
+                          "The same moon determines spell strength at either Intelligence score");
+                }
+        }
+    }
+    n.robe_order = 1;
+    krynn_calendar(n, 0);
+    rules::SpellChoices chosen;
+    chosen.prepared = std::vector<std::string>{"magic_user:fireball"};
+    module.validate_rest_preparations(hero, chosen, context);
+    module.apply_spell_choices(hero, chosen, context, rules::ChoiceCompleteness::complete);
+    check(character_combatant(hero).spells == std::vector<int>{number("magic_user:fireball")},
+          "A full moon lets the mage use a known spell even above the highest ordinary slot");
+    rules::VitalState held{hero.hit_points};
+    const auto waning = module.clock_changes(hero, held, 0, 9 * 1440);
+    check(waning.size() == 1 && module.advance_character(hero, held, waning.front()) &&
+              n.krynn_moon_phases == std::array<int, 3>{3, 2, 3} &&
+              n.krynn_moon_counters == std::array<int, 3>{0, 1, 2} &&
+              spells_left(hero, held) == std::vector<int>{number("magic_user:fireball")} &&
+              hero.prepared_spells.empty(),
+          "Waning stops new bonus preparations but keeps the mage's memorized spell");
+    auto historical = party->checkpoint();
+    historical.time_minutes = 9 * 1440 - 721;
+    party->restore(historical);
+    check(party->member(id).character.sheet().original->krynn_moon_counters[0] == 8,
+          "A campaign from before moon tracking recovers its calendar from the elapsed minutes");
+    const auto before = encode_campaign(*party, nullptr, "Champions moons", title);
+    auto loaded = decode_campaign(before, *creation, module, "Champions moons", nullptr);
+    party->restore(std::move(loaded.party));
+    party->advance_time(std::chrono::minutes{1});
+    const auto &after = *party->member(id).character.sheet().original;
+    check(after.krynn_moon_phases == std::array<int, 3>{3, 2, 3} &&
+              after.krynn_moon_counters[0] == 0,
+          "A one-minute walk across midnight advances the white moon after loading");
+    const auto saved = encode_campaign(*party, nullptr, "Champions moons", title);
+    auto restored = decode_campaign(saved, *creation, module, "Champions moons", nullptr);
+    party->restore(std::move(restored.party));
+    check(encode_campaign(*party, nullptr, "Champions moons", title) == saved,
+          "The new moon state survives a second save and reload without duplicate records");
+}
+
 void moon_allowances_follow_the_native_calendar()
 {
     using namespace opengold;
@@ -463,8 +690,7 @@ void moon_allowances_follow_the_native_calendar()
     creation->roll_in_place(draft, random);
     auto sheet = creation->evaluate(draft, rules::NameRequirement::required);
     auto &n = *sheet.original;
-    check(n.krynn_moon_phases == std::array<int, 3>{2, 2, 2} &&
-              death_knights_moon_allowance(n) == 2,
+    check(n.krynn_moon_phases == std::array<int, 3>{2, 2, 2} && krynn_moon_allowance(n) == 2,
           "A new game starts at full moons with two shared bonus preparations");
     const auto options = module->spell_choice_options(sheet, rules::SpellChoiceContext::long_rest);
     unsigned base = 0;
@@ -512,8 +738,7 @@ void moon_allowances_follow_the_native_calendar()
           "The calendar change is an ordinary replayable rules outcome at midnight");
     const auto after = module->clock_changes(sheet, state, 720, 9 * 1440);
     check(after.size() == 1 && module->advance_character(sheet, state, after.front()) &&
-              n.krynn_moon_phases == std::array<int, 3>{3, 2, 3} &&
-              death_knights_moon_allowance(n) == 0 &&
+              n.krynn_moon_phases == std::array<int, 3>{3, 2, 3} && krynn_moon_allowance(n) == 0 &&
               sheet.prepared_spells.size() == static_cast<std::size_t>(n.magic_user_slots[0]),
           "The 9/2/7-day moon periods advance independently and unavailable extras are forgotten");
     auto replay = creation->evaluate(draft, rules::NameRequirement::required);
@@ -522,10 +747,10 @@ void moon_allowances_follow_the_native_calendar()
               replay.original->krynn_moon_phases == n.krynn_moon_phases &&
               replay.prepared_spells == sheet.prepared_spells,
           "A combined calendar outcome replays to the same phase and prepared spells");
-    death_knights_calendar(n, 27);
-    check(death_knights_moon_allowance(n) == 1, "The waxing white moon allows one shared extra");
+    krynn_calendar(n, 27);
+    check(krynn_moon_allowance(n) == 1, "The waxing white moon allows one shared extra");
     n.class_levels[5] = 0;
-    check(death_knights_moon_allowance(n) == 0, "A ranger or non-mage gets no robe-moon allowance");
+    check(krynn_moon_allowance(n) == 0, "A ranger or non-mage gets no robe-moon allowance");
 }
 
 void native_monster_effects_and_casting_survive_combat()
@@ -540,16 +765,16 @@ void native_monster_effects_and_casting_survive_combat()
           "A Death Knights drain never becomes Champions' Baaz weapon seizure");
     ClassLevels mage{};
     mage[5] = 8;
-    check(death_knights_caster_level(mage, SpellClass::magic_user, 1, 0) == 7 &&
-              death_knights_caster_level(mage, SpellClass::magic_user, 1, 1) == 8 &&
-              death_knights_caster_level(mage, SpellClass::magic_user, 1, 2) == 9,
+    check(ega_krynn_caster_level(mage, SpellClass::magic_user, 1, 0, game) == 7 &&
+              ega_krynn_caster_level(mage, SpellClass::magic_user, 1, 1, game) == 8 &&
+              ega_krynn_caster_level(mage, SpellClass::magic_user, 1, 2, game) == 9,
           "Low, waxing and full moons change casting level independently from preparation slots");
     mage[5] = 5;
-    check(death_knights_caster_level(mage, SpellClass::magic_user, 1, 2) == 5,
+    check(ega_krynn_caster_level(mage, SpellClass::magic_user, 1, 2, game) == 5,
           "A mage below six receives no full-moon casting-level increase");
-    const auto moon_duration = [](std::uint64_t days)
+    const auto moon_duration = [](std::uint64_t days, GoldBoxGame title)
     {
-        const auto creation = character_rules(Aging::original, game);
+        const auto creation = character_rules(Aging::original, title);
         rules::CharacterDraft draft;
         draft.name = "Caster";
         draft.race = "krynn_human";
@@ -559,11 +784,23 @@ void native_monster_effects_and_casting_survive_combat()
         RandomState random{721};
         creation->roll_in_place(draft, random);
         auto sheet = creation->evaluate(draft, rules::NameRequirement::required);
-        death_knights_calendar(*sheet.original, days);
+        sheet.original->class_levels[5] = 8;
+        krynn_calendar(*sheet.original, days);
         sheet.prepared_spells = {"magic_user:enlarge"};
         Content content;
-        content.game = game;
+        content.game = title;
         const auto module = rules_module(std::move(content));
+        rules::VitalState own{sheet.hit_points}, target_state{sheet.hit_points};
+        auto companion = sheet;
+        module->use_camp_action(sheet, own, companion, target_state, "cast:magic_user:enlarge",
+                                random);
+        const auto affects = conditions_of(companion, target_state);
+        const auto enlarged = std::ranges::find(affects, 12, &Effect::code);
+        const auto *spell_info = spell(12, title);
+        check(enlarged != affects.end() &&
+                  enlarged->minutes == spell_info->minutes_fixed +
+                                           (days == 0 ? 9 : 7) * spell_info->minutes_per_level,
+              "A prepared camp Enlarge also uses the native high or low moon");
         rules::Encounter encounter;
         encounter.battlefield = {8, 8, std::vector<rules::Terrain>(64, rules::Terrain::open)};
         rules::Participant caster;
@@ -625,16 +862,16 @@ void native_monster_effects_and_casting_survive_combat()
         }
         throw std::runtime_error("Native Enlarge did not resolve");
     };
-    const auto full = moon_duration(0), low = moon_duration(18);
-    const auto *enlarge = spell(12, game);
-    check(
-        full.first + static_cast<int>(full.second) ==
-                enlarge->minutes_fixed + 9 * enlarge->minutes_per_level &&
-            low.first + static_cast<int>(low.second) ==
-                enlarge->minutes_fixed + 7 * enlarge->minutes_per_level,
-        "Actual combat spell duration uses the moon-adjusted level, while class level stays eight: full=" +
-            std::to_string(full.first) + ", low=" + std::to_string(low.first) +
-            ", per-level=" + std::to_string(enlarge->minutes_per_level));
+    for (const auto title : {game, GoldBoxGame::champions_of_krynn})
+    {
+        const auto full = moon_duration(0, title), low = moon_duration(18, title);
+        const auto *enlarge_spell = spell(12, title);
+        check(full.first + static_cast<int>(full.second) ==
+                      enlarge_spell->minutes_fixed + 9 * enlarge_spell->minutes_per_level &&
+                  low.first + static_cast<int>(low.second) ==
+                      enlarge_spell->minutes_fixed + 7 * enlarge_spell->minutes_per_level,
+              "A real battle Enlarge uses the robe's high or low moon caster level");
+    }
 
     Content content;
     content.game = game;
@@ -800,6 +1037,89 @@ void a_saved_fight_advances_the_native_campaign_calendar()
     party->end_combat();
 }
 
+void death_knights_petitions_offer_change_after_native_advice()
+{
+    using namespace opengold;
+    using namespace original;
+    const std::shared_ptr<const rules::CharacterRules> creation = character_rules(Aging::original, game);
+    Content content;
+    content.game = game;
+    auto party = std::make_shared<CampaignParty>(rules_module(content), creation);
+    CharacterCreator creator(creation, 641);
+    creator.select(rules::CreationField::race, "krynn_human");
+    creator.select(rules::CreationField::character_class, "knight");
+    creator.name("Knight");
+    test::walk_original_creation(creator);
+    const auto id = party->add_pc(creator.create_character());
+    auto before = party->checkpoint();
+    before.roster.front().experience = 0;
+    party->restore(before);
+    const auto &module = party->rule_module();
+    const auto mask = std::array<std::string, 1>{"fighter"};
+    for (const int order : {1, 2})
+    {
+        for (const int cause : {0, 1, 2, 3})
+        {
+            auto hero = party->member(id).character.sheet();
+            hero.original->knight_order = order;
+            hero.original->class_levels[7] = cause == 0 ? 2 : 6;
+            hero.original->experience = cause == 1 ? 0 : 100000;
+            for (const auto stat : rules::all_abilities)
+                hero.base[stat] = 18;
+            if (cause == 2)
+                hero.base[rules::Ability::wisdom] = 8;
+            const auto grants = module.hall_training_options(hero, mask).options;
+            check(grants.size() == 1 &&
+                      grants[0].description.find(cause <= 1 ? "too inexperienced" : cause == 2 ? "does not qualify" : "may become") != std::string::npos,
+                  "Each native objection is advice and permits Change for Crown and Sword");
+            module.train_at_hall(hero, grants[0].id);
+            check(hero.original->knight_order == order + 1, "Change applies the next order despite the warning");
+        }
+    }
+    auto excluded = party->member(id).character.sheet();
+    check(module.hall_training_options(excluded, {}).options.empty(), "A zero mask offers no petition");
+    excluded.original->knight_order = 3;
+    check(module.hall_training_options(excluded, mask).options.empty(), "Rose is already the highest order");
+    excluded.original->knight_order = 1;
+    excluded.original->class_levels[7] = 0;
+    check(module.hall_training_options(excluded, mask).options.empty(), "A nonknight has no petition");
+
+    // A nonzero mask admits Petition even in a hall that only trains fighters.
+    const auto cell = por::game_address(por::ecl_training_class_mask, game).location;
+    std::vector<std::uint8_t> bytes(por::ecl_memory(game).record_header_size);
+    for (unsigned entry = 0; entry < 5; ++entry)
+        bytes.insert(bytes.end(), {1, 1, 0x14, 0x80});
+    bytes.insert(bytes.end(), {9, 0, 4, 1, static_cast<std::uint8_t>(cell), static_cast<std::uint8_t>(cell >> 8), 56, 0, 0, 0});
+    auto program = std::make_shared<const por::EclProgram>(por::EclProgram::decode(bytes, "Petition", game));
+    auto resources = std::make_shared<por::PhlanResources>();
+    resources->opening_script = 1;
+    por::RolfTourSession hall({}, program, {}, 0x8014, {}, resources);
+    hall.campaign_party(party);
+    hall.advance(1);
+    const auto choose = [&](std::string_view label)
+    {
+        const auto state = hall.snapshot();
+        const auto row = std::ranges::find(state.choices, label);
+        check(row != state.choices.end() && hall.choose(state.continue_ticket, row - state.choices.begin()),
+              "The native petition menu offers " + std::string(label));
+    };
+    const auto original = encode_campaign(*party, nullptr, "petition", game);
+    choose("Knight: Petition for the Order of the Sword");
+    check(hall.snapshot().dialogue.find("too inexperienced") != std::string::npos, "The hall explains the printed experience requirement");
+    choose("Exit");
+    check(encode_campaign(*party, nullptr, "petition", game) == original, "Exit changes no HP, level or order");
+    choose("Knight: Petition for the Order of the Sword");
+    choose("Change");
+    const auto &trained = party->member(id).character.sheet();
+    check(trained.original->knight_order == 2 && trained.original->class_levels[7] ==
+              before.roster.front().character.sheet().original->class_levels[7] - 1 &&
+              trained.hit_points < before.roster.front().character.sheet().hit_points, "Change deducts the unaffordable level and its HP");
+    const auto saved = encode_campaign(*party, nullptr, "petition", game);
+    auto restored = decode_campaign(saved, *creation, module, "petition", nullptr);
+    party->restore(std::move(restored.party));
+    check(encode_campaign(*party, nullptr, "petition", game) == saved, "A below-threshold order change replays through an ordinary save");
+}
+
 void knight_petitions_use_death_knights_high_level_progression()
 {
     using namespace opengold;
@@ -902,6 +1222,355 @@ void visit_gargaths_bank(opengold::por::RolfTourSession &bank)
 // characters into Death Knights (bring_into_sequel), and the new game's vault
 // starts with that steel, as the original's LoadVault starts it when it loads
 // a Champions game.
+void krynn_scripts_count_undead_loads_before_multiplying_creatures()
+{
+    using namespace opengold;
+    constexpr auto champions = GoldBoxGame::champions_of_krynn;
+    Bytes changed(409);
+    changed[215] = 6;
+    changed[257] = 6;
+    changed[251] = 7;
+    const auto earlier = opengold::champions::decode_creature(changed);
+    check(earlier && earlier->level_at_class_change == 6 &&
+              earlier->levels_before_class_change.cleric == 6 && earlier->levels.fighter == 7,
+          "Champions decodes the native previous-class threshold and both levels");
+    for (const auto title : {champions, game})
+    {
+        const auto folder = test::installed_game_folder(title);
+        if (folder.empty())
+            continue;
+        const auto world = load_campaign(folder, title);
+        auto resources = std::make_shared<por::PhlanResources>(*world.resources());
+        auto monster = std::ranges::find_if(resources->encounter_creatures,
+                                            [](const auto &entry)
+                                            {
+                                                return entry.second.stored.undead_level > 0 &&
+                                                       entry.second.stored.hostile;
+                                            });
+        check(monster != resources->encounter_creatures.end(),
+              "The installed Krynn bank includes an opposing undead creature");
+        const auto record = static_cast<std::uint8_t>(monster->first);
+        unsigned icon = 0;
+        while (icon < 128 &&
+               !por::creature_art(resources->combat_archive, icon, nullptr, false, title))
+            ++icon;
+        check(icon < 128, "The installed Krynn bank has a battle icon");
+        std::shared_ptr<const rules::CharacterRules> creation =
+            original::character_rules(original::default_aging, title);
+        auto party = std::make_shared<CampaignParty>(
+            original::rules_module(load_original_content(folder, title)), creation);
+        CharacterCreator creator(creation, 94);
+        creator.select(rules::CreationField::race, "krynn_human");
+        creator.select(rules::CreationField::character_class, "fighter");
+        creator.name("Soldier");
+        test::walk_original_creation(creator);
+        (void)party->add_pc(creator.create_character());
+        Bytes fixture{0, 0};
+        for (int i = 0; i < 5; ++i)
+            fixture.insert(fixture.end(), {1, 1, 0x14, 0x80});
+        const auto art = static_cast<std::uint8_t>(icon);
+        fixture.insert(fixture.end(), {0x09, 0, 3, 1, 0xff, 0x4c});
+        fixture.insert(fixture.end(), {0x0b, 0, record, 0, 3, 0, art, 0x0b, 0, record, 0, 4, 0, art,
+                                       0x24, 0, 0x13});
+        const auto program = std::make_shared<const por::EclProgram>(
+            por::EclProgram::decode(fixture, "Krynn undead loads", title));
+        por::RolfTourSession town(por::GeoMap{}, program, {}, 0, {}, resources);
+        town.campaign_party(party);
+        for (unsigned step = 0; step < 32 && !town.pending_encounter(); ++step)
+        {
+            town.advance(1);
+            check(town.snapshot().diagnostic.empty(),
+                  "Load actual Krynn undead: " + town.snapshot().diagnostic);
+            if (town.snapshot().phase == por::TourPhase::awaiting_continue)
+                check(town.choose(town.snapshot().continue_ticket, 0),
+                      "Continue to the staged battle");
+        }
+        check(
+            town.pending_encounter() && town.pending_encounter()->turning_tries == 2 &&
+                town.pending_encounter()->turning_penalty == (title == game ? 3 : 0),
+            "Two loads of three and four undead grant exactly two attempts, with Death Knights' area byte");
+    }
+}
+
+// The value a shipped wilderness instruction stores in Death Knights'
+// combat decoration byte (4BF3h): ECL1.DAX record 17 clears it at 826Dh and
+// sets it on the coast at 8A17h, before its random encounter at 8B0Fh.
+unsigned scripted_decoration(const opengold::por::EclProgram &wilderness, std::uint32_t address)
+{
+    const auto save = wilderness.instruction(address);
+    check(opengold::por::ecl_opcode(save.opcode, game).name == "SAVE" &&
+              save.operands.size() == 2 && save.operands[0].tag == 0 && save.operands[1].tag == 1 &&
+              save.operands[1].value == 0x4BF3,
+          "The wilderness controller stores a number in the combat decoration byte");
+    return save.operands[0].value;
+}
+
+// A Death Knights field's square by row and column: its art frame and its
+// place in the board's arrays.
+struct FieldSquare
+{
+    std::uint8_t frame{};
+    std::size_t at{};
+};
+
+FieldSquare square_of(const opengold::por::DungeonBattlefield &field, int row, int column)
+{
+    const auto at = static_cast<std::size_t>(row * field.geometry.width + column);
+    return {field.tiles.at(at), at};
+}
+
+// Death Knights' fields out of doors from its own START.EXE terrains 1 to 69
+// with set dice (combatst.pas BuildWildernessArena, #896): open ground of
+// terrain 69 (WILDCOM frame 37); with the script's decoration byte clear no
+// river and the game's own trees and scattered features; with it set, the
+// wide river and its fords with no chance rolled. Each square's walking,
+// cost and sight come from the terrain, whatever its art.
+void death_knights_fields_grow_from_their_own_terrains()
+{
+    using namespace opengold;
+    const auto folder = test::installed_game_folder(game);
+    if (!std::filesystem::exists(folder / "DKK.CFG"))
+    {
+        std::cout << "Death Knights' files are not here; its fields are not grown.\n";
+        return;
+    }
+    const auto wilderness = por::death_knights_wilderness(
+        por::unpack_sound_executable(read(format::find_start_executable(folder).value())));
+    check(wilderness && wilderness->combat_tiles.size() == 70 &&
+              wilderness->terrain_classes.at(15) == 4,
+          "Death Knights' START.EXE holds terrains 1 to 69, and its fights' class is 4");
+    const auto &ground = wilderness->combat_tiles.at(69);
+    check(ground.cost == 1 && ground.frame == 37 && ground.blocking == 0,
+          "Terrain 69 is open ground on WILDCOM frame 37");
+    const auto program = por::EclProgram::decode(*decode_dax_record(read(folder / "ECL1.DAX"), 17),
+                                                 "Wilderness", game);
+    const auto dry = scripted_decoration(program, 0x826D);
+    const auto coast = scripted_decoration(program, 0x8A17);
+    check(dry == 0 && coast != 0, "The controller clears the byte inland and sets it on the coast");
+
+    const auto grow = [&](unsigned decoration, std::deque<int> set)
+    {
+        return por::wide_river_wilderness_battlefield(
+            wilderness->combat_tiles, wilderness->terrain_classes.at(15), decoration != 0,
+            [&](int count, int sides)
+            {
+                if (set.empty())
+                {
+                    return sides == 100 || sides == 20 ? sides : count;
+                }
+                const int value = set.front();
+                set.pop_front();
+                return value;
+            });
+    };
+    using rules::Terrain;
+    // Class 4 gives trees a chance of 2 in 100: a d100 of 1 starts one, a
+    // second of 100 makes it two squares tall, a d5 for each square.
+    for (const auto [top, trunk] : {std::pair{1, 5}, std::pair{5, 1}})
+    {
+        const auto field = grow(dry, {1, 100, top, trunk});
+        const auto &board = field.geometry;
+        const auto crown = square_of(field, 0, 0), base = square_of(field, 1, 0);
+        check(crown.frame == top - 1 && base.frame == trunk + 4,
+              "A tree stands on terrains " + std::to_string(31 + top) + " and " +
+                  std::to_string(36 + trunk));
+        check(board.terrain.at(crown.at) == Terrain::obstacle &&
+                  board.move_cost.at(crown.at) == 255 && board.blocking.at(crown.at) == 2,
+              "Its top stops a step and sight");
+        check(board.terrain.at(base.at) == Terrain::open && board.move_cost.at(base.at) == 1 &&
+                  board.blocking.at(base.at) == 0,
+              "Its trunk, terrain 37 too, is walkable");
+    }
+
+    // With no tree (1200 d100s over 100), the first column's squares take
+    // the scatter's set rolls: class 4's chances are 0, 2, 5, 10 and 5.
+    std::deque<int> scatter(1200, 100);
+    scatter.insert(scatter.end(), {2, 3, 5, 17, 22, 6, 23});
+    const auto scattered = grow(dry, scatter);
+    const auto &board = scattered.geometry;
+
+    struct Expected
+    {
+        int row, frame, cost;
+        Terrain terrain;
+    };
+
+    for (const auto &[row, frame, cost, terrain] :
+         {Expected{0, 12, 2, Terrain::open}, Expected{1, 17, 1, Terrain::open},
+          Expected{2, 36, 1, Terrain::open}, Expected{3, 35, 255, Terrain::obstacle},
+          Expected{4, 37, 1, Terrain::open}})
+    {
+        const auto square = square_of(scattered, row, 0);
+        check(square.frame == frame && board.move_cost.at(square.at) == cost &&
+                  board.terrain.at(square.at) == terrain && board.blocking.at(square.at) == 0,
+              "Scattered terrains 44, 49, 68 and 67 lie on the ground, then plain ground");
+    }
+    const auto last = square_of(scattered, 24, 49);
+    check(last.frame == 37 && scattered.summoning_ground.at(last.at) &&
+              !scattered.summoning_ground.at(square_of(scattered, 0, 0).at),
+          "Elsewhere the field is terrain 69, where summoned creatures may stand");
+    for (std::size_t n = 0; n < scattered.tiles.size(); ++n)
+    {
+        check(scattered.tiles[n] < 20 || scattered.tiles[n] > 29, "No river lies inland");
+    }
+
+    // On the coast 5d4 of 5 starts the river at column 26. Row 0's d20 of 2
+    // misses the ford's chance of 1, so its water flows between the banks;
+    // row 1's d20 of 2 meets the chance, now 2, and a ford crosses.
+    const auto river = grow(coast, {5, 2, 1, 2, 2, 1, 2});
+    const auto &bed = river.geometry;
+    const auto row_of = [&](int row, int first)
+    {
+        std::vector<std::uint8_t> frames;
+        for (int column = first; column < first + 6; ++column)
+        {
+            frames.push_back(square_of(river, row, column).frame);
+        }
+        return frames;
+    };
+    check(row_of(0, 26) == std::vector<std::uint8_t>{20, 21, 23, 23, 25, 20},
+          "Row 0: a bank, its edge, open water, the far edge and the far bank");
+    check(row_of(1, 27) == std::vector<std::uint8_t>{20, 26, 27, 28, 29, 20},
+          "Row 1: a ford crosses, one column on");
+    for (int column = 26; column < 32; ++column)
+    {
+        const auto square = square_of(river, 0, column);
+        const bool water = column >= 28 && column <= 30;
+        check(bed.terrain.at(square.at) == (water ? Terrain::obstacle : Terrain::open) &&
+                  bed.move_cost.at(square.at) == (water ? 255 : 1) &&
+                  bed.blocking.at(square.at) == 0,
+              "The water stops a step, the banks do not, and none of it stops sight");
+    }
+    for (int column = 28; column < 32; ++column)
+    {
+        const auto square = square_of(river, 1, column);
+        check(bed.terrain.at(square.at) == Terrain::open && bed.move_cost.at(square.at) == 1,
+              "The ford can be walked");
+    }
+    check(original::detail::clear_line(bed, {25, 0}, {32, 0}),
+          "A shot crosses the river from bank to bank");
+}
+
+// A Krynn fight staged out of doors with the script's decoration byte
+// (4BF3h) set to `decoration`, then one opposing creature loaded, as the
+// wilderness controller stages its random encounters.
+opengold::por::DungeonBattlefield staged_wilderness_field(opengold::GoldBoxGame title,
+                                                          std::uint8_t decoration)
+{
+    using namespace opengold;
+    const auto folder = test::installed_game_folder(title);
+    const auto world = load_campaign(folder, title);
+    auto resources = std::make_shared<por::PhlanResources>(*world.resources());
+    const auto monster = std::ranges::find_if(resources->encounter_creatures,
+                                              [](const auto &entry)
+                                              {
+                                                  return entry.second.stored.hostile;
+                                              });
+    check(monster != resources->encounter_creatures.end(),
+          "The installed Krynn bank has an opposing creature");
+    unsigned icon = 0;
+    while (icon < 128 && !por::creature_art(resources->combat_archive, icon, nullptr, false, title))
+    {
+        ++icon;
+    }
+    check(icon < 128, "The installed Krynn bank has a battle icon");
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::default_aging, title);
+    auto party = std::make_shared<CampaignParty>(
+        original::rules_module(load_original_content(folder, title)), creation);
+    CharacterCreator creator(creation, 94);
+    creator.select(rules::CreationField::race, "krynn_human");
+    creator.select(rules::CreationField::character_class, "fighter");
+    creator.name("Scout");
+    test::walk_original_creation(creator);
+    (void)party->add_pc(creator.create_character());
+    Bytes fixture{0, 0};
+    for (int i = 0; i < 5; ++i)
+    {
+        fixture.insert(fixture.end(), {1, 1, 0x14, 0x80});
+    }
+    // Out of doors: the area's 3D-view cell (4BE6h) clear.
+    fixture.insert(fixture.end(), {0x09, 0, 0, 1, 0xE6, 0x4B});
+    fixture.insert(fixture.end(), {0x09, 0, decoration, 1, 0xF3, 0x4B});
+    fixture.insert(fixture.end(), {0x0b, 0, static_cast<std::uint8_t>(monster->first), 0, 1, 0,
+                                   static_cast<std::uint8_t>(icon), 0x24, 0, 0x13});
+    const auto program = std::make_shared<const por::EclProgram>(
+        por::EclProgram::decode(fixture, "Wilderness fight", title));
+    por::RolfTourSession wild(por::GeoMap{}, program, {}, 0, {}, resources);
+    wild.campaign_party(party);
+    for (unsigned step = 0; step < 32 && !wild.pending_encounter(); ++step)
+    {
+        wild.advance(1);
+        check(wild.snapshot().diagnostic.empty(),
+              "Stage the wilderness fight: " + wild.snapshot().diagnostic);
+        if (wild.snapshot().phase == por::TourPhase::awaiting_continue)
+        {
+            check(wild.choose(wild.snapshot().continue_ticket, 0), "Continue to the battle");
+        }
+    }
+    check(wild.pending_encounter() && wild.pending_encounter()->outdoors,
+          "The staged fight is out of doors");
+    return wild.pending_encounter()->field;
+}
+
+// The encounter host grows each Krynn game's field with its own builder: Death
+// Knights' river only when the script's byte asks for it (#896), and
+// Champions' two-square trees with a blocking top over a walkable trunk
+// (#895). The dice are the session's own, so these hold whatever they roll.
+void krynn_wilderness_fights_use_their_own_builders()
+{
+    using namespace opengold;
+    if (std::filesystem::exists(test::installed_game_folder(game) / "DKK.CFG"))
+    {
+        const auto inland = staged_wilderness_field(game, 0);
+        const auto coast = staged_wilderness_field(game, 1);
+        const auto count = [](const por::DungeonBattlefield &field, std::uint8_t frame)
+        {
+            return std::ranges::count(field.tiles, frame);
+        };
+        check(count(inland, 37) > 600 && count(inland, 20) == 0 && count(inland, 23) == 0,
+              "Inland, Death Knights fights on terrain 69 with no river");
+        bool water_is_open_to_sight = count(coast, 23) > 0;
+        for (std::size_t n = 0; n < coast.tiles.size(); ++n)
+        {
+            if (coast.tiles[n] == 23)
+            {
+                water_is_open_to_sight = water_is_open_to_sight &&
+                                         coast.geometry.terrain.at(n) == rules::Terrain::obstacle &&
+                                         coast.geometry.blocking.at(n) == 0;
+            }
+        }
+        check(count(coast, 20) > 0 && water_is_open_to_sight,
+              "On the coast its river's water stops steps but not sight");
+    }
+    constexpr auto champions = GoldBoxGame::champions_of_krynn;
+    if (test::installed_game_folder(champions).empty())
+    {
+        return;
+    }
+    const auto field = staged_wilderness_field(champions, 0);
+    const auto &board = field.geometry;
+    // Champions' tree frames: tops 0 to 5 (terrains 32 to 37), trunks 6 to 9.
+    int trees = 0;
+    for (int row = 0; row < board.height; ++row)
+    {
+        for (int column = 0; column < board.width; ++column)
+        {
+            const auto at = static_cast<std::size_t>(row * board.width + column);
+            if (field.tiles[at] > 5)
+            {
+                continue;
+            }
+            ++trees;
+            const auto below = at + static_cast<std::size_t>(board.width);
+            check(row + 1 < board.height && field.tiles[below] >= 6 && field.tiles[below] <= 9 &&
+                      board.terrain[below] == rules::Terrain::open,
+                  "Each Champions tree's top stands over a walkable trunk");
+        }
+    }
+    check(trees > 0, "The Champions field has two-square trees");
+}
+
 void a_champions_bank_starts_the_vault()
 {
     using namespace opengold;
@@ -931,7 +1600,6 @@ void a_champions_bank_starts_the_vault()
         original::rules_module(load_original_content(folder, game)), creation);
     (void)bring_into_sequel(*party, champions_party.member(banker),
                             {.earlier = champions,
-                             .earlier_folder = champions_folder,
                              .sequel_folder = folder,
                              .player_characters = 1,
                              .champions_bank_lots = 7});
@@ -1250,24 +1918,52 @@ void actual_champions_winners_keep_their_earned_state()
 }
 } // namespace
 
+void barkskin_native_saving_throws()
+{
+    using namespace opengold;
+    using namespace opengold::original;
+    using enum GoldBoxGame;
+    for (const auto title : {pools_of_darkness, treasures_of_the_savage_frontier,
+                             death_knights_of_krynn, dark_queen_of_krynn, unlimited_adventures})
+    {
+        Combatant target;
+        target.effects.push_back(
+            {canonical_effect(title == death_knights_of_krynn ? 48 : 13, title), 10, 5, false});
+        const bool ega = title == death_knights_of_krynn;
+        check(
+            detail::saving_throw_modifier(target, 4, 0, 0, title) == 1 &&
+                detail::saving_throw_modifier(target, 4, 0, 0, title, true) == (ega ? 0 : 1) &&
+                detail::saving_throw_modifier(target, 1, 0, 8, title) == (ega ? 1 : 0),
+            "Death Knights checks the current spell row; the other four inspect the magic element bit");
+    }
+}
+
 int main()
 {
     try
     {
+        barkskin_native_saving_throws();
         independent_fields_and_separate_spells_survive();
         numbered_templates_and_complete_tile_sheets();
         later_commands_keep_the_earlier_memory_and_host_protocol();
         native_creation_and_progression_tables();
         native_spell_numbers_reuse_existing_mechanics();
         native_creation_profiles_and_training_use_the_right_game();
+        ega_constitution_saves_follow_the_class_tables();
+        robe_moon_changes_saving_throw_boundaries();
+        champions_moon_calendar_and_prepared_spells();
         moon_allowances_follow_the_native_calendar();
         native_monster_effects_and_casting_survive_combat();
         a_saved_fight_advances_the_native_campaign_calendar();
+        death_knights_petitions_offer_change_after_native_advice();
         knight_petitions_use_death_knights_high_level_progression();
         actual_champions_winners_keep_their_earned_state();
         gargaths_bank_opens_the_original_vault();
+        krynn_scripts_count_undead_loads_before_multiplying_creatures();
         a_champions_bank_starts_the_vault();
         installed_records();
+        death_knights_fields_grow_from_their_own_terrains();
+        krynn_wilderness_fights_use_their_own_builders();
         std::cout << "Death Knights record checks passed.\n";
     }
     catch (const std::exception &error)

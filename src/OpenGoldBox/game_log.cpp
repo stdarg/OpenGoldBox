@@ -63,11 +63,11 @@ void remove_oldest_logs()
 {
     const auto names = DirAccess::get_files_at(logs_folder);
     PackedStringArray ours;
-    for (int64_t index = 0; index < names.size(); ++index)
+    for (const auto &name : names)
     {
-        if (names[index].begins_with("opengold-"))
+        if (name.begins_with("opengold-"))
         {
-            ours.push_back(names[index]);
+            ours.push_back(name);
         }
     }
     ours.sort();

@@ -1,4 +1,7 @@
 #include "opengold/original.h"
+#include "opengold/original_race_facts.h"
+#include "opengold/original_class_facts.h"
+#include "camp_magic.h"
 #include "opengold/buck_rogers_characters.h"
 #include "opengold/buck_rogers_creation.h"
 #include "opengold/curse_records.h"
@@ -38,35 +41,30 @@ template <class Enum> struct Named
 // The six races the original's creation offers; it skips the half-orc.
 constexpr std::array<Named<Race>, 13> races{{
     {Race::dwarf, "dwarf", "Dwarf",
-     "Stout, hardy folk who resist poison and magic and fight giants and goblins well. A dwarf "
-     "may be a fighter, a thief or both."},
+     "Stout, hardy folk of the mountains and hills."},
     {Race::elf, "elf", "Elf",
-     "Graceful, long-lived folk who shrug off sleep and charm magic and are deadly with bows and "
-     "swords. An elf may combine fighter, magic-user and thief."},
+     "Graceful, long-lived folk."},
     {Race::gnome, "gnome", "Gnome",
-     "Small, clever folk who resist magic and fight kobolds and goblins well. A gnome may be a "
-     "fighter, a thief or both."},
+     "Small, clever folk of the hills."},
     {Race::half_elf, "half_elf", "Half-Elf",
-     "Folk of both human and elven blood, partly proof against sleep and charm magic, with the "
-     "widest choice of classes."},
+     "Folk of both human and elven blood."},
     {Race::halfling, "halfling", "Halfling",
-     "Small, nimble folk who resist poison and magic. A halfling may be a fighter, a thief or "
-     "both."},
+     "Small, nimble folk."},
     {Race::human, "human", "Human",
-     "The most common folk of the Realms, who may follow any one class with no limit on their "
-     "levels."},
+     "The most common folk of the Realms."},
     {Race::silvanesti_elf, "silvanesti_elf", "Silvanesti Elf", "An elf of Silvanesti."},
     {Race::qualinesti_elf, "qualinesti_elf", "Qualinesti Elf", "An elf of Qualinesti."},
     {Race::krynn_half_elf, "krynn_half_elf", "Half-Elf", "A half-elf of Krynn."},
     {Race::mountain_dwarf, "mountain_dwarf", "Mountain Dwarf", "A dwarf of the mountain clans."},
     {Race::hill_dwarf, "hill_dwarf", "Hill Dwarf", "A dwarf of the hill clans."},
-    {Race::kender, "kender", "Kender", "Nimble, fearless folk whose taunts provoke enemies."},
+    {Race::kender, "kender", "Kender", "Nimble, fearless folk."},
     {Race::krynn_human, "krynn_human", "Human", "A human of Krynn."},
 }};
 
-constexpr std::array<Named<Gender>, 2> genders{{
-    {Gender::male, "male", "Male", "A female's Strength may be lower than a male's."},
-    {Gender::female, "female", "Female", "A female's Strength may be lower than a male's."},
+constexpr std::array<Named<Gender>, 3> genders{{
+    {Gender::male, "male", "Male", "Gender has no effect on ability scores."},
+    {Gender::female, "female", "Female", "Gender has no effect on ability scores."},
+    {Gender::nonbinary, "nonbinary", "Nonbinary", "Gender has no effect on ability scores."},
 }};
 
 constexpr std::array<Named<Profession>, 16> professions{{
@@ -188,14 +186,17 @@ template <class Enum, std::size_t N>
 }
 
 constexpr int rules_data_version = 1;
+constexpr int dark_queen_creation_version = 2;
 
 // The draft's rules data: a version, the six rolls from Strength to Charisma,
 // the Strength percentile, the starting age, three Hit Dice and the gold, and
 // in Curse the count of the starting training's Hit Dice and the dice.
-[[nodiscard]] std::string encode(const RolledCharacter &rolled)
+[[nodiscard]] std::string encode(const RolledCharacter &rolled, GoldBoxGame game)
 {
     std::ostringstream out;
-    out << rules_data_version;
+    out << (game == GoldBoxGame::dark_queen_of_krynn && !rolled.legacy_dark_queen_creation
+                ? dark_queen_creation_version
+                : rules_data_version);
     for (const int roll : rolled.rolls)
     {
         out << ' ' << roll;
@@ -268,7 +269,7 @@ constexpr int modified_data_version = 1;
     return out.str();
 }
 
-[[nodiscard]] RolledCharacter decode(std::string_view data)
+[[nodiscard]] RolledCharacter decode(std::string_view data, GoldBoxGame game)
 {
     std::istringstream in{std::string(before_modified(data))};
     int version{};
@@ -302,7 +303,11 @@ constexpr int modified_data_version = 1;
         dice_read = in.eof() && training_dice == 0;
     }
     std::string rest;
-    if (!read || !dice_read || version != rules_data_version || (in >> rest) ||
+    const bool dark_queen = game == GoldBoxGame::dark_queen_of_krynn;
+    if (!read || !dice_read ||
+        (version != rules_data_version &&
+         !(dark_queen && version == dark_queen_creation_version)) ||
+        (in >> rest) ||
         std::ranges::any_of(rolled.rolls,
                             [](int roll)
                             {
@@ -315,6 +320,7 @@ constexpr int modified_data_version = 1;
     {
         throw std::invalid_argument("Unreadable original-rules creation rolls");
     }
+    rolled.legacy_dark_queen_creation = dark_queen && version == rules_data_version;
     return rolled;
 }
 
@@ -616,9 +622,8 @@ std::string title_case(std::string_view name)
     return Profession::fighter;
 }
 
-[[nodiscard]] rules::AbilityArray<int> record_scores(const por::CharacterRecord &record)
+[[nodiscard]] rules::AbilityArray<int> record_scores(const por::AbilityScores &a)
 {
-    const auto &a = record.current_abilities;
     return {a.strength, a.dexterity, a.constitution, a.intelligence, a.wisdom, a.charisma};
 }
 
@@ -718,13 +723,7 @@ class OriginalCharacterRules final : public rules::CharacterRules
         return draft;
     }
 
-    // A character brought from the game before (Curse's ConvertPoolRadPlayer):
-    // its scores kept within this game's limits for its race and gender, its
-    // levels, Hit Points, age, experience and drained levels, and the
-    // magic-user spells it learned but Animate Dead; it starts with this
-    // game's platinum (Curse's 300). Pools of Darkness's LoadChar takes a
-    // Secret character's record nearly whole, its rolled Hit Points too, but
-    // not the levels a drain took, which its record has no place for.
+    // Rebuild a transferred sheet from the fields its destination's DOS LoadChar copied.
     [[nodiscard]] std::optional<CharacterDraft> imported_draft(const CharacterSheet &from,
                                                                unsigned experience) const override
     {
@@ -734,21 +733,44 @@ class OriginalCharacterRules final : public rules::CharacterRules
         }
         const auto &o = *from.original;
         const auto race = static_cast<Race>(o.race);
-        const auto gender = from.gender == "Female" ? Gender::female : Gender::male;
+        const auto gender = gender_from_label(from.gender);
         const auto limits = ability_limits(race, gender, game_);
+        const auto earlier = game_of(from.identity);
+        const bool from_pool = earlier == GoldBoxGame::pool_of_radiance &&
+                               game_ == GoldBoxGame::curse_of_the_azure_bonds;
+        const bool from_curse = earlier == GoldBoxGame::curse_of_the_azure_bonds &&
+                                game_ == GoldBoxGame::secret_of_the_silver_blades;
+        const bool copies_scores = from_curse ||
+                                   (earlier == GoldBoxGame::secret_of_the_silver_blades &&
+                                    game_ == GoldBoxGame::pools_of_darkness) ||
+                                   (earlier == GoldBoxGame::gateway_to_the_savage_frontier &&
+                                    game_ == GoldBoxGame::treasures_of_the_savage_frontier);
         Imported in;
-        for (const auto ability : rules::all_abilities)
+        if (copies_scores)
         {
-            in.scores[ability] = (game_ == GoldBoxGame::death_knights_of_krynn ||
-                                  game_ == GoldBoxGame::dark_queen_of_krynn)
-                                     ? from.scores[ability]
-                                     : std::clamp(from.scores[ability], limits.minimum[ability],
-                                                  limits.maximum[ability]);
+            in.scores = from.base;
+            if (from_curse)
+            {
+                in.scores[Ability::strength] =
+                    std::min(in.scores[Ability::strength], limits.maximum[Ability::strength]);
+            }
+            in.exceptional_strength = o.exceptional_strength;
         }
-        in.exceptional_strength =
-            in.scores[Ability::strength] == 18
-                ? std::min(o.exceptional_strength, limits.exceptional_strength_maximum)
-                : 0;
+        else
+        {
+            for (const auto ability : rules::all_abilities)
+            {
+                in.scores[ability] = (game_ == GoldBoxGame::death_knights_of_krynn ||
+                                      game_ == GoldBoxGame::dark_queen_of_krynn)
+                                         ? from.scores[ability]
+                                         : std::clamp(from.scores[ability], limits.minimum[ability],
+                                                      limits.maximum[ability]);
+            }
+            in.exceptional_strength =
+                in.scores[Ability::strength] == 18
+                    ? std::min(o.exceptional_strength, limits.exceptional_strength_maximum)
+                    : 0;
+        }
         in.levels = o.class_levels;
         in.earlier_levels = o.earlier_class_levels;
         in.level_at_class_change = o.level_at_class_change;
@@ -789,11 +811,8 @@ class OriginalCharacterRules final : public rules::CharacterRules
         in.deity = o.deity;
         in.robe = o.robe_order;
         in.knight = o.knight_order;
-        if (in.deity || in.robe || in.knight)
-        {
-            in.rolled_hit_points = o.rolled_hit_points;
-        }
-        if (darkness || game_ == GoldBoxGame::death_knights_of_krynn ||
+        if (from_pool || copies_scores || in.deity || in.robe || in.knight || darkness ||
+            game_ == GoldBoxGame::death_knights_of_krynn ||
             game_ == GoldBoxGame::dark_queen_of_krynn)
         {
             in.rolled_hit_points = o.rolled_hit_points;
@@ -835,6 +854,16 @@ class OriginalCharacterRules final : public rules::CharacterRules
         constexpr int animate_dead = 36;
         for (const int previous_number : o.known_spells)
         {
+            if (from_curse)
+            {
+                // Secret copies these native Curse spellbook entries in ConvertPoolRecord.
+                const int n = native_spell(previous_number, earlier);
+                if (!((n >= 1 && n <= 35) || (n >= 37 && n <= 55) || (n >= 57 && n <= 62) ||
+                      (n >= 64 && n <= 89) || (n >= 91 && n <= 95) || n == 97 || n == 99))
+                {
+                    continue;
+                }
+            }
             const int number = game_ == GoldBoxGame::dark_queen_of_krynn
                                    ? dark_queen_import_spell(previous_number)
                                    : previous_number;
@@ -996,6 +1025,54 @@ class OriginalCharacterRules final : public rules::CharacterRules
         throw std::logic_error("The original rules roll each ability in place");
     }
 
+    [[nodiscard]] std::optional<CharacterDraft>
+    allocate_points(const CharacterDraft &roll,
+                    const rules::AbilityArray<int> &points) const override
+    {
+        if (is_buck_rogers(game_) || !roll.rolled)
+            return std::nullopt;
+        if (points == rules::AbilityArray<int>{})
+            return roll;
+        const auto sheet = evaluate(roll, rules::NameRequirement::optional);
+        const auto rolled = decode(roll.rules_data, game_);
+        const auto stepped = stepped_scores(roll, sheet, points);
+        if (!stepped)
+            return std::nullopt;
+        auto values = stepped->values;
+        if (points[Ability::constitution] != 0)
+        {
+            // Reuse the actual Hit Dice, including titles that start trained.
+            const auto chosen = read_choices(roll, game_);
+            const auto alignment = require_id(alignments, roll.alignment, "alignment");
+            const int deity = static_cast<int>(find_id(deities, roll.background).value_or(0));
+            auto scores = sheet.scores;
+            scores[Ability::constitution] = values.scores[Ability::constitution];
+            const auto trained =
+                starting_training(chosen.race, chosen.profession, scores, rolled, game_,
+                                  experience_of(chosen.profession, roll.alignment),
+                                  {deity, static_cast<int>(alignment) % 3 == 0 ? 1 : 2,
+                                   chosen.profession == Profession::knight ? 1 : 0});
+            values.hit_points =
+                first_level_hit_points(chosen.profession, rolled, scores[Ability::constitution],
+                                       game_, {deity, 0, 0}) +
+                trained.hit_points;
+        }
+        auto draft = roll;
+        draft.rules_data = with_modified(roll.rules_data, values);
+        return draft;
+    }
+
+    [[nodiscard]] rules::AbilityArray<int>
+    point_costs(const CharacterDraft &roll, const rules::AbilityArray<int> &steps) const override
+    {
+        // Only Strength's steps can cost more than a point each.
+        if (is_buck_rogers(game_) || !roll.rolled || steps[Ability::strength] == 0)
+            return steps;
+        const auto stepped =
+            stepped_scores(roll, evaluate(roll, rules::NameRequirement::optional), steps);
+        return stepped ? stepped->costs : steps;
+    }
+
     [[nodiscard]] rules::AbilityGeneration ability_generation() const override
     {
         return rules::AbilityGeneration::rolled_in_place;
@@ -1019,23 +1096,31 @@ class OriginalCharacterRules final : public rules::CharacterRules
             return;
         }
         const auto chosen = read_choices(draft, game_);
-        draft.rules_data = encode(roll_character(
-            chosen.race, chosen.profession, game_,
-            experience_of(chosen.profession, draft.alignment), random,
-            {static_cast<int>(find_id(deities, draft.background).value_or(0)), 0, 0}));
+        draft.rules_data =
+            encode(roll_character(
+                       chosen.race, chosen.profession, game_,
+                       experience_of(chosen.profession, draft.alignment), random,
+                       {static_cast<int>(find_id(deities, draft.background).value_or(0)), 0, 0}),
+                   game_);
         draft.rolled = true;
     }
 
     void set_rolled_scores(CharacterDraft &draft,
                            const rules::AbilityArray<int> &rolls) const override
     {
-        auto rolled = decode(draft.rules_data);
+        auto rolled = decode(draft.rules_data, game_);
         rolled.rolls = rolls;
-        draft.rules_data = encode(rolled);
+        draft.rules_data = encode(rolled, game_);
     }
 
     [[nodiscard]] bool allows(const CharacterDraft &draft, CreationField field,
                               std::string_view id) const override
+    {
+        return accepts_choice(draft, field, id, false);
+    }
+
+    [[nodiscard]] bool accepts_choice(const CharacterDraft &draft, CreationField field,
+                                      std::string_view id, bool legacy_dark_queen) const
     {
         if (is_buck_rogers(game_))
         {
@@ -1069,10 +1154,21 @@ class OriginalCharacterRules final : public rules::CharacterRules
             {
                 return false;
             }
-            if (game_ == GoldBoxGame::dark_queen_of_krynn &&
-                !dark_queen_alignment_allowed(*profession, *alignment))
+            if (game_ == GoldBoxGame::dark_queen_of_krynn)
             {
-                return false;
+                // The DOS creator chooses an alignment before it offers matching gods.
+                // Version-one rolls used the non-dwarf block and filtered by their saved god.
+                const auto race = find_id(races, draft.race);
+                if (!race ||
+                    !dark_queen_alignment_allowed(legacy_dark_queen ? Race::krynn_human : *race,
+                                                  *profession, *alignment))
+                {
+                    return false;
+                }
+                if (!legacy_dark_queen)
+                {
+                    return true;
+                }
             }
             if (game_ == GoldBoxGame::death_knights_of_krynn &&
                 !death_knights_alignment_allowed(*profession, *alignment))
@@ -1127,8 +1223,19 @@ class OriginalCharacterRules final : public rules::CharacterRules
                 return false;
             }
             const auto classes = classes_of(*profession);
-            return std::ranges::find(classes, ClassSlot::cleric) != classes.end() &&
-                   (!dwarf_race(*race) || *deity == 6);
+            if (std::ranges::find(classes, ClassSlot::cleric) == classes.end() ||
+                (dwarf_race(*race) && *deity != 6))
+            {
+                return false;
+            }
+            if (game_ == GoldBoxGame::dark_queen_of_krynn && !legacy_dark_queen &&
+                !draft.alignment.empty())
+            {
+                const auto alignment = find_id(alignments, draft.alignment);
+                return alignment && dark_queen_alignment_allowed(*race, *profession, *alignment) &&
+                       static_cast<unsigned>(*alignment) % 3 == (*deity <= 4 ? 0U : 1U);
+            }
+            return true;
         }
         }
         return false;
@@ -1143,7 +1250,7 @@ class OriginalCharacterRules final : public rules::CharacterRules
         }
         if (const auto record = record_of(draft, game_))
         {
-            return record_scores(*record)[ability];
+            return record_scores(record->current_abilities)[ability];
         }
         if (const auto imported = imported_of(draft))
         {
@@ -1199,15 +1306,16 @@ class OriginalCharacterRules final : public rules::CharacterRules
         }
         const auto chosen = read_choices(draft, game_);
         const auto alignment = require_id(alignments, draft.alignment, "alignment");
-        if (!allows(draft, CreationField::alignment, draft.alignment))
-        {
-            throw std::invalid_argument("The class does not allow that alignment");
-        }
         if (!draft.rolled)
         {
             throw std::invalid_argument("The character's abilities are not rolled");
         }
-        const auto rolled = decode(draft.rules_data);
+        const auto rolled = decode(draft.rules_data, game_);
+        if (!accepts_choice(draft, CreationField::alignment, draft.alignment,
+                            rolled.legacy_dark_queen_creation))
+        {
+            throw std::invalid_argument("The class does not allow that alignment");
+        }
         const auto rolled_ability = ability_scores(chosen.race, chosen.gender, chosen.profession,
                                                    rolled, aging_, rolled.starting_age, game_);
         // Modify changes the scores and Hit Points after the original's
@@ -1281,7 +1389,8 @@ class OriginalCharacterRules final : public rules::CharacterRules
         {
             if (level_in(levels, ClassSlot::cleric))
             {
-                if (!allows(draft, CreationField::background, draft.background))
+                if (!accepts_choice(draft, CreationField::background, draft.background,
+                                    rolled.legacy_dark_queen_creation))
                 {
                     throw std::invalid_argument("A cleric must choose an eligible deity");
                 }
@@ -1329,6 +1438,12 @@ class OriginalCharacterRules final : public rules::CharacterRules
                 recalculate_champions_numbers(original, ability);
             }
         }
+        if (game_ == GoldBoxGame::unlimited_adventures && level_in(levels, ClassSlot::paladin) > 0)
+        {
+            // create.c gives a new paladin exactly one cure, even when a design
+            // awards enough experience for several levels at creation.
+            original.starting_resources = rested_state(std::array{Effect{ua_cure_allowance, 0, 1, false}});
+        }
         sheet.original = original;
         return sheet;
     }
@@ -1352,7 +1467,7 @@ class OriginalCharacterRules final : public rules::CharacterRules
         {
             return groups;
         }
-        const auto rolled = decode(draft.rules_data);
+        const auto rolled = decode(draft.rules_data, game_);
         const auto ability = ability_scores(chosen.race, chosen.gender, chosen.profession, rolled,
                                             aging_, rolled.starting_age, game_);
         const auto trained =
@@ -1405,13 +1520,81 @@ class OriginalCharacterRules final : public rules::CharacterRules
     }
 
   private:
+    // The rolled scores after each ability's net steps, with the creation
+    // points those steps cost (negative for points given back); none when a
+    // step meets a limit.
+    struct SteppedScores
+    {
+        ModifiedNumbers values;
+        rules::AbilityArray<int> costs{};
+    };
+
+    // What a Strength step costs by its higher end: two points above 18/70,
+    // one otherwise.
+    [[nodiscard]] static int strength_step_cost(const ModifiedNumbers &higher_end)
+    {
+        constexpr int single_point_percentile = 70;
+        return higher_end.scores[Ability::strength] == 18 &&
+                       higher_end.exceptional_strength > single_point_percentile
+                   ? 2
+                   : 1;
+    }
+
+    [[nodiscard]] std::optional<SteppedScores>
+    stepped_scores(const CharacterDraft &roll, const CharacterSheet &sheet,
+                   const rules::AbilityArray<int> &steps) const
+    {
+        const auto character = modified_character(roll, sheet);
+        const auto rolled = decode(roll.rules_data, game_);
+        SteppedScores stepped{
+            {sheet.scores, sheet.original->exceptional_strength, sheet.hit_points}, {}};
+        auto &values = stepped.values;
+        for (const auto ability : rules::all_abilities)
+        {
+            const auto change = steps[ability];
+            const auto step = change > 0 ? rules::ModifyStep::raise : rules::ModifyStep::lower;
+            for (int i = 0; i != change; i += change > 0 ? 1 : -1)
+            {
+                auto next = modify_step(values, character, static_cast<rules::ModifyRow>(ability),
+                                        step, game_);
+                // A clamp to the same score cannot yield a point, even if
+                // the legacy editor also clamped Hit Points.
+                if (next.exceptional_strength == values.exceptional_strength &&
+                    (change > 0 ? next.scores[ability] <= values.scores[ability]
+                                : next.scores[ability] >= values.scores[ability]))
+                    return std::nullopt;
+                if (ability == Ability::strength)
+                {
+                    if (next.exceptional_strength != values.exceptional_strength)
+                    {
+                        // Modify steps percentiles by one. A point steps by 20.
+                        const auto max = ability_limits(character.race, character.gender, game_)
+                                             .exceptional_strength_maximum;
+                        next.exceptional_strength = std::clamp(
+                            values.exceptional_strength + (change > 0 ? 20 : -20), 0, max);
+                    }
+                    else if (next.scores[ability] == 18)
+                        next.exceptional_strength =
+                            exceptional_strength(character.race, character.gender,
+                                                 character.profession, rolled, 18, game_);
+                    stepped.costs[ability] += change > 0 ? strength_step_cost(next)
+                                                         : -strength_step_cost(values);
+                }
+                else
+                    stepped.costs[ability] += change > 0 ? 1 : -1;
+                values = next;
+            }
+        }
+        return stepped;
+    }
+
     // The character Modify changes, by its sheet.
     [[nodiscard]] static ModifiedCharacter modified_character(const CharacterDraft &draft,
                                                               const CharacterSheet &sheet)
     {
         const auto &numbers = *sheet.original;
         return {static_cast<Race>(numbers.race),
-                draft.gender == "female" ? Gender::female : Gender::male,
+                gender_from_id(draft.gender),
                 static_cast<Profession>(numbers.profession),
                 numbers.class_levels,
                 {numbers.deity, numbers.robe_order, numbers.knight_order}};
@@ -1440,7 +1623,7 @@ class OriginalCharacterRules final : public rules::CharacterRules
         sheet.identity = identity();
         sheet.name = draft.name;
         sheet.race = std::string(named(races, race).label);
-        sheet.gender = draft.gender == "female" ? "Female" : "Male";
+        sheet.gender = std::string(named(genders, gender_from_id(draft.gender)).label);
         sheet.character_class = std::string(named(professions, profession).label);
         sheet.alignment =
             std::string(named(alignments, static_cast<Alignment>(from.alignment)).label);
@@ -1483,9 +1666,7 @@ class OriginalCharacterRules final : public rules::CharacterRules
                                : platinum();
         numbers.drained_levels = from.drained_levels;
         numbers.drained_hit_points = from.drained_hit_points;
-        // Its Hit Points less a level's Constitution bonus, as Curse's
-        // ConvertPoolRadPlayer reckons them, or those it rolled where the
-        // game kept them.
+        // Version 1 imported drafts lack the original rolled HP. Keep their historical fallback.
         numbers.rolled_hit_points =
             from.rolled_hit_points
                 ? *from.rolled_hit_points
@@ -1534,7 +1715,7 @@ class OriginalCharacterRules final : public rules::CharacterRules
     [[nodiscard]] CharacterSheet record_sheet(const CharacterDraft &draft,
                                               const por::CharacterRecord &record) const
     {
-        const auto ability = record_scores(record);
+        const auto ability = record_scores(record.current_abilities);
         const auto levels = record_levels(record);
         const auto race = find_id(races, draft.race).value_or(Race::human);
         const auto profession = record_profession(record);
@@ -1544,10 +1725,10 @@ class OriginalCharacterRules final : public rules::CharacterRules
         sheet.identity = identity();
         sheet.name = draft.name;
         sheet.race = std::string(named(races, race).label);
-        sheet.gender = draft.gender == "female" ? "Female" : "Male";
+        sheet.gender = std::string(named(genders, gender_from_id(draft.gender)).label);
         sheet.character_class = std::string(named(professions, profession).label);
         sheet.alignment = std::string(named(alignments, alignment).label);
-        sheet.base = ability;
+        sheet.base = record_scores(record.abilities);
         sheet.scores = ability;
         sheet.level = std::max(1, *std::max_element(levels.begin(), levels.end()));
         sheet.hit_points = std::max<int>(record.max_hit_points, 1);
@@ -1647,7 +1828,7 @@ class OriginalCharacterRules final : public rules::CharacterRules
             return modified->scores;
         }
         const auto chosen = read_choices(draft, game_);
-        const auto rolled = decode(draft.rules_data);
+        const auto rolled = decode(draft.rules_data, game_);
         return ability_scores(chosen.race, chosen.gender, chosen.profession, rolled, aging_,
                               rolled.starting_age, game_);
     }
@@ -1679,6 +1860,26 @@ class OriginalCharacterRules final : public rules::CharacterRules
     std::optional<StartingStock> start_;
 };
 } // namespace
+
+std::optional<Race> race_of_choice(std::string_view id)
+{
+    return find_id(races, id);
+}
+
+std::optional<Race> creation_race(std::string_view id)
+{
+    return find_id(races, id);
+}
+
+std::string_view profession_label(Profession profession)
+{
+    return named(professions, profession).label;
+}
+
+std::optional<Profession> creation_profession(std::string_view id)
+{
+    return find_id(professions, id);
+}
 
 std::unique_ptr<rules::CharacterRules> character_rules(Aging aging, GoldBoxGame game)
 {

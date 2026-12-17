@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 
@@ -163,59 +164,26 @@ void consume_one(std::vector<Item> &items, std::size_t item)
     return std::nullopt;
 }
 
-// The poison half of TreatInjuries. Returns whether a Medic was there to
-// try, and sets cured_any when someone was cured.
-bool treat_poison(std::span<TeamMember> team, const AntidoteChoice &use_antidote,
-                  RandomState &random, TreatmentReport &report, bool &cured_any)
+// Try the medics in party order exactly once before offering an antidote.
+bool medics_cure_poison(std::span<TeamMember> team, std::size_t patient, RandomState &random,
+                        TreatmentReport &report, bool &medic_available)
 {
-    bool medic_present = false;
-    for (std::size_t patient = 0; patient < team.size(); ++patient)
+    for (std::size_t medic = 0; medic < team.size(); ++medic)
     {
-        auto &poisoned = team[patient].character;
-        if (!is(poisoned, Status::poisoned))
+        const auto &healer = team[medic].character;
+        if (career_from_record(healer.career) != Profession::medic || !is(healer, Status::okay))
         {
             continue;
         }
-
-        bool cured = false;
-        for (std::size_t medic = 0; medic < team.size() && !cured; ++medic)
+        medic_available = true;
+        if (succeeds(healer, Skill::treat_poisoning, standard_difficulty, random))
         {
-            const auto &healer = team[medic].character;
-            if (career_from_record(healer.career) != Profession::medic || !is(healer, Status::okay))
-            {
-                continue;
-            }
-
-            medic_present = true;
-            if (succeeds(healer, Skill::treat_poisoning, standard_difficulty, random))
-            {
-                cure_poison(poisoned);
-                report.lines.push_back({TreatmentLine::Kind::poison_cured, medic, patient, 0});
-                cured = true;
-            }
+            cure_poison(team[patient].character);
+            report.lines.push_back({TreatmentLine::Kind::poison_cured, medic, patient, 0});
+            return true;
         }
-
-        if (cured)
-        {
-            cured_any = true;
-            continue;
-        }
-
-        std::size_t antidote = 0;
-        const auto carrier = antidote_carrier(team, antidote);
-        if (carrier && use_antidote && use_antidote(patient, *carrier))
-        {
-            consume_one(team[*carrier].items, antidote);
-            cure_poison(poisoned);
-            report.lines.push_back({TreatmentLine::Kind::antidote_used, *carrier, patient, 0});
-            cured_any = true;
-            continue;
-        }
-
-        set_status(poisoned, Status::comatose);
-        report.lines.push_back({TreatmentLine::Kind::coma, patient, patient, 0});
     }
-    return medic_present;
+    return false;
 }
 
 [[nodiscard]] bool wounded(const Creature &character) noexcept
@@ -413,46 +381,94 @@ void recover_after_fight(std::span<TeamMember> team, bool revives_team)
     }
 }
 
-TreatmentReport treat_injuries(std::span<TeamMember> team, const AntidoteChoice &use_antidote,
-                               RandomState &random)
+void InjuryTreatment::advance(std::span<TeamMember> team, RandomState &random,
+                              std::optional<bool> answer)
 {
-    TreatmentReport report;
-    bool treated_any = false;
-    const bool any_poisoned = std::any_of(team.begin(), team.end(),
-                                          [](const TeamMember &member)
-                                          {
-                                              return is(member.character, Status::poisoned);
-                                          });
-    bool medic_available = treat_poison(team, use_antidote, random, report, treated_any);
+    if (complete_ || (offer_ && !answer))
+    {
+        return;
+    }
+    if (offer_)
+    {
+        const auto [patient, carrier, item] = *offer_;
+        if (*answer)
+        {
+            consume_one(team[carrier].items, item);
+            cure_poison(team[patient].character);
+            report_.lines.push_back({TreatmentLine::Kind::antidote_used, carrier, patient, 0});
+            treated_any_ = true;
+        }
+        else
+        {
+            set_status(team[patient].character, Status::comatose);
+            report_.lines.push_back({TreatmentLine::Kind::coma, patient, patient, 0});
+        }
+        offer_.reset();
+        ++patient_;
+    }
+    for (; patient_ < team.size(); ++patient_)
+    {
+        if (!is(team[patient_].character, Status::poisoned))
+        {
+            continue;
+        }
+        saw_poison_ = true;
+        if (medics_cure_poison(team, patient_, random, report_, medic_available_))
+        {
+            treated_any_ = true;
+            continue;
+        }
+        std::size_t item = 0;
+        if (const auto carrier = antidote_carrier(team, item))
+        {
+            offer_ = AntidoteOffer{patient_, *carrier, item};
+            return;
+        }
+        set_status(team[patient_].character, Status::comatose);
+        report_.lines.push_back({TreatmentLine::Kind::coma, patient_, patient_, 0});
+    }
 
     bool any_wounded = false;
     for (std::size_t patient = 0; patient < team.size(); ++patient)
     {
         any_wounded = any_wounded || wounded(team[patient].character);
-        if (treat_wounds(team, patient, random, report, treated_any))
+        if (treat_wounds(team, patient, random, report_, treated_any_))
         {
-            medic_available = true;
+            medic_available_ = true;
         }
         keep_unkillable_standing(team[patient]);
     }
 
-    if (!any_poisoned && !any_wounded)
+    if (!saw_poison_ && !any_wounded)
     {
-        report.summary = TreatmentSummary::no_injuries;
+        report_.summary = TreatmentSummary::no_injuries;
     }
-    else if (!medic_available)
+    else if (!medic_available_)
     {
-        report.summary = TreatmentSummary::no_medics;
+        report_.summary = TreatmentSummary::no_medics;
     }
-    else if (!treated_any)
+    else if (!treated_any_)
     {
-        report.summary = TreatmentSummary::nothing_treated;
+        report_.summary = TreatmentSummary::nothing_treated;
     }
     else
     {
-        report.summary = TreatmentSummary::healing_completed;
+        report_.summary = TreatmentSummary::healing_completed;
     }
-    return report;
+    complete_ = true;
+}
+
+TreatmentReport treat_injuries(std::span<TeamMember> team, const AntidoteChoice &use_antidote,
+                               RandomState &random)
+{
+    InjuryTreatment treatment;
+    treatment.advance(team, random);
+    while (const auto &offer = treatment.offer())
+    {
+        const bool accept = use_antidote && use_antidote(offer->patient, offer->carrier);
+        treatment.advance(team, random, accept);
+    }
+    return treatment.report();
 }
 
 std::vector<std::size_t> find_patients(std::size_t medic, std::span<const TeamMember> team)
@@ -572,11 +588,11 @@ void share_credits(std::span<TeamMember> team, CreditPool &pool)
         return;
     }
 
-    const std::uint32_t share = pool.credits / sharers;
+    const auto share = static_cast<std::uint16_t>(pool.credits / sharers);
     std::uint32_t remainder = pool.credits % sharers;
     for (auto &member : team)
     {
-        if (!pools_credits(member.character))
+        if (member.character.npc >= 0x80)
         {
             continue;
         }
@@ -593,14 +609,15 @@ void share_credits(std::span<TeamMember> team, CreditPool &pool)
 
 void take_credits(Creature &character, CreditPool &pool, std::uint32_t amount) noexcept
 {
-    const auto taken = std::min(amount, pool.credits);
+    const auto room = std::numeric_limits<std::uint32_t>::max() - character.credits;
+    const auto taken = std::min({amount, pool.credits, room});
     pool.credits -= taken;
     character.credits += taken;
 }
 
 void give_credits(Creature &giver, Creature &receiver, std::uint32_t amount) noexcept
 {
-    const auto given = std::min(amount, giver.credits);
+    const auto given = static_cast<std::uint16_t>(std::min(amount, giver.credits));
     giver.credits -= given;
     receiver.credits += given;
 }
@@ -632,6 +649,22 @@ std::uint32_t shop_price(const Item &item, std::uint8_t multiplier) noexcept
     return scaled_shop_price(item.value, multiplier);
 }
 
+bool receive_item(std::vector<Item> &items, const Item &item)
+{
+    auto gear = items;
+    gear.push_back(item);
+    if (joinable(item))
+    {
+        join_item(gear, gear.size() - 1);
+    }
+    if (gear.size() > max_carried_items)
+    {
+        return false;
+    }
+    items = std::move(gear);
+    return true;
+}
+
 PurchaseResult buy_item(TeamMember &buyer, const Item &item, std::uint8_t multiplier,
                         CreditPool &pool)
 {
@@ -640,19 +673,10 @@ PurchaseResult buy_item(TeamMember &buyer, const Item &item, std::uint8_t multip
     {
         return PurchaseResult::not_enough_money;
     }
-
-    auto gear = buyer.items;
-    gear.push_back(item);
-    if (joinable(item))
-    {
-        join_item(gear, gear.size() - 1);
-    }
-    if (gear.size() > max_carried_items)
+    if (!receive_item(buyer.items, item))
     {
         return PurchaseResult::overloaded;
     }
-
-    buyer.items = std::move(gear);
     pay(buyer.character, pool, price);
     return PurchaseResult::bought;
 }
@@ -664,14 +688,45 @@ std::uint32_t sale_price(const Item &item) noexcept
     {
         price *= item.quantity;
     }
-    return price;
+    return static_cast<std::uint16_t>(price); // SellItem keeps the offer in a Word.
 }
 
-void sell_item(TeamMember &seller, std::size_t item)
+bool may_trade_gear(const Creature &owner) noexcept
 {
-    const auto price = sale_price(seller.items.at(item));
+    return owner.npc < 0x80 || owner.enabled == 0;
+}
+
+bool sell_item(TeamMember &seller, std::size_t item)
+{
+    if (!may_trade_gear(seller.character) || item >= seller.items.size() ||
+        (seller.items[item].flags & Item::readied) != 0)
+    {
+        return false;
+    }
+    const auto price = sale_price(seller.items[item]);
     seller.items.erase(seller.items.begin() + static_cast<std::ptrdiff_t>(item));
     seller.character.credits += price;
+    return true;
+}
+
+bool trade_gear(std::vector<Item> &source, std::size_t index, std::vector<Item> &destination)
+{
+    if (index >= source.size() || (source[index].flags & Item::readied) != 0 ||
+        destination.size() >= max_carried_items)
+    {
+        return false;
+    }
+    if (&source == &destination)
+    {
+        // Trading to oneself puts the item last and skips JoinItem.
+        std::rotate(source.begin() + static_cast<std::ptrdiff_t>(index),
+                    source.begin() + static_cast<std::ptrdiff_t>(index + 1), source.end());
+        return true;
+    }
+    destination.push_back(source[index]);
+    join_item(destination, destination.size() - 1);
+    source.erase(source.begin() + static_cast<std::ptrdiff_t>(index));
+    return true;
 }
 
 bool takes_ammunition(const Item &weapon, std::span<const ItemType> types)

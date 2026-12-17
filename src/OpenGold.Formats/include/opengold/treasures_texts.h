@@ -8,7 +8,7 @@
 #include <vector>
 
 // The tables and texts Treasures of the Savage Frontier keeps among its
-// pictures, in BORD.DAX and LUCK.DAX (docs/games/treasure.md).
+// pictures, in BORD.DAX and LUCK.DAX (docs/PROJECT-REFERENCE.md).
 namespace opengold::treasures
 {
 

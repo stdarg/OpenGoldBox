@@ -716,8 +716,8 @@ AbilityCheckModifier check_modifier(std::span<const FeatureGrant> grants,
     require(ability_index(ability) < scores.size() && std::all_of(scores.begin(), scores.end(),
                                                                   [](int score)
                                                                   {
-                                                                      return score >= 3 &&
-                                                                             score <= 20;
+                                                                      return score >= 1 &&
+                                                                             score <= 30;
                                                                   }));
     const auto pb = proficiency(level);
     require(skill.empty() || std::any_of(skills.begin(), skills.end(),
@@ -1503,7 +1503,7 @@ TrainingChoices training_choices(std::span<const FeatureGrant> grants,
                 continue;
             }
             // A training hall teaches one skill or Expertise per level
-            // (docs/TRAINING-HALL.md). Which hall may teach it is the campaign's.
+            // (docs/RECOVERY-GUIDE.md). Which hall may teach it is the campaign's.
             if (grant.source_id == hall_training)
             {
                 const auto colon = grant.id.find(':');

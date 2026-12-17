@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -15,7 +16,7 @@
 // The team's upkeep in the two Buck Rogers games, Countdown to Doomsday and
 // Matrix Cubed, under their original rules: the wounded after a fight, the
 // medics' treatment, poison and antidotes, healing with time and rest, the
-// credit pool, shops, ammunition and bundles (docs/games/countdown.md,
+// credit pool, shops, ammunition and bundles (docs/PROJECT-REFERENCE.md,
 // "Upkeep and money"). The engine routines are the same in both games, so
 // these rules are too. The bank, the hospital, the port and the ship's
 // Medical Center are the games' own scripts, which the script host runs;
@@ -122,6 +123,43 @@ struct TreatmentReport
 // It asks about the first carrier in the team's order only.
 using AntidoteChoice = std::function<bool(std::size_t patient, std::size_t carrier)>;
 
+// The first dose found in party and inventory order, after all medics have
+// tried the patient. A pending decision has already consumed those skill rolls.
+struct AntidoteOffer
+{
+    std::size_t patient{}, carrier{}, item{};
+};
+
+class InjuryTreatment
+{
+  public:
+    // Advance to the next decision or the end. Polling a pending offer does
+    // no work. Its answer applies to that patient alone.
+    void advance(std::span<TeamMember> team, RandomState &random,
+                 std::optional<bool> answer = std::nullopt);
+
+    [[nodiscard]] const std::optional<AntidoteOffer> &offer() const noexcept
+    {
+        return offer_;
+    }
+
+    [[nodiscard]] const TreatmentReport &report() const noexcept
+    {
+        return report_;
+    }
+
+    [[nodiscard]] bool complete() const noexcept
+    {
+        return complete_;
+    }
+
+  private:
+    std::size_t patient_{};
+    bool saw_poison_{}, medic_available_{}, treated_any_{}, complete_{};
+    std::optional<AntidoteOffer> offer_;
+    TreatmentReport report_;
+};
+
 // The medics' work after a fight (postcbt.pas TreatInjuries), in two parts.
 // Poison first: each poisoned member is tried by every okay Medic in turn
 // with Treat Poisoning until one succeeds; failing that, an antidote is
@@ -207,10 +245,8 @@ inline constexpr std::uint8_t party_member_npc = 0xB3;
 [[nodiscard]] bool pools_credits(const buck_rogers::Creature &character) noexcept;
 // POOL: every such member's credits go into the pool.
 void pool_credits(std::span<TeamMember> team, CreditPool &pool);
-// DIVVY (money.pas ShareMoney): the pool is shared out evenly among the
-// members POOL takes from, the remainder a credit each to the first of them,
-// and emptied. The original divided by those members but paid the player
-// characters, so a party-member NPC's share was lost (Bugs).
+// DIVVY (money.pas ShareMoney): POOL's members count in the divisor. Only
+// members with an npc byte below 80h receive the share and any remainder.
 void share_credits(std::span<TeamMember> team, CreditPool &pool);
 // TAKE (money.pas TakeMoney): the character takes the amount from the pool,
 // or all of it when the pool holds less.
@@ -218,7 +254,7 @@ void take_credits(buck_rogers::Creature &character, CreditPool &pool,
                   std::uint32_t amount) noexcept;
 // Credits handed from one character to another on the character sheet
 // (viewchar.pas TradeTreasureMenu), at most what the giver has. The
-// original moved only the amount's last 16 bits (Bugs).
+// selected amount is passed to TradeMoney as a DOS Word.
 void give_credits(buck_rogers::Creature &giver, buck_rogers::Creature &receiver,
                   std::uint32_t amount) noexcept;
 
@@ -246,6 +282,11 @@ enum class PurchaseResult
     overloaded
 };
 
+// GiveItemCopyToCreature: copy the item and join compatible bundles.
+// A full pack keeps its original contents when the copy would not fit.
+[[nodiscard]] bool receive_item(std::vector<buck_rogers::Item> &items,
+                                const buck_rogers::Item &item);
+
 // BUY (shop.pas ShopBuyMenu, GiveItemCopyToCreature): the buyer's own
 // credits pay when they suffice, else all of them and the rest from the
 // pool. The item goes to the end of the buyer's gear and joins a like bundle;
@@ -259,8 +300,14 @@ enum class PurchaseResult
 // every item of a bundle; 0 for an item worth nothing, which the shop takes
 // away for nothing.
 [[nodiscard]] std::uint32_t sale_price(const buck_rogers::Item &item) noexcept;
-// SELL: the item leaves the seller's gear for its sale price.
-void sell_item(TeamMember &seller, std::size_t item);
+// ViewItemMenu permits a PC or a disabled NPC to trade and sell.
+[[nodiscard]] bool may_trade_gear(const buck_rogers::Creature &owner) noexcept;
+// SELL removes one unreadied item and pays its owner.
+bool sell_item(TeamMember &seller, std::size_t item);
+
+// ItemTradeMenu checks the recipient's count before it appends or joins.
+bool trade_gear(std::vector<buck_rogers::Item> &source, std::size_t item,
+                std::vector<buck_rogers::Item> &destination);
 
 // Whether AMMO lists an item (shop.pas ShopAmmoMenu): a weapon, readied or
 // not, that is neither a melee weapon nor a grenade, and is never joined.

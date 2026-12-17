@@ -273,6 +273,9 @@ class Session final : public CombatSession
                                             std::string_view bytes);
 
   private:
+    [[nodiscard]] std::vector<Command> reaction_prompt_commands() const;
+    [[nodiscard]] std::vector<Command> area_target_commands() const;
+
     std::shared_ptr<const Content> content_;
     Battlefield board_;
     std::vector<Actor> actors_;
@@ -914,17 +917,31 @@ class Session final : public CombatSession
         return clear_view(a, b) && !unseen(a, b);
     }
 
+    // Callers choose the base or current form's definition; Witch Sight reaches
+    // 30 feet, measured to the target's footprint or the particular square.
+    [[nodiscard]] static bool has_truesight(const Actor &viewer, const Definition &definition,
+                                            const Actor &target)
+    {
+        return detail::has_effect(viewer.effects, detail::EffectKind::true_seeing) ||
+               (definition.witch_sight && distance(viewer, target) <= 30);
+    }
+
+    [[nodiscard]] static bool has_truesight(const Actor &viewer, const Definition &definition,
+                                            Cell cell)
+    {
+        return detail::has_effect(viewer.effects, detail::EffectKind::true_seeing) ||
+               (definition.witch_sight && distance(viewer, cell) <= 30);
+    }
+
     // An Invisible creature hides from all but those with See Invisibility; a
     // hidden one has the Invisible condition until it is found.
     static bool unseen(const Actor &viewer, const Actor &target)
     {
         // Faerie Fire, Starry Wisp and Shining Smite keep a creature from
         // being Invisible.
-        // Witch Sight: Truesight to 30 feet.
         return (invisible(target) || hidden(target)) &&
                !detail::has_effect(viewer.effects, detail::EffectKind::see_invisibility) &&
-               !detail::has_effect(viewer.effects, detail::EffectKind::true_seeing) &&
-               !(viewer.definition.witch_sight && distance(viewer, target) <= 30) &&
+               !has_truesight(viewer, viewer.definition, target) &&
                !detail::has_effect(target.effects, detail::EffectKind::outlined) &&
                !detail::has_effect(target.effects, detail::EffectKind::lit) &&
                !detail::has_effect(target.effects, detail::EffectKind::shining);

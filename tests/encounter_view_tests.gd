@@ -56,10 +56,10 @@ func run_checks() -> void:
         require(await cycle_to(combat, "Web" if english else "Telaraña"), "The A cycle offers Web: " + locale)
         await click_cell(Vector2(3, 1))
         await click_cell(Vector2(3, 1), MOUSE_BUTTON_RIGHT)
-        var log_text: String = combat.get_node("LogStack/Log").get_parsed_text()
+        var log_text: String = combat.get_node("%Log").get_parsed_text()
         require(log_text.contains("Wizard casts Web." if english else "Wizard lanza Telaraña."), "A right click casts Web: " + locale)
         for foe in ["First", "Second"]:
-            var held: String = foe + (" is Restrained by the webs." if english else " queda apresado por las telarañas.")
+            var held: String = (foe + " is Restrained by the webs.") if english else ("Las telarañas inmovilizan a " + foe + ".")
             require(log_text.contains(held), "The webs catch " + foe + ": " + locale)
     TranslationServer.set_locale("en")
     restore_files()

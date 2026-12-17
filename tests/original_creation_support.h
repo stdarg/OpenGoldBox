@@ -51,7 +51,7 @@ inline void walk_original_creation(CharacterCreator &creator,
 
 // A new member made as a player makes a party meant to finish the game, as the
 // cluebooks assume: on the party screen's Modify Character
-// (docs/ORIGINAL-RULES.md, Modify Character) each score is raised to its
+// (docs/CAMPAIGN-GUIDE.md, Modify Character) each score is raised to its
 // race's and class's highest and the Hit Points to the game's highest.
 inline void modify_to_the_highest(CampaignParty &party, MemberId id)
 {

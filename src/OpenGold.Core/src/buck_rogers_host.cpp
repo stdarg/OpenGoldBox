@@ -1,6 +1,6 @@
 // The Buck Rogers games' script commands the session answers, where their
 // table changed or added commands, and the current character's record as
-// their scripts read and write it (docs/games/countdown.md, "Scripts"; the
+// their scripts read and write it (docs/PROJECT-REFERENCE.md, "Scripts"; the
 // game in the engine, B3).
 #include "opengold/rolf_tour.h"
 #include "opengold/buck_rogers_menu_service.h"
@@ -17,6 +17,8 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
+#include <limits>
 
 namespace opengold::por
 {
@@ -39,7 +41,7 @@ constexpr std::uint16_t first_specialization = 0xC4;
 constexpr std::size_t specialization_offset = 186; // In the record.
 constexpr std::uint16_t status = 0x100, side_flags = 0x10C, attack_bonus = 0x10E,
                         armor_class = 0x10F, hit_points = 0x119, current_movement = 0x11B,
-                        party_place = 0x2B1;
+                        party_place = BuckRogersHost::character_place.location - record_cell;
 // The record's own offsets of the fields the original serves elsewhere.
 constexpr std::size_t record_status = 212, record_side = 214, record_quickfight = 215,
                       record_attack_bonus = 216, record_armor_class = 217, record_hit_points = 227,
@@ -87,7 +89,7 @@ void BuckRogersHost::enable_buck_rogers_party_commands(TourHost &tour)
 }
 
 void BuckRogersHost::add_buck_rogers_record(const TourHost &tour, PartySlot slot,
-                                            EclHostReply &reply) const
+                                            EclHostReply &reply, bool selection_failed) const
 {
     const auto id =
         tour.campaign() && slot.index < 8 ? tour.campaign()->state().slots[slot.index] : MemberId{};
@@ -147,7 +149,7 @@ void BuckRogersHost::add_buck_rogers_record(const TourHost &tour, PartySlot slot
     {
         put(static_cast<std::uint16_t>(first_specialization + n), bytes[specialization_offset + n]);
     }
-    put(status, bytes[record_status]);
+    put(status, selection_failed ? 0 : bytes[record_status]);
     put(side_flags, (bytes[record_side] & 1U) | (bytes[companion] != 0 ? 0x40U : 0U) |
                         (bytes[record_quickfight] != 0 ? 0x80U : 0U));
     put(attack_bonus, bytes[record_attack_bonus]);
@@ -155,7 +157,7 @@ void BuckRogersHost::add_buck_rogers_record(const TourHost &tour, PartySlot slot
     put(static_cast<std::uint16_t>(armor_class + 1), bytes[record_armor_class + 1]);
     put(hit_points, low_word(record_hit_points));
     put(current_movement, bytes[record_current_movement]);
-    put(party_place, slot.index);
+    put(party_place, tour.script_member_index(slot));
     // A reply names a cell once: these replace the other games' fields.
     std::erase_if(reply.writes,
                   [&writes](const EclMemoryWrite &write)
@@ -519,7 +521,7 @@ bool BuckRogersHost::handle_buck_rogers_host(TourHost &tour, EncounterHost &enco
         }
         (void)current;
         reply = tour.character_reply(tour.selected_character());
-        write_to(operands.at(1), roller.slot);
+        write_to(operands.at(1), tour.script_member_index(PartySlot{roller.slot}));
         write_to(operands.at(2), static_cast<std::int64_t>(check.grade));
         break;
     }
@@ -664,16 +666,25 @@ bool BuckRogersHost::handle_buck_rogers_host(TourHost &tour, EncounterHost &enco
     case add_npc:
     {
         // The creature joins as an NPC, its morale half the operand
-        // (eclvm.pas EclAddNpc).
+        // (eclvm.pas EclAddNpc). A team of eight takes no one, and the script
+        // goes on (saveload.pas AddCreatureToParty).
         tour.read_character();
+        if (!tour.campaign()->has_room_for_npc())
+        {
+            reply = tour.character_reply(tour.selected_character());
+            break;
+        }
         const auto number = static_cast<unsigned>(value(0) & 0xFF);
         const auto found = tour.town_resources().buck_rogers_creatures.find(number);
         if (found == tour.town_resources().buck_rogers_creatures.end())
         {
             throw EclError("ADD NPC names no creature " + std::to_string(number));
         }
-        auto record = original::GroundRecord{found->second.creature, found->second.items,
-                                             tour.town_resources().buck_rogers_item_types};
+        auto record = original::GroundRecord{found->second.creature,
+                                             found->second.items,
+                                             tour.town_resources().buck_rogers_item_types,
+                                             {},
+                                             found->second.effects};
         record.creature.npc = static_cast<std::uint8_t>(((value(1) & 0xFF) / 2) | 0x80);
         const auto id = tour.campaign()->recruit("buck-rogers:" + std::to_string(number),
                                                  Character(*tour.campaign()->character_rules(),
@@ -685,7 +696,9 @@ bool BuckRogersHost::handle_buck_rogers_host(TourHost &tour, EncounterHost &enco
         {
             if (tour.campaign()->state().slots[slot] == id)
             {
+                // The newcomer is the current character (AddCharToParty).
                 tour.select_character(PartySlot{slot});
+                tour.campaign()->select(PartySlot{slot});
             }
         }
         reply = tour.character_reply(tour.selected_character());
@@ -959,12 +972,13 @@ std::vector<CombatArt> BuckRogersHost::buck_rogers_team_art(const TourHost &tour
     return drawn;
 }
 
-bool RolfTourSession::finish_ship_combat(std::uint64_t ticket)
+bool RolfTourSession::finish_ship_combat(std::uint64_t ticket, std::optional<bool> use_antidote)
 {
-    return ship_service_.finish_ship_combat(*this, ticket);
+    return ship_service_.finish_ship_combat(*this, ticket, use_antidote);
 }
 
-bool ShipService::finish_ship_combat(TownServiceHost &host, std::uint64_t ticket)
+bool ShipService::finish_ship_combat(TownServiceHost &host, std::uint64_t ticket,
+                                     std::optional<bool> use_antidote)
 {
     auto &snapshot = host.screen();
     auto *campaign = host.campaign();
@@ -975,7 +989,31 @@ bool ShipService::finish_ship_combat(TownServiceHost &host, std::uint64_t ticket
         return false;
     }
     auto &fight = *ship_fight_->open;
-    auto aftermath = follow_ship_fight(host.game(), fight.combat.end(), fight.options, *fight.dice);
+    const bool advanced = !ship_fight_->aftermath || use_antidote.has_value();
+    if (!ship_fight_->aftermath)
+    {
+        if (use_antidote)
+        {
+            return false;
+        }
+        ship_fight_->aftermath =
+            follow_ship_fight(host.game(), fight.combat.end(), fight.options, *fight.dice);
+    }
+    else if (use_antidote && !answer_ship_antidote(host.game(), *ship_fight_->aftermath,
+                                                   fight.options, *fight.dice, *use_antidote))
+    {
+        return false;
+    }
+    auto &aftermath = *ship_fight_->aftermath;
+    if (aftermath.medical_care && aftermath.medical_care->offer())
+    {
+        if (advanced)
+        {
+            snapshot.continue_ticket = host.new_ticket();
+            ++snapshot.revision;
+        }
+        return true;
+    }
     // The team's records as the fight and what followed it left them.
     const auto team = team_of(*campaign);
     for (std::size_t n = 0; n < team.size() && n < aftermath.end.crew.size(); ++n)
@@ -991,7 +1029,6 @@ bool ShipService::finish_ship_combat(TownServiceHost &host, std::uint64_t ticket
                                                        aftermath.end.experience};
     }
     const bool destroyed = aftermath.team_destroyed;
-    ship_fight_->aftermath = std::move(aftermath);
     snapshot.ship_combat.reset();
     if (destroyed)
     {
@@ -1194,7 +1231,7 @@ constexpr std::size_t creature_limit = 63;
     std::vector<original::TeamMember> members;
     for (const auto &place : team)
     {
-        members.push_back({place.record.creature, place.record.items, false, false});
+        members.push_back(original::ground_team_member(place.record));
     }
     return members;
 }
@@ -1286,8 +1323,12 @@ void EncounterHost::stage_buck_rogers_creatures(TourHost &tour, const EclRequest
     const auto &creature = found->second.creature;
     // C_Side.TEAM: a creature that fights beside the team.
     const bool ally = creature.side == 0;
-    const auto profile = original::encode_ground_record(
-        {creature, found->second.items, tour.town_resources().buck_rogers_item_types});
+    const auto profile =
+        original::encode_ground_record({creature,
+                                        found->second.items,
+                                        tour.town_resources().buck_rogers_item_types,
+                                        {},
+                                        found->second.effects});
     for (unsigned n = 0; n < count && staged_enemies_.size() + staged_allies_.size() +
                                               tour.campaign()->state().roster.size() <
                                           creature_limit;
@@ -1464,6 +1505,7 @@ bool EncounterHost::resolve_buck_rogers_combat(TourHost &tour, const rules::Snap
         ++tour.screen().revision;
         return true;
     }
+    auto &after = buck_aftermath_.emplace();
     if (won && loot_experience > 0)
     {
         // Shared by the members who can still act (AwardExperience), all of
@@ -1483,69 +1525,122 @@ bool EncounterHost::resolve_buck_rogers_combat(TourHost &tour, const rules::Snap
                 member.record.creature.experience += share;
             }
         }
+        after.experience_share = share;
         tour.screen().dialogue = join_script_text(std::move(tour.screen().dialogue),
                                                   "EACH MEMBER RECEIVES " + std::to_string(share) +
                                                       " EXPERIENCE POINTS.");
     }
-    // The wounded (DetermineCombatResults), then the medics (TreatInjuries).
-    auto members = team_members(team);
+    after.crew = team_members(team);
+    for (const auto &member : team)
+    {
+        after.members.push_back(member.id);
+    }
+    after.defeated = defeated;
+    after.result = combat_result;
+    after.fled = fled;
     if (!fled)
     {
-        original::recover_after_fight(members,
+        original::recover_after_fight(after.crew,
                                       (tour.script_machine().variable(revives_team) & 0xFF) != 0);
     }
-    if ((tour.script_machine().variable(skips_treatment) & 0xFF) == 0)
+    else
     {
-        auto random = RandomState{
-            (static_cast<std::uint64_t>(tour.script_machine().host_random(combat_request_, 65536))
-             << 16) |
-            tour.script_machine().host_random(combat_request_, 65536)};
-        // The antidote is used whenever one is carried, as the player is
-        // asked first; the walk's and the game's screens ask in B3's next part.
-        const auto report = original::treat_injuries(
-            members,
-            [](std::size_t, std::size_t)
-            {
-                return true;
-            },
-            random);
-        (void)report;
-    }
-    for (std::size_t n = 0; n < team.size(); ++n)
-    {
-        team[n].record.creature = members[n].character;
-        team[n].record.items = members[n].items;
-        tour.campaign()->keep_game_record(team[n].id,
-                                          original::encode_ground_record(team[n].record));
-    }
-    if (fled)
-    {
-        // Members left on the field are left behind (DetermineCombatResults,
-        // CharGen.RemoveCreature).
         for (const auto &unit : result.combatants)
         {
             if (unit.side == rules::Side::party && unit.id < 1000 && !unit.fled &&
-                std::ranges::find(tour.campaign()->state().slots, unit.id) !=
-                    tour.campaign()->state().slots.end())
+                std::ranges::find(after.members, unit.id) != after.members.end())
             {
-                tour.campaign()->remove(unit.id);
+                after.left_behind.push_back(unit.id);
             }
+        }
+    }
+    if ((tour.script_machine().variable(skips_treatment) & 0xFF) == 0)
+    {
+        after.random = RandomState{
+            (static_cast<std::uint64_t>(tour.script_machine().host_random(combat_request_, 65536))
+             << 16) |
+            tour.script_machine().host_random(combat_request_, 65536)};
+        after.care.emplace().advance(after.crew, after.random);
+    }
+    present_buck_ground_care(tour);
+    return true;
+}
+
+void EncounterHost::present_buck_ground_care(TourHost &tour)
+{
+    const auto &after = *buck_aftermath_;
+    for (std::size_t n = 0; n < after.members.size(); ++n)
+    {
+        const auto id = after.members[n];
+        auto record = original::buck_rogers_record_of(tour.campaign()->game_record(id)).value();
+        record.creature = after.crew[n].character;
+        record.items = after.crew[n].items;
+        tour.campaign()->keep_game_record(id, original::encode_ground_record(record));
+    }
+    if (!after.care)
+    {
+        end_buck_ground_aftermath(tour);
+    }
+    else if (const auto &offer = after.care->offer())
+    {
+        tour.show_host_menu({antidote_question(*offer, after.crew)}, {{"Yes", {}}, {"No", {}}});
+    }
+    else
+    {
+        auto report = treatment_messages(after.care->report(), after.crew);
+        if (after.experience_share)
+        {
+            report.insert(report.begin(), {"Each member gains {points} experience points.",
+                                           {{"points", std::to_string(*after.experience_share)}}});
+        }
+        tour.show_host_menu(std::move(report), {{"Continue", {}}});
+    }
+}
+
+bool EncounterHost::choose_buck_ground_care(TourHost &tour, std::size_t choice)
+{
+    auto &after = *buck_aftermath_;
+    if (after.care->offer() && choice < 2)
+    {
+        after.care->advance(after.crew, after.random, choice == 0);
+        present_buck_ground_care(tour);
+        return true;
+    }
+    if (after.care->complete() && choice == 0)
+    {
+        end_buck_ground_aftermath(tour);
+        return true;
+    }
+    return false;
+}
+
+void EncounterHost::end_buck_ground_aftermath(TourHost &tour)
+{
+    auto after = std::move(*buck_aftermath_);
+    buck_aftermath_.reset();
+    if (after.fled)
+    {
+        for (const auto id : after.left_behind)
+        {
+            tour.campaign()->remove(id);
         }
         tour.buck_rogers_menus().clear_booty();
     }
+    tour.screen().choices.clear();
+    tour.screen().host_choices.clear();
+    tour.screen().host_dialogue.clear();
     repair_after_boarding(tour, combat_request_);
     const auto request = std::exchange(combat_request_, 0);
     encounter_.reset();
     tour.screen().phase = TourPhase::running;
-    finish_buck_rogers_fight(tour, request, combat_result, defeated);
-    return true;
+    finish_buck_rogers_fight(tour, request, after.result, after.defeated);
 }
 
 void EncounterHost::repair_after_boarding(TourHost &tour, std::uint64_t request)
 {
     // Script 52 sets post-combat mode 2 after the fight on a boarded ship's
     // decks: the repairs follow it, with the captured ship's experience and
-    // fuel (postcbt.pas PostCombat, RepairShip; docs/games/countdown.md,
+    // fuel (postcbt.pas PostCombat, RepairShip; docs/PROJECT-REFERENCE.md,
     // "Ship combat", decision 5).
     constexpr EclAddress post_combat_mode{0x4D7C};
     constexpr std::uint16_t repairs_follow = 2, normal = 0;
@@ -1648,6 +1743,7 @@ void BuckRogersMenuService::open_menu(TownServiceHost &host, Kind kind, std::uin
                                       std::vector<buck_rogers::Item> stock)
 {
     BuckRogersMenu menu;
+    menu.origin = kind;
     menu.kind = kind;
     menu.request = request;
     menu.stock = std::move(stock);
@@ -1731,10 +1827,32 @@ void BuckRogersMenuService::show_buck_rogers_menu(TownServiceHost &host, BuckRog
         }
         add({"Back", {}}, Action::back);
         break;
+    case BuckRogersMenu::Kind::take_amount:
+        dialogue.push_back(credits_notice());
+        dialogue.push_back({"How many credits will you take?", {}});
+        break;
+    case BuckRogersMenu::Kind::confirm_exit:
+        if (menu.origin == Kind::shop)
+        {
+            dialogue.push_back({"You left money in the shop. Go back and get it?", {}});
+        }
+        else
+        {
+            dialogue.push_back({"There is still booty left. Go back and claim it?", {}});
+        }
+        add({"Yes", {}}, Action::return_to_menu);
+        add({"No", {}}, Action::abandon);
+        break;
     case BuckRogersMenu::Kind::shop_sell:
         dialogue.push_back(credits_notice());
-        for (std::size_t n = 0; shopper && n < shopper->items.size(); ++n)
+        for (std::size_t n = 0;
+             shopper && original::may_trade_gear(shopper->creature) && n < shopper->items.size();
+             ++n)
         {
+            if (original::readied(shopper->items[n]))
+            {
+                continue;
+            }
             add({"{item}: {price} credits",
                  {{"item", buck_rogers_item_name(host.town_resources(), shopper->items[n])},
                   {"price", std::to_string(original::sale_price(shopper->items[n]))}}},
@@ -1742,6 +1860,13 @@ void BuckRogersMenuService::show_buck_rogers_menu(TownServiceHost &host, BuckRog
         }
         add({"Back", {}}, Action::back);
         break;
+    case BuckRogersMenu::Kind::shop_offer:
+    {
+        dialogue.push_back(sale_prompt(host.town_resources(), menu.offer.value().item));
+        add({"Yes", {}}, Action::accept_sale);
+        add({"No", {}}, Action::decline_sale);
+        break;
+    }
     case BuckRogersMenu::Kind::shop_ammunition:
         dialogue.push_back(credits_notice());
         for (std::size_t n = 0; shopper && n < shopper->items.size(); ++n)
@@ -1790,10 +1915,72 @@ void BuckRogersMenuService::show_buck_rogers_menu(TownServiceHost &host, BuckRog
         break;
     }
     host.show_host_menu(std::move(dialogue), std::move(choices));
+    auto &screen = host.screen();
+    screen.taking_credits = kind == Kind::take_amount;
+    if (screen.taking_credits)
+    {
+        screen.number_input = true;
+        screen.phase = TourPhase::awaiting_input;
+    }
+}
+
+bool BuckRogersMenuService::input_credits(TownServiceHost &host, std::string_view value)
+{
+    const bool personal = gear_ && gear_->page == GearMenu::Page::credit_amount;
+    if (!personal && (!buck_rogers_menu_ || buck_rogers_menu_->kind != Kind::take_amount))
+    {
+        return false;
+    }
+    std::uint32_t amount{};
+    if (!value.empty())
+    {
+        const auto [end, error] =
+            std::from_chars(value.data(), value.data() + value.size(), amount);
+        if (end != value.data() + value.size() || error == std::errc::invalid_argument)
+        {
+            std::vector<rules::Message> notice{{"Enter a whole number of credits.", {}}};
+            if (personal)
+            {
+                show_gear(host, std::move(notice));
+            }
+            else
+            {
+                show_buck_rogers_menu(host, Kind::take_amount, std::move(notice));
+            }
+            return false;
+        }
+        if (error == std::errc::result_out_of_range)
+        {
+            amount = std::numeric_limits<std::uint32_t>::max();
+        }
+    }
+    if (personal)
+    {
+        return give_personal_credits(host, amount);
+    }
+    const auto &menu = *buck_rogers_menu_;
+    if (amount > 0)
+    {
+        auto record = original::buck_rogers_record_of(host.campaign()->game_record(menu.recipient));
+        if (!record)
+        {
+            return false;
+        }
+        original::CreditPool pool{buck_rogers_pool_};
+        original::take_credits(record->creature, pool, amount);
+        host.campaign()->keep_game_record(menu.recipient, original::encode_ground_record(*record));
+        buck_rogers_pool_ = pool.credits;
+    }
+    show_buck_rogers_menu(host, menu.origin);
+    return true;
 }
 
 bool BuckRogersMenuService::choose_in_buck_rogers_menu(TownServiceHost &host, std::size_t choice)
 {
+    if (gear_)
+    {
+        return choose_gear(host, choice);
+    }
     auto &menu = *buck_rogers_menu_;
     if (choice >= menu.choices.size())
     {
@@ -1806,8 +1993,6 @@ bool BuckRogersMenuService::choose_in_buck_rogers_menu(TownServiceHost &host, st
         host.select_character(host.campaign()->state().selected_slot);
     }
     const auto picked = menu.choices[choice];
-    const auto id =
-        host.campaign()->state().slots.at(acting_slot(*host.campaign(), host.selected_character()));
     auto team = team_of(*host.campaign());
     const auto current = std::ranges::find(
         team, acting_slot(*host.campaign(), host.selected_character()), &TeamPlace::slot);
@@ -1847,16 +2032,11 @@ bool BuckRogersMenuService::choose_in_buck_rogers_menu(TownServiceHost &host, st
         // The current character takes it, joined to a like bundle
         // (shop.pas GiveItemCopyToCreature).
         original::TeamMember member{current->record.creature, current->record.items, false, false};
-        original::CreditPool free{0};
-        auto item = buck_rogers_booty_.at(picked.index);
-        const auto value = item.value;
-        item.value = 0;
-        if (original::buy_item(member, item, 0, free) == original::PurchaseResult::overloaded)
+        if (!original::receive_item(member.items, buck_rogers_booty_.at(picked.index)))
         {
             notice.push_back({"{name} cannot carry any more.", {{"name", member.character.name}}});
             break;
         }
-        member.items.back().value = value;
         keep_current(member);
         buck_rogers_booty_.erase(buck_rogers_booty_.begin() +
                                  static_cast<std::ptrdiff_t>(picked.index));
@@ -1867,12 +2047,8 @@ bool BuckRogersMenuService::choose_in_buck_rogers_menu(TownServiceHost &host, st
         {
             return false;
         }
-        {
-            original::TeamMember member{current->record.creature, current->record.items, false,
-                                        false};
-            original::take_credits(member.character, pool, pool.credits);
-            keep_current(member);
-        }
+        menu.recipient = current->id;
+        next = Kind::take_amount;
         break;
     case Action::share_credits:
     case Action::pool_credits:
@@ -1901,8 +2077,33 @@ bool BuckRogersMenuService::choose_in_buck_rogers_menu(TownServiceHost &host, st
     case Action::back:
         next = Kind::shop;
         break;
-    case Action::buy:
     case Action::sell:
+        if (current == team.end() || !original::may_trade_gear(current->record.creature) ||
+            picked.index >= current->record.items.size() ||
+            original::readied(current->record.items[picked.index]))
+        {
+            break;
+        }
+        menu.offer.emplace(current->id, picked.index, current->record.items[picked.index]);
+        next = Kind::shop_offer;
+        break;
+    case Action::accept_sale:
+    case Action::decline_sale:
+        if (picked.action == Action::accept_sale && current != team.end() && menu.offer &&
+            current->id == menu.offer->seller && menu.offer->index < current->record.items.size() &&
+            current->record.items[menu.offer->index] == menu.offer->item)
+        {
+            original::TeamMember seller{current->record.creature, current->record.items, false,
+                                        false};
+            if (original::sell_item(seller, menu.offer->index))
+            {
+                keep_current(seller);
+            }
+        }
+        menu.offer.reset();
+        next = Kind::shop_sell;
+        break;
+    case Action::buy:
     case Action::ammunition_clip:
     case Action::ammunition_fill:
     {
@@ -1924,10 +2125,6 @@ bool BuckRogersMenuService::choose_in_buck_rogers_menu(TownServiceHost &host, st
                 notice.push_back(
                     {"{name} cannot carry any more.", {{"name", member.character.name}}});
             }
-        }
-        else if (picked.action == Action::sell)
-        {
-            original::sell_item(member, picked.index);
         }
         else
         {
@@ -1975,12 +2172,22 @@ bool BuckRogersMenuService::choose_in_buck_rogers_menu(TownServiceHost &host, st
         rest_buck_rogers_team(*host.campaign(), original::rest_days);
         notice.push_back({"The team rests a day.", {}});
         break;
+    case Action::return_to_menu:
+        next = menu.origin;
+        break;
     case Action::leave:
+        if ((menu.kind == Kind::booty && booty_waiting()) ||
+            (menu.kind == Kind::shop && pool.credits != 0))
+        {
+            next = Kind::confirm_exit;
+            break;
+        }
+        [[fallthrough]];
+    case Action::abandon:
         buck_rogers_pool_ = pool.credits;
         close_buck_rogers_menu(host);
         return true;
     }
-    (void)id;
     buck_rogers_pool_ = pool.credits;
     show_buck_rogers_menu(host, next, std::move(notice));
     return true;

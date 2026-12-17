@@ -2,6 +2,8 @@
 #define OPENGOLDBOX_CHARACTER_SHEET_TEXT_H
 #include "opengold/campaign_party.h"
 #include <godot_cpp/variant/string.hpp>
+#include <array>
+#include <string>
 
 namespace settings
 {
@@ -14,8 +16,12 @@ class Settings;
 // game whose files a Buck Rogers character's sheet reads.
 namespace presentation
 {
-// A created character on its own.
+// The three named phases beneath a Krynn view or on a character sheet.
+[[nodiscard]] std::string krynn_moons_text(const std::array<int, 3> &phases);
+// A created character on its own, with the Armor Class and speed `rules`,
+// the rules of the game it is made for, give it with nothing readied.
 [[nodiscard]] godot::String sheet_text(const settings::Settings &settings,
+                                       const opengold::rules::RulesModule &rules,
                                        const opengold::Character &character);
 // A party member, with what the party adds: current HP, gold, XP, AC, where
 // each item is held and whether the member is ready to level up.

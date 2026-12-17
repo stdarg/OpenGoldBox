@@ -1,0 +1,43 @@
+# Mirror the predecessor's installation and use fixture saves. Original DOS
+# files never enter source control or receive writes from this check.
+include("${CMAKE_CURRENT_LIST_DIR}/find_games.cmake")
+if(NOT DEFINED game_folder_POOLRAD OR NOT DEFINED "game_folder_${EARLIER}"
+   OR NOT DEFINED "game_folder_${SEQUEL}")
+    message("Skipped: predecessor or sequel unavailable")
+    return()
+endif()
+file(REMOVE_RECURSE "${WORK}")
+file(MAKE_DIRECTORY "${WORK}/home")
+execute_process(COMMAND "${FIXTURE_WRITER}" "${WORK}" "${EARLIER}" RESULT_VARIABLE result)
+if(NOT result STREQUAL "0")
+    message(FATAL_ERROR "DOS fixtures failed (${result})")
+endif()
+set(mirror "${WORK}/${EARLIER}")
+if(NOT EXISTS "${mirror}/names.txt")
+    message("Skipped: DOS sample source unavailable")
+    return()
+endif()
+file(GLOB originals LIST_DIRECTORIES false "${game_folder_${EARLIER}}/*")
+foreach(original IN LISTS originals)
+    get_filename_component(name "${original}" NAME)
+    file(CREATE_LINK "${original}" "${mirror}/${name}" COPY_ON_ERROR)
+endforeach()
+string(REPLACE "${EARLIER}=\"${game_folder_${EARLIER}}\"" "${EARLIER}=\"${mirror}\"" found_games_settings "${found_games_settings}")
+foreach(variable HOME APPDATA XDG_DATA_HOME)
+    set(ENV{${variable}} "${WORK}/home")
+endforeach()
+set(ENV{OPENGOLD_LANG} en)
+set(ENV{OPENGOLD_SETTINGS_FILE} "${WORK}/home/settings.cfg")
+file(WRITE "$ENV{OPENGOLD_SETTINGS_FILE}" "[game]\npath=\"${game_folder_POOLRAD}\"\n\n${found_games_settings}\n[interface]\nlanguage=\"en\"\n")
+set(arguments "--game=${SEQUEL}" --rules=original "--earlier=${EARLIER}" "--button=${BUTTON}"
+    "--title=${TITLE}" "--dos-names=${mirror}/names.txt")
+if(START_EMPTY)
+    list(APPEND arguments --start-empty)
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" "-DGODOT=${GODOT}" "-DPROJECT=${PROJECT}"
+    "-DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/winner_bank_import_tests.gd" "-DEXPECTED=DOS import passed: ${EARLIER}"
+    "-DARGS=${arguments}" -DTEST_TIMEOUT=150 -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
+    RESULT_VARIABLE result)
+if(NOT result STREQUAL "0")
+    message(FATAL_ERROR "DOS import UI check failed (${result})")
+endif()

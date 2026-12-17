@@ -54,7 +54,8 @@ class CombatDemo
                Difficulty difficulty = default_difficulty);
     void encounter(CampaignEncounter encounter, std::uint64_t seed);
 
-    [[nodiscard]] const std::vector<std::uint8_t> &battlefield_tiles() const;
+    [[nodiscard]] std::vector<std::uint8_t>
+    battlefield_tiles(const rules::Battlefield &field) const;
     [[nodiscard]] const std::vector<Image> &terrain_art() const;
 
     [[nodiscard]] const rules::CombatSession &combat() const;
@@ -63,6 +64,9 @@ class CombatDemo
     // own side loses every companion and every creature fighting beside it
     // that still stands, who fight for the opposition from now on.
     void attack_allies(rules::EntityId attacker);
+    // Pool of Radiance's STING victory (rules::CombatSession::sting_victory),
+    // and the fight's end as any win ends it. False when the fight has none.
+    [[nodiscard]] bool sting_victory();
     void continue_script();
     void revisit();
     [[nodiscard]] std::string save_combat() const;
@@ -122,7 +126,7 @@ struct CombatDemoOptions
                                                const std::filesystem::path &game_directory,
                                                const CombatDemoOptions &options = {});
 // Whom the computer goes looking for when its creature sees no enemy: no one,
-// as in the game (docs/AI.md); or, in an automated run with no player to
+// as in the game (docs/PROJECT-REFERENCE.md); or, in an automated run with no player to
 // break a standoff, a stand-in for the player that searches for the enemy;
 // or, in a check that needs every fight to end, monsters too.
 enum class Searching

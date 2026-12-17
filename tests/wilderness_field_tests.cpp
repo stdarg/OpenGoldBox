@@ -11,6 +11,7 @@
 #include <deque>
 #include <iostream>
 #include <string>
+#include <vector>
 
 using namespace opengold::por;
 
@@ -183,6 +184,41 @@ void squares_cost_their_tiles()
     }
 }
 
+// Gateway's two-square tree rolls a d5 for each square (terrains 32 to 36
+// above 37 to 41); Champions' rolls a d6 for its top (32 to 37) and a d4 for
+// its trunk (38 to 41), as each game's combatst.pas PlaceTrees does (#895).
+// Ground of class 0: the river's d100 finds no chance, then the first square
+// with grass above it takes a tree two squares tall.
+void two_square_trees_roll_each_games_dice()
+{
+    using Builder = DungeonBattlefield (*)(std::span<const OverlandWorld::CombatTile>, unsigned,
+                                           const std::function<int(int, int)> &);
+    const auto grow_tree = [](Builder builder, int top, int trunk, std::vector<int> &sides)
+    {
+        Dice dice({100, 1, 100, top, trunk});
+        return builder(world().combat_tiles, 0,
+                       [&](int count, int die)
+                       {
+                           sides.push_back(die);
+                           return dice(count, die);
+                       });
+    };
+    std::vector<int> gateway_sides;
+    const auto gateway = grow_tree(gateway_wilderness_battlefield, 1, 1, gateway_sides);
+    check(frame(gateway, 0, 0) == 32 && frame(gateway, 1, 0) == 37 && gateway_sides.at(3) == 5 &&
+              gateway_sides.at(4) == 5,
+          "Gateway keeps its own d5 for each square of a tree");
+    std::vector<int> first_sides, last_sides;
+    const auto first = grow_tree(champions_wilderness_battlefield, 1, 1, first_sides);
+    const auto last = grow_tree(champions_wilderness_battlefield, 6, 4, last_sides);
+    check(first_sides.at(3) == 6 && first_sides.at(4) == 4,
+          "Champions rolls a d6 for a tree's top and a d4 for its trunk");
+    check(frame(first, 0, 0) == 32 && frame(first, 1, 0) == 38,
+          "Champions' least rolls give terrains 32 and 38");
+    check(frame(last, 0, 0) == 37 && frame(last, 1, 0) == 41,
+          "Champions' greatest rolls give terrains 37 and 41");
+}
+
 int main()
 {
     try
@@ -193,6 +229,7 @@ int main()
         road_to_the_last_column();
         squares_keep_their_heights();
         squares_cost_their_tiles();
+        two_square_trees_roll_each_games_dice();
     }
     catch (const std::exception &error)
     {

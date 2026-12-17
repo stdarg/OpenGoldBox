@@ -1,4 +1,4 @@
-// Multiclassing (MULTI-1 in docs/SRD-DECISIONS.md): a character takes its
+// Multiclassing (MULTI-1 in docs/SRD-CONTENT-REFERENCE.md): a character takes its
 // next level in another class whose prerequisites it meets, with that class's
 // level-one features, part of its training and its own level-one choices;
 // its levels together keep the SRD's single experience table, and a save

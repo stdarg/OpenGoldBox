@@ -47,8 +47,8 @@ func run_checks() -> void:
     require(not combat.get_node("Save").visible and not combat.get_node("Load").visible, "No player combat saving")
     for which in ["blocked", "unknown", "known"]:
         await load_fixture(which)
-        var spells: OptionButton = combat.get_node("ActionChoices/Spells/Cantrip")
-        var cast: Button = combat.get_node("ActionChoices/Spells/CastCantrip")
+        var spells: OptionButton = combat.get_node("%ActionChoices/Spells/Cantrip")
+        var cast: Button = combat.get_node("%ActionChoices/Spells/CastCantrip")
         require(spells.visible and cast.visible, "Known cantrips expose shared controls")
         require(spells.item_count == (1 if which == "unknown" else 2), "Dropdown includes only known cantrips")
         require(spells.get_item_metadata(0) == "fire_bolt", "Fire Bolt remains a known choice")
@@ -58,10 +58,10 @@ func run_checks() -> void:
             require(spells.get_item_metadata(1) == "poison_spray", "Poison Spray is selectable when known")
             spells.select(1); spells.item_selected.emit(1)
             require(cast.disabled == (which == "blocked"), "Selected Poison Spray follows casting eligibility")
-        var rush: Control = combat.get_node("ActionChoices/AdrenalineRush")
-        require(not rush.visible or not rush.get_global_rect().intersects(combat.get_node("ActionChoices/Spells").get_global_rect()), "The spell row does not cover Adrenaline Rush")
-        require(cast.get_global_rect().end.x <= combat.get_node("ActionChoices").get_global_rect().end.x, "The spell row stays inside the battlefield's edge")
-        require(cast.get_global_rect().end.x < root.size.x - 300 and cast.get_global_rect().end.y <= combat.get_node("LogStack/Log").global_position.y, "Shared controls fit and do not cover the log")
+        var rush: Control = combat.get_node("%ActionChoices/AdrenalineRush")
+        require(not rush.visible or not rush.get_global_rect().intersects(combat.get_node("%ActionChoices/Spells").get_global_rect()), "The spell row does not cover Adrenaline Rush")
+        require(cast.get_global_rect().end.x <= combat.get_node("%ActionChoices").get_global_rect().end.x, "The spell row stays inside the battlefield's edge")
+        require(cast.get_global_rect().end.x < root.get_visible_rect().size.x - 300 and cast.get_global_rect().end.y <= combat.get_node("%Log").global_position.y, "Shared controls fit and do not cover the log")
         var prompts := ""
         for i in range(18):
             await key(KEY_A)
@@ -75,11 +75,11 @@ func run_checks() -> void:
         combat = current_scene
         combat.set_process(false)
         await load_fixture("known")
-        require(combat.get_node("ActionChoices/Spells/Cantrip").get_item_text(1) == ("Poison Spray" if locale == "en" else "Rociada venenosa"), "Rendered locale is active")
+        require(combat.get_node("%ActionChoices/Spells/Cantrip").get_item_text(1) == ("Poison Spray" if locale == "en" else "Rociada venenosa"), "Rendered locale is active")
         for size in [Vector2i(1120, 800), Vector2i(1920, 1080)]:
             root.size = size
             await settle()
-            require(combat.get_node("ActionChoices/Spells/Cantrip").get_global_rect().end.x + 10 <= combat.get_node("ActionChoices/Spells/CastCantrip").global_position.x and combat.get_node("ActionChoices/Spells/CastCantrip").get_global_rect().end.x < root.size.x - 300, "Translated spell controls fit without overlap")
+            require(combat.get_node("%ActionChoices/Spells/Cantrip").get_global_rect().end.x + 10 <= combat.get_node("%ActionChoices/Spells/CastCantrip").global_position.x and combat.get_node("%ActionChoices/Spells/CastCantrip").get_global_rect().end.x < root.get_visible_rect().size.x - 300, "Translated spell controls fit without overlap")
             if not captures.is_empty():
                 DirAccess.make_dir_recursive_absolute(captures)
                 await RenderingServer.frame_post_draw
@@ -92,14 +92,14 @@ func run_checks() -> void:
     await load_fixture("known")
     root.size = Vector2i(1120, 800)
     await settle()
-    var spells: OptionButton = combat.get_node("ActionChoices/Spells/Cantrip")
+    var spells: OptionButton = combat.get_node("%ActionChoices/Spells/Cantrip")
     spells.select(0); spells.item_selected.emit(0)
     spells.grab_focus()
     await key(KEY_ENTER)
     await key(KEY_DOWN)
     await key(KEY_ENTER)
     require(spells.get_item_metadata(spells.selected) == "poison_spray", "Keyboard chooses Poison Spray without ending the turn")
-    var poison: Button = combat.get_node("ActionChoices/Spells/CastCantrip")
+    var poison: Button = combat.get_node("%ActionChoices/Spells/CastCantrip")
     require(not poison.disabled, "Selecting a spell consumes no action")
     poison.grab_focus()
     await key(KEY_ENTER)
@@ -107,7 +107,7 @@ func run_checks() -> void:
     await click_cell(Vector2(3, 1))
     require(poison.disabled, "Clicking a legal ally casts and consumes Action")
     require(combat.selected_character_id() == 1, "Spell target click does not switch selection to ally")
-    require(combat.get_node("LogStack/Log").get_parsed_text().contains("Ally"), "Attack log identifies the chosen ally")
+    require(combat.get_node("%Log").get_parsed_text().contains("Ally"), "Attack log identifies the chosen ally")
     restore_files()
     print("Poison Spray view checks passed")
     quit(0)

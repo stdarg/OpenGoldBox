@@ -1,4 +1,4 @@
-# The games' folders, found by their files as the game finds them (docs/TECH.md,
+# The games' folders, found by their files as the game finds them (docs/PROJECT-REFERENCE.md,
 # "Finding the games' folders"): included by a check before it gives its game
 # a home folder of its own, where the game's own search would find nothing.
 #

@@ -8,7 +8,6 @@
 #include "godot_nodes.h"
 #include "godot_path.h"
 #include "opengold/combat_demo.h"
-#include "opengold/combat_body_catalog.h"
 #include "opengold/character_pool.h"
 #include "opengold/authored_items.h"
 #include "opengold/combat_body_catalog.h"
@@ -125,6 +124,15 @@ const MonsterChoice &monster(std::string_view id)
     return *it;
 }
 
+// Pool of Radiance numbers weapons before its armor types, with shields immediately after.
+constexpr int first_armor_type = 50;
+constexpr int shield_type = 59;
+
+bool is_weapon_type(int type)
+{
+    return type > 0 && type < first_armor_type;
+}
+
 void set_gear(CampaignParty &party, MemberId id, const Dictionary &spec)
 {
     const Variant weapon_value = spec.get("weapon_types", Variant());
@@ -148,10 +156,13 @@ void set_gear(CampaignParty &party, MemberId id, const Dictionary &spec)
     for (const auto &item : who.character.inventory().items())
     {
         const int type = item.original_type;
-        if ((replace_weapons && type > 0 && type < 50) ||
-            (armor_type >= 0 && type >= 50 && type <= 58) || (replace_shield && type == 59) ||
-            (replace_gear && (type == original_item::flask_of_oil || type >= 200)))
+        const bool is_armor = type >= first_armor_type && type < shield_type;
+        const bool is_gear = type == original_item::flask_of_oil || type >= 200;
+        if ((replace_weapons && is_weapon_type(type)) || (armor_type >= 0 && is_armor) ||
+            (replace_shield && type == shield_type) || (replace_gear && is_gear))
+        {
             removed.push_back(item.id);
+        }
     }
     for (const auto item : removed)
     {
@@ -194,7 +205,7 @@ void set_gear(CampaignParty &party, MemberId id, const Dictionary &spec)
     }
     if (replace_shield && bool(shield_value))
     {
-        add(59, true);
+        add(shield_type, true);
     }
     if (replace_gear)
     {
@@ -203,6 +214,53 @@ void set_gear(CampaignParty &party, MemberId id, const Dictionary &spec)
             add(int(type), false);
         }
     }
+}
+
+AbilityRoll roll_for_base_score(int score)
+{
+    if (score < 3 || score > 18)
+    {
+        throw std::runtime_error("Base scores must be 3-18");
+    }
+
+    // Keep the first matching triple in ascending dice order. The fourth die is discarded.
+    const int first = std::max(1, score - 12);
+    const int second = std::max(1, score - first - 6);
+    return {{first, second, score - first - second, 1}, 3};
+}
+
+Dictionary class_defaults_for(const Character &candidate, const AdvancementRules &rules)
+{
+    Dictionary defaults;
+    defaults["name"] = gs(candidate.sheet().name);
+    defaults["species"] = gs(candidate.creation_data().race);
+
+    Array scores;
+    for (const auto ability : all_abilities)
+    {
+        scores.push_back(candidate.sheet().base[ability]);
+    }
+
+    defaults["abilities"] = scores;
+
+    // Advance a copy to expose the subclass grant in the setup screen.
+    auto advanced = candidate;
+    VitalState vitals{candidate.sheet().hit_points, false, {}};
+    while (advanced.sheet().level < 3)
+    {
+        advanced.advance(rules, vitals);
+    }
+
+    constexpr std::string_view subclass_prefix = "subclass:";
+    for (const auto &grant : advanced.sheet().grants)
+    {
+        if (grant.id.starts_with(subclass_prefix))
+        {
+            defaults["subclass"] = gs(grant.id.substr(subclass_prefix.size()));
+        }
+    }
+
+    return defaults;
 }
 
 CombatView *fight(Node *parent)
@@ -240,21 +298,7 @@ Dictionary CombatTestBridge::catalog() const
             const auto key = gs(candidate.creation_data().character_class);
             if (class_defaults.has(key))
                 continue;
-            Dictionary defaults;
-            defaults["name"] = gs(candidate.sheet().name);
-            defaults["species"] = gs(candidate.creation_data().race);
-            Array scores;
-            for (unsigned a = 0; a < 6; ++a)
-                scores.push_back(candidate.sheet().base[Ability(a)]);
-            defaults["abilities"] = scores;
-            auto advanced = candidate;
-            VitalState vitals{candidate.sheet().hit_points, false, {}};
-            while (advanced.sheet().level < 3)
-                advanced.advance(*rules, vitals);
-            for (const auto &grant : advanced.sheet().grants)
-                if (grant.id.starts_with("subclass:"))
-                    defaults["subclass"] = gs(grant.id.substr(9));
-            class_defaults[key] = defaults;
+            class_defaults[key] = class_defaults_for(candidate, *rules);
         }
         const auto map_catalog = MapCatalog::load(game_dir(*this));
         for (const auto &[id, _] : map_catalog.all())
@@ -272,7 +316,7 @@ Dictionary CombatTestBridge::catalog() const
         std::set<int> seen;
         for (const auto &option : body.options())
         {
-            if (option.original_type <= 0 || option.original_type >= 50 ||
+            if (!is_weapon_type(option.original_type) ||
                 option.original_type == original_item::quarrels ||
                 !seen.insert(option.original_type).second)
                 continue;
@@ -423,28 +467,10 @@ String CombatTestBridge::start(const Dictionary &config)
                 {
                     throw std::runtime_error("Six base scores are required");
                 }
-                for (int a = 0; a < 6; ++a)
+                for (const auto ability : all_abilities)
                 {
-                    const int score = int(abilities[a]);
-                    if (score < 3 || score > 18)
-                    {
-                        throw std::runtime_error("Base scores must be 3-18");
-                    }
-                    bool found = false;
-                    for (int x = 1; x <= 6 && !found; ++x)
-                    {
-                        for (int y = 1; y <= 6 && !found; ++y)
-                        {
-                            for (int z = 1; z <= 6 && !found; ++z)
-                            {
-                                if (x + y + z == score)
-                                {
-                                    draft.rolls[draft.assignment[Ability(a)]] = {{{x, y, z, 1}}, 3};
-                                    found = true;
-                                }
-                            }
-                        }
-                    }
+                    const int score = int(abilities[static_cast<int>(ability)]);
+                    draft.rolls[draft.assignment[ability]] = roll_for_base_score(score);
                 }
             }
             const auto species = string_at(spec, "species");

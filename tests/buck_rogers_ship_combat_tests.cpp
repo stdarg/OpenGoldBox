@@ -1,5 +1,5 @@
-// Buck Rogers ship combat, plan step B2 (docs/BUCK-ROGERS.md, "Ship combat";
-// docs/games/countdown.md, "Ship combat"): the fight SHIP COMBAT starts and
+// Buck Rogers ship combat, plan step B2 (docs/PROJECT-REFERENCE.md, "Ship combat";
+// docs/PROJECT-REFERENCE.md, "Ship combat"): the fight SHIP COMBAT starts and
 // the repairs after it, on made-up ships with dice the test lays out, then on
 // the games' own SHIPS.DAX where their folders are found. Each check names the
 // original routine it follows.
@@ -535,6 +535,73 @@ void ramming_trades_tonnage()
     all_rolled(dodge, "The dodged ram");
 }
 
+// RamAttempt has no attacking-pilot test. A moving opponent with the weaker
+// hull tries its own Pilot Rocket check before either hull is damaged.
+void only_the_defender_rolls_for_a_ram()
+{
+    for (const auto game : {countdown, matrix})
+    {
+        for (const int attacker : {25, 85})
+        {
+            for (const int defender : {49, 50})
+            {
+                auto buck = pilot("Buck");
+                give(buck, Skill::pilot_rocket, attacker);
+                auto enemy = made_ship("Enemy", 600, 50, 4);
+                enemy.system_status[hull] = 500;
+                auto start = start_of(made_ship("Party", 600, 150, 4), enemy, {buck}, game);
+                start.enemy_pilot_skill = defender;
+                const bool dodges = defender >= 50;
+                auto dice = dodges ? laid({3, 7, 50}) : laid({3, 7, 50, 100, 100});
+                ShipCombat combat(start, ShipDice(dice));
+                order(combat, ShipAction::close);
+                quit_round(combat);
+                order(combat, ShipAction::ram);
+                check(combat.ship(ShipSide::party).system_status[hull] == (dodges ? 600 : 550) &&
+                          combat.ship(ShipSide::enemy).system_status[hull] == (dodges ? 500 : 350),
+                      "Only the defender's skill decides whether a ram lands");
+                all_rolled(dice, "A ram uses one dodge roll and the collision's damage checks");
+            }
+        }
+        auto immobile = made_ship("Enemy", 600, 50, 0);
+        immobile.system_status[hull] = 500;
+        immobile.system_status[engines] = 0;
+        auto stationary_dice = laid({3, 7}, 100);
+        unsigned rolls = 0;
+        auto start = start_of(made_ship("Party", 600, 150, 8), immobile, {pilot("Buck")}, game);
+        ShipCombat stationary(start,
+                              [&](int sides)
+                              {
+                                  ++rolls;
+                                  return stationary_dice(sides);
+                              });
+        order(stationary, ShipAction::close);
+        quit_round(stationary);
+        const auto before_ram = rolls;
+        order(stationary, ShipAction::ram);
+        check(stationary.ship(ShipSide::enemy).system_status[hull] == 350 &&
+                  stationary.ship(ShipSide::party).system_status[hull] == 550,
+              "A stationary enemy cannot dodge");
+        check(rolls == before_ram + 2,
+              "A stationary defender takes just the two hull damage checks");
+
+        auto moving = made_ship("Party", 600, 150, 4);
+        moving.system_status[hull] = 500;
+        auto decline = laid({3, 7, 100, 100});
+        start = start_of(moving, made_ship("Enemy", 600, 50, 4), {pilot("Buck")}, game);
+        ShipCombat rammed(start, ShipDice(decline));
+        order(rammed, ShipAction::close);
+        quit_round(rammed);
+        quit_round(rammed);
+        check(rammed.awaits_dodge(), "The opposing pilot attempts a ram");
+        rammed.answer_dodge(false);
+        check(rammed.ship(ShipSide::party).system_status[hull] == 450 &&
+                  rammed.ship(ShipSide::enemy).system_status[hull] == 450,
+              "Declining a dodge collides automatically");
+        all_rolled(decline, "Declining a dodge takes no skill roll");
+    }
+}
+
 // shipcbt.pas RamAttempt (DodgesRam) and SkillCheck: the original keeps the
 // dodge chance in a byte, so a slow pilot's chance below 0 wraps round to a
 // certain dodge. Here it fails (Bugs).
@@ -859,6 +926,69 @@ void the_dying_fall_into_a_coma()
 
 // shipcbt.pas PlayerTurnBody: SENSORS at twice Sensor Operation; LOAD a
 // mount that is out of rounds.
+void scans_reveal_only_the_opposing_ship_and_replace_previous_readings()
+{
+    for (const auto game : {countdown, GoldBoxGame::matrix_cubed})
+    {
+        for (const int sensor_points : {100, 1, 0})
+        {
+            auto crewman = member("Wilma");
+            give(crewman, Skill::sensor_operation, 40);
+            auto party = made_ship("Team", 100, 150, 2);
+            party.system_status[sensors] = sensor_points;
+            party.armor_class = -1;
+            party.crew = 44;
+            party.reaction = 7;
+            party.weapons[0] = mount(0x84, 1, 3, 2);
+            auto enemy = made_ship("Opponent", 100, 250, 5);
+            enemy.armor_class = 3;
+            enemy.crew = 83;
+            enemy.reaction = 12;
+            enemy.weapons[1] = mount(4, 1, 4, 7);
+            auto dice = laid({3, 7, 81, 80, 81});
+            ShipCombat combat(start_of(party, enemy, {crewman, crewman, crewman, crewman}, game),
+                              ShipDice(dice));
+            const auto own = combat.sensor_figures(ShipSide::party);
+            check(own && own->armor_class == -1 && own->crew == 44 && own->speed == 2 &&
+                      own->reaction == 7 && own->mounts[0].ammunition == 3 &&
+                      own->mounts[0].reloads == 2 && !combat.sensor_figures(ShipSide::enemy),
+                  "Before any scan, own details and public opposing tonnage are available");
+            check(combat.ship(ShipSide::enemy).tonnage == 250, "Tonnage is public before a scan");
+            if (!offers(combat, ShipAction::sensors))
+            {
+                check(sensor_points == 0, "Only destroyed sensors may prevent the attempt");
+                continue;
+            }
+            static_cast<void>(combat.take_events());
+            for (unsigned step = 0; step < 3; ++step)
+            {
+                check(combat.acting_member() == step, "Every scan costs one member their turn");
+                order(combat, ShipAction::sensors);
+                const auto events = events_of(combat.take_events(), ShipEventKind::sensors);
+                const bool revealed = step == 1 && sensor_points > 0;
+                const auto seen = combat.sensor_figures(ShipSide::enemy);
+                check(events.size() == 1 && events[0].success == (step == 1) &&
+                          events[0].scan.has_value() == revealed && seen.has_value() == revealed,
+                      "A failed rescan conceals every previously visible enemy value");
+                if (revealed)
+                {
+                    for (const auto &scan : {*events[0].scan, *seen})
+                    {
+                        check(
+                            scan.armor_class == 3 && scan.crew == 83 && scan.speed == 5 &&
+                                scan.reaction == 12 && scan.mounts[1].ammunition == 4 &&
+                                scan.mounts[1].reloads == 7,
+                            "The enemy's signed AC, crew, speed, reaction and mount ammunition are read individually");
+                    }
+                }
+                check(combat.sensor_figures(ShipSide::party)->crew == 44,
+                      "An enemy scan never conceals or replaces the party's readout");
+            }
+            all_rolled(dice, "Sensor checks without extra report dice");
+        }
+    }
+}
+
 void sensors_and_loading()
 {
     auto operator_ = member("Wilma");
@@ -899,7 +1029,7 @@ void a_helpless_crew_waits_for_the_round()
 // unarmed with its engines gone, can neither finish the ship nor get away.
 // After a helpless round in which it did nothing that could change the
 // fight, it breaks off: outcome 1, no experience, as when it is lost
-// (docs/games/countdown.md, Bugs).
+// (docs/PROJECT-REFERENCE.md, Bugs).
 void a_fight_no_one_can_end_ends()
 {
     auto stranded = made_ship("Enemy", 100, 50, 3);
@@ -1328,7 +1458,7 @@ void the_games_ships_fight(GoldBoxGame game)
     whole_fights_with_the_games_ships(archive, game);
 }
 
-// Matrix Cubed's SHIPS.DAX is Countdown's (docs/BUCK-ROGERS.md).
+// Matrix Cubed's SHIPS.DAX is Countdown's (docs/PROJECT-REFERENCE.md).
 void the_two_games_share_their_ships()
 {
     const auto first = files_of(countdown);
@@ -1355,6 +1485,7 @@ int main()
         targeting_aims_at_a_system();
         hits_fall_by_the_table();
         ramming_trades_tonnage();
+        only_the_defender_rolls_for_a_ram();
         a_hopeless_dodge_stays_hopeless();
         the_enemy_rams_and_the_pilot_may_dodge();
         boosting_the_engines();
@@ -1367,6 +1498,7 @@ int main()
         aid_bandages_the_dying();
         the_dying_fall_into_a_coma();
         sensors_and_loading();
+        scans_reveal_only_the_opposing_ship_and_replace_previous_readings();
         a_helpless_crew_waits_for_the_round();
         a_fight_no_one_can_end_ends();
         ship_aid_is_ground_aid();

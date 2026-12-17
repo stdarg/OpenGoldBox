@@ -8,7 +8,7 @@ namespace opengold
 {
 namespace
 {
-// The name words "+1" to "+5" (docs/MAGIC_ITEMS.md). A shop's Leather Armor +1
+// The name words "+1" to "+5" (docs/FEATS-GUIDE.md). A shop's Leather Armor +1
 // is the armory's leather with only its bonus raised, so these words are left
 // out when items are compared.
 bool enchantment_word(std::uint8_t word)

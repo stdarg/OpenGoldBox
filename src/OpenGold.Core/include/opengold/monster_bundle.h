@@ -109,7 +109,7 @@ struct AttackVariants
 [[nodiscard]] unsigned planted_ground(const Image &pose);
 
 // The original combat icon CPIC<bank>.DAX `icon` a Wild Shape or summoned form
-// wears (docs/monster-art-mapping.md). The creature MON<bank>CHA record `icon`
+// wears (docs/PROJECT-REFERENCE.md). The creature MON<bank>CHA record `icon`
 // is drawn with the same icon, so the form wears that creature's new art.
 struct FormIcon
 {

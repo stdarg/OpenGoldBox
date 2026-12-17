@@ -9,7 +9,7 @@
 #include <vector>
 
 // The music files Matrix Cubed plays through John Miles' Audio Interface
-// Library (docs/games/matrix-cubed.md, "Music"): its drivers, recognized and
+// Library (docs/PROJECT-REFERENCE.md, "Music"): its drivers, recognized and
 // never run, its global timbre library, and the AdLib instrument bank and
 // timbre catalog the library was built from, which the game never opens.
 namespace opengold::ail

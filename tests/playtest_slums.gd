@@ -143,7 +143,7 @@ func prompt() -> String:
     return (combat().get_node("Prompt") as Label).text
 
 func log_text() -> String:
-    return (combat().get_node("LogStack/Log") as RichTextLabel).get_parsed_text()
+    return (combat().get_node("%Log") as RichTextLabel).get_parsed_text()
 
 # Notes a prompt or error the first time it is seen, with a screenshot.
 func note(kind: String, text: String) -> void:
@@ -174,7 +174,7 @@ func click(cell: Vector2i) -> void:
 
 # A party member acts when End turn can be pressed.
 func party_turn() -> bool:
-    var end: Button = combat().get_node("End")
+    var end: Button = combat().get_node("%End")
     return end.is_visible_in_tree() and not end.disabled
 
 # Tries each action in the A cycle that aims at a creature on every enemy.

@@ -126,7 +126,7 @@ struct MenuGame
     bool plays = true;
 };
 
-// The games the startup menu offers, in release order (docs/GAMES.md); the
+// The games the startup menu offers, in release order (docs/CAMPAIGN-GUIDE.md); the
 // picker lists them under their worlds, in this order within each.
 constexpr std::array<MenuGame, 12> playable_games{
     {{opengold::GoldBoxGame::pool_of_radiance, N_("Pool of Radiance"), World::forgotten_realms},
@@ -255,8 +255,9 @@ void StartupView::show_opening_title()
 // Lettering fades in over the shared picture, in the player's language.
 void StartupView::show_lettering(const char *name)
 {
-    const String path =
-        String("res://bin/splashes/") + name + (i18n::language() == "es" ? ".es.png" : ".png");
+    const auto locale = i18n::language();
+    const String suffix = locale == "en" ? String(".png") : "." + locale + ".png";
+    const String path = String("res://bin/splashes/") + name + suffix;
     Ref<Texture2D> lettering = ResourceLoader::get_singleton()->load(path);
     auto *text = &required_node<TextureRect>(*this, "ImageFit/Image/Text"); // scene-owned
     if (lettering.is_null())
@@ -339,12 +340,7 @@ void StartupView::show_game_picker()
         required_node<Button>(*picker, "Buttons/Back")
             .connect("pressed", presentation::guarded(this, &StartupView::show_main_menu));
         add_game_buttons(required_node<VBoxContainer>(*picker, "Buttons/Games"));
-        // As tall as its games need: all twelve fit the smallest window
-        // (1120 x 800).
-        const auto needed = required_node<Control>(*picker, "Buttons").get_combined_minimum_size();
-        const Vector2i size{picker->get_size().x, static_cast<int>(needed.y) + 56};
-        picker->set_min_size(size);
-        picker->set_size(size);
+
     }
     stage_ = Stage::menus;
     required_node<Window>(*this, "MainMenu").hide();
@@ -393,7 +389,7 @@ void StartupView::game_chosen(std::int64_t chosen)
 }
 
 // The game's folder, and Pool of Radiance's: the party's portraits and
-// combat art still come from its files (docs/GAMES.md). Unlimited Adventures'
+// combat art still come from its files (docs/CAMPAIGN-GUIDE.md). Unlimited Adventures'
 // folder is the kit's, and then its design is asked.
 void StartupView::choose_folders(opengold::GoldBoxGame game, AfterFolders after)
 {
@@ -601,11 +597,16 @@ void StartupView::choose_language()
         dialog->connect("close_requested",
                         presentation::guarded(this, &StartupView::close_language));
         auto *choices = &required_node<ItemList>(*dialog, "Choices");
-        choices->add_item("English");
-        choices->set_item_metadata(0, "en");
-        choices->add_item(String::utf8("Español"));
-        choices->set_item_metadata(1, "es");
-        choices->select(i18n::language() == "es" ? 1 : 0);
+        const auto current = i18n::language();
+        for (const auto &language : settings::languages)
+        {
+            const auto index = choices->add_item(String::utf8(language.native_name));
+            choices->set_item_metadata(index, language.code);
+            if (current == language.code)
+            {
+                choices->select(index);
+            }
+        }
         choices->connect("item_selected",
                          presentation::guarded(this, &StartupView::preview_language));
         preview_language(choices->get_selected_items()[0]);
@@ -694,6 +695,7 @@ void StartupView::preview_language(std::int64_t index)
     translations->set_locale(choices->get_item_metadata(static_cast<std::int32_t>(index)));
     dialog->set_title(i18n::text("Language"));
     required_node<Label>(*dialog, "Title").set_text(i18n::text("Choose language"));
+    required_node<Label>(*dialog, "TextSizeLabel").set_text(i18n::text("Text size"));
     required_node<Button>(*dialog, "Continue").set_text(i18n::text("Continue"));
     required_node<Button>(*dialog, "Cancel").set_text(i18n::text("Cancel"));
     required_node<Label>(*dialog, "Status")
@@ -1024,7 +1026,6 @@ void StartupView::ask_rules()
         {
             rules.add_item(i18n::text(name));
         }
-        rules.select(new_game_rules.set == GameRules::Set::original ? 0 : 1);
         rules.connect("item_selected", presentation::guarded(this, &StartupView::show_rules_notes));
         auto &aging = required_node<OptionButton>(*dialog, "Rows/Aging");
         for (const auto *name : aging_names)
@@ -1044,10 +1045,8 @@ void StartupView::ask_rules()
                                opengold::is_buck_rogers(game) ||
                                game == opengold::GoldBoxGame::dark_queen_of_krynn;
     rules.set_item_disabled(1, original_only);
-    if (original_only)
-    {
-        rules.select(0);
-    }
+    // The dialog is reused. A cancelled selection must not carry into a new game.
+    rules.select(original_only || new_game_rules.set == GameRules::Set::original ? 0 : 1);
     show_rules_notes(0);
     dialog->popup_centered();
     required_node<Button>(*dialog, "Rows/Begin").grab_focus();

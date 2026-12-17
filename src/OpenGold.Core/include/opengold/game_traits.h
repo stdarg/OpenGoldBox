@@ -19,8 +19,8 @@ enum class CampaignLoader : std::uint8_t
     dark_queen
 };
 
-// What sets the campaigns after Pool of Radiance apart (docs/games/curse.md,
-// docs/games/secret.md, docs/games/gateway.md).
+// What sets the campaigns after Pool of Radiance apart (docs/PROJECT-REFERENCE.md,
+// docs/PROJECT-REFERENCE.md, docs/PROJECT-REFERENCE.md).
 struct LaterCampaign
 {
     // A new game runs this script, on this disk.
@@ -76,15 +76,22 @@ struct TitleScript
     bool opens_with_film{};
 };
 
-// The facts about a game that Core reads to play it, one row per GoldBoxGame
-// (game_traits.cpp).
+// Denominations valued by the original postcombat experience routine.
+enum class BattleCoins
+{
+    forgotten_realms, // Copper through platinum: 200, 20, 2, 1 per XP, then 5 XP each.
+    champions,        // Five denominations: 100, 20, 10, 1 per XP, then 2 XP each.
+    highest_only      // Only platinum (steel in Krynn), 2 XP each.
+};
+
+// The facts about a game that Core reads to play it, one row per GoldBoxGame.
 struct GameTraits
 {
     CampaignLoader loader{};
     // Set for the games the later loader plays.
     std::optional<LaterCampaign> later_campaign;
     // The cell whose change from 0 to 1 wins a game with no ending of its own
-    // (docs/DEVIATIONS.md): the event that sets it wins the game as it ends.
+    // (docs/PROJECT-REFERENCE.md): the event that sets it wins the game as it ends.
     std::optional<por::EclAddress> won_cell;
     // The piece of the game's music bank its title plays.
     std::optional<unsigned> title_music_piece;
@@ -93,9 +100,7 @@ struct GameTraits
     // OpenGoldBox does not show.
     TitleScript title;
     CombatIconFormat combat_icons{};
-    // The experience each gem among the monsters' loot is worth (postcbt.pas,
-    // DetermineLootExp).
-    unsigned gem_experience{};
+    BattleCoins battle_coins{BattleCoins::forgotten_realms};
     // The PICn.DAX and BIGPICn.DAX a campaign's pictures run to.
     unsigned picture_disks{};
 };

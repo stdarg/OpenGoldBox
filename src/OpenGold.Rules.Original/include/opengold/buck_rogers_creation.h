@@ -10,7 +10,7 @@
 #include <vector>
 
 // Creation in the two Buck Rogers games through the creation pages every
-// game shares (docs/CHARACTER-CREATION.md, "The Buck Rogers games"): the
+// game shares (docs/PROJECT-REFERENCE.md, "The Buck Rogers games"): the
 // draft names the race, gender and career, and once rolled holds the
 // character's record whole (buck_rogers_draft), which the later pages, the
 // skills, a Warrior's specializations and the body icon, change.

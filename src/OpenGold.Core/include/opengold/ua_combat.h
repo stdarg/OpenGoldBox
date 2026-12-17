@@ -9,7 +9,7 @@
 #include <functional>
 #include <vector>
 
-// What a fight of an Unlimited Adventures design looks like (docs/games/ua.md,
+// What a fight of an Unlimited Adventures design looks like (docs/PROJECT-REFERENCE.md,
 // Fights): the kit's battlefields and its monsters' combat icons, for the
 // view's CampaignEncounter.
 namespace opengold::ua

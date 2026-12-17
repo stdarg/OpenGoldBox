@@ -1,10 +1,22 @@
 #include "opengold/rolf_tour.h"
 #include "opengold/camp_service.h"
 
+#include <utility>
+
 namespace opengold::por
 {
 void RolfTourSession::decline_camp()
 {
+    // The script that offered the camp goes on where its PROGRAM 9 left it,
+    // as the original's does once its camp menu closes (eclvm.pas,
+    // EclProgram): the Challenge Ship's captain asks his question, the inn
+    // shows the town's menu again.
+    if (snapshot_.phase == TourPhase::completed && snapshot_.camp_offered && script_after_camp_)
+    {
+        begin_event(EventTrigger::look, std::nullopt, {}, *std::exchange(script_after_camp_, {}));
+        advance(0);
+        return;
+    }
     // The wilderness's menu comes back as its search entry runs again, which
     // takes no time: the player only left the camp, and did not Look.
     if ((in_curse_wilderness() || in_champions_story_rest()) &&

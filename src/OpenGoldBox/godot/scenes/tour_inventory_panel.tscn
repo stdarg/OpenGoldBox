@@ -31,6 +31,31 @@ custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
 autowrap_mode = 2
 
+[node name="OriginalActions" type="HBoxContainer" parent="Margin/Rows"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"HBoxContainerGap16"
+
+[node name="Halve" type="Button" parent="Margin/Rows/OriginalActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "Halve"
+
+[node name="Join" type="Button" parent="Margin/Rows/OriginalActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+text = "Join"
+
+[node name="Trade" type="MenuButton" parent="Margin/Rows/OriginalActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+flat = false
+text = "Trade"
+
 [node name="Buttons" type="HBoxContainer" parent="Margin/Rows"]
 layout_mode = 2
 theme_type_variation = &"HBoxContainerGap16"

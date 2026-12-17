@@ -1,6 +1,9 @@
 // Instruction checks for the probe's CPU, against results documented for
 // the 8086 and 80186.
 #include "cpu.h"
+#include "script_trace.h"
+
+#include <chrono>
 
 #include <iostream>
 #include <stdexcept>
@@ -71,6 +74,77 @@ struct Program
         }
     }
 };
+
+// A directory unique to this run, including when two builds run the checks concurrently.
+struct TraceTestDirectory
+{
+    std::filesystem::path path =
+        std::filesystem::temp_directory_path() /
+        ("opengold-probe-trace-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+
+    TraceTestDirectory()
+    {
+        if (!std::filesystem::create_directory(path))
+        {
+            throw std::runtime_error("Trace test directory already exists");
+        }
+    }
+
+    TraceTestDirectory(const TraceTestDirectory &) = delete;
+    TraceTestDirectory &operator=(const TraceTestDirectory &) = delete;
+
+    ~TraceTestDirectory()
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all(path, ignored);
+    }
+};
+
+void independent_watches()
+{
+    const TraceTestDirectory scratch;
+    unsigned before = 0, after = 0;
+    Machine machine({scratch.path, scratch.path});
+    constexpr std::uint32_t address = 0x9900;
+    const auto count_writes = [](unsigned &count)
+    {
+        return [&count](std::uint32_t, std::uint8_t, bool written)
+        {
+            if (written)
+            {
+                ++count;
+            }
+        };
+    };
+
+    const ScriptLocation location{"test", 1, 0};
+    std::optional<ScriptTrace> trace;
+    machine.watch(address, address, count_writes(before));
+    trace.emplace(machine, location, scratch.path / "first.trace");
+    machine.watch(address, address, count_writes(after));
+    machine.write(address, 1);
+    trace.emplace(machine, location, scratch.path / "second.trace");
+    machine.write(address, 2);
+    trace.reset();
+    machine.write(address, 3);
+    check(before == 3 && after == 3, "Ordinary watches survive trace replacement and untrace");
+
+    const auto check_trace = [](const std::filesystem::path &file, const std::string &expected)
+    {
+        std::ifstream trace_file(file);
+        std::string line;
+        std::getline(trace_file, line); // The script location header.
+        check(std::getline(trace_file, line) && line == expected && !std::getline(trace_file, line),
+              "Each script trace records only the write made while attached");
+    };
+    check_trace(scratch.path / "first.trace", "W 9900 01");
+    check_trace(scratch.path / "second.trace", "W 9900 02");
+
+    machine.clear_watches();
+    machine.write(address, 4);
+    check(before == 3 && after == 3, "Unwatch removes the ordinary watches");
+}
 
 void arithmetic_flags()
 {
@@ -209,6 +283,7 @@ int main()
         memory_and_strings();
         control_flow();
         interrupts();
+        independent_watches();
         std::cout << "DOS probe CPU tests passed.\n";
         return 0;
     }

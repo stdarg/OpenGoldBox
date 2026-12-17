@@ -24,6 +24,7 @@
 namespace opengold::rules
 {
 struct CharacterSheet;
+class SheetDisplayRules;
 struct AbilityCheckModifier;
 struct FeatureGrant;
 
@@ -547,6 +548,7 @@ struct CampTarget
 {
     std::reference_wrapper<const CharacterSheet> sheet;
     std::reference_wrapper<VitalState> state;
+    bool npc{};
 };
 
 struct RecoveryInfo
@@ -641,6 +643,10 @@ struct Battlefield
     // a square costs that many times a plain step. Empty means the terrain
     // sets the cost.
     std::vector<std::uint8_t> move_cost;
+    // The Buck Rogers games' terrain IDs and artwork set's first tile slot.
+    // Blasts can change a cell's native ID, movement cost, cover and picture.
+    std::vector<std::uint8_t> buck_terrain;
+    std::uint8_t buck_first_tile{};
 
     // Both are inline because the movement searches call them for every step
     // they weigh.
@@ -699,6 +705,12 @@ struct CampSpellOutcome
     std::optional<GainedItem> gained;
 };
 
+struct LinkedScroll
+{
+    std::string definition, name;
+    unsigned readied{}, quantity{};
+};
+
 struct CarriedEquipment
 {
     std::uint64_t inventory_id{};
@@ -707,6 +719,7 @@ struct CarriedEquipment
     int equipment_index{-1};
     // Its name as the inventory shows it, for a fight's commands.
     std::string name;
+    std::vector<LinkedScroll> linked_scrolls;
 };
 
 // Which side of an encounter a participant fights on, named so a comparison
@@ -719,7 +732,7 @@ enum class Side : std::uint8_t
 };
 
 // What the difficulty does to a creature under the original rules
-// (docs/ORIGINAL-RULES.md, Difficulty), which leave DIFF-2's
+// (docs/CAMPAIGN-GUIDE.md, Difficulty), which leave DIFF-2's
 // Participant::hit_points_percent and attack_bonus to the SRD: its Hit Points
 // in percent (at least 1), what it adds to its attack rolls (its THAC0 that
 // much lower), and how much better (lower) its Armor Class is.
@@ -783,6 +796,7 @@ struct Participant
     // The rules' own record of a character, which a fight works its numbers
     // out from again as it readies an item (CharacterProfile::record).
     std::string character_record;
+    bool summoning_reserve{}; // Native status 9, waiting outside normal placement.
 };
 
 // Treasures of the Savage Frontier's romance (its romance.pas): the party
@@ -840,10 +854,9 @@ struct Encounter
     // Treasures' romance, while a script has paired a member and an NPC: the
     // two love each other in the fight (Snapshot::romance).
     std::optional<Romance> romance;
-    // Pools of Darkness: how often each member may try to turn undead, one
-    // try for each LOAD MONSTER that brought undead into the fight, and what
-    // its area's script takes off the turning column (its cell Fh). The
-    // earlier games turn once a fight.
+    // Pools of Darkness and the Krynn games grant each member one attempt per
+    // undead LOAD MONSTER. Death Knights, Dark Queen and Pools also carry a
+    // penalty to the turning column from the area's script.
     int turning_tries{1};
     int turning_penalty{};
     // Campaign clock at the encounter's start. Rules decide how combat time
@@ -855,6 +868,8 @@ struct Encounter
     bool zero_gravity{};
     // Native environmental context; the selected rules decide its effects.
     bool underwater{};
+    // The native spell requires a specific floor tile on an otherwise free square.
+    std::vector<bool> summoning_ground;
 };
 
 // A weapon attack as the rules resolve it: the attack roll's bonus and the
@@ -944,6 +959,16 @@ enum class WeaponSetShown : std::uint8_t
     ranged
 };
 
+// Ordered native spell uses and the absolute count left make repeated campaign
+// synchronization safe, including after the final child becomes an ordinary scroll.
+struct BundleSpellUses
+{
+    std::uint64_t inventory_id{};
+    unsigned remaining{};
+    std::vector<unsigned> read;
+    bool reveals_all{}, reveals_cleric{};
+};
+
 struct CombatantView
 {
     EntityId id{};
@@ -981,6 +1006,9 @@ struct CombatantView
     // Charged items (MAGIC-3) by inventory ID: the charges, missiles or potions
     // left; the campaign trims its inventory to these counts.
     std::vector<std::pair<std::uint64_t, unsigned>> item_uses_left;
+    // Disintegrate removed this unit's carried equipment, including its unready gear.
+    bool equipment_destroyed{};
+    std::vector<BundleSpellUses> bundle_uses;
     // The inventory IDs of the items it has readied, when the fight changed
     // which (the original rules' readying mid-fight); the campaign equips them.
     std::optional<std::vector<std::uint64_t>> readied_items;
@@ -1261,7 +1289,7 @@ struct Command
 
 // The player's limits on what an area spell cast by a computer-run member of
 // the party may risk (the Options screen's Party area spells;
-// docs/CONFIGURATION.md, [party_spell_ai]). Chances and shares are fractions
+// docs/CAMPAIGN-GUIDE.md, [party_spell_ai]). Chances and shares are fractions
 // from 0 to 1.
 struct AreaSpellLimits
 {
@@ -1329,7 +1357,7 @@ struct AreaSpellJudgement
 };
 
 // Whether a computer-run party member casts an area spell aimed so, and how
-// well that aim ranks (docs/ORIGINAL-RULES.md, Party area spells): no member
+// well that aim ranks (docs/CAMPAIGN-GUIDE.md, Party area spells): no member
 // may go down with death_limit's chance or more; a member badly hurt allows
 // it only if every enemy likely goes down; lighter harm only if the enemies'
 // loss outweighs the party's, weighed by party_weight; with no member caught,
@@ -1356,6 +1384,17 @@ class CombatSession
     // creatures fighting beside it, as the game names them) go over to the
     // opposition for the rest of the fight.
     virtual void turn_against_party(const std::vector<EntityId> &turning) = 0;
+
+    // Pool of Radiance's STING victory, Alt+X on a member's turn when the
+    // player launched the game with --sting (cbtacts.pas, VictoryCheat):
+    // every enemy drops dead and every turn ends, so the round ends in the
+    // party's win. False, changing nothing, where the fight has no such
+    // victory: only the original rules' Pool of Radiance fights have it.
+    [[nodiscard]] virtual bool sting_victory()
+    {
+        return false;
+    }
+
     [[nodiscard]] virtual std::string save() const = 0;
 
     // What an area spell or item power (by the module's number for it, as a
@@ -1421,7 +1460,7 @@ class CombatRules
     }
 
     // Whether later fights move as the original game does (the game's
-    // Original movement option, on by default; docs/ORIGINAL-RULES.md). A
+    // Original movement option, on by default; docs/CAMPAIGN-GUIDE.md). A
     // module without the original's movement has nothing to change.
     virtual void move_as_the_original(bool on)
     {
@@ -1507,6 +1546,19 @@ class EquipmentRules
                                                            std::span<const std::string> candidates,
                                                            unsigned selected,
                                                            EquipmentOperation) const = 0;
+    // The readied items, by their indices in `readied`, that stand in the
+    // way of readying `item`, so that equipment_change refuses it beside
+    // them: the ones a swap puts away. None where the rules cannot tell
+    // which, and by default.
+    [[nodiscard]] virtual std::vector<unsigned>
+    readied_in_the_way(const CharacterSheet &sheet, std::span<const std::string> readied,
+                       std::string_view item) const
+    {
+        (void)sheet;
+        (void)readied;
+        (void)item;
+        return {};
+    }
     // Auto-equip's comparison of gear (EQUIP-1): the gear as it would be
     // equipped, rated against a target's Armor Class.
     [[nodiscard]] virtual GearRating gear_rating(const CharacterSheet &,
@@ -1527,6 +1579,10 @@ class EquipmentRules
     // and spell slots while worn. The sheet itself by default.
     [[nodiscard]] virtual CharacterSheet sheet_as_worn(const CharacterSheet &sheet,
                                                        std::span<const std::string> gear) const;
+
+    // Equipment-derived immunities applied when this character receives a spell or temple service.
+    [[nodiscard]] virtual CharacterSheet spell_target_as_worn(const CharacterSheet &sheet,
+                                                              std::span<const std::string>) const;
 
     // A note on what an item does for the member, as the inventory shows it;
     // empty when the rules have none.
@@ -1556,6 +1612,12 @@ class EquipmentRules
     // and monsters by theirs (CreatureId::key()), rather than converted to the
     // rules' own catalog.
     [[nodiscard]] virtual bool plays_original_records() const
+    {
+        return false;
+    }
+
+    // Whether a native inventory record stores spell entries in its charge bytes.
+    [[nodiscard]] virtual bool original_scroll_item(unsigned, unsigned) const
     {
         return false;
     }
@@ -1655,8 +1717,15 @@ class AdvancementRules
     [[nodiscard]] virtual SpellAccess spell_access(const CharacterSheet &) const = 0;
     [[nodiscard]] virtual SpellChoiceOptions spell_choice_options(const CharacterSheet &,
                                                                   SpellChoiceContext) const = 0;
+
     // No default for the completeness: an override cannot redefine one
     // (Effective C++ Item 37), and every caller says which it means.
+    // Check choices against current equipment before resting. Historical
+    // replay only knows the character's own sheet and uses apply_spell_choices.
+    virtual void validate_rest_preparations(const CharacterSheet &, const SpellChoices &,
+                                            SpellChoiceContext) const
+    {
+    }
     virtual void apply_spell_choices(CharacterSheet &, const SpellChoices &, SpellChoiceContext,
                                      ChoiceCompleteness) const = 0;
 
@@ -1752,6 +1821,13 @@ class AdvancementRules
         return experience;
     }
 
+    // Synchronize a newly joined or loaded member with the campaign calendar.
+    [[nodiscard]] virtual std::optional<AdvancementChoice> join_calendar(const CharacterSheet &,
+                                                                         std::uint64_t) const
+    {
+        return std::nullopt;
+    }
+
     // What the campaign's clock going from minute `from` to `to` changes on a
     // character for good (under the original rules' AD&D aging, a year of age
     // for each year of the clock; Unlimited Adventures' rot, the Charisma it
@@ -1773,11 +1849,20 @@ class AdvancementRules
     // original rules' Constitution and Hit Points lost to Raise Dead), as
     // level history entries the character takes in order; none by default.
     // `sheet` is the character's as it lay dead.
+    [[nodiscard]] std::vector<AdvancementChoice> revival_changes(const CharacterSheet &sheet,
+                                                                Revival by) const
+    {
+        VitalState state;
+        return revival_changes(sheet, by, state);
+    }
+    // The live transaction also consumes any one-time waiver before recording
+    // changes, so replaying a permanent change requires no transient effects.
     [[nodiscard]] virtual std::vector<AdvancementChoice>
-    revival_changes(const CharacterSheet &sheet, Revival by) const
+    revival_changes(const CharacterSheet &sheet, Revival by, VitalState &state) const
     {
         (void)sheet;
         (void)by;
+        (void)state;
         return {};
     }
 
@@ -2000,8 +2085,19 @@ class CampMagicRules
 {
   public:
     virtual ~CampMagicRules() = default;
+    [[nodiscard]] virtual int friends_bonus(const CharacterSheet &, const VitalState &) const
+    {
+        return 0;
+    }
     [[nodiscard]] virtual std::vector<CampAction> camp_actions(const CharacterSheet &,
                                                                const VitalState &) const = 0;
+
+    [[nodiscard]] virtual bool camp_action_needs_confirmation(const CharacterSheet &,
+                                                              const VitalState &,
+                                                              std::string_view) const
+    {
+        return false;
+    }
     // Uses one of camp_actions() on the target. A character acting on itself
     // passes the same VitalState as both user and target.
     virtual void use_camp_action(const CharacterSheet &user, VitalState &user_state,
@@ -2025,16 +2121,24 @@ class CampMagicRules
     [[nodiscard]] virtual std::vector<CampAction>
     scroll_actions(const CharacterSheet &, const VitalState &, std::string_view scroll) const = 0;
 
+    // Whether reading reveals the hidden names on a native scroll of this equipment slot.
+    [[nodiscard]] virtual bool reveals_scroll(const CharacterSheet &, const VitalState &,
+                                              unsigned /*slot*/) const
+    {
+        return false;
+    }
+
     // Reads one of scroll_actions() from an original scroll (`scroll`, a
     // record's key), for rules that play the original records, as
     // use_camp_action() and use_party_camp_action() use a camp action; the
     // campaign erases the spell from the scroll. Rules that read the
     // campaign's scroll keys read them through rest_resources().
-    virtual void use_original_scroll(const CharacterSheet &user, VitalState &user_state,
+    virtual bool use_original_scroll(const CharacterSheet &user, VitalState &user_state,
                                      const CharacterSheet &target, VitalState &target_state,
                                      std::string_view scroll, std::string_view action,
-                                     RandomState &random_state) const
+                                     RandomState &random_state, bool underwater = false) const
     {
+        (void)underwater;
         (void)user;
         (void)user_state;
         (void)target;
@@ -2045,7 +2149,7 @@ class CampMagicRules
         throw std::runtime_error("These rules read no original scrolls");
     }
 
-    virtual void use_original_party_scroll(const CharacterSheet &user, VitalState &user_state,
+    virtual bool use_original_party_scroll(const CharacterSheet &user, VitalState &user_state,
                                            std::span<CampTarget> party, std::string_view scroll,
                                            std::string_view action, RandomState &random_state) const
     {
@@ -2062,7 +2166,8 @@ class CampMagicRules
     // campaign to keep once used by `caster` (CampSpellOutcome); nothing by
     // default.
     [[nodiscard]] virtual CampSpellOutcome camp_spell_outcome(const CharacterSheet &caster,
-                                                              std::string_view action) const
+                                                              std::string_view action,
+                                                              const VitalState & = {}) const
     {
         (void)caster;
         (void)action;
@@ -2079,7 +2184,8 @@ class CampMagicRules
     // records: each by the record's spell byte it is on. Empty for rules that
     // read the campaign's scroll keys (copyable_spell_level).
     [[nodiscard]] virtual std::vector<ScrollCopy>
-    scroll_copies(const CharacterSheet &, const VitalState &, std::string_view /*scroll*/) const
+    scroll_copies(const CharacterSheet &, const VitalState &, std::string_view /*scroll*/,
+                  std::optional<unsigned> /*bundle name flags*/ = {}) const
     {
         return {};
     }
@@ -2201,6 +2307,19 @@ class CampMagicRules
         return true;
     }
 
+    // Repair treats the active party for free. Each returned Restoration is
+    // recorded by the campaign before asking the rules to finish the patient.
+    [[nodiscard]] virtual bool offers_temple_repair() const
+    {
+        return false;
+    }
+
+    [[nodiscard]] virtual std::optional<AdvancementChoice>
+    repair_temple_member(const CharacterSheet &, VitalState &) const
+    {
+        return std::nullopt;
+    }
+
     // Casts the service on the member, as a temple's cleric with Wisdom +3;
     // throws when it would not help.
     virtual void temple_service(VitalState &state, const CharacterSheet &sheet,
@@ -2281,6 +2400,13 @@ class RulesModule : public CombatRules,
     // (the original rules); the campaign tests the pointer instead of catching
     // an exception.
     [[nodiscard]] virtual const RestResourceRules *rest_resources() const
+    {
+        return nullptr;
+    }
+
+    // What a character sheet shows of the module's numbers part by part
+    // (sheet_display.h), or null for rules whose sheets show none.
+    [[nodiscard]] virtual const SheetDisplayRules *sheet_display() const
     {
         return nullptr;
     }

@@ -1,5 +1,5 @@
 extends SceneTree
-# The Buck Rogers ship combat screen (docs/games/countdown.md, "Ship combat";
+# The Buck Rogers ship combat screen (docs/PROJECT-REFERENCE.md, "Ship combat";
 # scenes/ship_combat.tscn), clicked through seeded fights of the walk's team
 # (opengold_countdown_campaign_tests writes it): the opening's lit orders
 # once a member takes the helm, the enemy's rounds hidden until Sensors reads
@@ -70,6 +70,14 @@ func enemy_weapon_cells() -> Array:
 		cells.append((cell as Label).text)
 	return cells
 
+func check_scan_display(known: bool) -> void:
+	var enemy_facts: String = (view.get_node(MAIN + "Ships/Enemy/Margin/Rows/Header/Facts") as Label).text
+	var own_facts: String = (view.get_node(MAIN + "Ships/Party/Margin/Rows/Header/Facts") as Label).text
+	var status: String = (view.get_node(MAIN + "Status") as Label).text
+	require(enemy_facts.ends_with("speed ?") != known, "Enemy header speed follows the last scan")
+	require(status.ends_with("Enemy speed ?") != known, "Enemy status speed follows the last scan")
+	require(not own_facts.contains("?") and enemy_facts.contains(" tons"), "Own speed and opposing tonnage are public")
+
 func system_row(ship: String, system: int) -> Array:
 	var grid := view.get_node(MAIN + "Ships/" + ship + "/Margin/Rows/Systems")
 	return [grid.get_child(system * 4 + 2), grid.get_child(system * 4 + 3)]
@@ -105,7 +113,7 @@ func step_toward_boarding() -> void:
 
 # Every control of the screen lies inside the window.
 func check_fit(where: String) -> void:
-	var window := Rect2(Vector2.ZERO, Vector2(root.size))
+	var window := root.get_visible_rect()
 	var minimum: Vector2 = view.get_combined_minimum_size()
 	require(minimum.x <= window.size.x + 0.5 and minimum.y <= window.size.y + 0.5,
 		"The screen fits " + str(window.size) + " " + where + ": needs " + str(minimum))
@@ -125,11 +133,11 @@ func shoot(name: String) -> void:
 	DirAccess.make_dir_recursive_absolute(screenshots)
 	image.save_png(screenshots.path_join(name + "-" + str(root.size.x) + "x" + str(root.size.y) + ".png"))
 
-func stage(seed: int, shrinks: bool, enemy_type := 1) -> void:
+func stage(seed: int, shrinks: bool, enemy_type := 1, team := "countdown-team.save") -> void:
 	change_scene_to_file("res://scenes/ship_combat.tscn")
 	await settle()
 	view = current_scene
-	require(view.stage_check(folder, fixtures.path_join("countdown-team.save"), enemy_type, 50, 18, seed, shrinks),
+	require(view.stage_check(folder, fixtures.path_join(team), enemy_type, 50, 18, seed, shrinks),
 		"A seeded fight of the walk's team opens")
 	await settle()
 
@@ -149,8 +157,43 @@ func run_checks() -> void:
 		await check_fight(size)
 	await check_withdraw()
 	await check_shrinking()
+	await check_localized_orders("es")
+	await check_localized_orders("fr")
 	print("Ship combat view checks passed")
 	quit(0)
+
+func check_localized_orders(locale: String) -> void:
+	TranslationServer.set_locale(locale)
+	var french := locale == "fr"
+	var capture_prefix := "french" if french else "spanish"
+	for size in [Vector2i(1920, 1080), Vector2i(1120, 800)]:
+		root.size = size
+		await stage(3, true)
+		require(button("Second/Command").text == ("Prendre la barre" if french else "Tomar el timón") and button("Second/Aid").text == ("Soigner" if french else "Atender heridos")
+			and button("First/Load").text == ("Recharger" if french else "Recargar"), locale + " crew orders describe what each member can do")
+		require(TranslationServer.translate("Fighter", "ship type") == ("Chasseur" if french else "Caza")
+			and TranslationServer.translate("Fighter") == ("Guerrier" if french else "Guerrero"), locale + " distinguishes a fighter ship from the character class")
+		var crew_rows: Control = view.get_node("Margin/Columns/Crew/Scroll/Rows")
+		for member in crew_rows.get_children():
+			var details := member.find_child("Details", true, false) as Label
+			var detail_width := details.get_theme_font("font").get_string_size(details.text, HORIZONTAL_ALIGNMENT_LEFT, -1, details.get_theme_font_size("font_size")).x
+			if detail_width > details.size.x + 1:
+				require(details.get_line_count() > 1 and details.get_visible_line_count() == details.get_line_count(), locale + " shows the full crew description on wrapped lines")
+		var headings := enemy_weapon_cells().slice(0, 6)
+		require(headings[2] == ("Prêtes" if french else "Listas") and headings[5] == ("Portée" if french else "Alcance"), locale + " weapon headings identify working weapons and their reach")
+		var help: Label = view.get_node(MAIN + "Help")
+		var font := help.get_theme_font("font")
+		require(font.get_string_size(help.text, HORIZONTAL_ALIGNMENT_LEFT, -1, help.get_theme_font_size("font_size")).x <= help.size.x,
+			locale + " crew shortcuts fit in the window")
+		await check_fit(locale + " crew orders")
+		await shoot(capture_prefix + "-crew")
+		await press("Second/Command")
+		require(lit("Second/Close") and button("Second/Close").text == ("Se rapprocher" if french else "Acercarse")
+			and button("First/Fire").text == ("Tirer" if french else "Disparar"), locale + " pilot orders describe maneuvers and weapons")
+		await check_fit(locale + " pilot orders")
+		await shoot(capture_prefix + "-pilot")
+		require(TranslationServer.translate("Close") == ("Fermer" if french else "Cerrar") and TranslationServer.translate("Command") == ("Injonction" if french else "Orden imperiosa")
+			and TranslationServer.translate("Fire") == ("Feu" if french else "Fuego"), "Dialog, spell and damage labels keep their own meanings")
 
 func check_fight(size: Vector2i) -> void:
 	await stage(3, true)
@@ -160,6 +203,7 @@ func check_fight(size: Vector2i) -> void:
 	require(range_shown() == 8 and (view.get_node(MAIN + "Scene/SceneText/Lines/Maneuver") as Label).text == "Closing",
 		"The fight opens at range 8, the enemy closing")
 	require(enemy_weapon_cells().has("?"), "The enemy's rounds read ? before Sensors")
+	check_scan_display(false)
 	require(lit("Second/Command") and button("First/Load").visible and not button("Second/Close").visible,
 		"With no one at the helm, the first member's crew orders offer COMMAND")
 	await check_fit(where + " at the opening")
@@ -167,6 +211,8 @@ func check_fight(size: Vector2i) -> void:
 	require(lit("Second/Sensors"), "The Rocketjock may use the sensors")
 	await press("Second/Sensors")
 	var sensed := not enemy_weapon_cells().has("?")
+	check_scan_display(sensed)
+	require(log_text().contains("tons, Armor Class"), "A scan reports enemy armor, crew, speed and reaction")
 	await press("Second/Command")
 	# The pilot at range 8: only Close, Withdraw and Quit (and View) are lit;
 	# Fire, Target, Ram and Board stay in their places, greyed out.
@@ -207,6 +253,7 @@ func check_fight(size: Vector2i) -> void:
 		if not sensed and lit("Second/Sensors"):
 			await press("Second/Sensors")
 			sensed = not enemy_weapon_cells().has("?")
+			check_scan_display(sensed)
 			if sensed:
 				require(log_text().contains("reads the enemy on the sensors"), "A Sensors success is in the log")
 			continue
@@ -249,7 +296,7 @@ func check_fight(size: Vector2i) -> void:
 func check_withdraw() -> void:
 	root.size = Vector2i(1120, 800)
 	# The Adder is slower than the Maelstrom Rider: withdrawing gains on it.
-	await stage(5, true, 2)
+	await stage(5, true, 2, "countdown-poisoned-team.save")
 	await press("Second/Command")
 	for turn in range(200):
 		if over(): break
@@ -265,6 +312,19 @@ func check_withdraw() -> void:
 	require(over() and view.check_outcome() == 1 and not view.check_boarded(),
 		"Withdrawing loses the enemy from the scanners: outcome 1")
 	require(log_text().contains("is lost from the scanners"), "The log says the enemy is lost")
+	require(question().contains("antidote") and answers().size() == 2 and
+		(answers()[0] as Button).text == "Yes" and (answers()[0] as Button).has_focus(),
+		"The first poisoned patient is named and Yes has keyboard focus")
+	var first_question := question()
+	# Two deferred activations before the next frame must answer only the first patient.
+	(answers()[1] as Button).pressed.emit()
+	(answers()[1] as Button).pressed.emit()
+	await settle()
+	require(question().contains("antidote") and question() != first_question,
+		"A duplicate No leaves the second patient's offer open")
+	require(await answer("Yes"), "Use the single dose on the second patient")
+	require(log_text().contains("falls into a coma.") and log_text().contains("antidote cures") and
+		await answer("Continue") and view.done(), "The report records both decisions before closing")
 
 func check_shrinking() -> void:
 	root.size = Vector2i(1920, 1080)

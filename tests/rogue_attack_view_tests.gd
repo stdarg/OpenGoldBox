@@ -48,14 +48,14 @@ func run_checks() -> void:
         for size in [Vector2i(1120, 800), Vector2i(1920, 1080)]:
             root.size = size; await settle()
             await load_fixture("aim-available")
-            var choices: OptionButton = current_scene.get_node("CunningAction")
-            var use_bonus: Button = current_scene.get_node("UseCunningAction")
+            var choices: OptionButton = current_scene.get_node("CunningAction" if demo else "%CunningAction")
+            var use_bonus: Button = current_scene.get_node("UseCunningAction" if demo else "%UseCunningAction")
             require(choices.visible and choices.item_count == 4 and choices.is_item_disabled(2) and not choices.is_item_disabled(3), "Steady Aim joins existing Bonus Action choices; Hide is unavailable in sight")
             require(choices.focus_mode == Control.FOCUS_ALL and use_bonus.focus_mode == Control.FOCUS_ALL, "Bonus controls support keyboard focus")
             if demo:
                 require(choices.position.x == 214 and choices.size.x == 200 and use_bonus.position.x == 424 and use_bonus.size.x == 240, "Approved demo Bonus Action widths/placement")
-                require(choices.position.y + 44 == current_scene.get_node("Stabilize").position.y, "Bonus row precedes recovery row by 44 pixels")
-                require(use_bonus.get_rect().end.y <= current_scene.get_node("LogStack/Log").global_position.y and current_scene.get_node("LogStack/Log").get_global_rect().end.y <= current_scene.get_node("Footer").position.y, "Bonus row, log and footer do not overlap")
+                require(choices.position.y + 44 == current_scene.get_node("Stabilize" if demo else "%Stabilize").position.y, "Bonus row precedes recovery row by 44 pixels")
+                require(use_bonus.get_rect().end.y <= current_scene.get_node("LogStack/Log" if demo else "%Log").global_position.y and current_scene.get_node("LogStack/Log" if demo else "%Log").get_global_rect().end.y <= current_scene.get_node("Footer" if demo else "%Footer").position.y, "Bonus row, log and footer do not overlap")
             for index in range(2):
                 await load_fixture("aim-available")
                 choices.select(index); choices.item_selected.emit(index); await settle()

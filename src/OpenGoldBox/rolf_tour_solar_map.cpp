@@ -1,5 +1,5 @@
 // The Buck Rogers games' solar map on the exploration screen
-// (docs/games/countdown.md, "The solar map"): the map takes the 3D view's
+// (docs/PROJECT-REFERENCE.md, "The solar map"): the map takes the 3D view's
 // place; the side column shows the body's picture, the rocket's cell and
 // heading, the ship's fuel, the game clock and the map's menu with an
 // eight-way pad. The session flies the rocket and the scripts answer at a
@@ -59,16 +59,26 @@ constexpr std::array<const char *, 8> heading_names{
     return *body < planets.size() ? planets[*body] : asteroids;
 }
 
-// The pad's buttons and the step each flies, north and on clockwise.
-constexpr std::array<std::pair<const char *, ExplorationCommand>, 8> pad{{
-    {"%PadNorth", ExplorationCommand::north},
-    {"%PadNortheast", ExplorationCommand::northeast},
-    {"%PadEast", ExplorationCommand::east},
-    {"%PadSoutheast", ExplorationCommand::southeast},
-    {"%PadSouth", ExplorationCommand::south},
-    {"%PadSouthwest", ExplorationCommand::southwest},
-    {"%PadWest", ExplorationCommand::west},
-    {"%PadNorthwest", ExplorationCommand::northwest},
+// Each button has a short wilderness label. The solar map uses the same
+// directions in its tighter pad beside the ship commands.
+struct PadDirection
+{
+    const char *button;
+    ExplorationCommand command;
+    const char *arrow;
+    const char *wilderness;
+    const char *name;
+};
+
+constexpr std::array<PadDirection, 8> pad{{
+    {"%PadNorth", ExplorationCommand::north, "↑", N_("↑ N\nNum 8"), N_("North")},
+    {"%PadNortheast", ExplorationCommand::northeast, "↗", N_("↗ NE\nNum 9"), N_("Northeast")},
+    {"%PadEast", ExplorationCommand::east, "→", N_("→ E\nNum 6"), N_("East")},
+    {"%PadSoutheast", ExplorationCommand::southeast, "↘", N_("↘ SE\nNum 3"), N_("Southeast")},
+    {"%PadSouth", ExplorationCommand::south, "↓", N_("↓ S\nNum 2"), N_("South")},
+    {"%PadSouthwest", ExplorationCommand::southwest, "↙", N_("↙ SW\nNum 1"), N_("Southwest")},
+    {"%PadWest", ExplorationCommand::west, "←", N_("← W\nNum 4"), N_("West")},
+    {"%PadNorthwest", ExplorationCommand::northwest, "↖", N_("↖ NW\nNum 7"), N_("Northwest")},
 }};
 
 // The step toward a cell from the rocket's: the eight ways by the larger
@@ -89,14 +99,14 @@ constexpr std::array<std::pair<const char *, ExplorationCommand>, 8> pad{{
     // Mostly along one axis: straight; otherwise diagonal.
     const int sx = 2 * std::abs(dx) < std::abs(dy) ? 0 : sign(dx);
     const int sy = 2 * std::abs(dy) < std::abs(dx) ? 0 : sign(dy);
-    for (const auto &[button, command] : pad)
+    for (const auto &direction : pad)
     {
-        const auto way =
-            static_cast<std::size_t>(command) - static_cast<std::size_t>(ExplorationCommand::north);
+        const auto way = static_cast<std::size_t>(direction.command) -
+                         static_cast<std::size_t>(ExplorationCommand::north);
         if (opengold::por::directions::step_x[way] == sx &&
             opengold::por::directions::step_y[way] == sy)
         {
-            return command;
+            return direction.command;
         }
     }
     return std::nullopt;
@@ -115,11 +125,11 @@ bool RolfTourView::on_solar_map() const
 
 void RolfTourView::connect_solar_map()
 {
-    for (const auto &[button, command] : pad)
+    for (const auto &direction : pad)
     {
-        required_node<Button>(*this, button)
-            .connect("pressed", presentation::guarded(this, &RolfTourView::fly_pad)
-                                    .bind(static_cast<std::int64_t>(command)));
+        required_node<Button>(*this, direction.button)
+            .connect("pressed", presentation::guarded(this, &RolfTourView::step_pad)
+                                    .bind(static_cast<std::int64_t>(direction.command)));
     }
     required_node<Button>(*this, "%RocketMove")
         .connect("pressed", presentation::guarded(this, &RolfTourView::toggle_rocket_move));
@@ -144,9 +154,17 @@ void RolfTourView::fly_rocket(ExplorationCommand command)
     movement(command);
 }
 
-void RolfTourView::fly_pad(std::int64_t command)
+void RolfTourView::step_pad(std::int64_t command)
 {
-    fly_rocket(static_cast<ExplorationCommand>(command));
+    const auto direction = static_cast<ExplorationCommand>(command);
+    if (on_solar_map())
+    {
+        fly_rocket(direction);
+    }
+    else if (on_overland())
+    {
+        movement(direction);
+    }
 }
 
 void RolfTourView::toggle_rocket_move()
@@ -284,15 +302,25 @@ void RolfTourView::solar_map_pointer(const Ref<InputEvent> &event)
     }
 }
 
-void RolfTourView::show_solar_map(const TourSnapshot &s)
+void RolfTourView::show_solar_map(const TourSnapshot &s, bool reading)
 {
     const bool solar = on_solar_map();
-    for (const char *name : {"%SolarFuel", "%SolarTime", "%SolarFlight"})
+    const bool wilderness = !solar && s.overland;
+    const bool completed = s.phase == TourPhase::completed;
+    for (const char *name : {"%SolarFuel", "%SolarTime", "%RocketMenu"})
     {
         required_node<Control>(*this, name).set_visible(solar);
     }
-    for (const char *name :
-         {"%Party", "Layout/Page/Body/Side/Commands", "Layout/Page/Body/Side/Turns"})
+    required_node<Control>(*this, "%SolarFlight").set_visible(!reading && (solar || wilderness));
+    required_node<Control>(*this, "%DirectionPad")
+        .set_h_size_flags(solar ? Control::SIZE_FILL : Control::SIZE_EXPAND_FILL);
+    auto &pad_center = required_node<Button>(*this, "%PadCenter");
+    pad_center.set_flat(!solar);
+    pad_center.set_text(solar ? String::utf8("○") : String());
+    required_node<Control>(*this, "Layout/Page/Body/Side/Turns")
+        .set_visible(!reading && !solar && !wilderness);
+    required_node<Node>(*this, "Layout").call("set_interrupted", reading);
+    for (const char *name : {"%Party", "%ToolsScroll"})
     {
         required_node<Control>(*this, name).set_visible(!solar);
     }
@@ -309,9 +337,20 @@ void RolfTourView::show_solar_map(const TourSnapshot &s)
         solar_course_.clear();
         rocket_move_mode_ = rocket_shown_ = false;
         hovered_body_.reset();
+        for (const auto &direction : pad)
+        {
+            auto &button = required_node<Button>(*this, direction.button);
+            button.set_text(i18n::text(direction.wilderness));
+            button.set_tooltip_text(i18n::text(direction.name));
+            button.set_disabled(!completed);
+        }
         required_node<Label>(*this, "%Footer")
-            .set_text(
-                i18n::text("Arrow keys: move / turn   •   L: look   •   S: search   •   M: cast"));
+            .set_text(i18n::text(
+                wilderness
+                    ? N_("Arrows: cardinal directions   •   Numpad: all eight directions   •   C: camp")
+                : dax() && !dax()->can_look()
+                    ? N_("Arrows or numpad: move / turn   •   C: camp")
+                    : N_("Arrows or numpad: move / turn   •   L: look   •   S: search   •   M: cast")));
         return;
     }
     const auto &session = dax_session();
@@ -347,16 +386,18 @@ void RolfTourView::show_solar_map(const TourSnapshot &s)
                                 {"year", clock.year},
                                 {"hour", String::num_int64(clock.hour).pad_zeros(2)},
                                 {"minute", String::num_int64(clock.minute).pad_zeros(2)}}));
-    const bool completed = s.phase == TourPhase::completed;
     const bool at_once = flies_at_once();
     if (at_once)
     {
         rocket_move_mode_ = false;
     }
     const bool flying = completed && (at_once || rocket_move_mode_);
-    for (const auto &[button, command] : pad)
+    for (const auto &direction : pad)
     {
-        required_node<Button>(*this, button).set_disabled(!flying);
+        auto &button = required_node<Button>(*this, direction.button);
+        button.set_text(String::utf8(direction.arrow));
+        button.set_tooltip_text(i18n::text(direction.name));
+        button.set_disabled(!flying);
     }
     auto &move = required_node<Button>(*this, "%RocketMove");
     move.set_visible(!at_once);

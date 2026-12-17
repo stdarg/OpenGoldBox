@@ -1,4 +1,4 @@
-// Pools of Darkness's campaign (docs/games/darkness.md): its script commands,
+// Pools of Darkness's campaign (docs/PROJECT-REFERENCE.md): its script commands,
 // and its opening played on the real files when Pools of Darkness' folder is
 // found (installed_games.h).
 #include "opengold/campaign_party.h"
@@ -21,6 +21,8 @@
 #include "test_support.h"
 #include "tour_access.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -705,6 +707,12 @@ bool play_won_script(
                 break;
             }
             const auto &encounter = *session.pending_encounter();
+            static constexpr std::array<unsigned, 5> wanderers{59, 6, 2, 8, 59};
+            const auto tileset = session.script_variable(opengold::por::EclAddress{0x39});
+            check(tileset < wanderers.size() && encounter.summoning_reserves.size() == 10 &&
+                      encounter.summoning_reserves.front().definition.ends_with(
+                          ":" + std::to_string(wanderers[tileset])),
+                  "Pools stages ten original monsters from its current tile-set reserve table");
             const auto dead = dead_after(encounter);
             // The fight is set up as the game sets it up, then left: the
             // party is out of it again once `won` is gone.
@@ -718,7 +726,7 @@ bool play_won_script(
             result.outcome = opengold::rules::Outcome::victory;
             for (auto &unit : result.combatants)
             {
-                if (unit.side == opengold::rules::Side::opposition ||
+                if ((unit.side == opengold::rules::Side::opposition && unit.status != "waiting") ||
                     std::ranges::find(dead, unit.id) != dead.end())
                 {
                     unit.dead = true;
@@ -782,8 +790,11 @@ void the_finale_stands_the_fallen_up()
     const auto members = party->state().slots;
     const auto first = members[0];
     const auto last = members[5];
-    // The crystal's bearer, whose name the inner palace keeps (cell 32Bh),
-    // and Gothmenes' summons (cell 254h at FFh), which script 75 begins at.
+    // The crystal's bearer, whose name the inner palace keeps (cells 303h
+    // and 32Bh, ECL1:65 0x96B3), and Gothmenes' summons (cell 254h at FFh),
+    // which script 75 begins at. The finale looks for the bearer member by
+    // member until it finds the name (0x9817), so the name must be a member's.
+    opengold::test::TourAccess::set_string(session, EclAddress{0x303}, "MEMBER 1");
     opengold::test::TourAccess::set_string(session, EclAddress{0x32B}, "MEMBER 1");
     opengold::test::TourAccess::set_variable(session, EclAddress{0x254}, 0xFF);
     opengold::test::TourAccess::set_variable(session, EclAddress{0x1CF}, 0xFF);
@@ -893,7 +904,7 @@ unsigned award_in_valas_cave(const std::filesystem::path &folder, opengold::por:
             result.outcome = opengold::rules::Outcome::victory;
             for (auto &unit : result.combatants)
             {
-                if (unit.side == opengold::rules::Side::opposition)
+                if (unit.side == opengold::rules::Side::opposition && unit.status != "waiting")
                 {
                     unit.dead = true;
                     unit.conscious = false;
@@ -939,6 +950,264 @@ void script_awards_count_in_hundreds()
           "Vala's award of 500, a word, gives each member 50,000");
 }
 
+// Plays on through the script's words, each with its only answer, until the
+// party may act again or a question waits for its answer.
+void play_to_the_next_question(opengold::por::RolfTourSession &session)
+{
+    for (int step = 0; step < 100; ++step)
+    {
+        const auto &snapshot = session.snapshot();
+        if (snapshot.phase == TourPhase::running)
+        {
+            session.advance(1.0);
+            continue;
+        }
+        if (snapshot.phase != TourPhase::awaiting_continue || snapshot.choices.size() > 1)
+        {
+            return;
+        }
+        check(session.choose(snapshot.continue_ticket, 0), "The words go on");
+    }
+    check(false, "The script comes to a question or an end");
+}
+
+void answer(opengold::por::RolfTourSession &session, const std::string &label)
+{
+    const auto &snapshot = session.snapshot();
+    const auto found = std::ranges::find(snapshot.choices, label);
+    check(snapshot.phase == TourPhase::awaiting_continue && found != snapshot.choices.end(),
+          "The script offers " + label + ": " + snapshot.dialogue);
+    check(session.choose(snapshot.continue_ticket,
+                         static_cast<std::size_t>(found - snapshot.choices.begin())),
+          "The party answers " + label);
+}
+
+// In a camp a script's PROGRAM 9 offered, the party rests `chosen` while the
+// cleric (its first member) memorizes Cure Light Wounds and the magic-user
+// keeps its spells, then the cleric casts the cure on the hurt magic-user.
+// Checks that only the chosen time passed and that the camp stays open.
+void rest_and_cure_in_camp(opengold::por::RolfTourSession &session, opengold::CampaignParty &party,
+                           std::chrono::minutes chosen)
+{
+    const auto cleric = party.state().slots[0];
+    const auto magic_user = party.state().slots[1];
+    const auto before = party.state().time_minutes;
+    check(session.camp(chosen), "The camp rests as long as the party chooses");
+    check(party.state().spell_rest.has_value(), "The rest asks for the casters' spells");
+    std::vector<std::string> cures;
+    for (const auto &choice : party.spell_choice_options(cleric).preparation)
+    {
+        if (choice.id.find("cure_light_wounds") != std::string::npos)
+        {
+            cures.push_back(choice.id);
+        }
+    }
+    check(!cures.empty(), "The cleric can memorize Cure Light Wounds");
+    party.choose_spells(cleric, {{}, cures});
+    party.keep_rest_spells(magic_user);
+    session.advance(0);
+    play_to_the_next_question(session);
+    check(session.snapshot().camp_offered &&
+              party.state().time_minutes - before == static_cast<std::uint64_t>(chosen.count()),
+          "The rest takes only the time chosen, and the camp stays open");
+    auto hurt = party.state();
+    hurt.roster[1].vitals.hit_points = 1;
+    party.restore(hurt);
+    const auto actions = party.camp_actions(cleric);
+    const auto cure =
+        std::ranges::find_if(actions,
+                             [](const opengold::rules::CampAction &action)
+                             {
+                                 return action.id.find("cure_light_wounds") != std::string::npos;
+                             });
+    check(cure != actions.end(), "The rest memorized the cleric's cure");
+    session.cast_outside_combat(cleric, magic_user, cure->id);
+    check(party.member(magic_user).vitals.hit_points > 1, "The cleric's cure works in camp");
+}
+
+// The session as a save made now loads it, into a town freshly loaded from
+// the game's files, with `party` restored from it.
+opengold::por::RolfTourSession
+saved_and_loaded(const std::filesystem::path &folder, opengold::por::RolfTourSession &session,
+                 const std::shared_ptr<opengold::CampaignParty> &party)
+{
+    const auto creation =
+        opengold::original::character_rules(opengold::original::default_aging, darkness_game);
+    const auto template_town = opengold::load_campaign(folder, darkness_game);
+    const auto bytes = opengold::encode_campaign(*party, &session, "camp-fixture", darkness_game);
+    auto restored = opengold::decode_campaign(bytes, *creation, party->rule_module(),
+                                              "camp-fixture", &template_town);
+    party->restore(restored.party);
+    auto loaded = std::move(*restored.town);
+    loaded.attach_restored_party(party);
+    return loaded;
+}
+
+// At peaceful Phlan's docks the Challenge Ship's captain warns that the
+// voyage is one-way and offers the party a chance to prepare: PROGRAM 9
+// (ECL1:24 0x869E) opens the camp, and the script goes on with his question
+// (0x86A1) once the party leaves it (eclvm.pas, EclProgram and EnterCamp).
+// Only the rest the party chooses takes time, and a save made in the camp
+// loads back to it. NO leaves the party in Phlan; YES sails for the island,
+// script 39.
+void the_captain_offers_a_camp_before_the_voyage()
+{
+    const auto folder = darkness_folder();
+    if (folder.empty())
+    {
+        std::cout << "Pools of Darkness's files are not here; the captain offers no camp.\n";
+        return;
+    }
+    using opengold::por::MapDirection;
+    using opengold::por::PartyPose;
+    auto [session, content, party] = darkness_party(folder, {"cleric", "magic_user"});
+    // Peaceful Phlan's entry (ECL1:24 0x8014) sends a party whose cell 2EEh
+    // is zero to the Phlan of the war, script 16.
+    opengold::test::TourAccess::set_variable(session, EclAddress{0x2EE}, 1);
+    opengold::test::TourAccess::enter_script(session, 24, 16, {13, 1, MapDirection::north});
+    play_to_the_next_question(session);
+    // Rolf waits on the dock (13,0); his Challenge Ship takes the party two
+    // squares east, to the captain.
+    check(session.explore(ExplorationCommand::forward), "The party steps onto the dock");
+    play_to_the_next_question(session);
+    answer(session, "CHALLENGE SHIP");
+    play_to_the_next_question(session);
+    check(session.snapshot().phase == TourPhase::completed && session.snapshot().camp_offered &&
+              session.snapshot().pose == PartyPose{15, 0, MapDirection::east},
+          "The captain's invitation opens the camp beside his ship");
+    const auto offered = session.detached_copy();
+    const auto at_offer = party->checkpoint();
+    const auto asks_to_sail = [&]
+    {
+        const auto &snapshot = session.snapshot();
+        return snapshot.phase == TourPhase::awaiting_continue &&
+               snapshot.dialogue.find("WILL YOU SAIL WITH ME") != std::string::npos &&
+               snapshot.choices == std::vector<std::string>{"YES", "NO"};
+    };
+
+    session.decline_camp();
+    play_to_the_next_question(session);
+    check(asks_to_sail() && party->state().time_minutes == at_offer.time_minutes,
+          "Leaving the camp at once takes no time and the captain asks");
+    answer(session, "NO");
+    play_to_the_next_question(session);
+    // Rolf walks the party back to the passenger dock.
+    check(session.can_leave() && session.snapshot().script_id == 24 &&
+              session.snapshot().area_id == 16 &&
+              session.snapshot().pose == PartyPose{13, 0, MapDirection::west},
+          "Declining keeps the party in Phlan");
+
+    session = offered.detached_copy();
+    party->restore(at_offer);
+    session.attach_restored_party(party);
+    session = saved_and_loaded(folder, session, party);
+    check(session.snapshot().camp_offered &&
+              session.snapshot().pose == PartyPose{15, 0, MapDirection::east},
+          "A save made in the captain's camp loads back to the camp");
+    rest_and_cure_in_camp(session, *party, std::chrono::hours{8});
+    session = saved_and_loaded(folder, session, party);
+    check(session.snapshot().camp_offered, "A save made after a rest there keeps the camp");
+    const auto rested = party->checkpoint();
+    session.decline_camp();
+    play_to_the_next_question(session);
+    check(asks_to_sail() && party->state().time_minutes == rested.time_minutes,
+          "Leaving the loaded camp after the rest asks the same question");
+    answer(session, "YES");
+    play_to_the_next_question(session);
+    check(session.snapshot().script_id == 39, "Accepting sails for the island's script, record 39");
+}
+
+// The Moonsea towns' free inn (ECL1:27 0x80D4) opens the camp too, and the
+// town's menu comes back from 0x80D7 once the party leaves it. A company of
+// adventurers' camp in the wilderness (ECL1:25 0x8A8B) opens it and, with
+// the map pane on (cell 24h, as the wilderness's entry sets it), ends the
+// script after it; off the map pane it goes on to its EXIT. Elminster's
+// REST in Limbo (ECL1:18 0x8565) still rests a night without a camp.
+void the_inn_and_the_adventurers_open_the_camp()
+{
+    const auto folder = darkness_folder();
+    if (folder.empty())
+    {
+        std::cout << "Pools of Darkness's files are not here; no inn opens a camp.\n";
+        return;
+    }
+    auto [session, content, party] = darkness_party(folder, {"cleric", "magic_user"});
+    constexpr EclAddress in_3d_area{0x22}, map_pane{0x24};
+    // A town is entered from the wilderness's subroutine 0x8BA2, which turns
+    // the map pane off and the 3D view on before NEW ECL 27.
+    opengold::test::TourAccess::set_variable(session, in_3d_area, 1);
+    opengold::test::TourAccess::set_variable(session, map_pane, 0);
+    const auto in_town = session.detached_copy();
+    const auto party_in_town = party->checkpoint();
+    const auto back_in_town = [&]
+    {
+        session = in_town.detached_copy();
+        party->restore(party_in_town);
+        session.attach_restored_party(party);
+    };
+    const auto town_menu_after_the_inn = [&]
+    {
+        const auto &snapshot = session.snapshot();
+        const auto machine = opengold::test::TourAccess::machine(session);
+        const auto &trace = machine.trace();
+        return snapshot.phase == TourPhase::awaiting_continue &&
+               std::ranges::find(snapshot.choices, "INN") != snapshot.choices.end() &&
+               !trace.empty() && trace.front() == 0x80D7;
+    };
+    const auto at_the_inn = [&]
+    {
+        opengold::test::TourAccess::run_from(session, 27, 0x8057);
+        play_to_the_next_question(session);
+        answer(session, "INN");
+        play_to_the_next_question(session);
+        check(session.snapshot().phase == TourPhase::completed && session.snapshot().camp_offered,
+              "The inn's free room opens the camp");
+    };
+    at_the_inn();
+    const auto before = party->state().time_minutes;
+    session.decline_camp();
+    play_to_the_next_question(session);
+    check(town_menu_after_the_inn() && party->state().time_minutes == before,
+          "Leaving the inn's camp at once takes no time and the town's menu returns");
+
+    back_in_town();
+    at_the_inn();
+    rest_and_cure_in_camp(session, *party, std::chrono::hours{10});
+    session = saved_and_loaded(folder, session, party);
+    check(session.snapshot().camp_offered, "A save made in the inn's camp loads back to it");
+    session.decline_camp();
+    play_to_the_next_question(session);
+    check(town_menu_after_the_inn(), "Leaving the inn's camp after a rest returns to the town");
+
+    for (const bool pane_on : {true, false})
+    {
+        back_in_town();
+        opengold::test::TourAccess::set_variable(session, map_pane, pane_on ? 1 : 0);
+        opengold::test::TourAccess::run_from(session, 25, 0x8A48);
+        play_to_the_next_question(session);
+        answer(session, "YES");
+        play_to_the_next_question(session);
+        check(session.snapshot().phase == TourPhase::completed && session.snapshot().camp_offered,
+              "The adventurers' hospitality opens the camp");
+        const auto runs = session.snapshot().event_runs;
+        session.decline_camp();
+        play_to_the_next_question(session);
+        const auto machine = opengold::test::TourAccess::machine(session);
+        const auto &trace = machine.trace();
+        check(session.can_leave() && (pane_on ? session.snapshot().event_runs == runs
+                                              : !trace.empty() && trace.front() == 0x8A8E),
+              pane_on ? "With the map pane on, the camp ends the adventurers' script"
+                      : "Off the map pane, leaving the camp goes on to the script's EXIT");
+    }
+
+    back_in_town();
+    const auto before_limbo = party->state().time_minutes;
+    opengold::test::TourAccess::run_from(session, 18, 0x8565);
+    play_to_the_next_question(session);
+    check(!session.snapshot().camp_offered && party->state().time_minutes > before_limbo,
+          "Elminster's REST rests a night without opening the camp");
+}
+
 int main()
 {
     try
@@ -954,6 +1223,8 @@ int main()
         magic_is_barred_in_camp_where_a_script_bars_it();
         the_finale_stands_the_fallen_up();
         script_awards_count_in_hundreds();
+        the_captain_offers_a_camp_before_the_voyage();
+        the_inn_and_the_adventurers_open_the_camp();
         std::cout << "Pools of Darkness passed.\n";
     }
     catch (const std::exception &error)

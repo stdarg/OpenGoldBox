@@ -148,6 +148,7 @@ struct TourSnapshot
     // services), for the view to translate; empty while the script speaks.
     std::vector<opengold::rules::Message> host_dialogue, host_choices;
     bool number_input{};
+    bool taking_credits{}; // Buck Rogers TAKE accepts a full credit balance or Escape.
     std::uint64_t picture_revision{};
     MapKnowledge visited;
     MapKnowledge seen; // Persistent map knowledge: visited or visible in a shown 3D view.

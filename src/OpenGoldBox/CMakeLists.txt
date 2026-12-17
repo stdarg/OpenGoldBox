@@ -26,12 +26,12 @@ if(WIN32)
     set(OPENGOLDBOX_DEBUG_TEMPLATE "${PROJECT_SOURCE_DIR}/build/export-templates/windows_debug_x86_64.exe"
         CACHE FILEPATH "Godot Windows x64 debug export template matching the installed editor")
     if(NOT EXISTS "${OPENGOLDBOX_DEBUG_TEMPLATE}")
-        message(STATUS "Executable export needs OPENGOLDBOX_DEBUG_TEMPLATE. The game DLL can be built without templates; see src/OpenGoldBox/README.md.")
+        message(STATUS "Executable export needs OPENGOLDBOX_DEBUG_TEMPLATE. The game DLL can be built without templates; see docs/PROJECT-REFERENCE.md.")
     endif()
     # Godot builds opengoldbox.console.exe, the CMD launcher, from this sibling template.
     string(REGEX REPLACE "\\.exe$" "_console.exe" console_template "${OPENGOLDBOX_DEBUG_TEMPLATE}")
     if(NOT EXISTS "${console_template}")
-        message(STATUS "The CMD launcher opengoldbox.console.exe needs ${console_template}; see src/OpenGoldBox/README.md.")
+        message(STATUS "The CMD launcher opengoldbox.console.exe needs ${console_template}; see docs/PROJECT-REFERENCE.md.")
     endif()
     file(TO_CMAKE_PATH "${OPENGOLDBOX_DEBUG_TEMPLATE}" OPENGOLDBOX_DEBUG_TEMPLATE)
     set(game_output "${PROJECT_SOURCE_DIR}/win-package")
@@ -70,9 +70,9 @@ endif()
 configure_file("${export_config}" "${game_project}/export_presets.cfg" @ONLY)
 
 add_library(opengoldbox_game SHARED rolf_tour_view.cpp rolf_tour_solar_map.cpp rolf_tour_ending.cpp rolf_tour_rest.cpp
-    rolf_tour_rest_checks.cpp rolf_tour_checks.cpp combat_view.cpp combat_nick.cpp character_creation_view.cpp
+    rolf_tour_rest_checks.cpp rolf_tour_checks.cpp combat_view.cpp combat_nick.cpp character_creation_view.cpp creation_race_page.cpp creation_attributes.cpp creation_class_page.cpp
     portrait_picker.cpp portrait_catalog.cpp party_preview.cpp equipment_choice_dialog.cpp level_up_view.cpp level_up_dialog.cpp level_up_lab_view.cpp campaign_save_view.cpp save_slots.cpp
-    character_pool_dialog.cpp earlier_game_dialog.cpp modify_character_dialog.cpp town_sheet_dialog.cpp portrait_dialog.cpp original_portrait_parts.cpp character_sheet_view.cpp character_sheet_text.cpp class_text.cpp godot_sound_output.cpp register_types.cpp old_user_folder.cpp game_classes.cpp campaign_combat.cpp ship_combat_view.cpp startup_view.cpp game_folder_questions.cpp game_lifecycle.cpp crash_reports.cpp game_log.cpp game_menu_view.cpp game_menu_host.cpp screenshot_service.cpp localization.cpp application_settings.cpp game_rules.cpp buck_rogers_icons.cpp buck_rogers_creation_pages.cpp
+    character_pool_dialog.cpp earlier_game_dialog.cpp modify_character_dialog.cpp town_sheet_dialog.cpp portrait_dialog.cpp original_portrait_parts.cpp character_sheet_view.cpp character_sheet_text.cpp character_sheet_model.cpp character_sheet_data.cpp creation_sheet_model.cpp creation_sheet.cpp creation_alignment_model.cpp creation_alignment_page.cpp class_text.cpp godot_sound_output.cpp register_types.cpp old_user_folder.cpp game_classes.cpp campaign_combat.cpp ship_combat_view.cpp startup_view.cpp game_folder_questions.cpp game_lifecycle.cpp crash_reports.cpp game_log.cpp game_menu_view.cpp game_menu_host.cpp screenshot_service.cpp localization.cpp application_settings.cpp game_rules.cpp buck_rogers_icons.cpp buck_rogers_creation_pages.cpp
     training_control.cpp spell_choice_controls.cpp training_replacement_controls.cpp cantrip_control.cpp
     combat_weapon_controls.cpp initiative_controls.cpp optional_effect_controls.cpp nick_controls.cpp
     ally_attack_controls.cpp continue_battle_controls.cpp)
@@ -124,7 +124,8 @@ foreach(built IN LISTS built_portraits)
 endforeach()
 set(splash_outputs)
 foreach(name OpenGoldBoxSplashBackground OpenGoldBoxEngineLettering OpenGoldBoxGameLettering
-    OpenGoldBoxEngineLettering.es OpenGoldBoxGameLettering.es OpenGoldBoxIcon)
+    OpenGoldBoxEngineLettering.es OpenGoldBoxGameLettering.es
+    OpenGoldBoxEngineLettering.fr OpenGoldBoxGameLettering.fr OpenGoldBoxIcon)
     set(source "${PROJECT_SOURCE_DIR}/art/${name}.png")
     set(output "${game_project}/bin/splashes/${name}.png")
     add_custom_command(OUTPUT "${output}"
@@ -194,6 +195,28 @@ if(OPENGOLD_BUILD_TESTS)
     target_compile_definitions(opengold_game_rules_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     add_test(NAME opengold_game_rules_tests COMMAND opengold_game_rules_tests)
     set_tests_properties(opengold_game_rules_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
+    add_executable(opengold_creation_sheet_tests "${PROJECT_SOURCE_DIR}/tests/creation_sheet_tests.cpp"
+        game_rules.cpp creation_sheet_model.cpp)
+    target_include_directories(opengold_creation_sheet_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(opengold_creation_sheet_tests PRIVATE opengold_core opengold_rules_srd5
+        opengold_rules_original)
+    target_compile_definitions(opengold_creation_sheet_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    add_test(NAME opengold_creation_sheet_tests COMMAND opengold_creation_sheet_tests)
+    set_tests_properties(opengold_creation_sheet_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
+    add_executable(opengold_character_sheet_tests "${PROJECT_SOURCE_DIR}/tests/character_sheet_tests.cpp"
+        game_rules.cpp character_sheet_model.cpp creation_sheet_model.cpp)
+    target_include_directories(opengold_character_sheet_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(opengold_character_sheet_tests PRIVATE opengold_core opengold_rules_srd5
+        opengold_rules_original)
+    target_compile_definitions(opengold_character_sheet_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    add_test(NAME opengold_character_sheet_tests COMMAND opengold_character_sheet_tests)
+    set_tests_properties(opengold_character_sheet_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
+    add_executable(opengold_creation_alignment_tests "${PROJECT_SOURCE_DIR}/tests/creation_alignment_tests.cpp"
+        creation_alignment_model.cpp)
+    target_include_directories(opengold_creation_alignment_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(opengold_creation_alignment_tests PRIVATE opengold_core opengold_rules_srd5
+        opengold_rules_original)
+    add_test(NAME opengold_creation_alignment_tests COMMAND opengold_creation_alignment_tests)
     add_executable(opengold_cached_combat_tests "${PROJECT_SOURCE_DIR}/tests/cached_combat_tests.cpp")
     target_link_libraries(opengold_cached_combat_tests PRIVATE opengold_rules_srd5 opengold_core)
     target_compile_definitions(opengold_cached_combat_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -461,6 +484,17 @@ if(OPENGOLD_BUILD_TESTS)
         -P "${PROJECT_SOURCE_DIR}/tests/training_hall_view.cmake")
     set_tests_properties(opengold_godot_training_hall PROPERTIES FIXTURES_REQUIRED "godot_project;expedition_fixtures"
         TIMEOUT 240 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
+    # Pool of Radiance's STING keys, launched with --sting and without (#891).
+    add_test(NAME opengold_godot_sting COMMAND "${CMAKE_COMMAND}"
+        "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
+        "-DFIXTURES=${CMAKE_BINARY_DIR}/expedition-fixtures"
+        "-DCOMBAT_FIXTURE=${PROJECT_BINARY_DIR}/original-combat-fixtures/move.save"
+        "-DWORK=${CMAKE_BINARY_DIR}/sting"
+        "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
+        -P "${PROJECT_SOURCE_DIR}/tests/sting_view.cmake")
+    set_tests_properties(opengold_godot_sting PROPERTIES
+        FIXTURES_REQUIRED "godot_project;expedition_fixtures;original_combat_fixtures"
+        TIMEOUT 420 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
     add_test(NAME opengold_godot_slums_encounter COMMAND "${CMAKE_COMMAND}"
         "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
         "-DFIXTURES=${CMAKE_BINARY_DIR}/expedition-fixtures"
@@ -471,6 +505,27 @@ if(OPENGOLD_BUILD_TESTS)
         TIMEOUT 450 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: "
         # It adds stand-in troll art to the project's data for a moment, so it runs alone.
         RUN_SERIAL TRUE)
+    # A member's character sheet under the original rules (issue 862).
+    add_test(NAME opengold_godot_town_sheet COMMAND "${CMAKE_COMMAND}"
+        "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
+        "-DFIXTURE_WRITER=$<TARGET_FILE:opengold_character_sheet_tests>"
+        "-DWORK=${CMAKE_BINARY_DIR}/town-sheet-view"
+        "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
+        -P "${PROJECT_SOURCE_DIR}/tests/town_sheet_view.cmake")
+    set_tests_properties(opengold_godot_town_sheet PROPERTIES FIXTURES_REQUIRED godot_project
+        TIMEOUT 240 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
+    # The same sheet on the party screen and in the character pool (issue 862).
+    foreach(host party pool)
+        add_test(NAME opengold_godot_${host}_sheet COMMAND "${CMAKE_COMMAND}"
+            "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
+            "-DFIXTURE_WRITER=$<TARGET_FILE:opengold_character_sheet_tests>"
+            "-DWORK=${CMAKE_BINARY_DIR}/${host}-sheet-view"
+            "-DSCRIPT=${host}_sheet_view_tests" "-DEXPECTED=Sheet view passed: ${host}"
+            "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
+            -P "${PROJECT_SOURCE_DIR}/tests/town_sheet_view.cmake")
+        set_tests_properties(opengold_godot_${host}_sheet PROPERTIES FIXTURES_REQUIRED godot_project
+            TIMEOUT 240 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
+    endforeach()
     add_test(NAME opengold_godot_weapon_sets COMMAND "${CMAKE_COMMAND}"
         "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
         "-DFIXTURES=${CMAKE_BINARY_DIR}/expedition-fixtures"
@@ -535,6 +590,9 @@ if(OPENGOLD_BUILD_TESTS)
         -DCHECK_FLAG=--expedition-check -DARGS=--original-rules)
     opengold_creation_check(reincarnate "Godot reincarnation passed" -DCHECK_FLAG=--reincarnate-check)
     opengold_creation_check(training "Training UI checks passed" -DSCRIPT=training_view_tests)
+    # The SRD dice and Adjust scores pages: frame, keyboard assignment, Tab order.
+    opengold_creation_check(srd_scores "SRD creation view passed" -DSCRIPT=srd_creation_view_tests
+        -DARGS=--fixed-seed)
     # A character made under the original rules, page by page.
     opengold_creation_check(original "Original creation view passed"
         -DSCRIPT=original_creation_view_tests -DARGS=--original-rules)
@@ -705,6 +763,10 @@ if(OPENGOLD_BUILD_TESTS)
         "-DARGS=--game=buck-rogers-countdown-to-doomsday\;--rules=original\;--load-save=${CMAKE_BINARY_DIR}/countdown-solar-map.ogs")
     set_tests_properties(opengold_godot_solar_map PROPERTIES
         FIXTURES_REQUIRED "godot_project;countdown_solar_map")
+    opengold_settings_check(wilderness_movement wilderness_movement_tests "Wilderness movement passed"
+        "-DARGS=--game=buck-rogers-matrix-cubed\;--rules=original\;--load-save=${CMAKE_BINARY_DIR}/matrix-wilderness.ogs")
+    set_tests_properties(opengold_godot_wilderness_movement PROPERTIES
+        FIXTURES_REQUIRED "godot_project;matrix_wilderness")
     # A Buck Rogers ground fight on the combat screen, with Countdown's item
     # names: a chaff grenade readied, launched and spent.
     opengold_settings_check(buck_combat buck_combat_view_tests "Buck Rogers combat view checks passed"
@@ -737,9 +799,8 @@ if(OPENGOLD_BUILD_TESTS)
         "-DARGS=--ua\;--ua-design=${OPENGOLD_UA_DESIGN_FIXTURE}")
     set_property(TEST opengold_godot_startup_menu_ua APPEND PROPERTY
         FIXTURES_REQUIRED ua_design_fixture)
-    # Each later game's Modify Character (original_modify_view_tests), with its
-    # name and, in Treasures, a magic-user's spell book; the kit's on its roll
-    # too. Skipped without a game's files.
+    # Each later game's creation uses the budget instead of Modify Character.
+    # Skipped without a game's files.
     foreach(folder CURSE SECRET GATEWAY DARKNESS TREASURE COK DKK)
         string(TOLOWER "${folder}" lower)
         opengold_settings_check(original_modify_${lower} original_modify_view_tests
@@ -749,13 +810,15 @@ if(OPENGOLD_BUILD_TESTS)
         "Modify view passed: COK" "-DARGS=--game=COK\;--rules=original\;--cleric-deity-check")
     opengold_settings_check(death_knights_cleric original_modify_view_tests
         "Modify view passed: DKK" "-DARGS=--game=DKK\;--rules=original\;--cleric-deity-check")
+    opengold_settings_check(dark_queen_cleric original_modify_view_tests
+        "Modify view passed: DQK" "-DARGS=--game=DQK\;--rules=original\;--cleric-deity-check")
     opengold_settings_check(original_modify_ua original_modify_view_tests
         "Modify view passed: UA"
         "-DARGS=--game=UA\;--rules=original\;--ua-design=${OPENGOLD_UA_DESIGN_FIXTURE}")
     set_property(TEST opengold_godot_original_modify_ua APPEND PROPERTY
         FIXTURES_REQUIRED ua_design_fixture)
     # Creation in the Buck Rogers games: a character made page by page in the
-    # smallest window (docs/CHARACTER-CREATION.md, "The Buck Rogers games").
+    # smallest window (docs/PROJECT-REFERENCE.md, "The Buck Rogers games").
     # Skipped without a game's files.
     foreach(folder buck-rogers-countdown-to-doomsday buck-rogers-matrix-cubed)
         string(REPLACE "buck-rogers-" "" short "${folder}")
@@ -763,6 +826,15 @@ if(OPENGOLD_BUILD_TESTS)
         opengold_settings_check(buck_rogers_creation_${short} buck_rogers_creation_view_tests
             "Buck Rogers creation passed" "-DARGS=--game=${folder}\;--rules=original")
     endforeach()
+    # The same Warrior at 1600 x 1000 and at 200% text in the smallest window,
+    # where the stacked layout once left the specialization and skill lists
+    # empty (issue #817).
+    opengold_settings_check(buck_rogers_creation_countdown_1600 buck_rogers_creation_view_tests
+        "Buck Rogers creation passed"
+        "-DARGS=--game=buck-rogers-countdown-to-doomsday\;--rules=original\;--size=1600x1000")
+    opengold_settings_check(buck_rogers_creation_countdown_large_text
+        buck_rogers_creation_view_tests "Buck Rogers creation passed"
+        "-DARGS=--game=buck-rogers-countdown-to-doomsday\;--rules=original\;--text-size=200")
     # Each game's save and load screens list its own saves, and a save of
     # another game starts that game. Skipped without Curse's files.
     opengold_settings_check(saves_by_game saves_by_game_tests "Saves by game passed")
@@ -886,7 +958,7 @@ if(OPENGOLD_BUILD_TESTS)
         FIXTURES_REQUIRED godot_project TIMEOUT 320 LABELS godot
         SKIP_REGULAR_EXPRESSION "Skipped: ")
     # The series' next game's party screen brings in the winning party the
-    # game before banked at its win, its permanent NPC too (docs/SAVES.md,
+    # game before banked at its win, its permanent NPC too (docs/CAMPAIGN-GUIDE.md,
     # The winning party): Secret's Add from Curse and Matrix Cubed's Add from
     # Countdown. Skipped without both games' files.
     function(opengold_winner_bank_check name earlier sequel button title)
@@ -902,6 +974,28 @@ if(OPENGOLD_BUILD_TESTS)
         set_tests_properties("opengold_godot_${name}" PROPERTIES
             FIXTURES_REQUIRED godot_project TIMEOUT 320 LABELS godot
             SKIP_REGULAR_EXPRESSION "Skipped: ")
+        if(NOT earlier STREQUAL "POOLRAD")
+            set(dos_cases "dos_${name}")
+            if(earlier STREQUAL "SECRET")
+                list(APPEND dos_cases "dos_${name}_empty")
+            endif()
+            foreach(dos_case IN LISTS dos_cases)
+                set(empty OFF)
+                if(dos_case MATCHES "_empty$")
+                    set(empty ON)
+                endif()
+                add_test(NAME "opengold_godot_${dos_case}" COMMAND "${CMAKE_COMMAND}"
+                    "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
+                    "-DFIXTURE_WRITER=$<TARGET_FILE:opengold_dos_transfer_tests>"
+                    "-DWORK=${CMAKE_BINARY_DIR}/settings-checks/${dos_case}"
+                    "-DEARLIER=${earlier}" "-DSEQUEL=${sequel}" "-DSTART_EMPTY=${empty}"
+                    "-DBUTTON=${button}" "-DTITLE=${title}" "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
+                    -P "${PROJECT_SOURCE_DIR}/tests/dos_transfer.cmake")
+                set_tests_properties("opengold_godot_${dos_case}" PROPERTIES
+                    FIXTURES_REQUIRED godot_project TIMEOUT 260 LABELS godot
+                    SKIP_REGULAR_EXPRESSION "Skipped: ")
+            endforeach()
+        endif()
     endfunction()
     opengold_winner_bank_check(secret_from_curse CURSE SECRET "Add from Curse"
         "Add character from Curse of the Azure Bonds" -DNPC=ON)
@@ -917,8 +1011,32 @@ if(OPENGOLD_BUILD_TESTS)
         "Add character from Death Knights of Krynn" -DNPC=ON)
     opengold_winner_bank_check(matrix_from_countdown buck-rogers-countdown-to-doomsday
         buck-rogers-matrix-cubed "Add from Countdown" "Add character from Countdown to Doomsday")
+    add_test(NAME opengold_inventory_control_fixtures COMMAND opengold_original_inventory_tests
+        --write-control-fixtures "${CMAKE_BINARY_DIR}/original-inventory-fixtures")
+    set_tests_properties(opengold_inventory_control_fixtures PROPERTIES
+        FIXTURES_SETUP original_inventory_controls)
+    foreach(folder IN ITEMS POOLRAD CURSE SECRET GATEWAY DARKNESS TREASURE COK DKK DQK)
+        opengold_settings_check(original_inventory_${folder} original_inventory_controls_tests
+            "Original inventory controls (passed|skipped)"
+            "-DARGS=--game=${folder}\;--rules=original\;--inventory-fixtures=${CMAKE_BINARY_DIR}/original-inventory-fixtures")
+        set_tests_properties(opengold_godot_original_inventory_${folder} PROPERTIES
+            FIXTURES_REQUIRED "godot_project;original_inventory_controls"
+            SKIP_REGULAR_EXPRESSION "Skipped: |Original inventory controls skipped")
+    endforeach()
+    add_test(NAME opengold_scribe_control_fixtures COMMAND opengold_original_creation_tests
+        --write-scribe-fixtures "${CMAKE_BINARY_DIR}/original-scribe-fixtures" "${OPENGOLD_UA_DESIGN_FIXTURE}")
+    set_tests_properties(opengold_scribe_control_fixtures PROPERTIES
+        FIXTURES_REQUIRED ua_design_fixture FIXTURES_SETUP original_scribe_controls)
+    foreach(folder IN ITEMS SECRET DQK UA)
+        opengold_settings_check(original_scribe_${folder} original_inventory_controls_tests
+            "Original (linked scroll scribing passed|inventory controls skipped)"
+            "-DARGS=--game=${folder}\;--rules=original\;--scribe\;--ua-design=${OPENGOLD_UA_DESIGN_FIXTURE}\;--inventory-fixtures=${CMAKE_BINARY_DIR}/original-scribe-fixtures")
+        set_tests_properties(opengold_godot_original_scribe_${folder} PROPERTIES
+            FIXTURES_REQUIRED "godot_project;original_scribe_controls"
+            SKIP_REGULAR_EXPRESSION "Skipped: |Original inventory controls skipped")
+    endforeach()
     # The actual earned Death Knights party on ordinary sheets: its Native
-    # import shows recorded orders/deities, while Death Knights is unchanged.
+    # import and Death Knights itself show the recorded orders and deities.
     opengold_settings_check(native_sheet_import native_sheet_view_tests
         "Native sheet view passed: imported"
         "-DARGS=--game=DQK\;--rules=original\;--sheet-source=${PROJECT_BINARY_DIR}/death-knights-earned-winners.ogs")

@@ -12,7 +12,7 @@
 // The opening and ending films of Pools of Darkness, INTRO and FINAL, which
 // the original plays with its separate program VACE.EXE: a control file
 // (.ACF) that sets colors and paces the film, and the frames (.BMA) it draws
-// one after the other. The layouts: docs/games/darkness.md, "The opening and ending films".
+// one after the other. The layouts: docs/PROJECT-REFERENCE.md, "The opening and ending films".
 namespace opengold
 {
 

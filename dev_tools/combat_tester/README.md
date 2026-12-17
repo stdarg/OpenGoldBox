@@ -1,5 +1,10 @@
 # Combat tester
 
+For the shared local installation layout, set `OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"`
+in the shell before launching. The tool uses the game's folder finder; an explicit
+Pool of Radiance folder can also be supplied as documented below. See
+[local game locations](../../docs/CAMPAIGN-GUIDE.md#docs-games-where-the-developers-copies-live).
+
 Run from the repository root:
 
 ```bash
@@ -15,7 +20,7 @@ The 15 presets in `config/parties.json` have six members each, one preset at eve
 After launching once, focused checks can run against the staged project:
 
 ```bash
-export OPENGOLD_GAME_DIR="$HOME/POOLRAD"
+export OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"
 export OPENGOLD_COMBAT_TEST_CONFIG="$PWD/dev_tools/combat_tester/config/parties.json"
 /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path build/combat-tester/project --script res://combat_tester/test_smoke.gd
 /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path build/combat-tester/project --script res://combat_tester/test_maps.gd

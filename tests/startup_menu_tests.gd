@@ -111,16 +111,14 @@ func check_options_layout(options: Control) -> void:
 	root.size = original_size
 	await settle()
 
-# The new game's first question (docs/ORIGINAL-RULES.md): the rules it plays
-# by, the SRD's offered first for now; Begin starts the game with them.
+# Select the rules explicitly for tests that need a particular campaign.
 func answer_rules(original := false) -> void:
 	await settle()
 	var dialog: Window = current_scene.get_node_or_null("RulesDialog") if current_scene else null
 	if dialog and dialog.visible:
-		if original:
-			var rules: OptionButton = dialog.get_node("Rows/Rules")
-			rules.select(0)
-			rules.item_selected.emit(0)
+		var rules: OptionButton = dialog.get_node("Rows/Rules")
+		rules.select(0 if original else 1)
+		rules.item_selected.emit(rules.selected)
 		dialog.get_node("Rows/Begin").pressed.emit()
 		await settle()
 		await settle()
@@ -234,6 +232,13 @@ func activate(button: Button, by_keyboard: bool) -> void:
 			event.pressed = down
 			viewport.push_input(event, true)
 	else:
+		# A player scrolls a stacked form to a button below the window's edge
+		# before clicking it; the form may belong to a dialog or to the screen.
+		var form_host: Node = button.get_parent()
+		while form_host and not form_host.has_node("LargeTextForm"):
+			form_host = form_host.get_parent()
+		if form_host:
+			form_host.get_node("LargeTextForm").reveal(button)
 		var point := Vector2(button.get_window().position) + button.get_global_rect().get_center()
 		var motion := InputEventMouseMotion.new()
 		motion.position = point
@@ -282,6 +287,9 @@ func run_checks() -> void:
 	# Pool of Radiance, the game until another is chosen, shows its own and
 	# the other games' options, not the Buck Rogers games' ship combat.
 	var gameplay: Control = options.get_node("Options/Gameplay/Scroll/Page")
+	require(gameplay.get_node("Choices/OriginalMovement").visible
+		and not gameplay.get_node("Choices/Challenge").visible and not gameplay.get_node("Abilities").visible,
+		"Pregame Options show Original movement and hide SRD balance settings")
 	require(gameplay.get_node("Choices/OriginalShops").visible and gameplay.get_node("Choices/DarknessGazes").visible
 		and gameplay.get_node("Choices/SecretMines").visible and gameplay.get_node("Choices/GatewayGhouls").visible
 		and gameplay.get_node("Choices/GatewayGolem").visible
@@ -364,7 +372,7 @@ func run_checks() -> void:
 	await press("Next")
 	await choose("Neutral Good")
 	await press("Next")
-	await press("Roll")
+	await press("Attributes/Main/Scroll/Body/Tables/ScoresColumn/Budget/Roll")
 	var rolled: String = current_scene.get_node("SwapHint").text
 	require(rolled.contains("Platinum 300"), "A Curse character starts with 300 platinum: " + rolled)
 	# The exploration screen plays the chosen game's campaign: Curse's opening.
@@ -390,21 +398,23 @@ func run_checks() -> void:
 	quit(0)
 
 # A fighter made on the party screen, under the original rules, taken exploring.
-func explore_with_a_fighter() -> Control:
+func explore_with_one_member(profession := "Fighter") -> Control:
 	var name: LineEdit = current_scene.get_node("Name")
 	name.text = "Vala"
 	name.text_changed.emit(name.text)
 	await settle()
 	await choose("Human")
 	await press("Next")
-	await choose("Fighter")
+	await choose(profession)
 	await press("Next")
 	await choose("Lawful Good")
 	await press("Next")
-	await press("Roll")
-	for page in range(3): await press("Next")
+	await press("Attributes/Main/Scroll/Body/Tables/ScoresColumn/Budget/Roll")
+	await preload("creation_points.gd").finish(self)
+	await settle()
+	for page in range(2): await press("Next")
 	await press("AddParty")
-	require(current_scene.get_node("PartyPanel/Roster").item_count == 1, "The fighter joins the party")
+	require(current_scene.get_node("PartyPanel/Roster").item_count == 1, "The chosen character joins the party")
 	await press("PartyPanel/ActionRow2/Explore")
 	return current_scene.get_node("CampaignTown")
 
@@ -451,7 +461,7 @@ func check_gateway() -> void:
 
 	await create_new_party(true)
 	require(current_scene != null and current_scene.name == "CharacterCreation", "Gateway's button must lead on to the party")
-	var town: Control = await explore_with_a_fighter()
+	var town: Control = await explore_with_one_member()
 	var celebration := false
 	var morning := false
 	for wait in range(600):
@@ -538,7 +548,7 @@ func check_darkness() -> void:
 
 	await create_new_party(true)
 	require(current_scene != null and current_scene.name == "CharacterCreation", "Pools of Darkness' button must lead on to the party")
-	var town: Control = await explore_with_a_fighter()
+	var town: Control = await explore_with_one_member()
 	var rolf := false
 	var escorted := false
 	for wait in range(600):
@@ -592,7 +602,7 @@ func check_treasure() -> void:
 
 	await create_new_party(true)
 	require(current_scene != null and current_scene.name == "CharacterCreation", "Treasures' button must lead on to the party")
-	var town: Control = await explore_with_a_fighter()
+	var town: Control = await explore_with_one_member()
 	var valley := false
 	for wait in range(600):
 		await process_frame
@@ -632,7 +642,7 @@ func check_secret(menu: Window) -> void:
 	require(not current_scene.get_node("TitleSound").playing, "Secret's title music ends with its title")
 	await create_new_party(true)
 	require(current_scene != null and current_scene.name == "CharacterCreation", "Secret's button must lead on to the party")
-	var town: Control = await explore_with_a_fighter()
+	var town: Control = await explore_with_one_member()
 	var vision := ""
 	var location := ""
 	for wait in range(600):
@@ -705,7 +715,7 @@ func check_dark_queen() -> void:
 
 # Combat speed, the original's game speed, goes from 0 to 9 and starts at its
 # 1; Always show the position starts Off, as the original hides it. Each
-# choice is saved in the settings at once (docs/CONFIGURATION.md).
+# choice is saved in the settings at once (docs/CAMPAIGN-GUIDE.md).
 func check_speed_and_position(gameplay: Control) -> void:
 	var speed: Range = gameplay.get_node("Choices/CombatSpeed")
 	require(speed.visible and speed.min_value == 0 and speed.max_value == 9 and speed.value == 1,
@@ -727,7 +737,7 @@ func check_speed_and_position(gameplay: Control) -> void:
 	shown.item_selected.emit(1)
 	await settle()
 
-# Secret's mines (docs/CONFIGURATION.md): Off by default, as the original's
+# Secret's mines (docs/CAMPAIGN-GUIDE.md): Off by default, as the original's
 # mines turn dangerous again after the mayor's thanks; On is saved under
 # Secret's folder.
 func check_secret_mines(gameplay: Control) -> void:
@@ -742,7 +752,7 @@ func check_secret_mines(gameplay: Control) -> void:
 		require(config.get_value("mines_stay_safe", "SECRET", "") == ("on" if choice == 0 else "off"),
 			"Secret's mines is saved under Secret's folder")
 
-# Gateway's ghouls and stone golem (docs/CONFIGURATION.md): Off by default,
+# Gateway's ghouls and stone golem (docs/CAMPAIGN-GUIDE.md): Off by default,
 # as its original's ghouls paralyze elves and any magic weapon harms its
 # golem; each choice is saved under Gateway's folder.
 func check_gateway_options(gameplay: Control) -> void:
@@ -769,7 +779,7 @@ func check_vaults(gameplay: Control) -> void:
 # (a folder that is not a design refused), no title, its default party offered, the
 # original rules only, then a fighter made under the kit's rules plays the
 # design's start: its welcome, the 3D view drawn, and a step.
-# The ship-combat and solar-map options and Original movement (docs/CONFIGURATION.md) show while a Buck Rogers
+# The ship-combat and solar-map options and Original movement (docs/CAMPAIGN-GUIDE.md) show while a Buck Rogers
 # game is the game, each at its default, and each choice is saved under that
 # game's folder. The games' buttons wait until they play, so the check
 # presses them as the startup menu will.
@@ -873,7 +883,7 @@ func check_buck_rogers() -> void:
 	quit(0)
 
 # The in-game Options' Party area spells under the original rules
-# (docs/CONFIGURATION.md, [party_spell_ai]): the five limits at their
+# (docs/CAMPAIGN-GUIDE.md, [party_spell_ai]): the five limits at their
 # defaults, each saved as it changes, shown again as Options reopen, and put
 # back. Options are open as it starts and as it ends.
 func check_party_spell_limits(gameplay: Control) -> void:
@@ -935,7 +945,7 @@ func check_ua() -> void:
 	require(rules.selected == 0 and rules.is_item_disabled(1), "A design plays by the original rules only")
 	await answer_rules(true)
 	require(current_scene != null and current_scene.name == "CharacterCreation", "Unlimited Adventures' button must lead on to the party")
-	var town: Control = await explore_with_a_fighter()
+	var town: Control = await explore_with_one_member("Paladin")
 	var welcome := ""
 	for wait in range(120):
 		await process_frame
@@ -973,6 +983,33 @@ func check_ua() -> void:
 	forward.pressed.emit()
 	await settle()
 	require(town.get_node("%Coordinates").text.begins_with("Party (3, 2)"), "A step takes the party east: " + town.get_node("%Coordinates").text)
+	# Opening the cure for a healthy party member must leave the weekly charge
+	# available until the player confirms. Exercise the actual Cast controls.
+	town.get_node("%Cast").pressed.emit()
+	await settle()
+	var actions: OptionButton = town.get_node("CastPanel/%Action")
+	var cure := -1
+	for index in range(actions.item_count):
+		if actions.get_item_metadata(index) == "paladin:cure_disease": cure = index
+	require(cure >= 0, "The UA paladin can Cure from adventure Cast")
+	actions.select(cure)
+	actions.item_selected.emit(cure)
+	town.get_node("CastPanel/%Use").pressed.emit()
+	await settle()
+	var question: ConfirmationDialog = town.get_node("CureAnyway")
+	require(question.visible and question.dialog_text.contains("Vala"), "Healthy Cure names the target")
+	question.get_cancel_button().pressed.emit()
+	await settle()
+	town.get_node("CastPanel/%Use").pressed.emit()
+	await settle()
+	question = town.get_node("CureAnyway")
+	require(question.visible, "Declining leaves the weekly cure available")
+	question.get_ok_button().pressed.emit()
+	await settle()
+	for index in range(actions.item_count):
+		require(actions.get_item_metadata(index) != "paladin:cure_disease", "Yes spends the weekly charge")
+	town.get_node("%Cast").pressed.emit()
+	await settle()
 	# The hall looks the same a square on; turning north faces its wall.
 	var east_view: PackedByteArray = (town.tour_visuals()["wall_image"] as Image).get_data()
 	town.get_node("%Left").pressed.emit()
@@ -983,7 +1020,7 @@ func check_ua() -> void:
 		await process_frame
 		root.get_texture().get_image().save_png(captures.path_join("ua-exploration.png"))
 	# Saved here, back on the startup menu, and continued: the design goes on
-	# where it was saved (docs/games/ua.md, Saving and loading a game).
+	# where it was saved (docs/PROJECT-REFERENCE.md, Saving and loading a game).
 	var north_view: PackedByteArray = (town.tour_visuals()["wall_image"] as Image).get_data()
 	await press("CampaignTown/%Menu")
 	# The in-game Options: a design plays the Difficulty as Design difficulty
@@ -1004,7 +1041,7 @@ func check_ua() -> void:
 	require(config.get_value("design_difficulty", "UA", "") == "design",
 		"The design's own difficulty is saved for Unlimited Adventures")
 	await check_party_spell_limits(gameplay)
-	# The Ring of Wizardry's spells (docs/CONFIGURATION.md, ring_spells), shown
+	# The Ring of Wizardry's spells (docs/CAMPAIGN-GUIDE.md, ring_spells), shown
 	# under the original rules: On by default, a choice saved under the game.
 	var ring: OptionButton = current_scene.get_node("GameMenu/Options/Gameplay/Scroll/Page/Choices/RingSpells")
 	require(ring.is_visible_in_tree() and ring.selected == 0, "The Ring of Wizardry's spells are forgotten by default")
@@ -1014,7 +1051,7 @@ func check_ua() -> void:
 	require(config.get_value("ring_spells", "UA", "") == "off", "Keeping the ring's spells is saved")
 	ring.select(0)
 	ring.item_selected.emit(0)
-	# Curse's Training after the win (docs/CONFIGURATION.md, win_training):
+	# Curse's Training after the win (docs/CAMPAIGN-GUIDE.md, win_training):
 	# shown under the original rules, On by default, a choice saved for Curse.
 	var training: OptionButton = current_scene.get_node("GameMenu/Options/Gameplay/Scroll/Page/Choices/CurseWinTraining")
 	require(training.is_visible_in_tree() and training.selected == 0, "Curse's win opens its training by default")
@@ -1024,7 +1061,7 @@ func check_ua() -> void:
 	require(config.get_value("win_training", "CURSE", "") == "off", "Skipping the win's training is saved")
 	training.select(0)
 	training.item_selected.emit(0)
-	# The step times (docs/CONFIGURATION.md, step_time): the original's minute,
+	# The step times (docs/CAMPAIGN-GUIDE.md, step_time): the original's minute,
 	# ten searching, by default, marked as the original's; a choice is saved
 	# under the game.
 	var step_time: OptionButton = current_scene.get_node("GameMenu/Options/Gameplay/Scroll/Page/Choices/StepTime")

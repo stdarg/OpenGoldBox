@@ -24,7 +24,7 @@
 #include <vector>
 
 // Playing an adventure made with Unlimited Adventures' construction kit
-// (docs/games/ua.md, Playing a design). A design is not a DAX campaign: its
+// (docs/PROJECT-REFERENCE.md, Playing a design). A design is not a DAX campaign: its
 // areas hold the kit's own event records, not scripts, so it has a session of
 // its own beside the DAX games' RolfTourSession. It speaks the same language
 // to the view (ExplorationSession): the same TourSnapshot (where the party stands, what is said,
@@ -86,7 +86,7 @@ struct DesignArea
 
     [[nodiscard]] bool overland() const noexcept
     {
-        // Areas 1 to 4 are the overland maps (docs/games/ua.md).
+        // Areas 1 to 4 are the overland maps (docs/PROJECT-REFERENCE.md).
         return number <= 4;
     }
 };
@@ -180,7 +180,7 @@ class UaSession final : public ExplorationSession
     [[nodiscard]] static UaSession resume(DesignFiles files, std::string_view state);
 
     // The first line of a saved state, naming its layout, which the save
-    // version covers (docs/SAVES.md): a new tag needs a new save version.
+    // version covers (docs/CAMPAIGN-GUIDE.md): a new tag needs a new save version.
     static constexpr std::string_view saved_state_format = "UA-STATE 4";
     // What a saved game keeps of the design's play: the area and pose, the
     // quest flags, the events done, the clock, the vault and the tithe. A game
@@ -191,6 +191,7 @@ class UaSession final : public ExplorationSession
     // The party plays the design; its members' fights run through `party`'s
     // rules. The start square's event runs once the party is there.
     void campaign_party(std::shared_ptr<CampaignParty> party) override;
+    void join_scrolls(MemberId member, std::uint64_t item);
 
     // The game's difficulty and how it plays in the design (design_strength),
     // from the next fight on. A design starts at Normal, playing both.
@@ -246,8 +247,12 @@ class UaSession final : public ExplorationSession
     // the selected member.
     [[nodiscard]] bool can_select_member() const override
     {
-        return can_leave() || treasure_open_ || camp_open_;
+        return can_leave() || treasure_open_ || camp_open_ ||
+               (snapshot_.phase == por::TourPhase::awaiting_continue &&
+                shop_menu_ticket_ != 0 && snapshot_.continue_ticket == shop_menu_ticket_);
     }
+
+    void party_selection_changed() override;
 
     // No member turns on the party in a design yet.
     [[nodiscard]] bool turns_on_party(MemberId) const override
@@ -434,6 +439,7 @@ class UaSession final : public ExplorationSession
     [[nodiscard]] std::optional<std::string> detect_magic_spell() const;
     void take_loot(const rules::Snapshot &outcome);
     void award_fight_experience(const rules::Snapshot &outcome);
+    void award_treasure_experience(unsigned monster_xp, std::span<const MemberId> standing);
     [[nodiscard]] std::optional<por::Equipment> random_scroll();
     void damage_event(const EventRecord &event);
     void damage_round(const EventRecord &event);
@@ -455,6 +461,7 @@ class UaSession final : public ExplorationSession
     [[nodiscard]] ServiceEnd service_end(const EventRecord &event);
     void training_event(const EventRecord &event, bool in_town, ServiceEnd end);
     void hall_menu(const EventRecord &event, ServiceEnd end);
+    void choose_class(const EventRecord &event, ServiceEnd end, MemberId member);
     void train_member(const EventRecord &event, ServiceEnd end, unsigned fee, MemberId id);
     void tavern_event(const EventRecord &event, bool in_town, ServiceEnd end);
     void tavern_menu(const EventRecord &event, bool in_town, ServiceEnd end);
@@ -463,6 +470,9 @@ class UaSession final : public ExplorationSession
     void shop_menu(const EventRecord &event, ServiceEnd end);
     void shop_buy(const EventRecord &event, ServiceEnd end);
     void shop_sell(const EventRecord &event, ServiceEnd end, bool identify);
+    [[nodiscard]] bool can_sell_item(MemberId seller, std::uint64_t item) const;
+    void quote_shop_service(const EventRecord &event, ServiceEnd end, bool identify,
+                            MemberId seller, std::uint64_t item);
     void temple_event(const EventRecord &event, bool in_town, ServiceEnd end);
     void temple_menu(const EventRecord &event, bool in_town, ServiceEnd end);
     void temple_heal(const EventRecord &event, bool in_town, ServiceEnd end);
@@ -497,7 +507,7 @@ class UaSession final : public ExplorationSession
     void password_event(const EventRecord &event);
     void ask_password(const EventRecord &event);
     void begin_combat(const EventRecord &event, bool pick_one);
-    [[nodiscard]] FightField fight_field(const EventRecord &event);
+    [[nodiscard]] FightField fight_field(bool outdoors);
     [[nodiscard]] unsigned fight_distance(const EventRecord &event) const;
 
     // The step forward the party takes, and its square's events.
@@ -629,7 +639,8 @@ class UaSession final : public ExplorationSession
     // open, when the player may choose who takes.
     std::array<unsigned, 3> pile_money_{};
     std::vector<por::Equipment> pile_items_;
-    bool pile_magic_shown_{}, treasure_open_{};
+    bool treasure_open_{};
+    std::uint64_t treasure_menu_ticket_{};
     // The camp menu is open; the rest it offers, and the unit Add and
     // Subtract change.
     enum class RestUnit : std::uint8_t
@@ -648,8 +659,12 @@ class UaSession final : public ExplorationSession
     unsigned drunkenness_{}, tavern_tale_next_{};
     // The open shop's ITEM.DAT numbers.
     std::vector<unsigned> shop_stock_;
+    std::uint64_t shop_menu_ticket_{};
     // Platinum given to temples toward a tithe's goal, kept for the game.
     std::uint32_t donated_{};
+    // A successful tithe's child is dispatched when the current visit ends.
+    unsigned temple_child_on_leave_{};
+
     // The vault's platinum, gems and jewelry, and the items left in it (50
     // at most), kept for the game.
     std::array<std::uint32_t, 3> vault_{};

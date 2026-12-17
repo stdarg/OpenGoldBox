@@ -1,6 +1,6 @@
 extends SceneTree
 # The allies Leadership leads, in a real campaign fight on the combat screen
-# (docs/BUCK-ROGERS.md): Matrix Cubed's earned route saves its team one step
+# (docs/PROJECT-REFERENCE.md): Matrix Cubed's earned route saves its team one step
 # east of the prison's surveillance room, facing it, with the prison gang
 # behind it (opengold_matrix_cubed_earned_ending,
 # OPENGOLD_MATRIX_LED_ALLIES_SAVE). The check loads that save, steps in and
@@ -83,7 +83,7 @@ func run_checks() -> void:
 	require(unled.all(func(a): return a["quick"]), "Every ally not led stays on Quick: " + str(unled))
 	# The team's turns are ended, and the computer plays the allies not led,
 	# until a led ally's turn comes.
-	var end: Button = combat().get_node("End")
+	var end: Button = combat().get_node("%End")
 	for wait in range(600):
 		if led_ally_acting() and not end.disabled: break
 		if not end.disabled:

@@ -8,18 +8,14 @@
 
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <vector>
 
-// The characters the original games saved, which Curse's Add Character
-// brings in (its LoadCharlist and LoadChar; docs/games/curse.md, Characters
-// from the original games).
+// Predecessor-format character and party transfers under the original rules.
 namespace opengold
 {
 
-// A player character an original game saved: alone, as NAME.CHA (Pool of
-// Radiance) or NAME.GUY (Curse), or as a member of a saved game, A to J, as
-// CHRDATA1.SAV to CHRDATJ8.SAV; its items beside it in the same name's .ITM
-// (Pool of Radiance) or .SWG (Curse), and its effects in .SPC or .FX.
+// One character read from DOS, with the optional files that belong to it.
 struct OriginalSavedCharacter
 {
     std::filesystem::path record_file;
@@ -30,6 +26,8 @@ struct OriginalSavedCharacter
     por::Creature creature;
     // Its portrait and combat icon as its record has them.
     por::CharacterAppearance appearance;
+    // Buck Rogers keeps its character, ordinary and alternate gear, skills and effects together.
+    std::string buck_record;
 };
 
 // Where an original game keeps its saves in its folder: SAVE, as each
@@ -46,12 +44,32 @@ struct OriginalSavedCharacter
 read_original_saved_characters(const std::filesystem::path &save_folder,
                                const std::filesystem::path &game_folder, GoldBoxGame game);
 
+// Only removed individuals for a sequel's Add Character command. Secret takes
+// the Curse character file alone and deliberately ignores all sidecars.
+[[nodiscard]] std::vector<OriginalSavedCharacter>
+read_removed_characters(const std::filesystem::path &save_folder,
+                        const std::filesystem::path &game_folder, GoldBoxGame game);
+
+struct OriginalSavedParty
+{
+    std::vector<OriginalSavedCharacter> members;
+    std::uint32_t champions_bank_lots{};
+};
+
+// The previous game's party slots actually present, A to J. Dark Queen reads
+// numbered Death Knights members. The four Pascal loaders use the header's
+// saved list of file names in its original order.
+[[nodiscard]] std::vector<std::filesystem::path>
+original_party_files(const std::filesystem::path &save_folder, GoldBoxGame game);
+[[nodiscard]] OriginalSavedParty read_original_party(const std::filesystem::path &party_file,
+                                                     const std::filesystem::path &game_folder,
+                                                     GoldBoxGame game);
+
 // Adds the character to `party`, whose rules are its game's original rules,
 // as the original loads it into its party: its record whole, with its
 // experience, its items, readied as they were, and its money into the
-// party's purse. Its effects stay behind: the rules give a character the
-// powers of its race and class. Throws, adding no one, when the six PC
-// positions are taken.
+// party's purse. Eligible sequel imports retain their game's saved effects. Throws, adding no one,
+// when the six PC positions are taken.
 MemberId add_original_saved_character(CampaignParty &party, const OriginalSavedCharacter &saved);
 
 } // namespace opengold

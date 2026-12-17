@@ -54,6 +54,8 @@ inline constexpr std::array training_source_labels{
     TrainingSourceLabel{"species:human:skilled", N_("Skilled feat")},
     TrainingSourceLabel{"species:elf:keen_senses", N_("Elf Keen Senses")}};
 
+// The sources a skill or mastery comes from, named: "Soldier background".
+godot::String training_sources(const std::vector<opengold::rules::FeatureGrant> &grants);
 godot::String training_summary(const opengold::rules::TrainingProfile &profile, bool fixed = false);
 
 // What a weapon's mastery property does, keyed by its SRD name.

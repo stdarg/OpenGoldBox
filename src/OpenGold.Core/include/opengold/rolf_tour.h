@@ -137,7 +137,11 @@ class RolfTourSession final : private TourHost
     // recorded there and the square's event runs again, as its map menu runs
     // the step and location entries after a cast (its NoncombatCastMenu).
     // Throws, casting nothing, while magic_barred().
-    void cast_outside_combat(opengold::MemberId caster, opengold::MemberId patient,
+    // Returns false when the spell was spent but its flame failed underwater.
+    void join_scrolls(MemberId reader, std::uint64_t item);
+    bool read_scroll_outside_combat(opengold::MemberId reader, std::uint64_t item,
+                                    opengold::MemberId patient, std::string_view action);
+    bool cast_outside_combat(opengold::MemberId caster, opengold::MemberId patient,
                              const std::string &action);
     // While a Pools of Darkness or Pool of Radiance script bars magic
     // (VgaHost::magic_barred).
@@ -171,11 +175,25 @@ class RolfTourSession final : private TourHost
     // to choose who takes. The shop script receives whoever is selected when
     // the shop closes.
     [[nodiscard]] bool can_select_member() const;
+    [[nodiscard]] bool can_open_buck_rogers_gear() const;
+    bool open_buck_rogers_gear(MemberId owner, bool trade_credits = false);
+
+    bool buck_rogers_gear_open() const noexcept
+    {
+        return buck_rogers_menus_.gear_open();
+    }
+    [[nodiscard]] std::uint32_t pooled_buck_rogers_credits() const noexcept
+    {
+        return buck_rogers_menus_.pooled_credits();
+    }
     void advance(double seconds) override;
     // Treasures' overland colors turn (VgaHost::turn_colors).
     bool turn_colors(double seconds);
     bool continue_dialogue(std::uint64_t ticket);
     bool choose(std::uint64_t ticket, std::size_t choice);
+    // J at a training hall's menu in a game launched with --sting
+    // (HallService::use_sting); false where the hall has no STING training.
+    bool use_sting(std::uint64_t ticket);
     bool input(std::uint64_t ticket, std::string_view value);
     bool buy(std::uint64_t ticket, std::size_t item);
     bool leave_shop(std::uint64_t ticket);
@@ -197,6 +215,14 @@ class RolfTourSession final : private TourHost
     [[nodiscard]] TeamShip team_ship() const;
     // The game clock as the scripts read it (tour_snapshot.h).
     [[nodiscard]] GameClock game_clock() const;
+    // The formatted time where the native adventure status line includes it.
+    [[nodiscard]] std::string adventure_time() const;
+    [[nodiscard]] std::optional<std::array<int, 3>> moon_phases() const;
+    // Whether the current map offers a stationary Look.
+    [[nodiscard]] bool can_look() const;
+    // Dark Queen's first-person adventure menu lists acquired quest flags.
+    [[nodiscard]] bool can_view_quest_items() const;
+    [[nodiscard]] std::vector<std::string_view> quest_items() const;
     // The ship fight itself, its files and what followed it are opened and
     // read through buck_rogers_ship_fight.h (ship_fight, ship_fight_files,
     // ship_fight_aftermath).
@@ -208,7 +234,7 @@ class RolfTourSession final : private TourHost
     // after a boarding, script 52's fight on the enemy's decks is next, and
     // the repairs follow that fight. False when no fight waits or it is not
     // over.
-    bool finish_ship_combat(std::uint64_t ticket);
+    bool finish_ship_combat(std::uint64_t ticket, std::optional<bool> use_antidote = std::nullopt);
 
     // The training while snapshot().phase is training; null otherwise. The
     // trainee's record is unchanged until its choices are kept.
@@ -354,14 +380,17 @@ class RolfTourSession final : private TourHost
     bool reject_combat(std::string diagnostic);
 
     // Reads `tour` from a campaign save, or writes a const one, only while
-    // the party is idle between events (campaign_save.cpp, docs/SAVES.md).
+    // the party is idle between events (campaign_save.cpp, docs/CAMPAIGN-GUIDE.md).
     template <class Codec, class Tour> static void save(Codec &codec, Tour &tour);
 
   private:
+    void bind_campaign_party(std::shared_ptr<opengold::CampaignParty> party);
     RolfTourSession(const RolfTourSession &) = default;
     RolfTourSession &operator=(const RolfTourSession &) = default;
     // Tests set a flag the route cannot reach through the game (tests/tour_access.h).
     friend struct opengold::test::TourAccess;
+    bool apply_camp_spell(opengold::MemberId caster, opengold::MemberId patient,
+                          const std::string &action, std::optional<std::uint64_t> scroll);
     // Clears everything one run of the tour builds up; restart() also reloads
     // the town's map and a fresh script machine.
     void reset_run();
@@ -559,6 +588,10 @@ class RolfTourSession final : private TourHost
     // menu is open, and the next camp event rests without running the entry;
     // the camp event running is that rest, made from the open menu.
     bool camp_opening_{}, camp_menu_open_{}, camp_from_menu_{};
+    // Where the script goes on once the party leaves the camp its PROGRAM 9
+    // offered (Pools of Darkness's captain and inn); rests in that camp keep
+    // it, and a save keeps it.
+    std::optional<std::uint32_t> script_after_camp_;
     bool start_camp(RestKind kind, std::optional<std::chrono::minutes> length);
     // The party is idle where it may camp, out of a fight and any rest.
     [[nodiscard]] bool can_camp() const;
@@ -591,13 +624,11 @@ class RolfTourSession final : private TourHost
     void configure_town();
     // Secret's own cells of the member at `slot` added to its record `reply`.
     void add_secret_record(PartySlot slot, EclHostReply &reply) const;
-    // The member a script's LOAD CHARACTER `index` names, and back. Gateway's
-    // original walks its creature list, the player characters and then the
-    // companions (eclvm.pas, EclLoadCharacter), so its n-th entry is the n-th
-    // occupied place and an index past the last names no one (the empty
-    // place 8); the other games' indexes are the places themselves.
+    // A script's member number counts the occupied positions in order, as
+    // every game's LOAD CHARACTER walks its party list. An index past the
+    // last member returns the empty place 8.
     [[nodiscard]] PartySlot script_member_slot(unsigned index) const;
-    [[nodiscard]] unsigned script_member_index(PartySlot slot) const;
+    [[nodiscard]] unsigned script_member_index(PartySlot slot) const override;
     // Where Secret's throne room on mine level 6 goes on after `request`
     // so that only the Ring of Tyr frees Vala; none to go on as written.
     [[nodiscard]] std::optional<std::uint32_t> vala_cage_detour(const EclRequest &request) const;
@@ -611,8 +642,11 @@ class RolfTourSession final : private TourHost
     // `entry` starts another script slot than the trigger's, such as a town's entry.
     // `takes` is the time the command that starts the event takes (Look's
     // ten minutes), passed inside the event so a failed event takes it back.
+    // `from_address` goes on with the script at that instruction instead of
+    // starting an entry (script_after_camp_).
     void begin_event(EventTrigger trigger, std::optional<std::size_t> entry = std::nullopt,
-                     std::chrono::minutes takes = {});
+                     std::chrono::minutes takes = {},
+                     std::optional<std::uint32_t> from_address = std::nullopt);
     void finish_event();
     bool handle_town_host(const EclRequest &request) override;
     // Matrix's ending is done (BuckRogersHost::matrix_ending_completed).
@@ -620,6 +654,18 @@ class RolfTourSession final : private TourHost
     // Scripts change coins relative to the view they were given, so the script
     // must receive a fresh character_reply after every read before it continues.
     void read_character() override;
+    // A LOAD CHARACTER past the party, as the games that read it keep it
+    // (characterNotFound): until a member is loaded, the record's status
+    // reads 0, once in Curse and Gateway, always in Secret and Champions.
+    [[nodiscard]] bool failed_member_search() const;
+    void note_failed_member_search();
+    // Curse's and Gateway's next status read gives 0, and then the current
+    // character's own status.
+    void arm_failed_search_read();
+    void clear_failed_member_search();
+    void hide_status_after_failed_search(EclHostReply &reply) const;
+    // Secret's and Champions' failed search, which WHO or a load ends.
+    bool member_search_failed_{};
     // Whether the script blanked the selected companion's record to send it away.
     [[nodiscard]] bool dismissed_companion() const;
     // The staged monster a Pool of Radiance LOAD CHARACTER index names, its
@@ -647,7 +693,7 @@ class RolfTourSession final : private TourHost
     void show_mines_safety();
     [[nodiscard]] std::uint16_t native_cell_flags(unsigned x, unsigned y) const;
     void bind_pose(PartyPose pose);
-    bool move_party(ExplorationCommand command) override;
+    bool move_party(ExplorationCommand command, bool pass_lock = false) override;
     void notice(std::string message);
     // Waits for Continue on what the snapshot shows, then answers the script's
     // `request` (a DAMAGE or a program's report).

@@ -42,7 +42,7 @@ func expect_native(name: String) -> void:
 func click_target() -> void:
     var point: Vector2
     if demo:
-        var weapons: OptionButton = current_scene.get_node("Weapons")
+        var weapons: OptionButton = current_scene.get_node("Weapons" if demo else "%Weapons")
         var tile := (weapons.position.y - 16 - 116) / 8.0
         point = Vector2(24,116) + Vector2(2.5,1.5) * tile
     else:
@@ -81,12 +81,16 @@ func run_checks() -> void:
                     require(current_scene.get_node("Prompt").text.contains(selected_name), "Keyboard action cycle selects melee")
                 await click_target()
                 expect_native(weapon + "-after")
-                var log: RichTextLabel = current_scene.get_node("LogStack/Log")
+                var log: RichTextLabel = current_scene.get_node("LogStack/Log" if demo else "%Log")
                 var effect := ("Sap" if weapon == "mace" else "Vex") if locale == "en" else ("Debilitar" if weapon == "mace" else "Hostigar")
                 var explanation := "Target gains " + effect + " from Master." if locale == "en" else "Target recibe " + effect + " de Master."
                 require(log.is_visible_in_tree() and log.get_parsed_text().contains(explanation), "Visible combat log names applied mastery and source")
                 log.scroll_to_line(log.get_line_count() - 1); await settle()
-                require(log.get_global_rect().end.x <= root.size.x and log.get_global_rect().end.y < root.size.y, "Combat log fits viewport")
+                if not demo:
+                    var log_scroll: ScrollContainer = current_scene.get_node("LogStack")
+                    log_scroll.ensure_control_visible(log)
+                    await settle()
+                require(root.get_visible_rect().grow(1).encloses(log.get_global_rect()), "Combat log fits viewport")
                 require(not current_scene.get_node("Save").visible and not current_scene.get_node("Load").visible, "No combat saving controls")
                 await capture(weapon + "-" + locale + "-" + str(size.x))
                 await load_fixture(weapon + "-after"); expect_native(weapon + "-after")

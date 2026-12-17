@@ -299,6 +299,28 @@ void progression()
     {
         roll = {{6, 6, 6, 1}, 3};
     }
+    const auto creation = srd5::character_rules();
+    // Starting points stop at 20 (SRD 5.2.1, pages 5 and 20).
+    check(creation->allocate_points(high, {2, 0, 0, 0, 0, 0}).has_value() &&
+              !creation->allocate_points(high, {3, 0, 0, 0, 0, 0}),
+          "An 18 can take two starting points, up to 20");
+    // A character saved before that limit, with six points on an 18, still
+    // loads as it was saved.
+    auto older = high;
+    older.rules_data = "attributes-v1 6 0 0 0 0 0";
+    CampaignParty boosted(module());
+    const auto strong = boosted.add_pc(Character(*creation, older, {}));
+    boosted.award_experience(2700, "starting-points");
+    for (unsigned level = 2; level <= 4; ++level)
+        boosted.advance(strong, boosted.default_advancement(strong));
+    const auto bytes = saved(boosted);
+    auto loaded = decode_campaign(bytes, *creation, *module(), "advancement-fixture", nullptr);
+    CampaignParty restored(module());
+    restored.restore(std::move(loaded.party));
+    check(restored.member(strong).character.sheet().scores[Ability::strength] == 24 &&
+              saved(restored) == bytes,
+          "An older starting Strength 24 survives training, advancement and a save round trip");
+
     const auto cap = capped.add_pc(Character(*srd5::character_rules(), high, {}));
     capped.award_experience(2700, "cap");
     for (unsigned level = 2; level <= 3; ++level)

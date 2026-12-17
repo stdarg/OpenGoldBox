@@ -163,27 +163,27 @@ void Cpu::put16(const Operand &o, std::uint16_t value)
     }
 }
 
-void Cpu::set_szp(std::uint32_t result, bool wide)
+void Cpu::set_szp(std::uint32_t result, OperandWidth width)
 {
-    const std::uint32_t top = wide ? 0x8000U : 0x80U;
-    set_flag(zero, (result & (wide ? 0xFFFFU : 0xFFU)) == 0);
+    const std::uint32_t top = width == OperandWidth::word ? 0x8000U : 0x80U;
+    set_flag(zero, (result & (width == OperandWidth::word ? 0xFFFFU : 0xFFU)) == 0);
     set_flag(sign, (result & top) != 0);
     set_flag(parity, even_parity(result));
 }
 
-void Cpu::set_logic_flags(std::uint32_t result, bool wide)
+void Cpu::set_logic_flags(std::uint32_t result, OperandWidth width)
 {
     set_flag(carry, false);
     set_flag(overflow, false);
     set_flag(adjust, false);
-    set_szp(result, wide);
+    set_szp(result, width);
 }
 
 // The eight ALU operations in opcode order: ADD OR ADC SBB AND SUB XOR CMP.
-std::uint32_t Cpu::alu(unsigned operation, std::uint32_t a, std::uint32_t b, bool wide)
+std::uint32_t Cpu::alu(unsigned operation, std::uint32_t a, std::uint32_t b, OperandWidth width)
 {
-    const std::uint32_t mask = wide ? 0xFFFFU : 0xFFU;
-    const std::uint32_t top = wide ? 0x8000U : 0x80U;
+    const std::uint32_t mask = width == OperandWidth::word ? 0xFFFFU : 0xFFU;
+    const std::uint32_t top = width == OperandWidth::word ? 0x8000U : 0x80U;
     switch (operation)
     {
     case 0:
@@ -194,7 +194,7 @@ std::uint32_t Cpu::alu(unsigned operation, std::uint32_t a, std::uint32_t b, boo
         set_flag(carry, result > mask);
         set_flag(overflow, ((a ^ result) & (b ^ result) & top) != 0);
         set_flag(adjust, ((a ^ b ^ result) & 0x10U) != 0);
-        set_szp(result & mask, wide);
+        set_szp(result & mask, width);
         return result & mask;
     }
     case 3:
@@ -206,32 +206,33 @@ std::uint32_t Cpu::alu(unsigned operation, std::uint32_t a, std::uint32_t b, boo
         set_flag(carry, a < b + borrow_in);
         set_flag(overflow, ((a ^ b) & (a ^ result) & top) != 0);
         set_flag(adjust, ((a ^ b ^ result) & 0x10U) != 0);
-        set_szp(result, wide);
+        set_szp(result, width);
         return result;
     }
     case 1:
-        set_logic_flags(a | b, wide);
+        set_logic_flags(a | b, width);
         return a | b;
     case 4:
-        set_logic_flags(a & b, wide);
+        set_logic_flags(a & b, width);
         return a & b;
     default:
-        set_logic_flags(a ^ b, wide);
+        set_logic_flags(a ^ b, width);
         return a ^ b;
     }
 }
 
 // The shift group in opcode order: ROL ROR RCL RCR SHL SHR SAL SAR. The count
 // is masked to five bits, as from the 80186 on.
-std::uint32_t Cpu::shift(unsigned operation, std::uint32_t value, unsigned count, bool wide)
+std::uint32_t Cpu::shift(unsigned operation, std::uint32_t value, unsigned count,
+                         OperandWidth width)
 {
     count &= 0x1FU;
     if (count == 0)
     {
         return value;
     }
-    const unsigned bits = wide ? 16 : 8;
-    const std::uint32_t mask = wide ? 0xFFFFU : 0xFFU;
+    const unsigned bits = width == OperandWidth::word ? 16 : 8;
+    const std::uint32_t mask = width == OperandWidth::word ? 0xFFFFU : 0xFFU;
     const std::uint32_t top = 1U << (bits - 1);
     const std::uint32_t original = value;
     for (unsigned n = 0; n < count; ++n)
@@ -304,27 +305,27 @@ std::uint32_t Cpu::shift(unsigned operation, std::uint32_t value, unsigned count
     }
     if (operation >= 4)
     {
-        set_szp(value, wide);
+        set_szp(value, width);
     }
     return value;
 }
 
-void Cpu::group3(std::uint8_t modrm, bool wide)
+void Cpu::group3(std::uint8_t modrm, OperandWidth width)
 {
     const auto operand = decode_modrm(modrm);
     const unsigned operation = (modrm >> 3U) & 7U;
-    const std::uint32_t value = wide ? get16(operand) : get8(operand);
+    const std::uint32_t value = width == OperandWidth::word ? get16(operand) : get8(operand);
     switch (operation)
     {
     case 0:
     case 1:
     {
-        const std::uint32_t immediate = wide ? fetch16() : fetch8();
-        set_logic_flags(value & immediate, wide);
+        const std::uint32_t immediate = width == OperandWidth::word ? fetch16() : fetch8();
+        set_logic_flags(value & immediate, width);
         return;
     }
     case 2:
-        if (wide)
+        if (width == OperandWidth::word)
         {
             put16(operand, static_cast<std::uint16_t>(~value));
         }
@@ -335,9 +336,9 @@ void Cpu::group3(std::uint8_t modrm, bool wide)
         return;
     case 3:
     {
-        const auto result = alu(5, 0, value, wide);
+        const auto result = alu(5, 0, value, width);
         set_flag(carry, value != 0);
-        if (wide)
+        if (width == OperandWidth::word)
         {
             put16(operand, static_cast<std::uint16_t>(result));
         }
@@ -348,7 +349,7 @@ void Cpu::group3(std::uint8_t modrm, bool wide)
         return;
     }
     case 4:
-        if (wide)
+        if (width == OperandWidth::word)
         {
             const std::uint32_t product = std::uint32_t{regs_[0]} * value;
             regs_[0] = static_cast<std::uint16_t>(product);
@@ -364,7 +365,7 @@ void Cpu::group3(std::uint8_t modrm, bool wide)
         }
         return;
     case 5:
-        if (wide)
+        if (width == OperandWidth::word)
         {
             const std::int32_t product = std::int32_t{static_cast<std::int16_t>(regs_[0])} *
                                          static_cast<std::int16_t>(value);
@@ -390,7 +391,7 @@ void Cpu::group3(std::uint8_t modrm, bool wide)
             interrupt(0);
             return;
         }
-        if (wide)
+        if (width == OperandWidth::word)
         {
             const std::uint32_t dividend = (std::uint32_t{regs_[2]} << 16U) | regs_[0];
             const std::uint32_t quotient = dividend / value;
@@ -419,7 +420,7 @@ void Cpu::group3(std::uint8_t modrm, bool wide)
             interrupt(0);
             return;
         }
-        if (wide)
+        if (width == OperandWidth::word)
         {
             const std::int32_t dividend =
                 static_cast<std::int32_t>((std::uint32_t{regs_[2]} << 16U) | regs_[0]);
@@ -454,9 +455,9 @@ void Cpu::group3(std::uint8_t modrm, bool wide)
 // MOVS CMPS STOS LODS SCAS INS OUTS, with any REP prefix.
 void Cpu::string_operation(std::uint8_t opcode)
 {
-    const bool wide = (opcode & 1U) != 0;
-    const std::uint16_t step =
-        static_cast<std::uint16_t>((wide ? 2 : 1) * (flag(direction) ? -1 : 1));
+    const auto width = opcode_width(opcode);
+    const std::uint16_t step = static_cast<std::uint16_t>((width == OperandWidth::word ? 2 : 1) *
+                                                          (flag(direction) ? -1 : 1));
     const auto source_segment = default_segment(Seg::ds);
     const bool compares = opcode == 0xA6 || opcode == 0xA7 || opcode == 0xAE || opcode == 0xAF;
     for (;;)
@@ -468,7 +469,7 @@ void Cpu::string_operation(std::uint8_t opcode)
         switch (opcode & 0xFEU)
         {
         case 0xA4:
-            if (wide)
+            if (width == OperandWidth::word)
             {
                 write16(segs_[0], regs_[7], read16(source_segment, regs_[6]));
             }
@@ -481,16 +482,17 @@ void Cpu::string_operation(std::uint8_t opcode)
             break;
         case 0xA6:
         {
-            const std::uint32_t a =
-                wide ? read16(source_segment, regs_[6]) : read8(source_segment, regs_[6]);
-            const std::uint32_t b = wide ? read16(segs_[0], regs_[7]) : read8(segs_[0], regs_[7]);
-            (void)alu(7, a, b, wide);
+            const std::uint32_t a = width == OperandWidth::word ? read16(source_segment, regs_[6])
+                                                                : read8(source_segment, regs_[6]);
+            const std::uint32_t b = width == OperandWidth::word ? read16(segs_[0], regs_[7])
+                                                                : read8(segs_[0], regs_[7]);
+            (void)alu(7, a, b, width);
             regs_[6] = static_cast<std::uint16_t>(regs_[6] + step);
             regs_[7] = static_cast<std::uint16_t>(regs_[7] + step);
             break;
         }
         case 0xAA:
-            if (wide)
+            if (width == OperandWidth::word)
             {
                 write16(segs_[0], regs_[7], regs_[0]);
             }
@@ -501,7 +503,7 @@ void Cpu::string_operation(std::uint8_t opcode)
             regs_[7] = static_cast<std::uint16_t>(regs_[7] + step);
             break;
         case 0xAC:
-            if (wide)
+            if (width == OperandWidth::word)
             {
                 regs_[0] = read16(source_segment, regs_[6]);
             }
@@ -513,15 +515,16 @@ void Cpu::string_operation(std::uint8_t opcode)
             break;
         case 0xAE:
         {
-            const std::uint32_t a = wide ? regs_[0] : (regs_[0] & 0xFFU);
-            const std::uint32_t b = wide ? read16(segs_[0], regs_[7]) : read8(segs_[0], regs_[7]);
-            (void)alu(7, a, b, wide);
+            const std::uint32_t a = width == OperandWidth::word ? regs_[0] : (regs_[0] & 0xFFU);
+            const std::uint32_t b = width == OperandWidth::word ? read16(segs_[0], regs_[7])
+                                                                : read8(segs_[0], regs_[7]);
+            (void)alu(7, a, b, width);
             regs_[7] = static_cast<std::uint16_t>(regs_[7] + step);
             break;
         }
         case 0x6C:
             write8(segs_[0], regs_[7], bus_.in(regs_[2]));
-            if (wide)
+            if (width == OperandWidth::word)
             {
                 write8(segs_[0], static_cast<std::uint16_t>(regs_[7] + 1),
                        bus_.in(static_cast<std::uint16_t>(regs_[2] + 1)));
@@ -530,7 +533,7 @@ void Cpu::string_operation(std::uint8_t opcode)
             break;
         default: // 0x6E
             bus_.out(regs_[2], read8(source_segment, regs_[6]));
-            if (wide)
+            if (width == OperandWidth::word)
             {
                 bus_.out(static_cast<std::uint16_t>(regs_[2] + 1),
                          read8(source_segment, static_cast<std::uint16_t>(regs_[6] + 1)));
@@ -660,7 +663,7 @@ void Cpu::execute(std::uint8_t opcode)
     if (opcode < 0x40 && (opcode & 7U) < 6)
     {
         const unsigned operation = opcode >> 3U;
-        const bool wide = (opcode & 1U) != 0;
+        const auto width = opcode_width(opcode);
         switch (opcode & 7U)
         {
         case 0:
@@ -669,9 +672,9 @@ void Cpu::execute(std::uint8_t opcode)
             const auto modrm = fetch8();
             const auto operand = decode_modrm(modrm);
             const unsigned source = (modrm >> 3U) & 7U;
-            if (wide)
+            if (width == OperandWidth::word)
             {
-                const auto result = alu(operation, get16(operand), regs_[source], true);
+                const auto result = alu(operation, get16(operand), regs_[source], width);
                 if (operation != 7)
                 {
                     put16(operand, static_cast<std::uint16_t>(result));
@@ -679,7 +682,7 @@ void Cpu::execute(std::uint8_t opcode)
             }
             else
             {
-                const auto result = alu(operation, get8(operand), reg8(source), false);
+                const auto result = alu(operation, get8(operand), reg8(source), width);
                 if (operation != 7)
                 {
                     put8(operand, static_cast<std::uint8_t>(result));
@@ -693,9 +696,9 @@ void Cpu::execute(std::uint8_t opcode)
             const auto modrm = fetch8();
             const auto operand = decode_modrm(modrm);
             const unsigned target = (modrm >> 3U) & 7U;
-            if (wide)
+            if (width == OperandWidth::word)
             {
-                const auto result = alu(operation, regs_[target], get16(operand), true);
+                const auto result = alu(operation, regs_[target], get16(operand), width);
                 if (operation != 7)
                 {
                     regs_[target] = static_cast<std::uint16_t>(result);
@@ -703,7 +706,7 @@ void Cpu::execute(std::uint8_t opcode)
             }
             else
             {
-                const auto result = alu(operation, reg8(target), get8(operand), false);
+                const auto result = alu(operation, reg8(target), get8(operand), width);
                 if (operation != 7)
                 {
                     set_reg8(target, static_cast<std::uint8_t>(result));
@@ -713,7 +716,7 @@ void Cpu::execute(std::uint8_t opcode)
         }
         case 4:
         {
-            const auto result = alu(operation, regs_[0] & 0xFFU, fetch8(), false);
+            const auto result = alu(operation, regs_[0] & 0xFFU, fetch8(), OperandWidth::byte);
             if (operation != 7)
             {
                 set_reg8(0, static_cast<std::uint8_t>(result));
@@ -722,7 +725,7 @@ void Cpu::execute(std::uint8_t opcode)
         }
         default:
         {
-            const auto result = alu(operation, regs_[0], fetch16(), true);
+            const auto result = alu(operation, regs_[0], fetch16(), OperandWidth::word);
             if (operation != 7)
             {
                 regs_[0] = static_cast<std::uint16_t>(result);
@@ -735,8 +738,8 @@ void Cpu::execute(std::uint8_t opcode)
     {
         const unsigned index = opcode & 7U;
         const bool carried = flag(carry);
-        regs_[index] =
-            static_cast<std::uint16_t>(alu(opcode < 0x48 ? 0 : 5, regs_[index], 1, true));
+        regs_[index] = static_cast<std::uint16_t>(
+            alu(opcode < 0x48 ? 0 : 5, regs_[index], 1, OperandWidth::word));
         set_flag(carry, carried);
         return;
     }
@@ -834,7 +837,7 @@ void Cpu::execute(std::uint8_t opcode)
             set_flag(carry, true);
         }
         set_reg8(0, al);
-        set_szp(al, false);
+        set_szp(al, OperandWidth::byte);
         return;
     }
     case 0x37:
@@ -932,14 +935,14 @@ void Cpu::execute(std::uint8_t opcode)
     case 0x82:
     case 0x83:
     {
-        const bool wide = opcode & 1U;
+        const auto width = opcode_width(opcode);
         const auto modrm = fetch8();
         const auto operand = decode_modrm(modrm);
         const unsigned operation = (modrm >> 3U) & 7U;
-        if (wide)
+        if (width == OperandWidth::word)
         {
             const std::uint16_t immediate = opcode == 0x81 ? fetch16() : sign_extend(fetch8());
-            const auto result = alu(operation, get16(operand), immediate, true);
+            const auto result = alu(operation, get16(operand), immediate, width);
             if (operation != 7)
             {
                 put16(operand, static_cast<std::uint16_t>(result));
@@ -947,7 +950,7 @@ void Cpu::execute(std::uint8_t opcode)
         }
         else
         {
-            const auto result = alu(operation, get8(operand), fetch8(), false);
+            const auto result = alu(operation, get8(operand), fetch8(), OperandWidth::byte);
             if (operation != 7)
             {
                 put8(operand, static_cast<std::uint8_t>(result));
@@ -963,11 +966,11 @@ void Cpu::execute(std::uint8_t opcode)
         const unsigned source = (modrm >> 3U) & 7U;
         if (opcode & 1U)
         {
-            set_logic_flags(get16(operand) & regs_[source], true);
+            set_logic_flags(get16(operand) & regs_[source], OperandWidth::word);
         }
         else
         {
-            set_logic_flags(get8(operand) & reg8(source), false);
+            set_logic_flags(get8(operand) & reg8(source), OperandWidth::byte);
         }
         return;
     }
@@ -1088,10 +1091,10 @@ void Cpu::execute(std::uint8_t opcode)
         write16(default_segment(Seg::ds), fetch16(), regs_[0]);
         return;
     case 0xA8:
-        set_logic_flags((regs_[0] & 0xFFU) & fetch8(), false);
+        set_logic_flags((regs_[0] & 0xFFU) & fetch8(), OperandWidth::byte);
         return;
     case 0xA9:
-        set_logic_flags(regs_[0] & fetch16(), true);
+        set_logic_flags(regs_[0] & fetch16(), OperandWidth::word);
         return;
     case 0xC0:
     case 0xC1:
@@ -1100,10 +1103,10 @@ void Cpu::execute(std::uint8_t opcode)
     case 0xD2:
     case 0xD3:
     {
-        const bool wide = opcode & 1U;
+        const auto width = opcode_width(opcode);
         const auto modrm = fetch8();
         const auto operand = decode_modrm(modrm);
-        const auto value = wide ? get16(operand) : get8(operand);
+        const auto value = width == OperandWidth::word ? get16(operand) : get8(operand);
         unsigned count = 1;
         if (opcode < 0xD0)
         {
@@ -1113,8 +1116,8 @@ void Cpu::execute(std::uint8_t opcode)
         {
             count = regs_[1] & 0xFFU;
         }
-        const auto result = shift((modrm >> 3U) & 7U, value, count, wide);
-        if (wide)
+        const auto result = shift((modrm >> 3U) & 7U, value, count, width);
+        if (width == OperandWidth::word)
         {
             put16(operand, static_cast<std::uint16_t>(result));
         }
@@ -1210,7 +1213,7 @@ void Cpu::execute(std::uint8_t opcode)
         }
         const auto al = static_cast<std::uint8_t>(regs_[0]);
         regs_[0] = static_cast<std::uint16_t>(((al / base) << 8U) | (al % base));
-        set_szp(regs_[0] & 0xFFU, false);
+        set_szp(regs_[0] & 0xFFU, OperandWidth::byte);
         return;
     }
     case 0xD5:
@@ -1218,7 +1221,7 @@ void Cpu::execute(std::uint8_t opcode)
         const auto base = fetch8();
         const auto al = static_cast<std::uint8_t>((regs_[0] & 0xFFU) + (regs_[0] >> 8U) * base);
         regs_[0] = al;
-        set_szp(al, false);
+        set_szp(al, OperandWidth::byte);
         return;
     }
     case 0xD6:
@@ -1318,10 +1321,10 @@ void Cpu::execute(std::uint8_t opcode)
         set_flag(carry, !flag(carry));
         return;
     case 0xF6:
-        group3(fetch8(), false);
+        group3(fetch8(), OperandWidth::byte);
         return;
     case 0xF7:
-        group3(fetch8(), true);
+        group3(fetch8(), OperandWidth::word);
         return;
     case 0xF8:
         set_flag(carry, false);
@@ -1347,7 +1350,8 @@ void Cpu::execute(std::uint8_t opcode)
         const auto modrm = fetch8();
         const auto operand = decode_modrm(modrm);
         const bool carried = flag(carry);
-        const auto result = alu(((modrm >> 3U) & 7U) == 0 ? 0 : 5, get8(operand), 1, false);
+        const auto result =
+            alu(((modrm >> 3U) & 7U) == 0 ? 0 : 5, get8(operand), 1, OperandWidth::byte);
         set_flag(carry, carried);
         put8(operand, static_cast<std::uint8_t>(result));
         return;
@@ -1362,7 +1366,8 @@ void Cpu::execute(std::uint8_t opcode)
         case 1:
         {
             const bool carried = flag(carry);
-            const auto result = alu(((modrm >> 3U) & 7U) == 0 ? 0 : 5, get16(operand), 1, true);
+            const auto result =
+                alu(((modrm >> 3U) & 7U) == 0 ? 0 : 5, get16(operand), 1, OperandWidth::word);
             set_flag(carry, carried);
             put16(operand, static_cast<std::uint16_t>(result));
             return;

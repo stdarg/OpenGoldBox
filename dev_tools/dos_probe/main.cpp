@@ -1,6 +1,6 @@
 // Research-only: runs the user's own copy of the original DOS game headless
 // and records what it does, to compare with OpenGoldBox. See
-// dev_tools/docs/dos-probe.md. Nothing it runs or records ships with the game.
+// dev_tools/dos_probe/README.md. Nothing it runs or records ships with the game.
 #include "machine.h"
 #include "png.h"
 #include "script_trace.h"
@@ -81,8 +81,10 @@ Key character_key(char c)
     return {0, static_cast<std::uint8_t>(c)};
 }
 
+constexpr std::uint64_t default_input_instruction_limit = 400'000'000;
+
 // Runs until the game waits for a key, at most `limit` instructions.
-void wait_for_input(Machine &machine, std::uint64_t limit)
+void wait_for_input(Machine &machine, std::uint64_t limit = default_input_instruction_limit)
 {
     machine.run(limit,
                 [&]
@@ -94,7 +96,7 @@ void wait_for_input(Machine &machine, std::uint64_t limit)
 int run_scenario(Machine &machine, std::istream &scenario, const std::filesystem::path &game,
                  const std::filesystem::path &output)
 {
-    std::unique_ptr<opengold::probe::ScriptTrace> trace;
+    std::optional<opengold::probe::ScriptTrace> trace;
     // Instructions run, by segment (high 16 bits) and offset.
     std::map<std::uint32_t, std::uint64_t> coverage;
     std::string coverage_name;
@@ -130,24 +132,20 @@ int run_scenario(Machine &machine, std::istream &scenario, const std::filesystem
         }
         else if (command == "wait")
         {
-            wait_for_input(machine,
-                           argument.empty() ? 400'000'000ULL : std::stoull(argument) * 1000);
+            wait_for_input(machine, argument.empty() ? default_input_instruction_limit
+                                                     : std::stoull(argument) * 1000);
         }
-        else if (command == "key")
+        else if (command == "key" || command == "press")
         {
             const auto named = named_keys().find(argument);
             const auto key =
                 named != named_keys().end() ? named->second : character_key(argument.at(0));
             machine.press(key.scan, key.ascii);
-            wait_for_input(machine, 400'000'000ULL);
-        }
-        else if (command == "press")
-        {
-            // A key, without waiting: `cpu` can then log what it starts.
-            const auto named = named_keys().find(argument);
-            const auto key =
-                named != named_keys().end() ? named->second : character_key(argument.at(0));
-            machine.press(key.scan, key.ascii);
+            // "press" leaves the CPU at the keystroke so the next command can trace it.
+            if (command == "key")
+            {
+                wait_for_input(machine);
+            }
         }
         else if (command == "type")
         {
@@ -155,7 +153,7 @@ int run_scenario(Machine &machine, std::istream &scenario, const std::filesystem
             {
                 const auto key = character_key(c);
                 machine.press(key.scan, key.ascii);
-                wait_for_input(machine, 400'000'000ULL);
+                wait_for_input(machine);
             }
         }
         else if (command == "shot")
@@ -170,8 +168,8 @@ int run_scenario(Machine &machine, std::istream &scenario, const std::filesystem
                 std::cerr << "Line " << number << ": no ECL script is in memory\n";
                 return 1;
             }
-            trace = std::make_unique<opengold::probe::ScriptTrace>(
-                machine, *script, output / (argument + ".trace"), command == "trace-bytes");
+            trace.emplace(machine, *script, output / (argument + ".trace"),
+                          command == "trace-bytes");
         }
         else if (command == "cpu")
         {

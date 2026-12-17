@@ -200,10 +200,12 @@ constexpr std::array<std::uint8_t, 7> original_races{2, 4, 1, 3, 5, 7, 0};
             {raw[0xAD + hand], raw[0xAF + hand], static_cast<std::int8_t>(raw[0xB1 + hand])}};
     }
     record.saves = {raw[0x83], raw[0x84], raw[0x85], raw[0x86], raw[0x87]};
-    // The kit's knight (Krynn's) fights as a fighter.
+    // CKIT keeps knight and fighter levels separately, including former levels.
     const auto &levels = monster.levels;
-    record.levels = {levels[0], 0, std::max(levels[2], levels[1]), levels[3], levels[4], levels[5],
-                     levels[6], 0};
+    record.levels = {levels[0], 0, levels[2], levels[3], levels[4], levels[5], levels[6], levels[1]};
+    record.level_at_class_change = raw[0x8A];
+    record.levels_before_class_change = {raw[0xA4], 0, raw[0xA6], raw[0xA7], raw[0xA8],
+                                         raw[0xA9], raw[0xAA], raw[0xA5]};
     record.highest_level_raw = raw[0x89];
     record.npc_flag = raw[0x93];
     record.race = original_races[std::min<std::size_t>(raw[0x58], 6)];
@@ -368,7 +370,34 @@ original::Combatant monster_combatant(const Monster &monster, const DesignItems 
             effects.push_back(effect);
         }
     }
-    return original::combatant_from_record(monster_record(monster, icon), carried, effects);
+    const auto record = monster_record(monster, icon);
+    auto numbers = original::combatant_from_record(record, carried, effects);
+    // The kit keeps the character's progression in the same MONST record as
+    // its attacks. A drain on a leveled NPC follows the hero's HP/XP rules.
+    if (std::ranges::any_of(monster.levels,
+                            [](auto level)
+                            {
+                                return level > 0;
+                            }))
+    {
+        const auto &raw = monster.raw;
+        auto &progress = numbers.native_progression.emplace();
+        progress.profession = raw[0x59];
+        progress.race = numbers.race;
+        progress.wisdom = record.current_abilities.wisdom;
+        progress.rolled_hit_points = raw[0xB8];
+        progress.previous_max_hit_points = raw[0xB6];
+        const auto xp = [&](std::size_t at)
+        {
+            return word_at(raw, at) | (static_cast<unsigned>(word_at(raw, at + 2)) << 16);
+        };
+        progress.experience = xp(0x44);
+        progress.previous_experience = xp(0x48);
+        progress.peak_class_levels = {raw[0x96], 0,         std::max(raw[0x97], raw[0x98]),
+                                      raw[0x99], raw[0x9A], raw[0x9B],
+                                      raw[0x9C], 0};
+    }
+    return numbers;
 }
 
 original::Content load_design_content(const DesignFiles &files)
@@ -412,6 +441,7 @@ namespace
 [[nodiscard]] por::Equipment equipment_from(const DesignItems &items, por::ItemRecord stored)
 {
     por::Equipment item;
+    stored.write_item_fields();
     item.stored = stored;
     item.base = items.types.at(stored.type);
     item.bonuses = por::equipment_bonuses(item.stored, item.base);
@@ -606,6 +636,13 @@ void UaSession::load_area(unsigned number)
     snapshot_.seen.reset();
 }
 
+void UaSession::join_scrolls(MemberId member, std::uint64_t item)
+{
+    if (!party_ || items_.types.size() <= 73)
+        throw std::runtime_error("Scroll bundle template unavailable");
+    party_->join_scrolls(member, item, items_.types[73]);
+}
+
 void UaSession::campaign_party(std::shared_ptr<CampaignParty> party)
 {
     party_ = std::move(party);
@@ -741,10 +778,10 @@ void UaSession::look()
     {
         return;
     }
-    looking_ = true;
     advance_minutes(10);
-    run_events(square_event(snapshot_.pose.x, snapshot_.pose.y));
-    looking_ = false;
+    const auto event = square_event(snapshot_.pose.x, snapshot_.pose.y);
+    looking_ = event != 0;
+    run_events(event);
 }
 
 bool UaSession::can_step(MapDirection direction) const
@@ -1149,7 +1186,6 @@ void UaSession::offer_treasure()
     treasure_wealth_ = {};
     treasure_items_.clear();
     loot_.clear();
-    pile_magic_shown_ = false;
     if (treasure_left())
     {
         say_kit({"The party finds treasure.", {}});
@@ -1182,10 +1218,7 @@ std::optional<por::Equipment> UaSession::random_scroll()
         } while (!original::spell(number) ||
                  original::spell(number)->caster_class != original::SpellClass::magic_user);
     }
-    scroll.base = items_.types[scroll_type];
-    scroll.bonuses = por::equipment_bonuses(stored, scroll.base);
-    name_item(scroll, items_.words);
-    return scroll;
+    return equipment_from(items_, stored);
 }
 
 // Kinds 1 and 33: the event's groups of monsters (all of them, or one picked
@@ -1223,12 +1256,14 @@ void UaSession::begin_combat(const EventRecord &event, bool pick_one)
         picked.slot = 0;
         groups = {picked};
     }
+    looking_ = false;
     if (groups.empty() || !party_)
     {
         return;
     }
-    auto field = fight_field(event);
     CampaignEncounter encounter;
+    encounter.outdoors = area_.overland() || (event[8] & 0x20) != 0;
+    auto field = fight_field(encounter.outdoors);
     encounter.field = std::move(field.field);
     encounter.terrain_art = std::move(field.terrain_art);
     encounter.facing = snapshot_.pose.facing;
@@ -1240,6 +1275,12 @@ void UaSession::begin_combat(const EventRecord &event, bool pick_one)
     encounter.morale = std::min(100U, event[7] & 0x7FU);
     // Byte 0Eh's bit 80h: no one casts in this fight (evcmds.c).
     encounter.no_magic = (event[0xE] & 0x80) != 0;
+    // event_combat stores this sum in a byte. monster_add grants one
+    // attempt per undead group loaded, before it clones the rest of the group.
+    static constexpr std::array<unsigned, 4> turning_modifiers{0, 2, 10, 41};
+    encounter.turning_penalty =
+        static_cast<std::uint8_t>(area_.area.header[0x107] + turning_modifiers[event[0x12] >> 6]);
+    encounter.turning_tries = 0;
     const auto strength = design_strength(difficulty_, design_difficulty_);
     encounter.party_to_hit = strength.party_to_hit;
     rules::EntityId next_enemy = first_monster_id, next_ally = first_ally_id;
@@ -1253,6 +1294,8 @@ void UaSession::begin_combat(const EventRecord &event, bool pick_one)
         // 80h say so (evcmds.c, monsters_place).
         const bool ally = group.slot >= 3 && (event[0xA] & (0x20U << (group.slot - 3))) != 0;
         const auto monster = read_monster(files_, group.number);
+        if (fielded < most_monsters && monster.raw[0x5A] != 0)
+            ++encounter.turning_tries;
         const auto icon = icons_.icon(group.number, field.palette);
         for (unsigned n = 0; n < group.count && fielded < most_monsters; ++n, ++fielded)
         {
@@ -1280,6 +1323,29 @@ void UaSession::begin_combat(const EventRecord &event, bool pick_one)
             fielded_monsters_.emplace(id, group.number);
         }
     }
+    // CKIT evcmds.c, wander_load. The first reserve always loads when the
+    // area names a monster, then up to nine copies within the 60-NPC limit.
+    const unsigned wanderer = area_.area.header[0x106];
+    if (wanderer)
+    {
+        const auto monster = read_monster(files_, wanderer);
+        const auto icon = icons_.icon(wanderer, field.palette);
+        const unsigned count = std::min(10U, std::max(1U, 60U - fielded));
+        for (unsigned n = 0; n < count; ++n)
+        {
+            const auto id = next_enemy++;
+            rules::Participant reserve{
+                id, monster_key(wanderer), monster.name, rules::Side::party, {}};
+            reserve.npc_byte = static_cast<std::uint8_t>(monster.raw[0x93] | 0x32);
+            if (icon)
+            {
+                reserve.footprint = icon->footprint;
+                encounter.art.push_back({id, icon->ready, icon->action});
+            }
+            encounter.summoning_reserves.push_back(std::move(reserve));
+            fielded_monsters_.emplace(id, wanderer);
+        }
+    }
     // The quarters the enemies start in (bits 0 to 2 north, east and south
     // from byte 10h's top bits, 3 west from byte 12h's bit 20h), dealt in
     // turn from the east; none, ahead of the party (cmbsetup.c, place_all).
@@ -1295,7 +1361,7 @@ void UaSession::begin_combat(const EventRecord &event, bool pick_one)
 // Out of doors (the event's bit 20h of byte 8 in a dungeon, or an overland
 // area, by the zone the party stands in) the field is WILDCOM's; in a dungeon
 // the walls around the party in DUNGCOM's tiles (cmbsetup.c, map_build).
-FightField UaSession::fight_field(const EventRecord &event)
+FightField UaSession::fight_field(bool outdoors)
 {
     const auto &area = area_.area;
     const auto &pose = snapshot_.pose;
@@ -1308,7 +1374,7 @@ FightField UaSession::fight_field(const EventRecord &event)
         const auto zone = (area.squares[std::size_t{pose.y} * area.columns + pose.x].bits >> 2) & 7;
         return wilderness_field(files_, area.header[header_zone_sets + zone], dice);
     }
-    if ((event[8] & 0x20) != 0)
+    if (outdoors)
     {
         return wilderness_field(files_, area.header[header_outdoor_set], dice);
     }
@@ -1364,7 +1430,8 @@ namespace
 // A monster the party killed or brought down; one that fled is not.
 [[nodiscard]] bool brought_down(const rules::CombatantView &unit)
 {
-    return !unit.fled && (unit.dead || !unit.conscious || unit.hit_points <= 0);
+    return unit.side == rules::Side::opposition && !unit.fled &&
+           (unit.dead || !unit.conscious || unit.hit_points <= 0);
 }
 
 // What a magic item is worth in experience: 400 a plus (postcmbt.c, loot_exp).
@@ -1393,7 +1460,49 @@ bool UaSession::resolve_combat(const rules::Snapshot &outcome)
         award_fight_experience(outcome);
         offer_treasure();
     }
-    if (!party_can_lose_)
+    if (outcome.outcome == rules::Outcome::fled)
+    {
+        // combat_results returns escapees and drops the other deployed
+        // characters. A reserve who never entered the fight is untouched.
+        auto next = party_->state();
+        for (auto &id : next.slots)
+        {
+            if (!id)
+            {
+                continue;
+            }
+            const auto unit = std::ranges::find(outcome.combatants, id, &rules::CombatantView::id);
+            if (unit == outcome.combatants.end() || unit->fled)
+            {
+                continue;
+            }
+            std::erase_if(next.roster, [id](const PartyMember &member) { return member.id == id; });
+            if (next.leader == id)
+            {
+                next.leader = 0;
+            }
+            if (next.friends_member == id)
+            {
+                next.friends_member = 0;
+                next.friends_bonus = 0;
+                next.friends_until = 0;
+            }
+            id = 0;
+        }
+        if (!next.slots[next.selected_slot.index])
+        {
+            const auto first = std::ranges::find_if(next.slots, [](MemberId id) { return id != 0; });
+            if (first != next.slots.end())
+            {
+                next.selected_slot = PartySlot{static_cast<unsigned>(first - next.slots.begin())};
+            }
+        }
+        party_->restore(std::move(next));
+        treasure_wealth_ = {};
+        treasure_items_.clear();
+        loot_.clear();
+    }
+    else if (!party_can_lose_)
     {
         // Where the party cannot die, a member down but not dead gets up with
         // 1 Hit Point (postcmbt.c, combat_results).
@@ -1434,6 +1543,8 @@ void UaSession::take_loot(const rules::Snapshot &outcome)
             treasure_wealth_[static_cast<std::size_t>(Coin::platinum) + coin] +=
                 word_at(monster.raw, 0x4C + 2 * coin);
         }
+        if (unit.equipment_destroyed)
+            continue;
         auto gear = monster_items(monster, items_);
         if (!gear.empty() && gear.front().stored.type == keeps_its_items)
         {
@@ -1468,6 +1579,29 @@ void UaSession::award_fight_experience(const rules::Snapshot &outcome)
             total += word_at(read_monster(files_, fielded->second).raw, 0x54);
         }
     }
+    auto standing = active_members();
+    std::erase_if(standing, [&](MemberId id)
+                  {
+                      const auto unit = std::ranges::find(outcome.combatants, id, &rules::CombatantView::id);
+                      if (unit == outcome.combatants.end() || unit->fled || unit->dead ||
+                          !unit->conscious || unit->hit_points <= 0)
+                      {
+                          return true;
+                      }
+                      const auto numbers = original::Combatant::decode(unit->persistent.resources);
+                      constexpr int animated = 32;
+                      return numbers && std::ranges::find(numbers->effects, animated, &original::Effect::code)
+                                           != numbers->effects.end();
+                  });
+    award_treasure_experience(total, standing);
+}
+
+void UaSession::award_treasure_experience(unsigned total, std::span<const MemberId> standing)
+{
+    if (standing.empty())
+    {
+        return;
+    }
     total += treasure_wealth_[static_cast<std::size_t>(Coin::platinum)] * 2 +
              treasure_wealth_[static_cast<std::size_t>(Coin::gems)] * 250 +
              treasure_wealth_[static_cast<std::size_t>(Coin::jewelry)] * 2200;
@@ -1482,16 +1616,7 @@ void UaSession::award_fight_experience(const rules::Snapshot &outcome)
     {
         total += plus_experience(item);
     }
-    const auto standing = active_members();
-    if (standing.empty())
-    {
-        return;
-    }
-    const auto share = total / static_cast<unsigned>(standing.size());
-    for (const auto id : standing)
-    {
-        party_->grant_experience_share(share, id);
-    }
+    party_->grant_experience_shares(total / static_cast<unsigned>(standing.size()), standing);
 }
 
 unsigned UaSession::party_zone() const

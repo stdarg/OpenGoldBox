@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Creation in the Buck Rogers games on the real screen
-# (docs/CHARACTER-CREATION.md, "The Buck Rogers games"): the startup scene
+# (docs/PROJECT-REFERENCE.md, "The Buck Rogers games"): the startup scene
 # with --game=FOLDER and --rules=original reaches the creation screen, and a
 # character is made page by page with the mouse, in the smallest window,
 # 1120 x 800.
@@ -17,11 +17,13 @@ extends SceneTree
 # with its preset skills, a point moved from Notice to Jury Rig.
 #
 # --shots=DIR saves each page in a windowed run; --size=WxH sets another
-# window size.
+# window size and --text-size=PERCENT another text size. At every size the
+# specialization and skill lists show their rows (issue #817).
 
 var folder := ""
 var shots := ""
 var window_size := Vector2i(1120, 800)
+var text_size := 100
 
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -30,6 +32,7 @@ func _initialize() -> void:
 		if arg.begins_with("--size="):
 			var parts := arg.trim_prefix("--size=").split("x")
 			window_size = Vector2i(int(parts[0]), int(parts[1]))
+		if arg.begins_with("--text-size="): text_size = int(arg.trim_prefix("--text-size="))
 	call_deferred("run_checks")
 
 func require(condition: bool, message: String) -> void:
@@ -86,7 +89,7 @@ func disabled_choice(text: String) -> bool:
 
 # Every control of the page inside the window: nothing cut off at 1120 x 800.
 func fits(page: String) -> void:
-	var window := Rect2(Vector2.ZERO, Vector2(root.size))
+	var window := root.get_visible_rect()
 	for control in current_scene.find_children("*", "Control", true, false):
 		var c := control as Control
 		if not c.is_visible_in_tree() or c.get_parent() is ScrollContainer: continue
@@ -97,8 +100,39 @@ func fits(page: String) -> void:
 			if parent is ScrollContainer: inside = true
 			parent = parent.get_parent()
 		if inside: continue
-		require(window.encloses(c.get_global_rect().grow(-1)),
+		require(preload("ui_audit_checks.gd").reachable_bounds(c, window).encloses(c.get_global_rect().grow(-1)),
 			page + ": " + str(c.get_path()) + " leaves the window: " + str(c.get_global_rect()))
+
+# A list the player picks from shows several whole rows inside its scroll
+# area, which itself is on screen: in the stacked layout of a smaller window
+# or larger text it once had no height at all.
+func shows_rows(scroll_path: String, prefix: String, least: int) -> void:
+	var scroll: ScrollContainer = node(scroll_path)
+	var area := scroll.get_global_rect()
+	var window := root.get_visible_rect()
+	require(preload("ui_audit_checks.gd").reachable_bounds(scroll, window).encloses(area),
+		scroll_path + " leaves the window: " + str(area))
+	var whole := 0
+	for row in node(scroll_path + "/Rows").get_children():
+		if row.name.begins_with(prefix) and area.encloses((row as Control).get_global_rect()):
+			whole += 1
+	require(whole >= least, "%s shows %d whole rows, fewer than %d, in %s" % [scroll_path, whole, least, str(area)])
+
+# The question about unspent points opens in the game's dialog surface, wide
+# enough to read, with its text and both answers inside it and the dialog
+# inside the window (issue #835).
+func asks_on_screen(question: Window) -> void:
+	var window := root.get_visible_rect()
+	var bounds := Rect2(Vector2(question.position), Vector2(question.size))
+	require(window.encloses(bounds), "The question leaves the window: " + str(bounds))
+	var inside := Rect2(Vector2.ZERO, Vector2(question.size))
+	require((question.get_node("Background") as Panel).theme_type_variation == &"DialogSurface",
+		"The question uses the game's dialog surface")
+	for path in ["Rows/Text", "Rows/Buttons/Stay", "Rows/Buttons/Leave"]:
+		var control: Control = question.get_node(path)
+		require(inside.encloses(control.get_global_rect()), "UnspentSkills/" + path + " leaves the question: " + str(control.get_global_rect()))
+	var text: Label = question.get_node("Rows/Text")
+	require(text.size.x >= 400, "The question's text is %d wide" % text.size.x)
 
 func game_files_here() -> bool:
 	var here := StartupView.game_folder(folder)
@@ -154,6 +188,7 @@ func countdown() -> void:
 
 	# A Warrior's weapon specialization (SpecializationMenu): one in Countdown.
 	require(node("Specializations").visible and (node("Next") as Button).disabled, "The Warrior's page waits for a choice")
+	shows_rows("Specializations/Scroll", "Raise", 5)
 	var raise: Button = null
 	for child in node("Specializations/Scroll/Rows").get_children():
 		if child.name.begins_with("Raise") and not child.disabled:
@@ -170,6 +205,7 @@ func countdown() -> void:
 
 	# The skill screen: a career skill to its cap of 30.
 	require(node("Skills").visible, "The skill screen follows")
+	shows_rows("Skills/Scroll", "Raise", 5)
 	for point in range(40):
 		if (node("Skills/Scroll/Rows/Raise83") as Button).disabled: break
 		await press("Skills/Scroll/Rows/Raise83")
@@ -181,6 +217,8 @@ func countdown() -> void:
 	require(text_of("Skills/Scroll/Rows/Note6") == TranslationServer.translate("locked") and (node("Skills/Scroll/Rows/Raise6") as Button).disabled,
 		"Jury Rig is locked")
 	await press("Skills/Scroll/Rows/Skill6")
+	require(not (node("Skills/Scroll/Rows/Skill6") as Button).flat and (node("Skills/Scroll/Rows/Skill1") as Button).flat,
+		"The selected skill's row is highlighted, and only it")
 	require(text_of("Skills/Needs").contains(TranslationServer.translate("Repair Electrical")), "The screen says what Jury Rig needs: " + text_of("Skills/Needs"))
 	await shot("04-skills")
 	fits("Skills")
@@ -199,9 +237,22 @@ func countdown() -> void:
 	await press("Next")
 	var question: Window = node("UnspentSkills")
 	require(question.visible and node("Skills").visible, "Unspent points are asked about")
-	question.emit_signal("confirmed")
-	question.hide()
 	await settle()
+	asks_on_screen(question)
+	await shot("04c-unspent")
+	await press("UnspentSkills/Rows/Buttons/Stay")
+	require(not question.visible and node("Skills").visible, "Stay keeps the skill screen")
+	await press("Next")
+	require(question.visible, "Leaving asks again")
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	question.window_input.emit(escape)
+	await settle()
+	require(not question.visible and node("Skills").visible, "Escape answers Stay")
+	await press("Next")
+	await press("UnspentSkills/Rows/Buttons/Leave")
+	require(not question.visible, "Leave closes the question")
 
 	# The body icon: the 36 of CHARS.DAX.
 	require(node("BodyIcons").visible, "The body icon page follows the skills")
@@ -229,6 +280,7 @@ func matrix_cubed() -> void:
 	require(text_of("BuckRogersRoll/RollRow/Rolled").contains("Level 7"), "Matrix Cubed starts at level 7")
 	await press("Next")
 	require(node("Skills").visible, "An Engineer goes from the roll to the skills")
+	shows_rows("Skills/Scroll", "Raise", 5)
 	require(text_of("Skills/Scroll/Rows/Points6") == "20" and (node("Skills/Scroll/Rows/Raise6") as Button).disabled,
 		"Jury Rig starts at its preset 20, with no points to spend")
 	require(text_of("Skills/Needs").contains(TranslationServer.translate("First Aid")), "The presets outside the career's group are listed")
@@ -255,6 +307,8 @@ func run_checks() -> void:
 	await settle()
 	await reach_creation()
 	root.size = window_size
+	if text_size != 100:
+		require(root.get_node("DisplayLayout").set_text_size(text_size), "The text size is set")
 	await settle()
 	if folder == "buck-rogers-matrix-cubed":
 		await matrix_cubed()

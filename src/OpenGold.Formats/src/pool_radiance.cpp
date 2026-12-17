@@ -212,7 +212,7 @@ std::optional<CharacterRecord> decode_character(std::span<const std::uint8_t> by
         return late::decode_creature(bytes, game);
     case GoldBoxGame::gateway_to_the_savage_frontier:
     {
-        // Gateway keeps Curse's 422-byte layout (docs/games/gateway.md),
+        // Gateway keeps Curse's 422-byte layout (docs/PROJECT-REFERENCE.md),
         // with the kinds of creature its effects test in byte 331
         // (creatureTypeFlags in its types.pas).
         auto creature = curse::decode_creature(bytes);
@@ -453,6 +453,23 @@ namespace
 constexpr std::string_view item_key_prefix = "original:";
 constexpr std::string_view hex_digits = "0123456789abcdef";
 } // namespace
+
+void ItemRecord::write_item_fields() noexcept
+{
+    raw[46] = type;
+    std::ranges::copy(name_components, raw.begin() + 47);
+    raw[50] = static_cast<std::uint8_t>(magic_bonus);
+    raw[51] = static_cast<std::uint8_t>(save_bonus);
+    raw[52] = readied_raw;
+    raw[53] = hidden_name_words;
+    raw[54] = cursed_raw;
+    raw[55] = static_cast<std::uint8_t>(weight);
+    raw[56] = static_cast<std::uint8_t>(weight >> 8);
+    raw[57] = stack_size;
+    raw[58] = static_cast<std::uint8_t>(value);
+    raw[59] = static_cast<std::uint8_t>(value >> 8);
+    std::ranges::copy(effect_codes, raw.begin() + 60);
+}
 
 std::string original_item_key(const ItemRecord &item)
 {

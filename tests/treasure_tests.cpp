@@ -1,10 +1,11 @@
-// Treasures of the Savage Frontier's campaign (docs/games/treasure.md): its
+// Treasures of the Savage Frontier's campaign (docs/PROJECT-REFERENCE.md): its
 // opening plays on the real files when Treasures' folder is found
 // (installed_games.h).
 #include "opengold/campaign_party.h"
 #include "opengold/campaign_save.h"
 #include "opengold/campaign_session.h"
 #include "opengold/character_creator.h"
+#include "opengold/combat_demo.h"
 #include "opengold/creature_catalog.h"
 #include "opengold/ecl_machine.h"
 #include "opengold/game_census.h"
@@ -14,14 +15,18 @@
 #include "opengold/pool_radiance.h"
 #include "opengold/por_sound.h"
 #include "opengold/treasures_import.h"
+#include "opengold/vga_picture.h"
 #include "original_creation_support.h"
 #include "installed_games.h"
 #include "test_support.h"
 #include "tour_access.h"
 
+#include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <iostream>
 #include <memory>
@@ -218,6 +223,349 @@ void the_overland_is_drawn_from_above()
               session.snapshot().picture_revision != revision &&
               session.observe_view().rgba != still.rgba,
           "The overland's colors turn as time passes");
+}
+
+std::vector<std::uint8_t> file_bytes(const std::filesystem::path &path)
+{
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), {}};
+}
+
+// Treasures' GAME.EXE terrains (its GDConsts terrain and terrainClassTbl).
+opengold::por::GatewayWilderness treasures_terrains(const std::filesystem::path &folder)
+{
+    const auto wilderness = opengold::por::treasures_wilderness(
+        opengold::por::unpack_sound_executable(file_bytes(folder / "GAME.EXE")));
+    check(wilderness && wilderness->combat_tiles.size() == 70 &&
+              wilderness->terrain_classes.size() == 32,
+          "GAME.EXE holds 69 terrains and 32 grounds");
+    return *wilderness;
+}
+
+// Treasures' fights on its overland are on its own open ground (terrain 69),
+// as its BuildWildernessArena grows it with terrain 15's class (4: a river
+// only when the script asks, trees at 2 in 100, features at weight 40), each
+// square costing, hiding and blocking as its terrain does. The dice are
+// controlled: each kind of die rolls as `faces` says.
+void overland_fields_grow_from_treasures_terrains()
+{
+    const auto folder = treasures_folder();
+    if (folder.empty())
+    {
+        std::cout << "Treasures' files are not here; its battlefield is not grown.\n";
+        return;
+    }
+    const auto wilderness = treasures_terrains(folder);
+    constexpr std::size_t open_ground = 69, arena_terrain = 15;
+    const auto &terrains = wilderness.combat_tiles;
+    check(terrains[open_ground].cost == 1 && terrains[open_ground].frame == 37 &&
+              wilderness.terrain_classes.at(arena_terrain) == 4,
+          "Open ground costs 1 on WILDCOM frame 37; terrain 15's class is 4");
+    using opengold::rules::Terrain;
+    // The field with each die of `sides` faces rolling `faces(sides)`.
+    const auto grow = [&](bool river, const std::function<int(int)> &faces)
+    {
+        return opengold::por::wide_river_wilderness_battlefield(
+            terrains, wilderness.terrain_classes.at(arena_terrain), river,
+            [&faces](int count, int sides)
+            {
+                return count * faces(sides);
+            });
+    };
+    const auto at = [](const opengold::por::DungeonBattlefield &field, int row, int column)
+    {
+        return static_cast<std::size_t>(row * field.geometry.width + column);
+    };
+
+    // The river: every d20 rolls 20, so a ford crosses only the twentieth
+    // row, where its chance has grown to 20; every d100 rolls 100, so no tree
+    // or feature grows; every other die rolls 1.
+    const auto river = grow(true,
+                            [](int sides)
+                            {
+                                return sides == 20 || sides == 100 ? sides : 1;
+                            });
+    const auto &board = river.geometry;
+    check(board.width == 50 && board.height == 25, "The field is 50 squares by 25");
+    const auto shows = [&](int row, int column, std::uint8_t frame)
+    {
+        return river.tiles.at(at(river, row, column)) == frame;
+    };
+    // It starts at column 26 (34 less 5, back to a column 2 short of a
+    // multiple of 7): bank (52), shallows (53), deep water (55, 55, 56), bank.
+    check(shows(0, 26, 20) && shows(0, 27, 21) && shows(0, 28, 23) && shows(0, 29, 23) &&
+              shows(0, 30, 24) && shows(0, 31, 20),
+          "The river's first row runs bank, shallows, deep water and bank");
+    check(shows(1, 27, 20) && shows(1, 32, 20), "The river drifts a column east each row");
+    check(board.terrain[at(river, 0, 27)] == Terrain::open &&
+              board.terrain[at(river, 0, 28)] == Terrain::obstacle &&
+              board.move_cost[at(river, 0, 27)] == 1,
+          "The shallows can be waded at cost 1; the deep water stops a step");
+    check(board.clearance[at(river, 0, 28)] == 1 && board.blocking[at(river, 0, 28)] == 0,
+          "Deep water hides no one and blocks no sight");
+    // Row 19 (column 45): bank, then the ford's 58, 59, 59 and 61.
+    check(shows(19, 45, 20) && shows(19, 46, 26) && shows(19, 47, 27) && shows(19, 48, 27) &&
+              shows(19, 49, 29),
+          "The ford crosses the twentieth row");
+    check(board.terrain[at(river, 19, 48)] == Terrain::open &&
+              board.clearance[at(river, 19, 49)] == 0,
+          "The ford can be walked, and its far end leaves a creature unseen");
+    check(shows(0, 0, 37) && board.terrain[at(river, 0, 0)] == Terrain::open &&
+              board.move_cost[at(river, 0, 0)] == 1 && river.summoning_ground[at(river, 0, 0)] &&
+              !river.summoning_ground[at(river, 0, 26)],
+          "Away from the river the field is open ground");
+    const auto dry = grow(false,
+                          [](int sides)
+                          {
+                              return sides == 100 ? 100 : 1;
+                          });
+    check(std::ranges::all_of(dry.tiles,
+                              [](std::uint8_t frame)
+                              {
+                                  return frame == 37;
+                              }),
+          "Without the script's river and with no tree or feature, all is open ground");
+
+    // A tree: the first d100 (1) plants, the second (3, over the density 2)
+    // makes it two squares tall: terrain 32 above, 37 below.
+    int hundreds = 0;
+    const auto tree = grow(false,
+                           [&hundreds](int sides)
+                           {
+                               if (sides != 100)
+                               {
+                                   return 1;
+                               }
+                               static constexpr std::array<int, 3> cycle{1, 3, 100};
+                               return cycle[static_cast<std::size_t>(hundreds++) % cycle.size()];
+                           });
+    check(tree.tiles[at(tree, 0, 0)] == 0 &&
+              tree.geometry.terrain[at(tree, 0, 0)] == Terrain::obstacle &&
+              tree.geometry.blocking[at(tree, 0, 0)] == 2,
+          "A tree's crown stops a step and blocks sight");
+    check(tree.tiles[at(tree, 1, 0)] == 5 && tree.geometry.terrain[at(tree, 1, 0)] == Terrain::open,
+          "Its trunk's square can be walked");
+
+    // Every d100 rolls 1: a bush (42) on the second row, and every square of
+    // open ground left becomes rough ground (44), costing 2 a step.
+    const auto bushes = grow(false,
+                             [](int)
+                             {
+                                 return 1;
+                             });
+    check(bushes.tiles[at(bushes, 1, 0)] == 10 &&
+              bushes.geometry.terrain[at(bushes, 1, 0)] == Terrain::obstacle,
+          "A bush stops a step");
+    check(bushes.tiles[at(bushes, 0, 0)] == 12 && bushes.tiles[at(bushes, 2, 0)] == 12 &&
+              bushes.geometry.move_cost[at(bushes, 0, 0)] == 2,
+          "Rough ground costs 2 a step");
+    // Every d100 rolls 17: no tree, and every square takes the fourth kind
+    // (terrain 68), whose band the third kind's chance widens.
+    const auto grass = grow(false,
+                            [](int sides)
+                            {
+                                return sides == 100 ? 17 : 1;
+                            });
+    check(std::ranges::all_of(grass.tiles,
+                              [](std::uint8_t frame)
+                              {
+                                  return frame == 36;
+                              }),
+          "At 17 every square takes the fourth feature");
+}
+
+// Plays the session's script until it stages a fight or stops; true when a
+// fight waits.
+bool play_to_fight(opengold::por::RolfTourSession &session)
+{
+    for (int step = 0; step < 200 && !session.pending_encounter(); ++step)
+    {
+        const auto &snapshot = session.snapshot();
+        if (snapshot.phase == TourPhase::running)
+        {
+            session.advance(1.0);
+        }
+        else if (snapshot.phase == TourPhase::awaiting_continue)
+        {
+            check(session.choose(snapshot.continue_ticket, 0), "The screen goes on");
+        }
+        else
+        {
+            break;
+        }
+    }
+    return session.pending_encounter().has_value();
+}
+
+// Wins the waiting fight, every foe fallen and the party as the fight's first
+// moment left it, then plays the script on until the party may move again.
+void win_fight(opengold::por::RolfTourSession &session,
+               const std::shared_ptr<opengold::CampaignParty> &party,
+               const std::filesystem::path &folder)
+{
+    static_cast<void>(session.start_encounter());
+    check(session.snapshot().phase == TourPhase::combat, "The fight begins");
+    auto result = [&]
+    {
+        opengold::CombatDemo fight(opengold::original::rules_module(
+            opengold::load_original_content(folder, treasures_game)));
+        fight.campaign_party(party);
+        fight.encounter(*session.pending_encounter(), 7);
+        return fight.combat().snapshot();
+    }();
+    result.outcome = opengold::rules::Outcome::victory;
+    for (auto &unit : result.combatants)
+    {
+        if (unit.side == opengold::rules::Side::opposition)
+        {
+            unit.dead = true;
+            unit.conscious = false;
+            unit.hit_points = 0;
+            unit.status = "dead";
+        }
+    }
+    check(session.resolve_combat(result), "The fight ends");
+    for (int step = 0; step < 200 && !session.can_leave(); ++step)
+    {
+        const auto &snapshot = session.snapshot();
+        if (snapshot.phase == TourPhase::running)
+        {
+            session.advance(1.0);
+        }
+        else if (snapshot.phase == TourPhase::awaiting_continue)
+        {
+            check(session.choose(snapshot.continue_ticket, 0), "The screen goes on");
+        }
+        else if (snapshot.phase == TourPhase::treasure)
+        {
+            check(session.leave_treasure(snapshot.continue_ticket), "The pile is left");
+        }
+        else
+        {
+            break;
+        }
+    }
+    check(session.can_leave(), "The party may go on: " + session.snapshot().dialogue);
+}
+
+// The overland's script (ECL1:51) stages its wandering monsters' fight at its
+// entry 0x80EB, the one a camp's interruption runs, and fights it (COMBAT,
+// 0x80F7). On the overland (cell 40h set) Treasures fights it in the
+// wilderness: WILDCOM record 0's 39 tiles in that picture's colors, and its
+// own terrains' costs and cover; in the fortress's 3D rooms (map 16) its
+// fights stay indoors, and back on the overland they are in the wilderness
+// again.
+void overland_fights_are_fought_in_the_wilderness()
+{
+    using opengold::por::EclAddress;
+    using opengold::por::MapDirection;
+    using opengold::test::TourAccess;
+    const auto folder = treasures_folder();
+    if (folder.empty())
+    {
+        std::cout << "Treasures' files are not here; its overland is not fought on.\n";
+        return;
+    }
+    auto session = opengold::load_campaign(folder, treasures_game);
+    const auto party = treasures_party(folder);
+    session.campaign_party(party);
+    play_to_fight(session);
+    const auto wilderness = treasures_terrains(folder);
+    const auto archive = file_bytes(folder / "WILDCOM.DAX");
+    const auto record = opengold::decode_dax_record(archive, 0);
+    const auto tiles = record ? opengold::decode_vga_picture(*record) : std::nullopt;
+    // The record holds 40 frames; the original loads the first 39.
+    check(tiles && tiles->frames.size() >= 39, "WILDCOM record 0 holds the 39 tiles");
+    const auto colors = opengold::vga_color_table(tiles->palette);
+
+    constexpr std::uint16_t overland_shown = 0x40, map_cell = 0x2EE, x_cell = 0x2EC, y_cell = 0x2ED,
+                            ground_cell = 0x2D;
+    constexpr unsigned first_overland = 51, overland_script = 51, fortress = 16;
+    constexpr std::uint32_t interrupted_camp = 0x80EB;
+    const auto enter_overland = [&]
+    {
+        TourAccess::set_variable(session, EclAddress{map_cell}, first_overland);
+        TourAccess::set_variable(session, EclAddress{x_cell}, 3);
+        TourAccess::set_variable(session, EclAddress{y_cell}, 10);
+        TourAccess::enter(session, first_overland, {3, 10, MapDirection::north});
+        play_to_fight(session);
+        check(session.snapshot().area_id == first_overland &&
+                  session.script_variable(EclAddress{overland_shown}) == 1,
+              "The party is on the overland");
+    };
+    // The camp's interruption on each kind of ground in turn, with the dice
+    // seeded, until wandering monsters come.
+    const auto overland_fight = [&]
+    {
+        for (std::uint16_t ground = 0; ground < 16; ++ground)
+        {
+            TourAccess::set_variable(session, EclAddress{ground_cell}, ground);
+            TourAccess::seed_dice(session, 893 + ground);
+            TourAccess::run_from(session, overland_script, interrupted_camp);
+            if (play_to_fight(session))
+            {
+                return;
+            }
+        }
+        check(false, "Wandering monsters come on the overland: " + session.snapshot().diagnostic);
+    };
+    const auto fought_in_the_wilderness = [&]
+    {
+        const auto &fight = *session.pending_encounter();
+        check(fight.outdoors && fight.terrain_art.size() == 39,
+              "The overland's fight is out of doors, on WILDCOM's 39 tiles");
+        check(fight.terrain_art[37].rgba == opengold::vga_rgba(tiles->frames[37], colors).rgba &&
+                  fight.terrain_art[20].rgba == opengold::vga_rgba(tiles->frames[20], colors).rgba,
+              "Its tiles are WILDCOM record 0's in that picture's colors");
+        const auto &field = fight.field;
+        check(field.geometry.width == 50 && field.geometry.height == 25,
+              "The field is 50 squares by 25");
+        // The wilderness's terrains are 32 to 69, on WILDCOM's frames 0 to 37.
+        constexpr std::size_t first_wild_terrain = 32;
+        std::size_t open = 0;
+        for (std::size_t square = 0; square < field.tiles.size(); ++square)
+        {
+            const auto frame = field.tiles[square];
+            check(frame <= 37, "Every square is a wilderness terrain");
+            const auto &terrain = wilderness.combat_tiles.at(first_wild_terrain + frame);
+            check(field.geometry.move_cost[square] == terrain.cost &&
+                      field.geometry.clearance[square] == terrain.clearance &&
+                      field.geometry.blocking[square] == terrain.blocking &&
+                      (field.geometry.terrain[square] == opengold::rules::Terrain::obstacle) ==
+                          (terrain.cost == 255),
+                  "Each square costs, hides and blocks as its terrain does");
+            open += frame == 37;
+        }
+        check(open > field.tiles.size() / 2, "Most of the field is open ground");
+    };
+
+    // The fortress's room where Geildarr's illusion fades (ECL1:16 0x8743):
+    // a fight in 3D rooms, indoors.
+    check(session.snapshot().area_id == fortress, "The party starts in the fortress");
+    TourAccess::run_from(session, fortress, 0x8743);
+    check(play_to_fight(session), "The efreet and driders come: " + session.snapshot().diagnostic);
+    check(!session.pending_encounter()->outdoors &&
+              session.pending_encounter()->terrain_art.size() != 39,
+          "The fortress's fight is indoors, not on the wilderness's tiles");
+    win_fight(session, party, folder);
+
+    enter_overland();
+    overland_fight();
+    fought_in_the_wilderness();
+    win_fight(session, party, folder);
+
+    TourAccess::enter(session, fortress, {10, 7, MapDirection::north});
+    play_to_fight(session);
+    check(session.script_variable(EclAddress{overland_shown}) == 0,
+          "The fortress's script clears the overland cell");
+    TourAccess::run_from(session, fortress, 0x8743);
+    check(play_to_fight(session) && !session.pending_encounter()->outdoors,
+          "Back in the fortress its fight is indoors again");
+    win_fight(session, party, folder);
+
+    enter_overland();
+    overland_fight();
+    fought_in_the_wilderness();
 }
 
 // The real Waterdeep Dock escape grants 5 hundreds of experience to
@@ -1042,6 +1390,8 @@ int main()
         a_picture_takes_a_color_records_colors();
         the_fix_restores_and_cures_feeblemind();
         the_overland_is_drawn_from_above();
+        overland_fields_grow_from_treasures_terrains();
+        overland_fights_are_fought_in_the_wilderness();
         script_awards_count_in_hundreds();
         monster_loot_uses_treasures_item_names();
         a_scripted_stair_move_refreshes_the_next_step();

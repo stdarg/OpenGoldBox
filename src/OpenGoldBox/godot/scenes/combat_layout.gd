@@ -1,111 +1,114 @@
 extends Node
 
-# Presentation-only layout for CombatDemo. Control rectangles are authored in
-# combat_demo.tscn; spacing and reserves are in the OpenGold theme. This script
-# keeps the current geometry when action rows appear without rebuilding C++.
-var _authored_offsets: Dictionary = {}
-var _show_controls := false
 var base_tile := 0.0
+var _board := Vector2i.ZERO
+var _zoom := 1.0
+var _page := Vector2.ZERO
+var _resize_center := Vector2.ZERO
+var _restore_pending := false
 
 
 func _ready() -> void:
-    _view().get_node("React").minimum_size_changed.connect(_keep_decline_clear)
-    _view().get_node("Decline").visibility_changed.connect(_keep_decline_clear)
+    var log_view := _view().get_node("%Log") as RichTextLabel
+    var fit_log := func() -> void:
+        var font := log_view.get_theme_font("normal_font")
+        log_view.custom_minimum_size.y = ceilf(font.get_height(log_view.get_theme_font_size("normal_font_size")) * 2)
+    log_view.theme_changed.connect(fit_log)
+    fit_log.call()
+    var status := _view().get_node("LogStack/Content") as Control
+    var commands := _view().get_node("CommandScroll/Rows") as Control
+    status.minimum_size_changed.connect(fit_decision_area, CONNECT_DEFERRED)
+    commands.minimum_size_changed.connect(fit_decision_area, CONNECT_DEFERRED)
+    _view().resized.connect(fit_decision_area, CONNECT_DEFERRED)
+    _scroll().resized.connect(_resize, CONNECT_DEFERRED)
+    fit_decision_area.call_deferred()
+    get_window().size_changed.connect(_resize, CONNECT_DEFERRED)
+    get_window().dpi_changed.connect(_resize, CONNECT_DEFERRED)
+    _view().add_to_group("tactical_maps")
+    _view().visibility_changed.connect(get_node("/root/DisplayLayout").update_aspect)
+    tree_exited.connect(get_node("/root/DisplayLayout").update_aspect, CONNECT_DEFERRED)
+    get_node("/root/DisplayLayout").update_aspect()
 
 
 func _view() -> Control:
     return get_parent() as Control
 
 
-func _metric(name: String) -> float:
-    return _view().get_theme_constant(name, "OpenGoldMetrics")
+func _scroll() -> ScrollContainer:
+    return _view().get_node("BattlefieldScroll")
 
 
-func _authored(control: Control) -> Array:
-    if not _authored_offsets.has(control):
-        _authored_offsets[control] = [control.offset_left, control.offset_top,
-            control.offset_right, control.offset_bottom]
-    return _authored_offsets[control]
+func _resize() -> void:
+    if is_inside_tree() and _board != Vector2i.ZERO:
+        apply_layout(_board, _zoom)
 
 
-func _restore(control: Control) -> void:
-    var offsets := _authored(control)
-    control.offset_left = offsets[0]
-    control.offset_top = offsets[1]
-    control.offset_right = offsets[2]
-    control.offset_bottom = offsets[3]
+func fit_decision_area() -> void:
+    var height := _view().size.y
+    if height <= 0:
+        return
+    var log_stack := _view().get_node("LogStack") as ScrollContainer
+    var command_scroll := _view().get_node("CommandScroll") as ScrollContainer
+    var commands := command_scroll.get_node("Rows") as VBoxContainer
+    var log_height := (log_stack.get_node("Content") as Control).get_combined_minimum_size().y
+    var command_height := 0.0
+    for name in ["TurnCommands", "ActionChoices"]:
+        var row := commands.get_node(name) as Control
+        if row.visible:
+            command_height += row.get_combined_minimum_size().y + commands.get_theme_constant("separation")
+    # Start at the normal map size and give wrapped prompts and commands more
+    # room as needed. Both panes still scroll when their content is taller.
+    var command_share := clampf((command_height + 10) / height, 0.116851852, 0.25)
+    var status_share := clampf(log_height / height, 0.15, minf(0.56, 0.79 - command_share))
+    var status_top := 0.99 - status_share
+    var map_bottom := status_top - command_share
+    log_stack.anchor_top = status_top
+    command_scroll.anchor_top = map_bottom
+    command_scroll.anchor_bottom = status_top
+    _scroll().anchor_bottom = map_bottom
 
 
-func controls_height(show_controls: bool) -> float:
-    var view := _view()
-    var row := _metric("combat_action_row_step")
-    var weapon_height := row if view.get_node("Weapons").visible else 0.0
-    var choices := choice_lines()
-    var cunning: bool = view.get_node("CunningAction").visible
-    var aid: bool = view.get_node("Stabilize").visible
-    var standing: bool = view.get_node("StandUp").visible
-    var inset := weapon_height + wrapped_height()
-    if view.get_node("ThrownWeapon").visible:
-        inset += _metric("combat_thrown_action_rows") * row
-    elif standing:
-        inset += _metric("combat_standing_action_rows") * row
-    elif cunning or aid:
-        inset += _metric("combat_aid_action_rows") * row
-    else:
-        inset += (row if show_controls else 0.0) + (row if choices > 0 else 0.0)
-    if view.get_node("ItemAction").visible:
-        inset += row
-    return inset
+func apply_layout(board: Vector2i, zoom: float) -> void:
+    var scroll := _scroll()
+    var previous_tile := base_tile * _zoom
+    var reference: Rect2 = scroll.get_meta("layout_reference")
+    var physical_scale := _view().get_viewport().get_stretch_transform().get_scale().x
+    var density := maxf(1, DisplayServer.screen_get_scale(get_window().current_screen))
+    base_tile = maxf(reference.size.x / board.x, reference.size.y / board.y) * density / physical_scale
+    var tile := base_tile * zoom
+    var canvas: Control = scroll.get_node("Canvas")
+    canvas.custom_minimum_size = Vector2(board) * tile
+    if board != _board or zoom != _zoom:
+        _restore_pending = false
+    elif not _restore_pending and previous_tile > 0 and (
+        _page != scroll.size or not is_equal_approx(tile, previous_tile)):
+        # Scroll offsets still belong to the last settled layout. Capture them
+        # once, then restore against the final tile and page after layout.
+        var offset := Vector2(scroll.scroll_horizontal, scroll.scroll_vertical)
+        _resize_center = (offset + 0.5 * _page) / previous_tile
+        _restore_pending = true
+        _restore_center.call_deferred()
+    _page = scroll.size
+    _board = board
+    _zoom = zoom
+    canvas.queue_redraw()
 
 
-# The lines the Dash, Adrenaline Rush, Action Surge and spell row takes: its
-# flow container starts a line where the next control would pass the
-# battlefield's edge. Counted here, as the container breaks them, because the
-# container sorts its children only at the end of the frame.
-func choice_lines() -> int:
-    var flow: HFlowContainer = _view().get_node("ActionChoices")
-    var separation := flow.get_theme_constant("h_separation")
-    var lines := 0
-    var used := 0.0
-    for child in flow.get_children():
-        if not (child is Control and child.visible):
-            continue
-        var width: float = child.get_combined_minimum_size().x
-        if lines == 0 or used + separation + width > flow.size.x:
-            lines += 1
-            used = width
-        else:
-            used += separation + width
-    return lines
-
-
-# The height of that row's lines after the first: the rows below move down by it.
-func wrapped_height() -> float:
-    return maxi(0, choice_lines() - 1) * _metric("combat_action_row_step")
-
-
-func apply_layout(board_size: Vector2i, zoom: float, show_controls: bool) -> Dictionary:
-    var view := _view()
-    for child in view.get_children():
-        if child is Control and child.has_meta("layout_reference"):
-            _restore(child)
-    var scroll: ScrollContainer = view.get_node("BattlefieldScroll")
-    var reserved := controls_height(show_controls)
-    var height := minf(scroll.size.y, view.size.y - _metric("combat_board_bottom_reserve")
-        - reserved - _metric("combat_min_log_height"))
-    scroll.offset_bottom = scroll.position.y + height - scroll.anchor_bottom * view.size.y
-    base_tile = maxf(scroll.size.x / board_size.x, scroll.size.y / board_size.y)
-    var canvas: Control = view.get_node("BattlefieldScroll/Canvas")
-    canvas.custom_minimum_size = Vector2(board_size) * base_tile * zoom
-    layout_reaction_controls(show_controls)
-    return {"controls_height": reserved, "base_tile": base_tile}
+func _restore_center() -> void:
+    if not _restore_pending: return
+    _restore_pending = false
+    var scroll := _scroll()
+    var position := _resize_center * cell_pixels(_zoom) - 0.5 * scroll.size
+    scroll.scroll_horizontal = roundi(position.x)
+    scroll.scroll_vertical = roundi(position.y)
 
 
 func center_on(cell: Vector2i, zoom: float) -> void:
-    var scroll: ScrollContainer = _view().get_node("BattlefieldScroll")
-    var tile := base_tile * zoom
-    scroll.scroll_horizontal = int((cell.x + 0.5) * tile - scroll.size.x * 0.5)
-    scroll.scroll_vertical = int((cell.y + 0.5) * tile - scroll.size.y * 0.5)
+    _restore_pending = false
+    var scroll := _scroll()
+    var position := canvas_center_of(cell, zoom) - 0.5 * scroll.size
+    scroll.scroll_horizontal = roundi(position.x)
+    scroll.scroll_vertical = roundi(position.y)
 
 
 func cell_pixels(zoom: float) -> float:
@@ -113,8 +116,7 @@ func cell_pixels(zoom: float) -> float:
 
 
 func cell_at_canvas(point: Vector2, zoom: float) -> Vector2i:
-    var tile := cell_pixels(zoom)
-    return Vector2i(floori(point.x / tile), floori(point.y / tile))
+    return Vector2i((point / cell_pixels(zoom)).floor())
 
 
 func canvas_center_of(cell: Vector2i, zoom: float) -> Vector2:
@@ -122,8 +124,7 @@ func canvas_center_of(cell: Vector2i, zoom: float) -> Vector2:
 
 
 func is_on_scrollbar(pointer: Vector2) -> bool:
-    var scroll: ScrollContainer = _view().get_node("BattlefieldScroll")
-    for child in scroll.get_children(true):
+    for child in _scroll().get_children(true):
         if child is ScrollBar and child.visible:
             var local: Vector2 = child.get_global_transform_with_canvas().affine_inverse() * pointer
             if Rect2(Vector2.ZERO, child.size).has_point(local):
@@ -132,70 +133,15 @@ func is_on_scrollbar(pointer: Vector2) -> bool:
 
 
 func pan_by(delta: Vector2) -> void:
-    var scroll: ScrollContainer = _view().get_node("BattlefieldScroll")
+    _restore_pending = false
+    var scroll := _scroll()
     scroll.scroll_horizontal -= int(delta.x)
     scroll.scroll_vertical -= int(delta.y)
-
-
-func layout_reaction_controls(show_controls: bool) -> void:
-    _show_controls = show_controls
-    var view := _view()
-    var row := _metric("combat_action_row_step")
-    var scroll: ScrollContainer = view.get_node("BattlefieldScroll")
-    var top := scroll.position.y + scroll.size.y + _metric("combat_action_top_gap")
-    for child in view.get_children():
-        if child is Control and child.has_meta("action_row"):
-            _restore(child)
-    var authored_top: float = view.get_node("React").position.y
-    var weapon_height := row if view.get_node("Weapons").visible else 0.0
-    var wrapped := wrapped_height()
-    var choices_top: float = view.get_node("ActionChoices").get_meta("layout_reference").position.y
-    for child in view.get_children():
-        if child is Control and child.has_meta("action_row"):
-            var extra := weapon_height if child.has_meta("action_after_weapon") else 0.0
-            if child.get_meta("layout_reference").position.y > choices_top:
-                extra += wrapped
-            child.position.y += top - authored_top + extra
-    var inset := controls_height(show_controls)
-    var item_y := top + inset - (row if view.get_node("ItemAction").visible else 0.0)
-    for child in view.get_children():
-        if child is Control and child.has_meta("action_items"):
-            child.position.y = item_y
-    _keep_decline_clear()
-    var cunning_layout: AnimationPlayer = view.get_node("CunningLayout")
-    cunning_layout.play("aid" if view.get_node("Stabilize").visible else "normal")
-    cunning_layout.advance(0)
-    layout_log()
-
-
-func layout_log() -> void:
-    var view := _view()
-    var scroll: ScrollContainer = view.get_node("BattlefieldScroll")
-    var top := scroll.position.y + scroll.size.y + _metric("combat_action_top_gap")
-    var log_top := top + controls_height(_show_controls)
-    var stack: Control = view.get_node("LogStack")
-    stack.offset_top = log_top - stack.anchor_top * view.size.y
-    stack.offset_bottom = maxf(log_top, view.size.y - _metric("combat_log_bottom_margin")) \
-        - stack.anchor_bottom * view.size.y
 
 
 func place_hover(local: Vector2) -> void:
     var view := _view()
     var panel: PanelContainer = view.get_node("HoverInfo")
-    var size := panel.size
-    panel.position = Vector2(
-        clampf(local.x + _metric("combat_hover_offset_x"), 0.0, maxf(0.0, view.size.x - size.x)),
-        clampf(local.y + _metric("combat_hover_offset_y"), 0.0, maxf(0.0, view.size.y - size.y)))
-
-
-# A reaction's name may be longer than its button, in Spanish among others.
-func _keep_decline_clear() -> void:
-    var view := _view()
-    var react: Control = view.get_node("React")
-    var decline: Control = view.get_node("Decline")
-    # Hidden, it keeps the slot the other controls of that row are measured by.
-    if not decline.visible:
-        return
-    var gap := 10.0
-    decline.position.x = maxf(decline.position.x, react.position.x
-        + maxf(react.size.x, react.get_combined_minimum_size().x) + gap)
+    var offset := Vector2(view.get_theme_constant("combat_hover_offset_x", "OpenGoldMetrics"),
+        view.get_theme_constant("combat_hover_offset_y", "OpenGoldMetrics"))
+    panel.position = (local + offset).clamp(Vector2.ZERO, (view.size - panel.size).max(Vector2.ZERO))

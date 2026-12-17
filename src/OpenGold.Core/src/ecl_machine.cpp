@@ -180,7 +180,7 @@ void validate_string(EclAddress address, std::string_view value)
     (void)indexed_address(address, value.size());
 }
 
-// The 256-color engine's commands the machine runs itself (docs/games/darkness.md).
+// The 256-color engine's commands the machine runs itself (docs/PROJECT-REFERENCE.md).
 constexpr std::uint8_t vga_wait_key = 0x1D, vga_journal_entry = 0x1F, vga_yes_no = 0x22,
                        vga_clear_and_exit = 0x23, vga_unused = 0x29, vga_action_menu = 0x31;
 // Its host commands whose operands differ from the other games': TREASURE's
@@ -399,6 +399,48 @@ bool EclMachine::consume_script_write(EclAddress address)
     return script_writes_.erase(named(address)) > 0;
 }
 
+void EclMachine::replace_after_read(EclAddress address, std::uint16_t after)
+{
+    read_replacements_[named(address).location] = ReadReplacement{after, false};
+}
+
+void EclMachine::cancel_read_replacement(EclAddress address)
+{
+    read_replacements_.erase(named(address).location);
+}
+
+bool EclMachine::read_replacement_pending(EclAddress address) const
+{
+    return read_replacements_.contains(named(address).location);
+}
+
+void EclMachine::note_script_read(EclAddress address) const
+{
+    if (!executing_ || read_replacements_.empty())
+    {
+        return;
+    }
+    if (const auto replacement = read_replacements_.find(named(address).location);
+        replacement != read_replacements_.end())
+    {
+        replacement->second.read = true;
+    }
+}
+
+void EclMachine::apply_read_replacements()
+{
+    for (auto replacement = read_replacements_.begin(); replacement != read_replacements_.end();)
+    {
+        if (!replacement->second.read)
+        {
+            ++replacement;
+            continue;
+        }
+        (void)refresh_bound_variable(EclAddress{replacement->first}, replacement->second.after);
+        replacement = read_replacements_.erase(replacement);
+    }
+}
+
 void EclMachine::write(EclAddress cell, std::uint16_t v)
 {
     const auto address = named(cell);
@@ -475,6 +517,7 @@ std::uint16_t EclMachine::value(const EclOperand &a) const
     }
     if (a.tag == 1 || a.tag == 3)
     {
+        note_script_read(EclAddress{a.value});
         return variable(EclAddress{a.value});
     }
     throw EclError("Numeric operand required");
@@ -514,7 +557,7 @@ EclInstruction EclMachine::decode(std::uint32_t address)
     auto result = program_->instruction(address, image_);
     // A Buck Rogers operand whose width the shipped script names wrongly is
     // read with the width it means (original::script_operand_tag; the
-    // hospital's fee check, docs/games/countdown.md, Bugs). The program's
+    // hospital's fee check, docs/PROJECT-REFERENCE.md, Bugs). The program's
     // source names its archive and record, "ECL6.DAX:99".
     if (is_buck_rogers(program_->game()))
     {
@@ -1090,8 +1133,10 @@ std::int64_t EclMachine::operand_value(const EclOperand &a) const
     case 129:
         return a.value;
     case 1:
+        note_script_read(EclAddress{a.value});
         return variable(EclAddress{a.value}) & 255;
     case 3:
+        note_script_read(EclAddress{a.value});
         return variable(EclAddress{a.value});
     case 4:
         return static_cast<std::int32_t>(a.value | static_cast<std::uint32_t>(a.high_word) << 16);
@@ -1125,7 +1170,7 @@ void EclMachine::write_sized(EclAddress address, std::int64_t value, std::uint8_
 }
 
 // The Buck Rogers games' script machine (eclvm.pas DispatchEclCommand;
-// docs/games/countdown.md, "Scripts"): numbers are LongInts, read and written
+// docs/PROJECT-REFERENCE.md, "Scripts"): numbers are LongInts, read and written
 // in the width each operand names, and a few commands are new.
 bool EclMachine::execute_buck_rogers_command(const EclInstruction &i)
 {
@@ -1396,6 +1441,7 @@ EclRunResult EclMachine::run(std::size_t budget)
             executing_ = true;
             execute(instruction);
             executing_ = false;
+            apply_read_replacements();
         }
         catch (const EclError &error)
         {

@@ -108,6 +108,9 @@ struct EventCheckpoint
     std::vector<PendingLoot> pending_loot;
     TourSnapshot snapshot;
     PartySlot selected_character{};
+    // Secret's and Champions' failed member search (Curse's and Gateway's is
+    // in the machine).
+    bool member_search_failed{};
 };
 } // namespace opengold::por
 #endif

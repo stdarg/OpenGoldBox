@@ -52,9 +52,9 @@ PackedInt32Array int_array(const auto &values)
 std::vector<std::uint32_t> delays_from(const PackedInt32Array &values)
 {
     std::vector<std::uint32_t> delays;
-    for (std::int64_t n = 0; n < values.size(); ++n)
+    for (const auto delay : values)
     {
-        delays.push_back(static_cast<std::uint32_t>(std::max(0, values[n])));
+        delays.push_back(static_cast<std::uint32_t>(std::max(0, delay)));
     }
     return delays;
 }
@@ -83,7 +83,7 @@ void SpriteCatalog::_bind_methods()
         &SpriteCatalog::character_art);
 }
 
-String SpriteCatalog::load_data(const String &game_directory, const String &art_directory)
+void SpriteCatalog::clear_data()
 {
     creatures_.reset();
     characters_.reset();
@@ -94,6 +94,11 @@ String SpriteCatalog::load_data(const String &game_directory, const String &art_
     art_.clear();
     archive_bytes_.clear();
     close_ups_.clear();
+}
+
+String SpriteCatalog::load_data(const String &game_directory, const String &art_directory)
+{
+    clear_data();
     try
     {
         const auto game = presentation::path_from_godot(game_directory);
@@ -244,15 +249,7 @@ String SpriteCatalog::load_data(const String &game_directory, const String &art_
     }
     catch (const std::exception &e)
     {
-        creatures_.reset();
-        characters_.reset();
-        bodies_.reset();
-        ids_.clear();
-        extra_art_.clear();
-        identical_art_groups_.clear();
-        art_.clear();
-        archive_bytes_.clear();
-        close_ups_.clear();
+        clear_data();
         return gs(e.what());
     }
 }

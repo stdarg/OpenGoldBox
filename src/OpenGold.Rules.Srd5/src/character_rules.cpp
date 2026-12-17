@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 
 namespace opengold::srd5
@@ -18,6 +19,17 @@ using namespace rules;
 namespace
 {
 const AbilityArray<std::string> ability_names{"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+
+// Creation points keep a score within what SRD creation can produce: no
+// method gives less than 3, and no starting score exceeds 20 (SRD 5.2.1,
+// pages 5 and 20).
+constexpr int lowest_created_score = 3;
+constexpr int highest_created_score = 20;
+
+[[nodiscard]] constexpr bool created_score_in_range(int score, int change)
+{
+    return score + change >= lowest_created_score && score + change <= highest_created_score;
+}
 
 // Whether another learning group of the draft than `group` has chosen the spell.
 bool picked_elsewhere(const CharacterDraft &draft, std::string_view group, std::string_view spell)
@@ -144,6 +156,25 @@ class CreatorRules final : public CharacterRules
     std::vector<ScoreAdjustment> adjustments(std::string_view background) const override;
     std::array<AbilityRoll, 6> roll(RandomState &state) const override;
 
+    std::optional<CharacterDraft> allocate_points(const CharacterDraft &roll,
+                                                  const AbilityArray<int> &points) const override
+    {
+        auto draft = roll;
+        draft.rules_data.clear();
+        std::ostringstream out;
+        out << "attributes-v1";
+        for (const auto ability : all_abilities)
+        {
+            const auto score = ability_score(draft, ability);
+            if (!score || !created_score_in_range(*score, points[ability]))
+                return std::nullopt;
+            out << ' ' << points[ability];
+        }
+        if (points != AbilityArray<int>{})
+            draft.rules_data = out.str();
+        return draft;
+    }
+
     AbilityGeneration ability_generation() const override
     {
         return AbilityGeneration::assigned_totals;
@@ -158,6 +189,7 @@ class CreatorRules final : public CharacterRules
     {
         return true;
     }
+
     std::optional<int> ability_score(const CharacterDraft &draft, Ability ability) const override;
     CharacterSheet evaluate(const CharacterDraft &draft, NameRequirement name) const override;
 
@@ -284,11 +316,11 @@ std::vector<CreationChoice> CreatorRules::choices(CreationField field) const
                 {"dwarf", "Dwarf",
                  "Dwarves are stout, hardy folk, as enduring as the stone they work.\n\nRacial traits:\n- Dwarven Toughness: 1 more Hit Point at every level.\n- Dwarven Resilience: Resistance to Poison damage, and Advantage on saves against being Poisoned."},
                 {"elf", "Elf",
-                 "Elves are long-lived folk with the blood of the Feywild in their veins.\n\nRacial traits:\n- Trance: magic cannot put you to sleep.\n- Elven Lineage: High Elf or Wood Elf, each with its own magic.\n- Fey Ancestry: Advantage on saves against being Charmed.\n- Keen Senses: training in Insight, Perception or Survival."},
+                 "Elves are long-lived folk with the blood of the Feywild in their veins.\n\nRacial traits:\n- Trance: magic cannot put you to sleep.\n- Elven Lineage: High Elf or Wood Elf, each with its own magic.\n- Fey Ancestry: Advantage on saves against being Charmed.\n- Keen Senses: training in Insight, Perception or Survival.\n- A ghoul's claws cannot paralyze you."},
                 {"gnome", "Gnome",
                  "Gnomes are small, quick-witted folk with a knack for magic and invention.\n\nRacial traits:\n- Small.\n- Gnomish Cunning: Advantage on Intelligence, Wisdom and Charisma saves."},
                 {"goliath", "Goliath",
-                 "Goliaths are towering folk descended from giants.\n\nRacial traits:\n- Speed of 35 feet.\n- Giant Ancestry: a boon from cloud, fire, frost, hill, stone or storm giants, used a few times between Long Rests."},
+                 "Goliaths are towering folk descended from giants.\n\nRacial traits:\n- Speed of 35 feet.\n- Giant Ancestry: a boon from cloud, fire, frost, hill, stone or storm giants, used a few times between Long Rests.\n- Powerful Build: you carry twice the weight."},
                 {"halfling", "Halfling",
                  "Halflings are small, cheerful folk known for their courage and uncanny luck.\n\nRacial traits:\n- Luck: reroll a 1 on an attack roll, ability check or saving throw.\n- Brave: Advantage on saves against being Frightened.\n- Halfling Nimbleness: move through the space of larger creatures, without stopping there.\n- Naturally Stealthy: hide behind larger creatures."},
                 {"human", "Human",
@@ -467,7 +499,22 @@ std::optional<int> CreatorRules::ability_score(const CharacterDraft &d, Ability 
     {
         throw std::runtime_error("Background bonuses cannot raise a score above 20");
     }
-    return score;
+    // Optional creation points change the starting score after background
+    // selection. Leave the six dice and their one-to-one assignment intact.
+    if (d.rules_data.empty())
+        return score;
+    std::istringstream in(d.rules_data);
+    std::string tag, extra;
+    AbilityArray<int> points;
+    in >> tag;
+    for (int &change : points)
+        in >> change;
+    // Characters saved before the 3 to 20 limit could have points taking a
+    // score from 1 to 30; they still load as they were saved.
+    if (!in || tag != "attributes-v1" || (in >> extra) || points[ability] < 1 - score ||
+        points[ability] > 30 - score)
+        throw std::runtime_error("Invalid creation points");
+    return score + points[ability];
 }
 
 CharacterSheet CreatorRules::evaluate(const CharacterDraft &d, NameRequirement name) const
@@ -534,8 +581,8 @@ CharacterSheet CreatorRules::evaluate(const CharacterDraft &d, NameRequirement n
         {
             throw std::runtime_error("Each roll must be assigned exactly once");
         }
-        s.base[ability] = d.rolls[d.assignment[ability]].total();
         s.scores[ability] = *ability_score(d, ability);
+        s.base[ability] = s.scores[ability] - s.bonuses[ability];
         s.modifiers[ability] = ability_modifier(s.scores[ability]);
     }
     const auto c = std::find_if(classes.begin(), classes.end(),

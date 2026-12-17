@@ -1,4 +1,4 @@
-// Saving and loading a design's play (docs/games/ua.md, Saving and loading a
+// Saving and loading a design's play (docs/PROJECT-REFERENCE.md, Saving and loading a
 // game). The campaign save keeps the party; this is the rest of a game in
 // progress, the session's own state, as text the campaign save carries.
 #include "opengold/ua_session.h"

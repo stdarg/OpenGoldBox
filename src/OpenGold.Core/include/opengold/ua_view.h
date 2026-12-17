@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-// Unlimited Adventures' first-person view (docs/games/ua.md, The 3D view): an
+// Unlimited Adventures' first-person view (docs/PROJECT-REFERENCE.md, The 3D view): an
 // 88 x 88 window, three squares deep, the Gold Box games' geometry drawn from
 // the area's three wall sets over the backdrop of the party's square.
 namespace opengold::ua
@@ -59,7 +59,7 @@ void apply_palette_glyph(std::array<VgaColor, 256> &palette, const TileLibrary &
 // when a set or backdrop it names is missing or does not decode.
 [[nodiscard]] ViewArt load_view_art(const DesignFiles &files, const Area &area);
 
-// An overland area's picture (docs/games/ua.md, Overland areas): the kit's
+// An overland area's picture (docs/PROJECT-REFERENCE.md, Overland areas): the kit's
 // big picture of the area, in its colors, and the party's marker, ALWAYS.TLB's
 // glyph 19h, which the kit draws over the party's square (view3d.c,
 // wild_pic_open; cursor.c).

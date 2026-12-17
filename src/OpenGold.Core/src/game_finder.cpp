@@ -19,9 +19,10 @@ namespace
 namespace fs = std::filesystem;
 
 // Home's folders macOS asks the player about before a program lists them
-// (iCloud's are under Library).
-constexpr std::array<std::string_view, 4> private_home_folders{"Desktop", "Documents", "Downloads",
-                                                               "Library"};
+// (iCloud's are under Library). Music, Pictures and Movies hold the Music,
+// Photos and TV libraries, which bring up a media library or photos prompt.
+constexpr std::array<std::string_view, 7> private_home_folders{
+    "Desktop", "Documents", "Downloads", "Library", "Music", "Pictures", "Movies"};
 
 // An absolute path without symbolic links, "..", or a trailing separator, so
 // paths compare as the folders they name; empty stays empty.

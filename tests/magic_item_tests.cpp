@@ -125,7 +125,7 @@ bool holds(const MagicItemList &list, std::string_view name)
                        });
 }
 
-// The facts docs/MAGIC_ITEMS.md reports, against the user's original files.
+// The facts docs/FEATS-GUIDE.md reports, against the user's original files.
 void installed()
 {
     const auto directory =

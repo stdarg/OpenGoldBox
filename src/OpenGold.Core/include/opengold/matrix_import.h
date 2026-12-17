@@ -10,7 +10,7 @@ namespace opengold
 {
 
 // How Matrix Cubed takes in a Countdown to Doomsday character, its Add
-// Character's Countdown (docs/BUCK-ROGERS.md, Matrix Cubed brings in
+// Character's Countdown (docs/PROJECT-REFERENCE.md, Matrix Cubed brings in
 // Countdown characters; saveload.pas LoadChar): nothing is converted. Its
 // whole record comes as it was, its level, experience, credits, skills,
 // items, second item list and effects, and its items' types are read from

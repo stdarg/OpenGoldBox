@@ -40,17 +40,17 @@ func prompt() -> String:
     return current_scene.get_node("Prompt").text
 
 func item_index(label: String) -> int:
-    var items: OptionButton = current_scene.get_node("ItemAction")
+    var items: OptionButton = current_scene.get_node("%ItemAction")
     for i in range(items.item_count):
         if items.get_item_text(i).contains(tr(label)): return i
     return -1
 
 func use(label: String) -> void:
-    var items: OptionButton = current_scene.get_node("ItemAction")
+    var items: OptionButton = current_scene.get_node("%ItemAction")
     var index := item_index(label)
     require(index >= 0, label + " is listed under Items")
     items.select(index); items.item_selected.emit(index); await settle()
-    current_scene.get_node("UseItemAction").pressed.emit(); await settle()
+    current_scene.get_node("%UseItemAction").pressed.emit(); await settle()
 
 func click(cell: Vector2i) -> void:
     var canvas: Control = current_scene.get_node("BattlefieldScroll/Canvas")
@@ -71,17 +71,17 @@ func run_checks() -> void:
         for size in [Vector2i(1120, 800), Vector2i(1920, 1080)]:
             root.size = size; await settle()
             await load_fixture("gear-torch")
-            var items: OptionButton = current_scene.get_node("ItemAction")
-            var button: Button = current_scene.get_node("UseItemAction")
-            require(items.visible and button.visible and current_scene.get_node("ItemActionLabel").visible, "Items row shows when gear can be used")
+            var items: OptionButton = current_scene.get_node("%ItemAction")
+            var button: Button = current_scene.get_node("%UseItemAction")
+            require(items.visible and button.visible and current_scene.get_node("%ItemActionLabel").visible, "Items row shows when gear can be used")
             require(item_index("Torch attack") >= 0, "Torch attack is listed beside an adjacent troll")
             var oil := items.get_item_text(item_index("Throw Oil"))
             require(oil == tr("{action} ({count} left)").format({"action": tr("Throw Oil"), "count": 1}), "Flasks show how many are left: " + oil)
             require(prompt() == tr("Selected: {action}. Click a highlighted square.").format({"action": tr("Move")}), "Move asks for a square: " + prompt())
-            require(button.get_global_rect().end.y <= root.size.y and items.get_global_rect().end.x <= button.get_global_rect().position.x, "Items controls fit without overlap")
-            require(not items.get_global_rect().intersects(current_scene.get_node("ThrownWeapon").get_global_rect()), "Items row sits apart from the thrown-weapon row")
-            require(current_scene.get_node("LogStack/Log").get_global_rect().position.y >= items.get_rect().end.y, "Combat log moves below the Items row")
-            require(current_scene.get_node("LogStack/Log").get_global_rect().end.y <= current_scene.get_node("Footer").position.y, "Combat log remains above footer")
+            require(button.get_global_rect().end.y <= root.get_visible_rect().size.y and items.get_global_rect().end.x <= button.get_global_rect().position.x, "Items controls fit without overlap")
+            require(not current_scene.get_node("%ThrownWeapon").visible or not items.get_global_rect().intersects(current_scene.get_node("%ThrownWeapon").get_global_rect()), "Items row sits apart from the thrown-weapon row")
+            require(current_scene.get_node("%Log").get_global_rect().position.y >= items.get_rect().end.y, "Combat log moves below the Items row")
+            require(current_scene.get_node("%Log").get_global_rect().end.y <= current_scene.get_node("%Footer").global_position.y, "Combat log remains above footer")
             require(button.get_rect().end.x <= current_scene.get_node("BattlefieldScroll").get_rect().end.x, "Items row stays inside combat column")
             await use("Torch attack")
             require(prompt() == tr("Selected: {action}. Click a highlighted creature.").format({"action": tr("Torch attack")}), "A targeted item asks for a creature: " + prompt())
@@ -95,20 +95,20 @@ func run_checks() -> void:
             require(prompt() == tr("It is not {name}'s turn.").format({"name": "Ally"}), "Clicking an ally shows it: " + prompt())
             await use("Torch attack")
             await click(Vector2i(2, 1))
-            require(current_scene.get_node("LogStack/Log").get_parsed_text().contains("Hero -> Troll"), "After looking at an ally, a chosen action still strikes the clicked target")
+            require(current_scene.get_node("%Log").get_parsed_text().contains("Hero -> Troll"), "After looking at an ally, a chosen action still strikes the clicked target")
             await click(Vector2i(1, 3))
-            current_scene.get_node("End").pressed.emit(); await settle()
+            current_scene.get_node("%End").pressed.emit(); await settle()
             require(current_scene.get_node("StatusStack/Turn").text.contains(tr("Troll")), "The troll acts next: " + current_scene.get_node("StatusStack/Turn").text)
             require(prompt() == tr("Enemy turn"), "An enemy's turn says so even with an ally selected: " + prompt())
             await load_fixture("gear-magic")
             require(item_index("Potion of Healing") >= 0 and item_index("Wand of Magic Missiles") >= 0, "Potions and a held wand are listed under Items")
             await use("Potion of Healing")
-            require(current_scene.get_node("LogStack/Log").get_parsed_text().contains(tr("{name} uses the {item}.").format({"name": "Hero", "item": tr("Potion of Healing")})), "Use drinks the potion")
+            require(current_scene.get_node("%Log").get_parsed_text().contains(tr("{name} uses the {item}.").format({"name": "Hero", "item": tr("Potion of Healing")})), "Use drinks the potion")
             await load_fixture("gear-bow")
             require(item_index("Shoot") < 0, "A shield keeps the bow from being shot")
-            var gear: OptionButton = current_scene.get_node("ItemAction")
+            var gear: OptionButton = current_scene.get_node("%ItemAction")
             require(gear.item_count > 1 and item_index("Take off shield") == gear.item_count - 1, "Take off shield comes after every item")
             await use("Take off shield")
             # Taking off a shield spends the Action, so Shoot waits for the next turn.
-            require(item_index("Take off shield") < 0 and current_scene.get_node("LogStack/Log").get_parsed_text().contains(tr("{name} takes off a shield to use a bow.").format({"name": "Hero"})), "Use takes the shield off at once")
+            require(item_index("Take off shield") < 0 and current_scene.get_node("%Log").get_parsed_text().contains(tr("{name} takes off a shield to use a bow.").format({"name": "Hero"})), "Use takes the shield off at once")
     cleanup(); print("Items controls passed"); quit()

@@ -30,6 +30,7 @@ struct SaveSurroundings
     int prayer{};
     bool warded_from_caster{};
     int element{};
+    bool spell_uses_spell_save{};
 };
 
 // Whether a saving throw of the category `save` (0 to 4) with this natural
@@ -40,7 +41,7 @@ struct SaveSurroundings
 // A saving throw's modifier with the saver's own effects added to what
 // others give (`modifier`), against harm of these elements (combat_session.cpp).
 [[nodiscard]] int saving_throw_modifier(const Combatant &saver, int save, int modifier, int element,
-                                        GoldBoxGame game);
+                                        GoldBoxGame game, bool spell_uses_spell_save = false);
 
 } // namespace opengold::original::detail
 #endif

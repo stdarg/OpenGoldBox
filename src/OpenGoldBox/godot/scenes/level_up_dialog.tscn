@@ -1,6 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="AnimationLibrary" path="res://scenes/level_up_training_layout.tres" id="1_training"]
+
+[ext_resource type="Script" path="res://scenes/large_text_form.gd" id="large_text"]
 
 [node name="LevelUp" type="LevelUpDialog"]
 title = "Level up"
@@ -323,3 +325,8 @@ offset_top = 686.0
 offset_right = 676.0
 offset_bottom = 726.0
 text = "Confirm"
+
+[node name="LargeTextForm" type="Control" parent="."]
+script = ExtResource("large_text")
+always_reflow = true
+rows = PackedStringArray("Title", "ClassLabel Class", "HP", "FeatLabel Feat", "AdvancementTrainingLabel AdvancementTraining", "AbilityLabel0 Ability0", "AbilityLabel1 Ability1", "AbilityLabel2 Ability2", "AbilityLabel3 Ability3", "AbilityLabel4 Ability4", "AbilityLabel5 Ability5", "SpellLabel", "FightingStyle", "Spell0 Spell1 Spell2 Spell3", "Note", "Error", "SkilledCount", "SkilledPage", "SpellChoicesPage", "SwapPage", "Back Cancel Confirm")

@@ -50,7 +50,8 @@ String interpolate(const String &message, const Dictionary &values)
 
 String supported(const String &locale)
 {
-    return locale.replace("-", "_").get_slice("_", 0).to_lower() == "es" ? "es" : "en";
+    const auto code = locale.replace("-", "_").get_slice("_", 0).to_lower();
+    return settings::valid_language(code) ? code : String("en");
 }
 
 String substitute(const String &message, std::initializer_list<i18n::Argument> arguments)
@@ -69,9 +70,10 @@ namespace i18n
 void prepare_ui(Node &root)
 {
     root.set_auto_translate_mode(Node::AUTO_TRANSLATE_MODE_DISABLED);
-    const auto translate_string = [](const String &value)
+    const String context = root.get_meta("i18n_context", String());
+    const auto translate_string = [&context](const String &value)
     {
-        return text(value.utf8().get_data());
+        return in_context(value.utf8().get_data(), context.utf8().get_data());
     };
     if (auto *label = Object::cast_to<Label>(&root))
     {

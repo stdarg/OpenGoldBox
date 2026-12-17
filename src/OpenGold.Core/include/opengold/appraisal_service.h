@@ -2,6 +2,7 @@
 #define OPENGOLD_APPRAISAL_SERVICE_H
 
 #include "opengold/coin_purse.h"
+#include "opengold/gold_box_game.h"
 #include "opengold/message.h"
 
 #include <cstddef>
@@ -12,10 +13,14 @@ namespace opengold::por
 {
 class TownServiceHost;
 
-// Gateway's Appraise at a shop or a temple (host_appraisal.cpp; money.pas,
-// AppraiseMenu): the party's gems and pieces of jewelry, one at a time, each
-// valued in gold when it is appraised, then sold for a fifth of its value in
-// platinum or kept by the selected member as an item worth that value.
+// Pool, Curse and Gateway use the original gem prices and item words.
+[[nodiscard]] constexpr bool pool_appraisal_table(GoldBoxGame game) noexcept
+{
+    return game == GoldBoxGame::pool_of_radiance || game == GoldBoxGame::curse_of_the_azure_bonds ||
+           game == GoldBoxGame::gateway_to_the_savage_frontier;
+}
+
+// The shared appraisal choice at shops and qualifying temples (money.pas / money.c).
 class AppraisalService
 {
   public:
@@ -53,7 +58,7 @@ class AppraisalService
     struct Appraised
     {
         Coin kind{};
-        unsigned value_gp{};
+        unsigned value{};
     };
 
     bool open_{};

@@ -32,7 +32,7 @@ func key(code: Key) -> void:
     await settle()
 
 func shown(name: String) -> bool:
-    return (current_scene.get_node(name) as Control).visible
+    return (current_scene.get_node("%" + name) as Control).visible
 
 func prompt() -> String:
     return current_scene.get_node("Prompt").text
@@ -55,25 +55,25 @@ func run_checks() -> void:
         var computer := tr("{name} fights under computer control (Quick). Space or Take control: play the party yourself.").format({"name": "Hero"})
         require(shown("Quick") and not shown("TakeControl") and not shown("QuickMagic"),
             "A member's turn offers Quick: " + locale)
-        current_scene.get_node("Quick").pressed.emit(); await settle()
+        current_scene.get_node("%Quick").pressed.emit(); await settle()
         require(prompt() == computer and shown("TakeControl") and not shown("Quick") and
             not shown("Flee") and shown("QuickMagic"),
             "Quick hands the member to the computer, with Take control and Quick magic: " + locale)
-        require(current_scene.get_node("QuickMagic").text == tr("Quick magic: Off"), "Quick magic starts off")
+        require(current_scene.get_node("%QuickMagic").text == tr("Quick magic: Off"), "Quick magic starts off")
         await key(KEY_M)
-        require(current_scene.get_node("QuickMagic").text == tr("Quick magic: On"), "M switches Quick magic on")
+        require(current_scene.get_node("%QuickMagic").text == tr("Quick magic: On"), "M switches Quick magic on")
         await key(KEY_SPACE)
         require(not shown("TakeControl") and shown("Quick") and not shown("QuickMagic") and prompt() != computer,
             "Space takes the party back on the member's own turn: " + locale)
         await key(KEY_Q)
         require(prompt() == computer and shown("TakeControl"), "Q puts the whole party on Quick")
-        var log: String = current_scene.get_node("LogStack/Log").get_parsed_text()
+        var log: String = current_scene.get_node("%Log").get_parsed_text()
         current_scene.set_process(true)
         for frame in range(240):
             await process_frame
-            if current_scene.get_node("LogStack/Log").get_parsed_text() != log: break
+            if current_scene.get_node("%Log").get_parsed_text() != log: break
         current_scene.set_process(false)
-        require(current_scene.get_node("LogStack/Log").get_parsed_text() != log, "The computer plays the member on Quick")
-        current_scene.get_node("TakeControl").pressed.emit(); await settle()
+        require(current_scene.get_node("%Log").get_parsed_text() != log, "The computer plays the member on Quick")
+        current_scene.get_node("%TakeControl").pressed.emit(); await settle()
         require(not shown("TakeControl"), "Take control returns the party")
     cleanup(); print("Quick combat controls passed"); quit()

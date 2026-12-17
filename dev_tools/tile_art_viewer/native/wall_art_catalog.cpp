@@ -39,7 +39,7 @@ std::filesystem::path archive_path(const std::filesystem::path &directory, const
 DaxDecodeResult read_archive(const std::filesystem::path &directory, const std::string &name)
 {
     const auto path = archive_path(directory, name);
-    auto bytes = detail::read_archive_bytes<std::runtime_error>(
+    const auto bytes = detail::read_archive_bytes<std::runtime_error>(
         path, "Archive exceeds size limit: " + name, "Cannot open archive: " + name,
         "Incomplete archive read: " + name);
     auto decoded = decode_dax_archive(bytes);
@@ -187,6 +187,8 @@ String WallArtCatalog::load_directory(const String &directory)
                 WallTiles wall_tiles(1); // Transparent tile slot zero.
                 append_tiles(wall_tiles, shared, 203, shared_name, 45);
                 const unsigned id = definition.id;
+                const unsigned first_part = id * 10 + 1;
+                const unsigned second_part = first_part + 1;
                 if (id == 0 && bank == 3)
                 {
                     // Phlan's fifteen appearances use three consecutive 70-tile banks.
@@ -199,12 +201,12 @@ String WallArtCatalog::load_directory(const String &directory)
                 {
                     append_tiles(wall_tiles, tiles, id, tile_name, 70);
                 }
-                else if (id * 10 + 2 <= 255 && has_record(tiles, id * 10 + 1) &&
-                         has_record(tiles, id * 10 + 2))
+                else if (second_part <= 255 && has_record(tiles, first_part) &&
+                         has_record(tiles, second_part))
                 {
                     // The two ten-appearance records are stored in numbered parts.
-                    append_tiles(wall_tiles, tiles, id * 10 + 1, tile_name, 70);
-                    append_tiles(wall_tiles, tiles, id * 10 + 2, tile_name, 70);
+                    append_tiles(wall_tiles, tiles, first_part, tile_name, 70);
+                    append_tiles(wall_tiles, tiles, second_part, tile_name, 70);
                 }
                 else
                 {

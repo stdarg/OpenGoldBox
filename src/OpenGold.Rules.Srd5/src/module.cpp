@@ -1971,7 +1971,9 @@ class Module final : public RulesModule, public RestResourceRules
         {
             next.scores[ability] += choice.abilities[ability];
             next.bonuses[ability] += choice.abilities[ability];
-            if (next.scores[ability] > 20)
+            // An improvement cannot raise a score above 20. Preserve higher
+            // starting scores on levels that leave that ability alone.
+            if (choice.abilities[ability] && next.scores[ability] > 20)
             {
                 throw std::runtime_error("Ability scores cannot exceed 20");
             }
@@ -2822,7 +2824,7 @@ class Module final : public RulesModule, public RestResourceRules
         case TempleService::cure_feeblemind:
             // Curse's Heal, the later games' Restoration and Treasures' Fix's
             // cure of feeblemind help no one under the SRD until their SRD
-            // versions (docs/GAMES.md, phase 9), so the check above has
+            // versions (docs/CAMPAIGN-GUIDE.md, phase 9), so the check above has
             // refused them.
             break;
         }
@@ -4934,6 +4936,20 @@ class Module final : public RulesModule, public RestResourceRules
         return result;
     }
 
+    // What each level after the first brings a character that stays in its
+    // starting class, by the level-up's own note: levels 2 to the class's cap.
+    [[nodiscard]] std::vector<ClassLevelNote> later_level_notes(const CharacterSheet &sheet) const
+    {
+        const auto klass = detail::class_of(sheet);
+        std::vector<ClassLevelNote> notes;
+        for (unsigned level = 2; level <= detail::level_cap(klass); ++level)
+        {
+            auto options = class_level_options(sheet, klass, level);
+            notes.push_back({std::move(options.description), !options.feats.empty()});
+        }
+        return notes;
+    }
+
   private:
     std::shared_ptr<const Content> content_;
     std::string bytes_;
@@ -5078,3 +5094,51 @@ std::unique_ptr<RulesModule> make_module(std::string_view content_bytes)
 }
 
 } // namespace opengold::srd5::detail
+
+namespace opengold::srd5
+{
+ClassExample class_example(const rules::RulesModule &module, rules::CharacterDraft draft)
+{
+    const auto rules = character_rules();
+    draft.training.clear();
+    draft.cantrips.reset();
+    draft.spells.reset();
+    // A choice can open another group, so the groups are asked for again
+    // after each.
+    for (bool filled = true; filled;)
+    {
+        filled = false;
+        for (const auto &group : rules->training_options(draft))
+        {
+            if (draft.training.contains(group.id))
+            {
+                continue;
+            }
+
+            auto &chosen = draft.training[group.id];
+            for (unsigned i = 0; i < group.count && i < group.options.size(); ++i)
+            {
+                chosen.push_back(group.options[i].id);
+            }
+            filled = true;
+            break;
+        }
+    }
+    ClassExample example;
+    example.first_level = rules->evaluate(draft, rules::NameRequirement::optional);
+    example.later_levels =
+        dynamic_cast<const detail::Module &>(module).later_level_notes(example.first_level);
+    const auto klass = detail::class_of(example.first_level);
+    example.light_armor = detail::armor_trained(klass, detail::ArmorCategory::light);
+    example.medium_armor = detail::armor_trained(klass, detail::ArmorCategory::medium);
+    example.heavy_armor = detail::armor_trained(klass, detail::ArmorCategory::heavy);
+    example.shields = detail::armor_trained(klass, detail::ArmorCategory::shield);
+    example.martial_weapons = detail::weapon_proficient(klass, {.martial = true});
+    example.light_martial_weapons =
+        detail::weapon_proficient(klass, {.martial = true, .light = true});
+    example.finesse_martial_weapons =
+        detail::weapon_proficient(klass, {.martial = true, .finesse = true});
+    example.creation = std::move(draft);
+    return example;
+}
+} // namespace opengold::srd5

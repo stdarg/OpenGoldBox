@@ -24,7 +24,7 @@ class Button;
 class Label;
 } // namespace godot
 
-// The Buck Rogers games' ship combat screen (docs/games/countdown.md, "Ship
+// The Buck Rogers games' ship combat screen (docs/PROJECT-REFERENCE.md, "Ship
 // combat"; scenes/ship_combat.tscn): the enemy ship's picture with its
 // maneuver and the range, the range and how far the team's weapons reach,
 // both ships' six systems and their weapons, the acting member's orders in
@@ -91,7 +91,7 @@ class ShipCombatView : public godot::Control
         // Each member's icon, in party order; null where it has none.
         std::vector<godot::Ref<godot::Texture2D>> icons;
         // Gives the fight's end to whoever plays it and returns what followed.
-        std::function<const opengold::por::ShipFightAftermath *()> finish;
+        std::function<const opengold::por::ShipFightAftermath *(std::optional<bool>)> finish;
     };
 
     // The check's own fight, which no session holds.
@@ -116,10 +116,10 @@ class ShipCombatView : public godot::Control
     void show_choice();
     void show_status();
     void take_events();
-    void finish_fight();
+    void finish_fight(std::optional<bool> use_antidote = std::nullopt);
 
     void order_pressed(std::int64_t action);
-    void choice_pressed(std::int64_t index);
+    void choice_pressed(std::int64_t index, std::int64_t revision);
     void submit(const opengold::original::ShipOrder &order);
     void log_line(const godot::String &text, const godot::Color &color);
     [[nodiscard]] godot::String event_text(const opengold::original::ShipEvent &event,
@@ -127,7 +127,9 @@ class ShipCombatView : public godot::Control
     [[nodiscard]] godot::String side_name(opengold::original::ShipSide side) const;
     [[nodiscard]] godot::String member_name(std::size_t member) const;
     [[nodiscard]] bool acting_pilot() const;
-    [[nodiscard]] bool enemy_figures_shown() const;
+    [[nodiscard]] godot::String
+    ship_detail_line(opengold::original::ShipSide side,
+                     const std::optional<opengold::original::ShipSensorFigures> &figures) const;
 
     std::optional<Fight> fight_;
     std::unique_ptr<CheckFight> check_;
@@ -137,10 +139,9 @@ class ShipCombatView : public godot::Control
     std::vector<opengold::original::ShipOrder> offered_;
     bool prepared_{};
     bool picture_shrinks_{true};
-    // Someone read the enemy on the sensors (charhlp.pas enemyDetailsShown).
-    bool sensed_{};
     // The enemy's last move took it away (shipcbt.pas isEnemyRetreating).
     bool enemy_retreating_{};
+    std::int64_t choice_revision_{};
     bool finished_{};
     bool done_{};
 };

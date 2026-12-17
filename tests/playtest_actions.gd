@@ -3,7 +3,7 @@ extends SceneTree
 # Play-test of aimed and targeted actions: loads each save written by
 # opengold_playtest_fixtures, drives it through the real controls (A-key cycle,
 # Space, clicks, the Bonus Action dropdown), screenshots each step and reports
-# what the combat log shows. Not a CTest check; see docs/COMBAT-DEMO.md.
+# what the combat log shows. Not a CTest check; see docs/PROJECT-REFERENCE.md.
 var fixtures := ""
 var out := ""
 var save_path := ""
@@ -37,7 +37,7 @@ func prompt() -> String:
     return combat().get_node("Prompt").text
 
 func log_text() -> String:
-    return combat().get_node("LogStack/Log").get_parsed_text()
+    return combat().get_node("%Log").get_parsed_text()
 
 func load_fixture(name: String) -> void:
     var bytes := FileAccess.get_file_as_bytes(fixtures.path_join(name + ".save"))
@@ -88,12 +88,12 @@ func click_until(text: String) -> void:
             await click(Vector2i(x, y))
 
 func use_bonus(label: String) -> bool:
-    var dropdown: OptionButton = combat().get_node("CunningAction")
+    var dropdown: OptionButton = combat().get_node("%CunningAction")
     for i in range(dropdown.item_count):
         if dropdown.get_item_text(i) == label:
             dropdown.select(i); dropdown.item_selected.emit(i)
             await settle()
-            combat().get_node("UseCunningAction").pressed.emit()
+            combat().get_node("%UseCunningAction").pressed.emit()
             await settle()
             return true
     report.append("  NOT IN DROPDOWN: " + label)
@@ -101,14 +101,14 @@ func use_bonus(label: String) -> bool:
 
 # Ends the hero's turn and waits until it acts again, declining reactions.
 func next_turn() -> void:
-    combat().get_node("End").pressed.emit()
+    combat().get_node("%End").pressed.emit()
     for i in range(400):
         await settle(5)
-        var decline: Button = combat().get_node("Decline")
+        var decline: Button = combat().get_node("%Decline")
         if decline.visible and not decline.disabled:
             decline.pressed.emit()
         var turn: String = combat().get_node("StatusStack/Turn").text.get_slice("\n", 0)
-        var end: Button = combat().get_node("End")
+        var end: Button = combat().get_node("%End")
         if not end.visible or end.disabled:
             continue
         if turn.ends_with("Hero turn"):

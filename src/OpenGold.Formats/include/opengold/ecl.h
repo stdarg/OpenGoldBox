@@ -159,7 +159,7 @@ class EclProgram
 
     // This program with the SUBTRACTs at `addresses` stopping at 0 where the
     // original's result wraps below it, as a mend of a script's count that
-    // runs out (docs/DEVIATIONS.md). The record's bytes stay the original's.
+    // runs out (docs/PROJECT-REFERENCE.md). The record's bytes stay the original's.
     [[nodiscard]] EclProgram with_floored_subtractions(std::vector<std::uint16_t> addresses) const;
 
     [[nodiscard]] bool floors_at_zero(std::uint32_t address) const noexcept;

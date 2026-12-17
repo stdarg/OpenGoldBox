@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[node name="Stepper" type="HBoxContainer"]
+custom_minimum_size = Vector2(190, 64)
+focus_mode = 2
+mouse_filter = 0
+theme_type_variation = &"AttributeJoined"
+
+[node name="Field" type="PanelContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_type_variation = &"AttributeField"
+
+[node name="Value" type="Label" parent="Field"]
+layout_mode = 2
+theme_type_variation = &"LabelText28Gold"
+horizontal_alignment = 1
+
+[node name="Buttons" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"AttributeArrows"
+
+[node name="Raise" type="Button" parent="Buttons"]
+custom_minimum_size = Vector2(54, 32)
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 0
+text = "▲"
+auto_translate_mode = 2
+
+[node name="Lower" type="Button" parent="Buttons"]
+custom_minimum_size = Vector2(54, 32)
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 0
+text = "▼"
+auto_translate_mode = 2

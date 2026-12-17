@@ -1,6 +1,6 @@
 extends RefCounted
 ## Pool of Radiance ECL inspection, not a game interpreter.
-## Format reference: Gold Box Explorer, pinned source in docs/asset-source-audit.md.
+## Format reference: Gold Box Explorer, pinned source in docs/PROJECT-REFERENCE.md.
 ## Decode only reachable instructions; never search arbitrary bytes for opcodes.
 
 const ORIGIN := 0x9900

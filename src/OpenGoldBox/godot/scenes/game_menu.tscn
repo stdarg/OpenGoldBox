@@ -1,5 +1,11 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scenes/text_size_picker.gd" id="1_size"]
+
+[ext_resource type="Script" path="res://scenes/large_text_form.gd" id="2_form"]
+
+[ext_resource type="Script" path="res://scenes/options_layout.gd" id="3_options"]
+
 [node name="GameMenu" type="GameMenuView"]
 anchor_right = 1
 anchor_bottom = 1
@@ -18,8 +24,9 @@ anchor_left = 0.5
 anchor_right = 0.5
 anchor_top = 0.5
 anchor_bottom = 0.5
-offset_left = -200
-offset_right = 200
+offset_left = -340
+offset_right = 340
+clip_contents = true
 offset_top = -320
 offset_bottom = 320
 theme_type_variation = &"PanelInventory"
@@ -133,6 +140,7 @@ horizontal_alignment = 1
 text = "Escape: back to the game"
 
 [node name="Options" type="Panel" parent="."]
+script = ExtResource("3_options")
 anchor_right = 1
 anchor_bottom = 1
 offset_left = 64
@@ -173,6 +181,7 @@ anchor_bottom = 1
 mouse_filter = 2
 
 [node name="Scroll" type="ScrollContainer" parent="Options/Gameplay"]
+follow_focus = true
 anchor_right = 1
 anchor_bottom = 1
 offset_left = 20
@@ -885,198 +894,141 @@ offset_top = -62
 offset_bottom = -22
 text = "Restore defaults"
 
-[node name="Interface" type="Control" parent="Options"]
+[node name="Interface" type="ScrollContainer" parent="Options"]
 anchor_right = 1
 anchor_bottom = 1
-mouse_filter = 2
-visible = false
-
-[node name="LanguageLabel" type="Label" parent="Options/Interface"]
 offset_left = 20
-offset_top = 84
-offset_right = 280
-offset_bottom = 120
-text = "Language"
-
-[node name="Language" type="OptionButton" parent="Options/Interface"]
-offset_left = 290
-offset_top = 80
-offset_right = 510
-offset_bottom = 120
-
-[node name="LanguageNote" type="Label" parent="Options/Interface"]
-anchor_right = 1
-offset_left = 540
 offset_right = -20
 offset_top = 76
-offset_bottom = 132
+offset_bottom = -82
+visible = false
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="Page" type="VBoxContainer" parent="Options/Interface"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 20
+
+[node name="Choices" type="GridContainer" parent="Options/Interface/Page"]
+columns = 3
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 16
+
+[node name="TextSizeLabel" type="Label" parent="Options/Interface/Page/Choices"]
+text = "Text size"
+
+[node name="TextSize" type="OptionButton" parent="Options/Interface/Page/Choices"]
+script = ExtResource("1_size")
+
+[node name="TextSizeSpacer" type="Control" parent="Options/Interface/Page/Choices"]
+mouse_filter = 2
+
+[node name="LanguageLabel" type="Label" parent="Options/Interface/Page/Choices"]
+text = "Language"
+custom_minimum_size = Vector2(240, 0)
+
+[node name="Language" type="OptionButton" parent="Options/Interface/Page/Choices"]
+custom_minimum_size = Vector2(220, 40)
+
+[node name="LanguageNote" type="Label" parent="Options/Interface/Page/Choices"]
 autowrap_mode = 3
 theme_type_variation = &"LabelMuted"
 text = "Takes effect the next time the game starts."
+size_flags_horizontal = 3
 
-[node name="ZoomLabel" type="Label" parent="Options/Interface"]
-offset_left = 20
-offset_top = 148
-offset_right = 280
-offset_bottom = 184
+[node name="ZoomLabel" type="Label" parent="Options/Interface/Page/Choices"]
 text = "Combat zoom"
 
-[node name="Zoom" type="SpinBox" parent="Options/Interface"]
-offset_left = 290
-offset_top = 144
-offset_right = 510
-offset_bottom = 184
+[node name="Zoom" type="SpinBox" parent="Options/Interface/Page/Choices"]
 min_value = 10.0
 max_value = 1000.0
 step = 10.0
 value = 100.0
 suffix = "%"
 
-[node name="ZoomNote" type="Label" parent="Options/Interface"]
-anchor_right = 1
-offset_left = 540
-offset_right = -20
-offset_top = 140
-offset_bottom = 196
+[node name="ZoomNote" type="Label" parent="Options/Interface/Page/Choices"]
 autowrap_mode = 3
 theme_type_variation = &"LabelMuted"
 text = "The battlefield's size when a fight opens."
+size_flags_horizontal = 3
 
-[node name="WallArtLabel" type="Label" parent="Options/Interface"]
-offset_left = 20
-offset_top = 212
-offset_right = 280
-offset_bottom = 248
+[node name="WallArtLabel" type="Label" parent="Options/Interface/Page/Choices"]
 text = "3D view art"
 
-[node name="WallArt" type="OptionButton" parent="Options/Interface"]
-offset_left = 290
-offset_top = 208
-offset_right = 510
-offset_bottom = 248
+[node name="WallArt" type="OptionButton" parent="Options/Interface/Page/Choices"]
 
-[node name="WallArtNote" type="Label" parent="Options/Interface"]
-anchor_right = 1
-offset_left = 540
-offset_right = -20
-offset_top = 204
-offset_bottom = 260
+[node name="WallArtNote" type="Label" parent="Options/Interface/Page/Choices"]
 autowrap_mode = 3
 theme_type_variation = &"LabelMuted"
 text = "The 3D view's walls and close-ups: the new art, or the original game's."
+size_flags_horizontal = 3
 
-[node name="CombatArtLabel" type="Label" parent="Options/Interface"]
-offset_left = 20
-offset_top = 276
-offset_right = 280
-offset_bottom = 312
+[node name="CombatArtLabel" type="Label" parent="Options/Interface/Page/Choices"]
 text = "Combat art"
 
-[node name="CombatArt" type="OptionButton" parent="Options/Interface"]
-offset_left = 290
-offset_top = 272
-offset_right = 510
-offset_bottom = 312
+[node name="CombatArt" type="OptionButton" parent="Options/Interface/Page/Choices"]
 
-[node name="CombatArtNote" type="Label" parent="Options/Interface"]
-anchor_right = 1
-offset_left = 540
-offset_right = -20
-offset_top = 268
-offset_bottom = 324
+[node name="CombatArtNote" type="Label" parent="Options/Interface/Page/Choices"]
 autowrap_mode = 3
 theme_type_variation = &"LabelMuted"
 text = "The monsters' figures in a fight: the new art, or the original game's. Party members keep theirs."
+size_flags_horizontal = 3
 
-[node name="PortraitArtLabel" type="Label" parent="Options/Interface"]
-offset_left = 20
-offset_top = 340
-offset_right = 280
-offset_bottom = 376
+[node name="PortraitArtLabel" type="Label" parent="Options/Interface/Page/Choices"]
 text = "Portraits"
 
-[node name="PortraitArt" type="OptionButton" parent="Options/Interface"]
-offset_left = 290
-offset_top = 336
-offset_right = 510
-offset_bottom = 376
+[node name="PortraitArt" type="OptionButton" parent="Options/Interface/Page/Choices"]
 
-[node name="PortraitArtNote" type="Label" parent="Options/Interface"]
-anchor_right = 1
-offset_left = 540
-offset_right = -20
-offset_top = 332
-offset_bottom = 388
+[node name="PortraitArtNote" type="Label" parent="Options/Interface/Page/Choices"]
 autowrap_mode = 3
 theme_type_variation = &"LabelMuted"
 text = "The characters' portraits: the new pictures, or the original game's head and body portraits."
+size_flags_horizontal = 3
 
-[node name="NewArtLabel" type="Label" parent="Options/Interface"]
-offset_left = 20
-offset_top = 404
-offset_right = 280
-offset_bottom = 440
+[node name="NewArtLabel" type="Label" parent="Options/Interface/Page/Choices"]
 text = "New art folder"
 
-[node name="NewArtFolder" type="Label" parent="Options/Interface"]
-anchor_right = 1
-offset_left = 290
-offset_top = 404
-offset_right = -220
-offset_bottom = 440
+[node name="NewArtFolder" type="Label" parent="Options/Interface/Page/Choices"]
 text_overrun_behavior = 3
 
-[node name="NewArtChoose" type="Button" parent="Options/Interface"]
-anchor_left = 1
-anchor_right = 1
-offset_left = -200
-offset_top = 400
-offset_right = -20
-offset_bottom = 440
+[node name="NewArtChoose" type="Button" parent="Options/Interface/Page/Choices"]
 text = "Choose…"
+size_flags_horizontal = 3
 
-[node name="NewArtNote" type="Label" parent="Options/Interface"]
-anchor_right = 1
-offset_left = 290
-offset_right = -20
-offset_top = 448
-offset_bottom = 504
+[node name="NewArtNote" type="Label" parent="Options/Interface/Page"]
 autowrap_mode = 3
 theme_type_variation = &"LabelMuted"
+size_flags_horizontal = 3
 
-[node name="Volume" type="GridContainer" parent="Options/Interface"]
-anchor_right = 1
-offset_left = 20
-offset_right = -20
-offset_top = 520
+[node name="Volume" type="GridContainer" parent="Options/Interface/Page"]
 theme_override_constants/h_separation = 10
 theme_override_constants/v_separation = 24
 columns = 3
 
-[node name="SoundEffectsLabel" type="Label" parent="Options/Interface/Volume"]
+[node name="SoundEffectsLabel" type="Label" parent="Options/Interface/Page/Volume"]
 custom_minimum_size = Vector2(260, 0)
 text = "Sound effects"
 
-[node name="SoundEffects" type="HSlider" parent="Options/Interface/Volume"]
+[node name="SoundEffects" type="HSlider" parent="Options/Interface/Page/Volume"]
 custom_minimum_size = Vector2(220, 40)
 size_flags_vertical = 4
 step = 5.0
 value = 100.0
 
-[node name="SoundEffectsPercent" type="Label" parent="Options/Interface/Volume"]
+[node name="SoundEffectsPercent" type="Label" parent="Options/Interface/Page/Volume"]
 theme_type_variation = &"LabelMuted"
 
-[node name="MusicLabel" type="Label" parent="Options/Interface/Volume"]
+[node name="MusicLabel" type="Label" parent="Options/Interface/Page/Volume"]
 custom_minimum_size = Vector2(260, 0)
 text = "Music"
 
-[node name="Music" type="HSlider" parent="Options/Interface/Volume"]
+[node name="Music" type="HSlider" parent="Options/Interface/Page/Volume"]
 custom_minimum_size = Vector2(220, 40)
 size_flags_vertical = 4
 step = 5.0
 value = 100.0
 
-[node name="MusicPercent" type="Label" parent="Options/Interface/Volume"]
+[node name="MusicPercent" type="Label" parent="Options/Interface/Page/Volume"]
 theme_type_variation = &"LabelMuted"
 
 [node name="NewArtDialog" type="FileDialog" parent="Options/Interface"]
@@ -1098,3 +1050,8 @@ offset_right = -20
 offset_top = -62
 offset_bottom = -22
 text = "Close"
+
+[node name="LargeTextForm" type="Control" parent="Menu"]
+script = ExtResource("2_form")
+always_reflow = true
+rows = PackedStringArray("Header", "Resume", "Save", "Load", "QuickSave", "QuickLoad", "Options", "MainMenu", "Desktop", "Hint")

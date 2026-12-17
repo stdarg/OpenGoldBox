@@ -1255,7 +1255,8 @@ std::vector<RouteBeat> dark_queen_earned_route(DarkQueenProgress progress)
     daviks_exit.dialogue_answers = book.dialogue_answers;
     beats.push_back(daviks_exit);
     RouteBeat revisit_hawkbluff = hawkbluff;
-    revisit_hawkbluff.area_steps = {C::look};
+    // The wilderness has no Look, so step off Hawkbluff and back to enter.
+    revisit_hawkbluff.area_steps = {C::east, C::west};
     beats.push_back(revisit_hawkbluff);
     RouteBeat abandoned_hall{47, 3, 15, D::north, {"YES"}};
     abandoned_hall.step = true;

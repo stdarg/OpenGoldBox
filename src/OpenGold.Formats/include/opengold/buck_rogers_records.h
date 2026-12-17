@@ -9,7 +9,7 @@
 #include <vector>
 
 // The records of the two Buck Rogers games, Countdown to Doomsday and Matrix
-// Cubed (docs/games/countdown.md, "Records"). Both games share every layout.
+// Cubed (docs/PROJECT-REFERENCE.md, "Records"). Both games share every layout.
 namespace opengold::buck_rogers
 {
 
@@ -83,6 +83,8 @@ struct Item
     std::uint16_t value{};
     std::array<std::uint8_t, 3> special{};
     std::array<std::uint8_t, list_size> list_bytes{};
+
+    bool operator==(const Item &) const = default;
 };
 
 // ITEM0.DAX record 1: the 16-byte item templates scripts, shops and treasure

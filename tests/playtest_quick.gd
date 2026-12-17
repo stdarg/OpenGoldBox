@@ -68,7 +68,7 @@ func run() -> void:
     await capture("quick-1-member-turn")
     report.append("  Quick shown: %s, Flee shown: %s" % [shown("Quick"), shown("Flee")])
     var first := turn()
-    combat().get_node("Quick").pressed.emit()
+    combat().get_node("%Quick").pressed.emit()
     await settle(4)
     await capture("quick-2-computer-plays")
     report.append("  " + first + " -> Take control shown: %s, End shown: %s" % [shown("TakeControl"), shown("End")])

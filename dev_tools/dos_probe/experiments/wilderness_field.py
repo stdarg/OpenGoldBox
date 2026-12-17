@@ -25,7 +25,7 @@ from battlefield import party_keys
 from eclasm import assemble, imm, var
 
 # START.EXE's field builder and its dice routine (PC 1.3, as recorded in
-# dev_tools/docs/dos-probe.md).
+# dev_tools/dos_probe/README.md).
 BUILDER, DICE = '2890', ('08c0', '0048')
 # The central wilderness window's first world column (window_start[1]).
 CENTRAL_COLUMN = 13

@@ -12,7 +12,35 @@ const CONTROL_TYPES := {
     "SaveSlots": {"Help": "Label", "Slots": "ItemList", "Name": "LineEdit", "Status": "Label", "Action": "Button", "Cancel": "Button"},
 }
 
+func check_form_rows() -> bool:
+    var creation := load("res://scenes/character_creation.tscn").instantiate() as Control
+    var form: Control = creation.get_node("LargeTextForm")
+    var valid: String = form.row_configuration_error()
+    # The dice page stacks its rows only when every other step does.
+    var ok: bool = valid.is_empty() and form.reflow_when_visible == null
+    if not ok: push_error("Character creation must declare valid rows and no page of its own that always reflows: " + valid)
+    var cases := [
+        [[], "no form rows"],
+        [["Name", " "], "row 2 is empty"],
+        [["Name", "Absent"], "row 2 is missing 'Absent'"],
+        [["Name FolderQuestions"], "field 'FolderQuestions' is not a Control"],
+        [["Name Name"], "row 1 repeats 'Name' from row 1"],
+        [["Name", "Name"], "row 2 repeats 'Name' from row 1"],
+    ]
+    for example in cases:
+        form.rows = PackedStringArray(example[0])
+        var message: String = form.row_configuration_error()
+        if not message.contains(creation.scene_file_path) or not message.contains(example[1]):
+            push_error("Expected '%s' and the scene path in '%s'" % [example[1], message])
+            ok = false
+    creation.free()
+    return ok
+
+
 func _initialize() -> void:
+    if not check_form_rows():
+        quit(1)
+        return
     for group in CONTROL_TYPES:
         var scene: PackedScene = load("res://scenes/dialog_layouts/%s.tscn" % group)
         if scene == null:
@@ -71,12 +99,15 @@ func _initialize() -> void:
             child.owner = null
             authored.remove_child(child)
             window.add_child(child)
-        var animation: AnimationPlayer = window.get_node("Layout")
+        var layout: Node = window.get_node("Layout")
         var names := ["single", "multiple"] if group == "OptionalEffect" else ["plain", "options"]
         var heights := []
         for variant in names:
-            animation.play(variant)
-            animation.advance(0)
+            if group == "OptionalEffect":
+                layout.arrange(variant == "multiple")
+            else:
+                layout.play(variant)
+                layout.advance(0)
             heights.append(window.size.y if group == "OptionalEffect" else window.get_node("Info").size.y)
         if (group == "OptionalEffect" and heights[1] <= heights[0]) or (group == "RestDialog" and heights[1] >= heights[0]):
             _fail("Dialog state layout did not change: " + group)
@@ -101,6 +132,36 @@ func _check_native(native: SaveSlots, expected: Rect2) -> void:
         _fail("Native save dialog ignored its scene rectangle")
         return
     native.free()
+    # A different screen may also have a node named DiceHint. Only its
+    # explicitly configured control should trigger this form's reflow.
+    root.size = Vector2i(1920, 1080)
+    var host := Control.new()
+    var field := Label.new()
+    field.name = "DiceHint"
+    host.add_child(field)
+    var trigger := Control.new()
+    trigger.hide()
+    host.add_child(trigger)
+    var form := preload("res://scenes/large_text_form.gd").new()
+    form.rows = PackedStringArray(["DiceHint"])
+    form.reflow_when_visible = trigger
+    host.add_child(form)
+    root.add_child(host)
+    await process_frame
+    if form.handles_layout():
+        _fail("Unrelated visible control triggered reflow")
+        return
+    trigger.show()
+    for frame in 3: await process_frame
+    if not field.has_meta("scrollable_form_field"):
+        _fail("Showing the declared trigger did not lay out its form")
+        return
+    trigger.hide()
+    for frame in 3: await process_frame
+    if field.has_meta("scrollable_form_field"):
+        _fail("Hiding the declared trigger did not restore the authored layout")
+        return
+    host.free()
     print("Dialog scenes passed")
     quit(0)
 

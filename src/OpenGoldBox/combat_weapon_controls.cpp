@@ -11,20 +11,20 @@ namespace presentation
 {
 void setup_weapon_controls(godot::Node &root, const godot::Callable &selected)
 {
-    auto *label = &required_node<godot::Label>(root, "WeaponLabel");
+    auto *label = &required_node<godot::Label>(root, "%WeaponLabel");
     label->set_text(i18n::text("Weapon"));
     label->hide();
-    auto *choices = &required_node<godot::OptionButton>(root, "Weapons");
+    auto *choices = &required_node<godot::OptionButton>(root, "%Weapons");
     choices->hide();
     choices->connect("item_selected", selected);
 }
 
 bool refresh_weapons(godot::Node &root, const opengold::rules::CombatantView *actor, bool player)
 {
-    auto *choices = &required_node<godot::OptionButton>(root, "Weapons");
+    auto *choices = &required_node<godot::OptionButton>(root, "%Weapons");
     const bool visible = actor && actor->weapons.size() > 1;
     const bool changed = choices->is_visible() != visible;
-    required_node<godot::Control>(root, "WeaponLabel").set_visible(visible);
+    required_node<godot::Control>(root, "%WeaponLabel").set_visible(visible);
     choices->set_visible(visible);
     choices->clear();
     bool enabled = false;
@@ -67,14 +67,14 @@ bool refresh_bonus_attacks(godot::Node &root, const opengold::rules::CombatantVi
         }
         options.insert(options.end(), actor->light_attacks.begin(), actor->light_attacks.end());
     }
-    auto *choices = &required_node<godot::OptionButton>(root, "CunningAction");
+    auto *choices = &required_node<godot::OptionButton>(root, "%CunningAction");
     const bool changed = choices->is_visible() != !options.empty();
-    for (const char *name : {"CunningActionLabel", "CunningAction", "UseCunningAction"})
+    for (const char *name : {"%CunningActionLabel", "%CunningAction", "%UseCunningAction"})
     {
         required_node<godot::Control>(root, name).set_visible(!options.empty());
     }
-    required_node<godot::Label>(root, "CunningActionLabel").set_text(i18n::text("Bonus Action"));
-    required_node<godot::Button>(root, "UseCunningAction").set_text(i18n::text("Use Bonus Action"));
+    required_node<godot::Label>(root, "%CunningActionLabel").set_text(i18n::text("Bonus Action"));
+    required_node<godot::Button>(root, "%UseCunningAction").set_text(i18n::text("Use Bonus Action"));
     const godot::String previous =
         choices->get_selected() >= 0
             ? godot::String(choices->get_item_metadata(choices->get_selected()))
@@ -115,7 +115,7 @@ bool refresh_bonus_attacks(godot::Node &root, const opengold::rules::CombatantVi
     choices->set_disabled(!player || !any);
     const auto selected = choices->get_selected();
     choices->set_tooltip_text(selected >= 0 ? choices->get_item_text(selected) : godot::String());
-    required_node<godot::Button>(root, "UseCunningAction")
+    required_node<godot::Button>(root, "%UseCunningAction")
         .set_disabled(!player || selected < 0 || !options[selected].available);
     return changed;
 }

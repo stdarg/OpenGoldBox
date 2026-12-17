@@ -16,7 +16,7 @@ func run_checks() -> void:
             var keep: Button = dialog.get_node("Keep")
             require(dialog.visible and dialog.size == Vector2i(640,410), "Approved centered Alert dialog")
             require(owners.visible and owners.item_count == 2 and allies.item_count == 2, "All holders and eligible allies listed")
-            require(swap.disabled and current_scene.get_node("End").disabled, "Select ally first; ordinary actions wait")
+            require(swap.disabled and current_scene.get_node("%End").disabled, "Select ally first; ordinary actions wait")
             # Select the first holder by entity ID, then use actual keyboard selection.
             var first := owners.get_item_index(1)
             if owners.selected != first:

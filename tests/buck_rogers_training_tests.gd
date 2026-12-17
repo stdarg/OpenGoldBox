@@ -1,7 +1,7 @@
 extends SceneTree
 
 # A Buck Rogers training's choices on the creation screen's pages
-# (docs/games/countdown.md, "Training and specializations"), played through the
+# (docs/PROJECT-REFERENCE.md, "Training and specializations"), played through the
 # real screens from the save opengold_countdown_training_fixture writes: a new
 # team in Earth's orbit, the Warrior Runner at level 3 with level 4's
 # experience. The team docks at Salvation, HQ's team menu trains Runner, and
@@ -120,9 +120,9 @@ func run_checks() -> void:
 	await press(node("Next"))
 	var question: Window = node("UnspentSkills")
 	require(question.visible and node("Skills").visible, "Unspent points are asked about")
-	question.emit_signal("confirmed")
-	question.hide()
+	await press(node("UnspentSkills/Rows/Buttons/Leave"))
 	await settle(12)
+	require(not question.visible, "Leave closes the question")
 	require(town().visible and not node("Skills").visible and not node("Specializations").visible,
 		"The town shows again")
 	var said: String = town().get_node("%Dialogue").get_parsed_text()

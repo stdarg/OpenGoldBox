@@ -16,7 +16,7 @@
 using namespace opengold;
 using namespace opengold::rules;
 
-// New Phlan's training halls (docs/TRAINING-HALL.md): a hall sells its classes
+// New Phlan's training halls (docs/RECOVERY-GUIDE.md): a hall sells its classes
 // one session of experience per level and teaches one skill or Expertise per
 // level, all paid from the party's gold.
 namespace

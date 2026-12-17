@@ -10,9 +10,9 @@
 
 // The vaults of the games whose scripts open their original's vault, each
 // with its original's menu: Secret of the Silver Blades' PoolVault
-// (docs/games/secret.md, The vault), Gateway's (docs/games/gateway.md, The
+// (docs/PROJECT-REFERENCE.md, The vault), Gateway's (docs/PROJECT-REFERENCE.md, The
 // vault), Pools of Darkness's, Treasures' and Death Knights' PoolVault and The
-// Dark Queen's vault_menu, which share one menu (docs/games/death-knights.md,
+// Dark Queen's vault_menu, which share one menu (docs/PROJECT-REFERENCE.md,
 // The vault).
 namespace opengold::por
 {

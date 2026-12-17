@@ -84,16 +84,54 @@ void outfit_for_game(opengold::CampaignParty &party, opengold::MemberId id, cons
         opengold::outfit_buck_rogers_character(party, id, buck_rogers_stock(files));
         return;
     }
-    // These games supply equipment during native character creation.
-    if ((files.game == opengold::GoldBoxGame::pools_of_darkness ||
-         files.game == opengold::GoldBoxGame::treasures_of_the_savage_frontier ||
-         files.game == opengold::GoldBoxGame::champions_of_krynn ||
-         files.game == opengold::GoldBoxGame::death_knights_of_krynn ||
-         files.game == opengold::GoldBoxGame::dark_queen_of_krynn) &&
-        game_rules_of(party).set == GameRules::Set::original)
+    const auto *definitions = original_starting_definitions(files);
+    if (definitions && game_rules_of(party).set == GameRules::Set::original)
     {
-        opengold::outfit_original_character(party, id, item_definitions(files));
+        opengold::outfit_original_character(party, id, *definitions);
     }
+}
+
+const std::map<unsigned, opengold::por::Equipment> *
+original_starting_definitions(const RulesFiles &files)
+{
+    // These games supply equipment during native character creation.
+    const bool equips = files.game == opengold::GoldBoxGame::pools_of_darkness ||
+                        files.game == opengold::GoldBoxGame::treasures_of_the_savage_frontier ||
+                        files.game == opengold::GoldBoxGame::champions_of_krynn ||
+                        files.game == opengold::GoldBoxGame::death_knights_of_krynn ||
+                        files.game == opengold::GoldBoxGame::dark_queen_of_krynn;
+    return equips ? &item_definitions(files) : nullptr;
+}
+
+const std::vector<opengold::original::ItemKind> &original_item_kinds(const RulesFiles &files)
+{
+    static std::mutex guard;
+    static std::map<std::filesystem::path, std::vector<opengold::original::ItemKind>> loaded;
+    const std::scoped_lock lock(guard);
+    // A design's items are its own: each design is read once.
+    const auto design = files.game == opengold::GoldBoxGame::unlimited_adventures;
+    const auto &folder = design ? files.design : files.original_game;
+    if (const auto found = loaded.find(folder); found != loaded.end())
+    {
+        return found->second;
+    }
+    if (!design)
+    {
+        return loaded.emplace(folder, opengold::load_item_kinds(folder, files.game)).first->second;
+    }
+    const auto items =
+        opengold::ua::load_design_items(opengold::ua::DesignFiles(files.original_game, folder));
+    std::vector<opengold::por::Equipment> catalogue;
+    for (unsigned number = 1; number <= items.items.size(); ++number)
+    {
+        if (auto item = opengold::ua::design_item(items, number, true))
+        {
+            catalogue.push_back(std::move(*item));
+        }
+    }
+    return loaded
+        .emplace(folder, opengold::item_kinds(items.types, catalogue, items.words, files.game))
+        .first->second;
 }
 
 const opengold::BuckRogersStock &buck_rogers_stock(const RulesFiles &files)

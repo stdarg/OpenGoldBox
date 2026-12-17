@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include "message_id.h"
 #include "opengold/message.h"
 
 namespace godot
@@ -19,13 +20,6 @@ namespace settings
 class Settings;
 } // namespace settings
 
-// Marks a static source message for the catalog extractor, which looks for
-// N_("..."), without translating it. A function rather than a macro, so it has
-// a scope and a type (Effective C++ Item 2).
-constexpr const char *N_(const char *message) noexcept
-{
-    return message;
-}
 
 namespace i18n
 {

@@ -53,7 +53,8 @@ void add_vga_loads(const por::EclInstruction &i, ScriptLoads &script)
     constexpr unsigned keep_walls = 255, first_non_map = 0x7F;
     constexpr std::uint8_t load_wall_sets = 0x42;
     const bool loads_files = i.opcode == load_files && i.operands.size() == 2;
-    if (!loads_files && !(i.opcode == load_wall_sets && i.operands.size() == 4))
+    const bool loads_wall_sets = i.opcode == load_wall_sets && i.operands.size() == 4;
+    if (!loads_files && !loads_wall_sets)
     {
         return;
     }
@@ -233,6 +234,75 @@ void add_wilderness_art(const std::filesystem::path &folder, por::PhlanResources
     }
 }
 
+// The tiles an EGA title's indoor fight draws (combatst.pas,
+// LoadCombatTileSet): DUNGCOM record 1's first 25, all of Secret's (it asks
+// for 32, past the record's 30). Curse, Gateway and Champions also load
+// RANDCOM's six into slots 34 to 39, which draw their rough floor; the slots
+// between, which an indoor field never shows, are left clear. Death Knights
+// draws its rough floor from slots 38 and 39, which it never loads.
+std::vector<Image> ega_dungeon_art(const std::filesystem::path &folder, GoldBoxGame game)
+{
+    const auto frames_of = [&folder](const char *name, unsigned count, std::vector<Image> &art)
+    {
+        const auto archive = por::detail::read_archive(por::detail::resolve_archive(folder, name));
+        for (unsigned frame = 0; frame < count; ++frame)
+        {
+            auto tile = decode_ega_combat_icon(archive, 1, static_cast<std::uint8_t>(frame));
+            if (!tile)
+            {
+                throw EclError(std::string("Invalid dungeon battlefield tile in ") + name);
+            }
+            art.push_back(std::move(tile.image));
+        }
+    };
+    std::vector<Image> art;
+    frames_of("DUNGCOM.DAX", game == GoldBoxGame::secret_of_the_silver_blades ? 30 : 25, art);
+    if (game == GoldBoxGame::curse_of_the_azure_bonds ||
+        game == GoldBoxGame::gateway_to_the_savage_frontier ||
+        game == GoldBoxGame::champions_of_krynn)
+    {
+        constexpr unsigned first_rough_floor_slot = 34;
+        art.resize(first_rough_floor_slot,
+                   Image{24, 24, 0, 0, std::vector<std::uint8_t>(24 * 24 * 4)});
+        frames_of("RANDCOM.DAX", 6, art);
+    }
+    return art;
+}
+
+// Pools of Darkness's and Treasures' indoor tiles (combatst.pas,
+// LoadCombatTileSet), by DUNGCOM record: each record's first 25, in the colors
+// it sets. Pools draws the record numbered as the area's first wall set;
+// Treasures the one its scripts name in cell 52h, else that one.
+std::map<unsigned, std::vector<Image>> vga_dungeon_tile_sets(const por::detail::AreaFiles &files)
+{
+    std::map<unsigned, std::vector<Image>> tile_sets;
+    for (const auto &record : files.archive("DUNGCOM.DAX").records)
+    {
+        const auto picture = decode_vga_picture(record.bytes);
+        if (!picture || picture->frames.size() < 25)
+        {
+            throw EclError("Invalid dungeon battlefield tiles in DUNGCOM.DAX");
+        }
+
+        const auto colors = vga_color_table(picture->palette);
+        auto &art = tile_sets[record.id];
+        for (unsigned frame = 0; frame < 25; ++frame)
+        {
+            art.push_back(vga_rgba(picture->frames[frame], colors));
+        }
+    }
+    return tile_sets;
+}
+
+// The tiles of an area whose first wall set is `first_wall_set`: none when
+// DUNGCOM has no such record.
+std::vector<Image> first_wall_set_art(const std::map<unsigned, std::vector<Image>> &tile_sets,
+                                      unsigned first_wall_set)
+{
+    const auto found = tile_sets.find(first_wall_set);
+    return found == tile_sets.end() ? std::vector<Image>{} : found->second;
+}
+
 void add_curse_wilderness(const std::filesystem::path &folder,
                           std::span<const std::uint8_t> start_image, por::PhlanResources &root)
 {
@@ -254,6 +324,30 @@ void add_gateway_wilderness(const std::filesystem::path &folder,
         throw EclError("Gateway's GAME.EXE has no wilderness battlefield tables");
     }
     add_wilderness_art(folder, root);
+}
+
+// Treasures' fights on its overland: its GAME.EXE's terrains, drawn with the
+// 39 frames of WILDCOM record 0 in that picture's colors (its
+// LoadCombatTileSet).
+void add_treasures_wilderness(const por::detail::AreaFiles &files,
+                              std::span<const std::uint8_t> game_image, por::PhlanResources &root)
+{
+    root.treasures_wilderness = por::treasures_wilderness(game_image);
+    if (!root.treasures_wilderness)
+    {
+        throw EclError("Treasures' GAME.EXE has no wilderness battlefield tables");
+    }
+    constexpr unsigned tile_set = 0, tile_count = 39;
+    const auto picture = decode_vga_picture(files.record("WILDCOM.DAX", tile_set));
+    if (!picture || picture->frames.size() < tile_count)
+    {
+        throw EclError("Treasures' WILDCOM.DAX has no wilderness battlefield tiles");
+    }
+    const auto colors = vga_color_table(picture->palette);
+    for (unsigned frame = 0; frame < tile_count; ++frame)
+    {
+        root.wilderness_art.push_back(vga_rgba(picture->frames[frame], colors));
+    }
 }
 
 // Pools of Darkness's eleven stores, as its program lists them (its EclShop):
@@ -316,7 +410,7 @@ std::vector<std::vector<std::uint8_t>> treasures_stores(std::span<const std::uin
     return stores.size() == store_count ? stores : std::vector<std::vector<std::uint8_t>>{};
 }
 
-// Treasures' overland (docs/games/treasure.md, The overland): each map's
+// Treasures' overland (docs/PROJECT-REFERENCE.md, The overland): each map's
 // picture (OVER 51 to 57) in the colors of each record that only sets colors
 // (1 to 4), which the cell 42h picks, and the party's arrow on it (the
 // automap's symbols 16 to 19, north first).
@@ -597,7 +691,7 @@ void make_arrows_a_launcher(ItemBytes &raw, std::uint8_t type, std::uint16_t wei
     write_item_word(raw, gateway_item_byte::value, plus_one_bow_value);
 }
 
-// The items of Gateway's TREASURE lists the user changed (docs/DEVIATIONS.md,
+// The items of Gateway's TREASURE lists the user changed (docs/PROJECT-REFERENCE.md,
 // 2026-12-02), in the lists of ITEMn.DAX that `resources` loaded, each
 // checked against the player's record: Ascore's Zhentarim magic-user's AC 4
 // Bracers (ITEM6 list 33) give AC 4, and the Garden Society man's gift in
@@ -643,7 +737,7 @@ void mend_gateway_items(const por::detail::AreaFiles &files, por::PhlanResources
          });
 }
 
-// The departures from Gateway's scripts the user decided (docs/DEVIATIONS.md),
+// The departures from Gateway's scripts the user decided (docs/PROJECT-REFERENCE.md),
 // each checked against the player's script. The records' bytes stay the
 // original's, so a save holds none of them.
 void mend_gateway_scripts(por::PhlanResources &town)
@@ -750,7 +844,7 @@ void add_symbol_sets(const por::detail::AreaFiles &files, unsigned disk, por::Ph
 }
 
 // The Buck Rogers games' creatures, item templates and item types
-// (docs/games/countdown.md, "The census"): each MON0CHA record with the items
+// (docs/PROJECT-REFERENCE.md, "The census"): each MON0CHA record with the items
 // of MON0ITM's record of its number, as LOAD MONSTER copies them
 // (eclmenu.pas InitCreature), and the ITEMS rows its items name.
 void add_buck_rogers_tables(const por::detail::AreaFiles &files, por::PhlanResources &root)
@@ -817,6 +911,7 @@ void add_buck_rogers_tables(const por::detail::AreaFiles &files, por::PhlanResou
         }
     }
     const auto &item_lists = files.archive("MON0ITM.DAX").records;
+    const auto &effect_lists = files.archive("MON0SPC.DAX").records;
     for (const auto &record : files.archive("MON0CHA.DAX").records)
     {
         auto creature = buck_rogers::decode_creature(record.bytes);
@@ -834,6 +929,16 @@ void add_buck_rogers_tables(const por::detail::AreaFiles &files, por::PhlanResou
                 throw EclError("Invalid items " + std::to_string(record.id) + " in MON0ITM.DAX");
             }
             ground.items = std::move(*decoded);
+        }
+        const auto effects = std::ranges::find(effect_lists, record.id, &DaxRecord::id);
+        if (effects != effect_lists.end())
+        {
+            auto decoded = original::decode_ground_effects(effects->bytes);
+            if (!decoded)
+            {
+                throw EclError("Invalid effects " + std::to_string(record.id) + " in MON0SPC.DAX");
+            }
+            ground.effects = std::move(*decoded);
         }
         root.buck_rogers_creatures.emplace(record.id, std::move(ground));
     }
@@ -967,9 +1072,15 @@ por::RolfTourSession load_later_campaign(const std::filesystem::path &folder, Go
         add_gateway_wilderness(folder, program_image, *root);
         mend_gateway_items(files, *root);
     }
+    if (treasures)
+    {
+        add_treasures_wilderness(files, program_image, *root);
+    }
     if (game == GoldBoxGame::champions_of_krynn || game == GoldBoxGame::death_knights_of_krynn)
     {
-        root->gateway_wilderness = por::champions_wilderness(program_image);
+        root->gateway_wilderness = game == GoldBoxGame::death_knights_of_krynn
+                                       ? por::death_knights_wilderness(program_image)
+                                       : por::champions_wilderness(program_image);
         if (!root->gateway_wilderness)
         {
             throw EclError(std::string(game_title(game)) + " START.EXE has no wilderness tables");
@@ -1104,6 +1215,13 @@ por::RolfTourSession load_later_campaign(const std::filesystem::path &folder, Go
         files.pictures(name, pictures);
         files.animations(name, animations);
     }
+    const bool vga_dungeon = game == GoldBoxGame::pools_of_darkness || treasures;
+    const bool ega_dungeon = !vga_dungeon && !is_buck_rogers(game);
+    const auto ega_art = ega_dungeon ? ega_dungeon_art(folder, game) : std::vector<Image>{};
+    if (vga_dungeon)
+    {
+        root->dungeon_tile_sets = vga_dungeon_tile_sets(files);
+    }
     // Each map once, held by the scripts that load it; its walls until a
     // script's LOAD PIECES replaces them are the first such script's.
     for (const auto &[map_id, map] : maps.all())
@@ -1201,7 +1319,9 @@ por::RolfTourSession load_later_campaign(const std::filesystem::path &folder, Go
         const por::detail::AreaSource area{scripts.front(), map_disk, {}};
         const por::detail::DistrictMap geo{
             map_id.record, walls, {scripts.begin() + 1, scripts.end()}};
-        auto district = por::detail::load_district(files, maps, area, geo, {}, {});
+        auto district = por::detail::load_district(
+            files, maps, area, geo, {},
+            vga_dungeon ? first_wall_set_art(root->dungeon_tile_sets, walls[0]) : ega_art);
         if (game == GoldBoxGame::gateway_to_the_savage_frontier)
         {
             mend_gateway_items(files, *district);

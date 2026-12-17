@@ -381,7 +381,7 @@ unsigned carried_quantity(const rules::EquipmentRules &rules, const por::Equipme
     // power and its charges (viewchar.pas, UseItem); 0 charges never run out.
     const auto &raw = item.stored;
     const auto &codes = raw.effect_codes;
-    const bool scroll = item.base.worn_location > 10 && item.base.worn_location < 14;
+    const bool scroll = rules.original_scroll_item(raw.type, item.base.worn_location);
     const bool charged = !scroll && codes[1] > 0 && codes[2] < 0x80 && codes[0] > 0;
     return raw.stack_size > 1 ? raw.stack_size : charged ? codes[0] : 1u;
 }

@@ -3,7 +3,7 @@
 # game needs only glibc 2.28, the same as Godot's own export templates, and
 # runs on any x86_64 distribution from 2019 on (RHEL 8, Debian 10, Ubuntu 20.04).
 # A build on the host links against the host's newer glibc and runs only on
-# systems at least as new; see docs/BUILD.md, "The package for players".
+# systems at least as new; see docs/PROJECT-REFERENCE.md, "The package for players".
 #
 #   tools/linux_release_build.sh [--test | --test-all]
 #

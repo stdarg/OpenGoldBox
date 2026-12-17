@@ -1,8 +1,8 @@
-// Buck Rogers: Matrix Cubed, plan steps B1 and B2 (docs/BUCK-ROGERS.md): its
+// Buck Rogers: Matrix Cubed, plan steps B1 and B2 (docs/PROJECT-REFERENCE.md): its
 // music files through the Audio Interface Library and the rules where its
 // characters differ from Countdown's, first on made-up bytes, then the
 // game's own files when its folder is found (installed_games.h,
-// docs/games/matrix-cubed.md). Countdown to Doomsday's tests cover the
+// docs/PROJECT-REFERENCE.md). Countdown to Doomsday's tests cover the
 // script commands and records both games share; the whole census of the real
 // files also runs in tests/game_census.cmake.
 #include "opengold/ail_files.h"
@@ -117,7 +117,7 @@ void the_bank_and_catalog_are_read()
 }
 
 // The rules of step B2 where Matrix Cubed's differ from Countdown's
-// (docs/games/matrix-cubed.md, "Rules"); Countdown's tests cover the rest.
+// (docs/PROJECT-REFERENCE.md, "Rules"); Countdown's tests cover the rest.
 // Each test names the routine of the original it follows.
 
 namespace br = opengold::buck_rogers;

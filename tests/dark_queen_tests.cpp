@@ -1,6 +1,9 @@
+#include "combat_session_impl.h"
 #include "dark_queen_progression.h"
 #include "dark_queen_rules.h"
+#include "opengold/dice.h"
 #include "installed_games.h"
+#include "line_walk.h"
 #include "opengold/campaign_save.h"
 #include "opengold/campaign_session.h"
 #include "opengold/character_creator.h"
@@ -45,6 +48,13 @@ using opengold::test::check;
 using Bytes = std::vector<std::uint8_t>;
 constexpr auto game = opengold::GoldBoxGame::dark_queen_of_krynn;
 
+Bytes read(const std::filesystem::path &path)
+{
+    std::ifstream input(path, std::ios::binary);
+    check(static_cast<bool>(input), "Open installed Dark Queen data");
+    return {std::istreambuf_iterator<char>{input}, {}};
+}
+
 Bytes packed(std::span<const std::uint8_t> raw)
 {
     Bytes bytes{static_cast<std::uint8_t>(raw.size() >> 8), static_cast<std::uint8_t>(raw.size())};
@@ -55,6 +65,95 @@ Bytes packed(std::span<const std::uint8_t> raw)
         bytes.insert(bytes.end(), raw.begin() + at, raw.begin() + at + size);
     }
     return bytes;
+}
+
+// cbaction.c combat_target_pick, including the discarded index and both retry passes.
+void native_quick_target_picks_use_the_candidate_count()
+{
+    using namespace opengold;
+    using namespace original::detail;
+    const rules::Battlefield board{32, 8, std::vector<rules::Terrain>(256, rules::Terrain::open)};
+    const auto make = [](int count, int yeller)
+    {
+        std::vector<Fighter> fighters(static_cast<std::size_t>(count + 1));
+        fighters.front().id = 1;
+        fighters.front().side = rules::Side::opposition;
+        fighters.front().cell = {0, 0};
+        if (yeller)
+            fighters.front().numbers.effects.push_back({effect::kender_taunted, 0, yeller, false});
+        for (int i = 1; i <= count; ++i)
+        {
+            fighters[i].id = i + 1;
+            fighters[i].side = rules::Side::party;
+            fighters[i].cell = {i, 0};
+        }
+        return fighters;
+    };
+    // Last in the roster is the yeller. Swap with the first after sorting by distance.
+    for (const int count : {2, 19, 20, 21})
+    {
+        bool saw_first = false, saw_other = false;
+        for (unsigned seed = 1; seed <= 64; ++seed)
+        {
+            auto fighters = make(count, count + 1);
+            RandomState actual{seed}, expected{seed};
+            (void)roll_die(expected, count);
+            const int pick = count == 20 ? 1 : roll_die(expected, count);
+            const rules::EntityId id = pick == 1 ? count + 1 : pick == count ? 2 : 1 + pick;
+            check(acquire_combat_target(board, fighters, fighters.front(), 255, true, false, game,
+                                        actual) &&
+                      fighters.front().lock == id && actual.value == expected.value,
+                  "Dark Queen sorts and swaps its yeller, with its native count and random stream");
+            saw_first |= pick == 1;
+            saw_other |= pick != 1;
+            const auto held = actual;
+            check(acquire_combat_target(board, fighters, fighters.front(), 255, false, false, game,
+                                        actual) &&
+                      fighters.front().lock == id && actual.value == held.value,
+                  "An eligible existing lock consumes no rolls, even after a taunt");
+            if (count == 21 && pick != 1)
+            {
+                actual = {seed};
+                fighters.front().lock = 0;
+                fighters[id - 1].numbers.effects.push_back({effect::invisible});
+                check(
+                    acquire_combat_target(board, fighters, fighters.front(), 255, false, true, game,
+                                          actual) &&
+                        fighters.front().lock == static_cast<rules::EntityId>(count + 1) && actual.value == expected.value,
+                    "With 21 candidates, a failed first pick forces the yeller on the second attempt");
+            }
+        }
+        check(saw_first && (count == 20 ? !saw_other : saw_other),
+              "Only exactly twenty candidates force the first pick");
+    }
+    for (unsigned seed = 1; seed <= 16; ++seed)
+    {
+        auto fighters = make(2, 19);         // yeller is no longer present
+        std::swap(fighters[1], fighters[2]); // roster order differs from native distance order
+        RandomState actual{seed}, expected{seed};
+        (void)roll_die(expected, 2);
+        const auto id = static_cast<rules::EntityId>(roll_die(expected, 2) + 1);
+        check(acquire_combat_target(board, fighters, fighters.front(), 255, true, false, game,
+                                    actual) &&
+                  fighters.front().lock == id && actual.value == expected.value,
+              "An absent yeller leaves the native candidate ordering and random draws intact");
+        fighters = make(2, 3);
+        actual = {seed};
+        check(
+            acquire_combat_target(board, fighters, fighters.front(), 255, true, false,
+                                  GoldBoxGame::champions_of_krynn, actual) &&
+                fighters.front().lock == 3 && actual.value == seed,
+            "Champions starts with twenty tries and forces its first pick without a preliminary draw");
+    }
+    auto fighters = make(1, 2);
+    fighters[1].numbers.effects.push_back({effect::invisible});
+    RandomState actual{91}, expected{91};
+    for (int i = 0; i < 4; ++i)
+        (void)roll_die(expected, 1);
+    check(
+        acquire_combat_target(board, fighters, fighters.front(), 255, true, false, game, actual) &&
+            fighters.front().lock == 2 && actual.value == expected.value,
+        "A rejected candidate starts the second pass with a fresh count and preliminary draw");
 }
 
 // The save against paralysis, poison and death (herostat.c, recalc_saves):
@@ -128,8 +227,10 @@ void native_progression_and_spells_use_dark_queen_rules()
     check(std::ranges::find(half_elves, Profession::knight) != half_elves.end() &&
               dark_queen_level_limit(Race::krynn_half_elf, ClassSlot::monk) == 10 &&
               dark_queen_level_limit(Race::krynn_half_elf, ClassSlot::monk, {0, 0, 3}) == 40 &&
-              dark_queen_alignment_allowed(Profession::thief, Alignment::neutral_good) &&
-              !dark_queen_alignment_allowed(Profession::thief, Alignment::lawful_good),
+              dark_queen_alignment_allowed(Race::krynn_human, Profession::thief,
+                                           Alignment::neutral_good) &&
+              !dark_queen_alignment_allowed(Race::krynn_human, Profession::thief,
+                                            Alignment::lawful_good),
           "Native knight slot one and the Rose cap do not become a druid or obsolete class seven");
     check(ability_limits(Race::qualinesti_elf, Gender::male, game).minimum[A::wisdom] == 6 &&
               ability_limits(Race::qualinesti_elf, Gender::male, GoldBoxGame::champions_of_krynn)
@@ -178,6 +279,203 @@ void native_progression_and_spells_use_dark_queen_rules()
           "Native deity gifts, empty rows and ninth-level spells retain their identities");
 }
 
+void cleric_creation_uses_one_die_per_roll()
+{
+    using namespace opengold;
+    using namespace original;
+    for (const auto deity : {1, 6})
+    {
+        for (const auto profession : {Profession::cleric, Profession::cleric_fighter})
+        {
+            RandomState random{79};
+            std::vector<RolledDie> dice;
+            RolledCharacter rolled;
+            {
+                DiceTally tally(dice);
+                rolled = roll_character(Race::krynn_half_elf, profession, game, 0, random,
+                                        {deity, 0, 0});
+            }
+            const auto percentile = std::ranges::find(dice, 100, &RolledDie::sides);
+            check(percentile != dice.end(),
+                  "The native creation roll contains exceptional Strength");
+            const auto hits = std::span{dice}.subspan(percentile - dice.begin() + 1);
+            const int classes = profession == Profession::cleric ? 1 : 2;
+            check(hits.size() == static_cast<std::size_t>(2 * classes) && hits[0].sides == 8 &&
+                      hits[1].sides == 8 &&
+                      rolled.first_level_hit_dice[0] == std::max(hits[0].result, hits[1].result),
+                  "Dark Queen takes the better of two single cleric d8 rolls for either deity");
+            int total = rolled.first_level_hit_dice[0];
+            if (classes == 2)
+            {
+                check(hits[2].sides == 10 && hits[3].sides == 10,
+                      "The second class rolls its own fighter d10 twice");
+                total += std::max(hits[2].result, hits[3].result);
+            }
+            for (const int constitution : {10, 16})
+            {
+                const int expected = total / classes + (constitution == 16 ? 2 : 0);
+                check(first_level_hit_points(profession, rolled, constitution, game,
+                                             {deity, 0, 0}) == expected,
+                      "The original divides the dice and Constitution bonuses separately");
+            }
+        }
+    }
+    RolledCharacter first;
+    first.first_level_hit_dice[0] = 7;
+    for (const auto title : {GoldBoxGame::champions_of_krynn, GoldBoxGame::death_knights_of_krynn})
+    {
+        bool over_eight = false;
+        for (unsigned seed = 0; seed < 12; ++seed)
+        {
+            RandomState random{seed};
+            over_eight |=
+                roll_character(Race::krynn_human, Profession::cleric, title, 0, random, {1, 0, 0})
+                    .first_level_hit_dice[0] > 8;
+        }
+        check(over_eight &&
+                  first_level_hit_points(Profession::cleric, first, 16, title, {1, 0, 0}) == 11 &&
+                  first_level_hit_points(Profession::cleric, first, 16, title, {6, 0, 0}) == 9,
+              "Earlier Krynn games retain the extra good cleric die and Constitution bonus");
+    }
+
+    const auto creation = character_rules(Aging::original, game);
+    rules::CharacterDraft draft;
+    draft.name = "First die";
+    draft.race = "krynn_human";
+    draft.gender = "male";
+    draft.character_class = "cleric";
+    draft.background = "mishakal";
+    draft.alignment = "lawful_good";
+    RandomState random{73};
+    creation->roll_in_place(draft, random);
+    const rules::AbilityArray<int> scores{16, 16, 16, 16, 16, 16};
+    creation->set_rolled_scores(draft, scores);
+    const auto current = creation->evaluate(draft, rules::NameRequirement::required);
+    check(draft.rules_data.starts_with("2 ") && current.level > 2 &&
+              current.base[rules::Ability::constitution] == 16,
+          "A new Dark Queen roll carries its own format through automatic training");
+    draft.rules_data[0] = '1';
+    const auto historical = creation->evaluate(draft, rules::NameRequirement::required);
+    check(historical.hit_points == current.hit_points + 2 && historical.level == current.level &&
+              historical.original->rolled_hit_points == current.original->rolled_hit_points,
+          "A released roll preserves its first-level Constitution award and later training");
+    ClassLevels levels{};
+    levels[0] = 2;
+    check(training_hit_points(Profession::cleric, 6, 16, game, levels,
+                              std::array{ClassSlot::cleric}) == 8,
+          "A later cleric training awards one die and one Constitution bonus");
+}
+
+void native_creation_limits_alignments_and_patrons()
+{
+    using namespace opengold;
+    using namespace original;
+    using Field = rules::CreationField;
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        character_rules(Aging::original, game);
+    RandomState random{2026};
+    rules::CharacterDraft draft;
+    draft.name = "Cleric";
+    draft.gender = "female";
+    const auto valid = [&](const rules::CharacterDraft &candidate)
+    {
+        try
+        {
+            (void)creation->evaluate(candidate, rules::NameRequirement::required);
+            return true;
+        }
+        catch (const std::invalid_argument &)
+        {
+            return false;
+        }
+    };
+    for (const auto race : {"hill_dwarf", "mountain_dwarf"})
+    {
+        draft.race = race;
+        for (const auto profession : {"cleric", "cleric_fighter"})
+        {
+            draft.character_class = profession;
+            draft.background = "reorx";
+            for (const auto alignment :
+                 {"lawful_neutral", "neutral", "chaotic_neutral", "neutral_good"})
+            {
+                draft.alignment = alignment;
+                const bool allowed = draft.alignment != "neutral_good";
+                check(creation->allows(draft, Field::alignment, alignment) == allowed &&
+                          creation->allows(draft, Field::background, "reorx") == allowed &&
+                          !creation->allows(draft, Field::background, "sirrion"),
+                      "Both dwarf races use the separate class row and worship Reorx");
+                creation->roll_in_place(draft, random);
+                check(valid(draft) == allowed,
+                      "The dwarf creation validator enforces its visible choices");
+            }
+        }
+    }
+    // This version-one combination was legal in released OpenGoldBox. Verify it
+    // through campaign loading as well as the isolated rules decoder.
+    draft.rules_data[0] = '1';
+    Content content;
+    content.game = game;
+    const auto module = rules_module(content);
+    CampaignParty party(rules_module(content), creation);
+    const auto member = party.add_pc(Character(*creation, draft, {}));
+    const auto hp = party.member(member).character.sheet().hit_points;
+    const auto bytes = encode_campaign(party, nullptr, "historical-dwarf-cleric", game);
+    auto saved = decode_campaign(bytes, *creation, *module, "historical-dwarf-cleric", nullptr);
+    party.restore(std::move(saved.party));
+    const auto &historical = party.member(member).character.sheet();
+    check(historical.hit_points == hp && historical.original->alignment == 3 &&
+              historical.original->deity == 6 &&
+              encode_campaign(party, nullptr, "historical-dwarf-cleric", game) == bytes,
+          "A released neutral-good dwarf keeps her deity, alignment and HP on load");
+
+    draft.race = "krynn_human";
+    draft.character_class = "cleric";
+    for (const auto alignment : {"neutral_good", "neutral"})
+    {
+        draft.alignment = alignment;
+        for (const auto &deity : creation->choices(Field::background))
+        {
+            draft.background = deity.id;
+            const bool good_god =
+                deity.id != "sirrion" && deity.id != "reorx" && deity.id != "shinare";
+            const bool allowed = good_god == (draft.alignment == "neutral_good");
+            check(creation->allows(draft, Field::background, deity.id) == allowed,
+                  "The human cleric sees four good patrons or three neutral patrons");
+            creation->roll_in_place(draft, random);
+            check(valid(draft) == allowed, "An incompatible human patron fails final creation");
+        }
+    }
+
+    CharacterCreator wizard(creation, 310);
+    wizard.select(Field::race, "krynn_human");
+    wizard.select(Field::character_class, "cleric");
+    wizard.select(Field::alignment, "neutral_good");
+    wizard.select(Field::background, "mishakal");
+    wizard.select(Field::alignment, "neutral");
+    wizard.select(Field::background, "shinare");
+    check(wizard.draft().alignment == "neutral" && wizard.draft().background == "shinare",
+          "The alignment and deity pages can switch families in the normal creation wizard");
+    wizard.select(Field::alignment, "neutral_good");
+    wizard.select(Field::race, "hill_dwarf");
+    check(wizard.draft().background == "reorx" && wizard.draft().alignment == "lawful_neutral",
+          "Changing a good human cleric to a dwarf refreshes both choices immediately");
+    draft.race = "hill_dwarf";
+    draft.character_class = "fighter";
+    draft.alignment = "neutral_good";
+    check(creation->allows(draft, Field::alignment, "neutral_good") &&
+              !creation->allows(draft, Field::background, "reorx"),
+          "A dwarf fighter keeps the native fighter alignment row and has no patron choice");
+
+    const auto champions = character_rules(Aging::original, GoldBoxGame::champions_of_krynn);
+    draft.race = "krynn_human";
+    draft.character_class = "cleric";
+    draft.background = "shinare";
+    check(champions->allows(draft, Field::alignment, "neutral_good") &&
+              champions->allows(draft, Field::background, "shinare"),
+          "Champions preserves its neutral-good cleric of a neutral deity");
+}
+
 void every_native_creation_choice_produces_a_live_profile()
 {
     using namespace opengold;
@@ -209,12 +507,6 @@ void every_native_creation_choice_produces_a_live_profile()
                 continue;
             }
             draft.character_class = profession.id;
-            draft.background =
-                (race.id == "mountain_dwarf" || race.id == "hill_dwarf") ? "reorx" : "mishakal";
-            if (!creation->allows(draft, rules::CreationField::background, draft.background))
-            {
-                draft.background.clear();
-            }
             for (const auto &alignment : creation->choices(rules::CreationField::alignment))
             {
                 if (creation->allows(draft, rules::CreationField::alignment, alignment.id))
@@ -224,6 +516,14 @@ void every_native_creation_choice_produces_a_live_profile()
                 }
             }
             check(!draft.alignment.empty(), "Each native class offers an eligible alignment");
+            for (const auto &deity : creation->choices(rules::CreationField::background))
+            {
+                if (creation->allows(draft, rules::CreationField::background, deity.id))
+                {
+                    draft.background = deity.id;
+                    break;
+                }
+            }
             creation->roll_in_place(draft, random);
             const auto sheet = creation->evaluate(draft, rules::NameRequirement::required);
             const auto &n = *sheet.original;
@@ -258,9 +558,13 @@ void every_native_creation_choice_produces_a_live_profile()
                       "Every native race/class receives its own actual starting equipment");
                 for (const auto &[id, item] : party.member(member).item_sources)
                 {
-                    check(item.stored.type != 30 && item.stored.type != 12 &&
-                              item.stored.type != 74,
-                          "Starting equipment follows unlimited ranged ammunition");
+                    if (item.stored.type == 30 || item.stored.type == 12)
+                    {
+                        check(item.stored.stack_size == 40 && item.stored.raw[57] == 40 &&
+                                  std::ranges::find(party.member(member).equipped, id) !=
+                                      party.member(member).equipped.end(),
+                              "Native creation readies its bundle of forty matching missiles");
+                    }
                     if (item.stored.type == 5)
                     {
                         check(item.stored.stack_size == 40 && item.stored.raw[57] == 40,
@@ -338,6 +642,154 @@ void native_calendar_history_survives_long_campaign_saves()
           "A long native calendar history reloads and saves byte for byte");
 }
 
+void native_readied_eyes_resist_stone_to_flesh()
+{
+    using namespace opengold;
+    using namespace original;
+    const auto folder = test::installed_game_folder(game);
+    if (folder.empty())
+        return;
+    const auto items = dark_queen::decode_items(read(folder / "DISK1/ITEM.DAT"));
+    const auto &eyes = items->at(218);
+    check(eyes.type == 47 && eyes.cursed_raw != 0 && dark_queen_petrification_eyes(eyes),
+          "Native item 218 is the cursed Eyes with effect 8Ch");
+    const auto content = load_original_content(folder, game);
+    std::shared_ptr<const rules::CharacterRules> creation = character_rules(default_aging, game);
+    const auto module = rules_module(content);
+    auto party = std::make_shared<CampaignParty>(rules_module(content), creation);
+    CharacterCreator creator(creation, 111);
+    creator.select(rules::CreationField::race, "krynn_human");
+    creator.select(rules::CreationField::character_class, "fighter");
+    creator.name("Statue");
+    test::walk_original_creation(creator);
+    const auto id = party->add_pc(creator.create_character());
+    por::Equipment item;
+    item.stored = eyes;
+    item.base = content.item_types.at(eyes.type);
+    item.decoded_name = "Eyes of Petrification";
+    const auto initial = party->state();
+    const auto world = load_campaign(folder, game);
+    for (const int mode : {0, 1, 2})
+    {
+        party->restore(initial);
+        if (mode > 0)
+            party->take_item(id, item);
+        const auto member_items = party->member(id).character.inventory().items();
+        if (mode == 2)
+            (void)party->equip(id, member_items.back().id);
+        auto stoned = party->state();
+        stoned.roster.front().vitals.description = stoned_description;
+        stoned.roster.front().vitals.hit_points = 0;
+        party->restore(stoned);
+        const auto bytes = encode_campaign(*party, nullptr, "petrified-eyes", game);
+        party->restore(decode_campaign(bytes, *creation, *module, "petrified-eyes", nullptr).party);
+        check(
+            party->temple_service_helps(id, rules::TempleService::stone_to_flesh) &&
+                party->stone_to_flesh_blocked(id) == (mode == 2),
+            "The temple can select all statues, but Fix can only help a statue without readied Eyes");
+        Bytes script;
+        for (unsigned i = 0; i < 5; ++i)
+            script.insert(script.end(), {1, 1, 0x14, 0x80});
+        script.insert(script.end(), {9, 0, 1, 1, 0x14, 0, 36, 0, 0});
+        const auto program = std::make_shared<const por::EclProgram>(
+            por::EclProgram::decode(script, "Stone to Flesh temple", game));
+        auto resources = std::make_shared<por::PhlanResources>(*world.resources());
+        resources->programs[4] = program;
+        por::RolfTourSession temple(por::GeoMap{}, program, {}, 0, {}, resources);
+        temple.campaign_party(party);
+        temple.advance(1);
+        for (const std::string label : {"Stone to Flesh (0 steel)", "Statue", "Pay"})
+        {
+            const auto choices = temple.snapshot().choices;
+            const auto row = std::ranges::find(choices, label);
+            check(row != choices.end() &&
+                      temple.choose(temple.snapshot().continue_ticket,
+                                    static_cast<unsigned>(row - choices.begin())),
+                  "Select " + label);
+        }
+        const auto &v = party->member(id).vitals;
+        check(
+            v.hit_points == (mode == 2 ? 0 : 1) &&
+                (v.description == stoned_description) == (mode == 2) &&
+                party->member(id).character.inventory().items().size() == member_items.size() &&
+                (mode != 2 || temple.snapshot().dialogue == "The spell has no effect on Statue."),
+            "The free temple service gives one HP or reports failure while the Eyes and statue persist");
+        rules::CharacterSheet mage = party->member(id).character.sheet();
+        mage.original->profession = static_cast<int>(Profession::magic_user);
+        mage.original->class_levels = {};
+        mage.original->class_levels[5] = 17;
+        mage.original->robe_order = 1;
+        mage.original->known_spells = {313};
+        mage.prepared_spells = {spell_id(313)};
+        const auto gear = mode == 2 ? std::vector<std::string>{por::original_item_key(eyes)}
+                                    : std::vector<std::string>{};
+        const auto target = module->spell_target_as_worn(party->member(id).character.sheet(), gear);
+        rules::VitalState caster{100}, recipient{0, false, {}, std::string(stoned_description)};
+        RandomState random{33};
+        module->use_camp_action(mage, caster, target, recipient, "cast:magic_user:stone_to_flesh",
+                                random);
+        check(recipient.hit_points == (mode == 2 ? 0 : 1) &&
+                  (recipient.description == stoned_description) == (mode == 2) &&
+                  module->camp_actions(mage, caster).empty(),
+              "The prepared spell spends its copy even against readied Eyes");
+    }
+    // Fix uses sixth-level wizard slots in its second pass even if that spell
+    // wasn't selected beforehand. Its timing and application both skip readied Eyes.
+    party->restore(initial);
+    CharacterCreator wizard(creation, 128);
+    wizard.select(rules::CreationField::race, "krynn_human");
+    wizard.select(rules::CreationField::character_class, "magic_user");
+    wizard.name("Restorer");
+    test::walk_original_creation(wizard);
+    const auto wiz = party->add_pc(wizard.create_character());
+    check(party->member(wiz).character.sheet().original->magic_user_slots[5] > 0,
+          "The native wizard has a sixth-level slot for Fix");
+    const auto before_fix = party->checkpoint();
+    Bytes fix_script;
+    for (int i = 0; i < 5; ++i)
+        fix_script.insert(fix_script.end(), {1, 1, 0x14, 0x80});
+    fix_script.push_back(0);
+    const auto fix_program =
+        std::make_shared<const por::EclProgram>(por::EclProgram::decode(fix_script, "Fix", game));
+    auto camp_resources = std::make_shared<por::PhlanResources>();
+    camp_resources->opening_script = 4;
+    camp_resources->programs.emplace(4, fix_program);
+    camp_resources->script_banks.emplace(4, 1);
+    camp_resources->bank = 1;
+    camp_resources->map = por::GeoMap{};
+    for (const bool wear : {true, false})
+    {
+        party->restore(before_fix);
+        party->take_item(id, item);
+        if (wear)
+            (void)party->equip(id, party->member(id).character.inventory().items().back().id);
+        party->turn_to_stone(id);
+        por::RolfTourSession camp(*camp_resources->map, fix_program, {}, fix_program->entries()[4],
+                                  {}, camp_resources);
+        camp.campaign_party(party);
+        camp.advance(1);
+        const auto before = party->state().time_minutes;
+        check(camp.camp_offers_fix() && camp.camp_fix(), "Fix can be chosen in the safe camp");
+        camp.advance(1);
+        check((party->member(id).vitals.description == stoned_description) == wear &&
+                  party->member(id).vitals.hit_points == (wear ? 0 : 1) &&
+                  party->state().time_minutes == before + (wear ? 0 : 90),
+              "Readied Eyes prevent both the cure and its 90-minute preparation: wear " +
+                  std::to_string(wear) + " hp " +
+                  std::to_string(party->member(id).vitals.hit_points) + " condition " +
+                  party->member(id).vitals.description + " mins " +
+                  std::to_string(party->state().time_minutes - before));
+    }
+    auto control = content;
+    control.game = GoldBoxGame::death_knights_of_krynn;
+    const auto previous = rules_module(std::move(control));
+    check(!previous
+               ->spell_target_as_worn(party->member(id).character.sheet(),
+                                      std::array{por::original_item_key(eyes)})
+               .original->blocks_stone_to_flesh,
+          "The same equipment byte does not resist the Death Knights cure");
+}
+
 void native_potions_can_be_prepared_before_combat()
 {
     using namespace opengold;
@@ -412,15 +864,15 @@ void native_potions_can_be_prepared_before_combat()
     }
 }
 
-void native_fire_shield_can_be_prepared_before_combat()
+void native_fire_shield_can_be_prepared_before_combat(opengold::GoldBoxGame title)
 {
     using namespace opengold;
     using namespace original;
     Content content;
-    content.game = game;
+    content.game = title;
     const auto module = rules_module(content);
     rules::CharacterSheet mage;
-    mage.identity = identity(game);
+    mage.identity = identity(title);
     mage.name = "Shielded mage";
     mage.level = 17;
     mage.hit_points = 50;
@@ -430,10 +882,10 @@ void native_fire_shield_can_be_prepared_before_combat()
         mage.base[ability] = mage.scores[ability] = 18;
     }
     mage.original = rules::CharacterSheet::Original{};
-    mage.original->race = static_cast<int>(Race::krynn_human);
+    mage.original->race = static_cast<int>(krynn_game(title) ? Race::krynn_human : Race::human);
     mage.original->profession = static_cast<int>(Profession::magic_user);
     mage.original->class_levels[5] = 17;
-    mage.original->robe_order = 1;
+    mage.original->robe_order = krynn_game(title) ? 1 : 0;
     mage.original->known_spells = {185};
     mage.prepared_spells = {"magic_user:fire_shield"};
     for (const bool cold : {false, true})
@@ -448,7 +900,7 @@ void native_fire_shield_can_be_prepared_before_combat()
               "Native Fire Shield offers both flame choices before combat");
         RandomState random{19};
         module->use_camp_action(mage, state, other, neighbour, action, random);
-        const auto conditions = carried_state(state.resources, game).conditions;
+        const auto conditions = carried_state(state.resources, title).conditions;
         const auto flames = std::ranges::find(conditions, cold ? 254 : 250, &Effect::code);
         const auto retaliation = std::ranges::find(conditions, 343, &Effect::code);
         check(flames != conditions.end() && retaliation != conditions.end() &&
@@ -458,7 +910,7 @@ void native_fire_shield_can_be_prepared_before_combat()
               "Fire Shield spends one spell and protects its caster, retaining both timed effects");
         const auto duration = flames->minutes;
         module->pass_time(state, mage, 0, static_cast<std::uint64_t>(duration));
-        const auto expired = carried_state(state.resources, game).conditions;
+        const auto expired = carried_state(state.resources, title).conditions;
         check(std::ranges::none_of(expired,
                                    [](const Effect &effect)
                                    {
@@ -467,6 +919,59 @@ void native_fire_shield_can_be_prepared_before_combat()
                                    }),
               "Both native Fire Shield effects expire with the actual campaign clock");
     }
+}
+
+void native_camp_fire_shield_observes_the_underwater_script_flag()
+{
+    using namespace opengold;
+    using namespace original;
+    using namespace por;
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        character_rules(default_aging, game);
+    Content content;
+    content.game = game;
+    auto party = std::make_shared<CampaignParty>(rules_module(content), creation);
+    CharacterCreator creator(creation, 45);
+    creator.select(rules::CreationField::race, "krynn_human");
+    creator.select(rules::CreationField::character_class, "magic_user");
+    creator.name("Shield mage");
+    test::walk_original_creation(creator);
+    const auto id = party->add_pc(creator.create_character());
+    auto checkpoint = party->checkpoint();
+    auto mage = *Combatant::decode(party->profile(id).data);
+    mage.spells = {185, 185};
+    mage.effects.push_back({8, 45, 5, false});
+    checkpoint.roster.front().vitals.resources = mage.encode();
+    party->restore(checkpoint);
+
+    Bytes bytes;
+    for (int entry = 0; entry < 5; ++entry)
+        bytes.insert(bytes.end(), {1, 1, 0x14, 0x80});
+    bytes.insert(bytes.end(), {9, 0, 1, 1, 0x3C, 0, 0});
+    const auto program =
+        std::make_shared<const EclProgram>(EclProgram::decode(bytes, "Underwater camp", game));
+    auto resources = std::make_shared<PhlanResources>();
+    resources->opening_script = 4;
+    resources->programs.emplace(4, program);
+    resources->script_banks.emplace(4, 1);
+    resources->bank = 1;
+    resources->map = GeoMap{};
+    RolfTourSession world(*resources->map, program, {}, program->entries()[4], {}, resources);
+    world.campaign_party(party);
+    world.advance(1);
+    check(!world.cast_outside_combat(id, id, "cast:magic_user:fire_shield:hot") &&
+              party->memorized_spells(id).size() == 1,
+          "Choosing hot flames at an underwater camp spends one copy");
+    const auto after_hot = carried_state(party->member(id).vitals.resources, game).conditions;
+    check(std::ranges::find(after_hot, 8, &Effect::code) != after_hot.end() &&
+              std::ranges::find(after_hot, 343, &Effect::code) == after_hot.end(),
+          "A failed flame preserves the earlier protection without applying a shield");
+    check(world.cast_outside_combat(id, id, "cast:magic_user:fire_shield:cold") &&
+              party->memorized_spells(id).empty(),
+          "Cold flames take effect in the same camp");
+    const auto after_cold = carried_state(party->member(id).vitals.resources, game).conditions;
+    check(std::ranges::find(after_cold, 254, &Effect::code) != after_cold.end(),
+          "The caster carries the cold shield into the next encounter");
 }
 
 void native_drain_rolls_keep_separate_hp_and_xp()
@@ -804,6 +1309,147 @@ void native_scripts_spend_one_flagged_prepared_copy()
     }
 }
 
+// ADD NPC of a companion already known to the party brings his record's gear
+// once: the original builds him afresh from his record (mon_add). Captain
+// Daenor (record 112) joins the earned route three times.
+void a_companion_added_again_carries_his_record_gear_once()
+{
+    using namespace opengold;
+    using namespace original;
+    using namespace por;
+    const auto folder = test::installed_game_folder(game);
+    if (folder.empty())
+        return;
+    const auto content = load_original_content(folder, game);
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        character_rules(default_aging, game);
+    auto party = std::make_shared<CampaignParty>(rules_module(content), creation);
+    CharacterCreator creator(creation, 112);
+    creator.select(rules::CreationField::race, "krynn_human");
+    creator.select(rules::CreationField::character_class, "fighter");
+    creator.name("Host");
+    test::walk_original_creation(creator);
+    (void)party->add_pc(creator.create_character());
+    const auto world = load_campaign(folder, game);
+    const auto daenor = world.resources()->creatures->find({1, 112});
+    check(daenor && !daenor->get().equipment.empty(), "Captain Daenor's record carries gear");
+    // LOAD CHARACTER 0; ADD NPC 112 with morale 70, twice; EXIT.
+    Bytes bytes;
+    for (unsigned entry = 0; entry < 5; ++entry)
+    {
+        bytes.insert(bytes.end(), {1, 1, 0x14, 0x80});
+    }
+    bytes.insert(bytes.end(), {10, 0, 0, 54, 0, 112, 0, 70, 54, 0, 112, 0, 70, 0});
+    const auto program = std::make_shared<const EclProgram>(
+        EclProgram::decode(bytes, "Native companion added twice", game));
+    auto resources = std::make_shared<PhlanResources>();
+    resources->opening_script = 4;
+    resources->programs.emplace(4, program);
+    resources->script_banks.emplace(4, 1);
+    resources->bank = 1;
+    resources->map = GeoMap{};
+    resources->creatures = world.resources()->creatures;
+    resources->item_definitions = world.resources()->item_definitions;
+    RolfTourSession session(*resources->map, program, {}, program->entries()[4], {}, resources);
+    session.campaign_party(party);
+    session.advance(1);
+    const auto joined = party->state().slots[6];
+    check(session.snapshot().diagnostic.empty() && joined &&
+              party->member(joined).character.inventory().items().size() ==
+                  daenor->get().equipment.size(),
+          "Daenor joins once with one copy of his record's gear: " +
+              session.snapshot().diagnostic);
+}
+
+// ADD NPC adds its NPC while the party has fewer than eight members, whatever
+// they are, and otherwise adds no one, and the script goes on (saveload.c
+// mon_add; #910): Captain Daenor (record 112) joins last in the party's
+// order, with both NPC positions taken too, and is the current character
+// (#914); a party of eight keeps its members and its selected one.
+void a_companion_joins_any_party_below_eight()
+{
+    using namespace opengold;
+    using namespace original;
+    using namespace por;
+    const auto folder = test::installed_game_folder(game);
+    if (folder.empty())
+        return;
+    const auto content = load_original_content(folder, game);
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        character_rules(default_aging, game);
+    const auto world = load_campaign(folder, game);
+    enum class Team
+    {
+        free_npc_position,
+        free_pc_position,
+        eight
+    };
+    for (const auto team : {Team::free_npc_position, Team::free_pc_position, Team::eight})
+    {
+        auto party = std::make_shared<CampaignParty>(rules_module(content), creation);
+        for (unsigned n = 0; n < 6; ++n)
+        {
+            CharacterCreator creator(creation, 910 + n);
+            creator.select(rules::CreationField::race, "krynn_human");
+            creator.select(rules::CreationField::character_class, "fighter");
+            creator.name("Fighter " + std::to_string(n + 1));
+            test::walk_original_creation(creator);
+            (void)party->add_pc(creator.create_character());
+        }
+        const auto model = party->state().slots[0];
+        (void)party->recruit("check:first-npc", party->member(model).character, 50);
+        if (team != Team::free_npc_position)
+        {
+            (void)party->recruit("check:second-npc", party->member(model).character, 50);
+        }
+        if (team == Team::free_pc_position)
+        {
+            party->remove(party->state().slots[2]);
+        }
+        // LOAD CHARACTER 0; ADD NPC 112 with morale 70; EXIT.
+        Bytes bytes;
+        for (unsigned entry = 0; entry < 5; ++entry)
+        {
+            bytes.insert(bytes.end(), {1, 1, 0x14, 0x80});
+        }
+        bytes.insert(bytes.end(), {10, 0, 0, 54, 0, 112, 0, 70, 0});
+        const auto program = std::make_shared<const EclProgram>(
+            EclProgram::decode(bytes, "Native companion and the party's cap", game));
+        auto resources = std::make_shared<PhlanResources>();
+        resources->opening_script = 4;
+        resources->programs.emplace(4, program);
+        resources->script_banks.emplace(4, 1);
+        resources->bank = 1;
+        resources->map = GeoMap{};
+        resources->creatures = world.resources()->creatures;
+        resources->item_definitions = world.resources()->item_definitions;
+        const auto before = party->state().slots;
+        RolfTourSession session(*resources->map, program, {}, program->entries()[4], {}, resources);
+        session.campaign_party(party);
+        const auto selected = test::TourAccess::selected_character(session);
+        session.advance(1);
+        check(session.snapshot().diagnostic.empty() &&
+                  session.snapshot().phase == TourPhase::completed,
+              "The script goes on past ADD NPC to its end: " + session.snapshot().diagnostic);
+        const auto daenor = std::ranges::find(party->state().roster, std::string{"por:MON1CHA:112"},
+                                              &PartyMember::npc_source);
+        if (team == Team::eight)
+        {
+            check(party->state().slots == before && daenor == party->state().roster.end() &&
+                      test::TourAccess::selected_character(session) == selected,
+                  "A party of eight takes no Daenor and keeps its selected member");
+            continue;
+        }
+        // AddCharToParty (party_character_append) puts the newcomer last
+        // and makes it the current character (#914).
+        check(daenor != party->state().roster.end() && party->state().slots[7] == daenor->id,
+              "Daenor joins last in the party's order");
+        check(test::TourAccess::selected_character(session).index == 7 &&
+                  party->state().selected_slot.index == 7,
+              "Daenor is the current character");
+    }
+}
+
 void native_scripted_transfer_records_the_settled_previous_square()
 {
     using namespace opengold;
@@ -850,6 +1496,66 @@ void native_scripted_transfer_records_the_settled_previous_square()
               world.script_variable(EclAddress{0xCA}) == 3,
           "Native post-move scripts see the transferred square before a blocked physical step: " +
               world.snapshot().diagnostic);
+}
+
+void native_quest_inventory_reads_live_campaign_flags()
+{
+    using namespace opengold;
+    using namespace por;
+
+    // The after-move script acquires or loses the two items from its inputs.
+    Bytes bytes;
+    for (const std::uint8_t entry : std::to_array<std::uint8_t>({0x14, 0x15, 0x14, 0x14, 0x14}))
+    {
+        bytes.insert(bytes.end(), {1, 1, entry, 0x80});
+    }
+    bytes.insert(bytes.end(), {0, 9, 1, 0xC9, 0, 1, 0x70, 0, 9, 1, 0xCA, 0, 1, 0x8C, 0, 0});
+    const auto program =
+        std::make_shared<const EclProgram>(EclProgram::decode(bytes, "Quest items", game));
+    auto resources = std::make_shared<PhlanResources>();
+    resources->map = GeoMap{};
+    resources->opening_script = resources->bank = 1;
+    resources->programs.emplace(1, program);
+    resources->script_banks.emplace(1, 1);
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::default_aging, game);
+    original::Content content;
+    content.game = game;
+    auto party = std::make_shared<CampaignParty>(original::rules_module(content), creation);
+    RolfTourSession world(*resources->map, program, {}, program->entries()[4], {}, resources);
+    world.campaign_party(party);
+    world.advance(1);
+    check(world.can_view_quest_items() && world.quest_items().empty(), "INV opens empty");
+    auto run = [&](std::uint16_t key, std::uint16_t talisman)
+    {
+        test::TourAccess::set_variable(world, EclAddress{0xC9}, key);
+        test::TourAccess::set_variable(world, EclAddress{0xCA}, talisman);
+        check(world.explore(ExplorationCommand::look),
+              "Run the script that changes the quest flags");
+        world.advance(1);
+    };
+    run(2, 1);
+    const auto save = encode_campaign(*party, &world, "Quest items", game);
+    const std::vector<std::string_view> both{"Golden Key", "Mislaxa Talisman"};
+    check(
+        world.quest_items() == both && encode_campaign(*party, &world, "Quest items", game) == save,
+        "A flag of two appears once, in native order; inspecting leaves the entire save unchanged");
+    run(0, 1);
+    check(world.quest_items() == std::vector<std::string_view>{"Mislaxa Talisman"},
+          "The event can lose the key");
+    auto restored = decode_campaign(save, *creation, party->rule_module(), "Quest items", &world);
+    party->restore(std::move(restored.party));
+    restored.town->attach_restored_party(party);
+    check(restored.town->quest_items() == both, "The restored dungeon reads the saved quest flags");
+    for (unsigned i = 0; i < 40; ++i)
+        test::TourAccess::set_variable(*restored.town,
+                                       EclAddress{static_cast<std::uint16_t>(0x6F + i)}, 1);
+    const auto all = restored.town->quest_items();
+    check(all.size() == 40 && all.front() == "Crylokon" && all.back() == "Item 39",
+          "The native quest inventory includes both end flags");
+    test::TourAccess::set_variable(*restored.town, EclAddress{0x24}, 1);
+    check(!restored.town->can_view_quest_items() && restored.town->quest_items().empty(),
+          "The native wilderness menu has no INV");
 }
 
 void native_square_flags_follow_redraw_scripted_and_player_moves()
@@ -1127,6 +1833,17 @@ void native_world_and_virtual_character_fields_remain_distinct()
         check(outdoors.snapshot().diagnostic.empty() &&
                   outdoors.snapshot().phase == TourPhase::completed,
               "Native script 26 never tries to load Pool of Radiance's START.EXE wilderness");
+        const auto before = party->state().time_minutes;
+        const auto runs = outdoors.snapshot().event_runs;
+        check(outdoors.can_look() == !wilderness &&
+                  outdoors.explore(ExplorationCommand::look) == !wilderness,
+              "Only Dark Queen's first-person outdoor view offers Look");
+        outdoors.advance(1);
+        check(party->state().time_minutes == before + (wilderness ? 0 : 10) &&
+                  outdoors.snapshot().event_runs == runs + (wilderness ? 0 : 1) &&
+                  outdoors.script_variable(EclAddress{0x25}) == 0 &&
+                  outdoors.script_variable(EclAddress{0x26}) == 0,
+              "Dark Queen leaves wilderness time, position and events untouched by Look");
         check(
             outdoors.explore(ExplorationCommand::east) == wilderness,
             "Native outdoor courtyards retain first-person controls until wilderness flag 24h is set");
@@ -1345,12 +2062,7 @@ void rectangular_maps_keep_every_square()
           "Reject areas exceeding the native 784-square allocation");
 }
 
-Bytes read(const std::filesystem::path &path)
-{
-    std::ifstream input(path, std::ios::binary);
-    check(static_cast<bool>(input), "Open installed Dark Queen data");
-    return {std::istreambuf_iterator<char>{input}, {}};
-}
+
 
 void released_death_knights_winners_keep_their_save_bytes()
 {
@@ -1378,6 +2090,49 @@ void released_death_knights_winners_keep_their_save_bytes()
     saved.town->attach_restored_party(party);
     check(encode_campaign(*party, &*saved.town, identity, previous) == plain,
           "Larger-map support preserves every byte of the released winning save");
+}
+
+// Dark Queen's river (cmbsetup.c's wild_river) lays open water, terrain 37h
+// (tile 23): no one may step into it, but of blocking height 0 it does not
+// stop a line (combtab.c's tile_info, approach.c's line_clear), so a shot
+// crosses it from bank (tile 20) to bank, while a tree's height of 2 on the
+// same line stops it (#897).
+void river_water_lets_shots_across(const opengold::por::DungeonBattlefield &field)
+{
+    using opengold::original::detail::clear_line;
+    constexpr std::uint8_t bank = 20, water = 23;
+    const auto &board = field.geometry;
+    check(board.blocking.size() == field.tiles.size() &&
+              board.clearance.size() == field.tiles.size(),
+          "The river field carries each square's heights for sight");
+    if (board.blocking.size() != field.tiles.size())
+    {
+        return;
+    }
+    const auto index = [&](int x, int y)
+    {
+        return static_cast<std::size_t>(y * board.width + x);
+    };
+    for (int y = 0; y < board.height; ++y)
+    {
+        for (int x = 0; x + 5 < board.width; ++x)
+        {
+            if (field.tiles[index(x, y)] != bank || field.tiles[index(x + 2, y)] != water ||
+                field.tiles[index(x + 5, y)] != bank)
+            {
+                continue;
+            }
+            const opengold::rules::Cell near{x, y}, far{x + 5, y};
+            check(board.at({x + 2, y}) == opengold::rules::Terrain::obstacle,
+                  "No one steps into the river's water");
+            check(clear_line(board, near, far), "A shot crosses the river from bank to bank");
+            auto wooded = board;
+            wooded.blocking[index(x + 3, y)] = 2;
+            check(!clear_line(wooded, near, far), "A tree's height on the same line stops it");
+            return;
+        }
+    }
+    check(false, "The river field has a row of open water between its banks");
 }
 
 void installed_records_decode()
@@ -1534,18 +2289,129 @@ void installed_records_decode()
     opengold::test::walk_original_creation(creator);
     const auto hero = party->add_pc(creator.create_character());
     opengold::outfit_original_character(*party, hero, world.resources()->item_definitions);
-    // Ready the actual +2 bow while the party carries no ammunition.
-    party->take_item(hero, world.resources()->item_definitions.at(82));
+    const auto &definitions = world.resources()->item_definitions;
+    const auto &stores = world.resources()->stores;
+    check(std::ranges::any_of(stores,
+                              [](const auto &stock)
+                              {
+                                  return std::ranges::find(stock, 80) != stock.end();
+                              }),
+          "Native stores retain the stocked +2 arrows");
+    party->take_item(hero, definitions.at(82));
     const auto bow = party->member(hero).character.inventory().items().back().id;
-    for (const auto readied : std::vector(party->member(hero).equipped))
-    {
-        party->unequip(hero, readied);
-    }
+    for (const auto id : std::vector(party->member(hero).equipped))
+        party->unequip(hero, id);
+    const auto held_items = party->member(hero).character.inventory().items();
+    for (const auto &item : std::vector(held_items.begin(), held_items.end()))
+        if (item.original_type == 30 || item.original_type == 12 || item.original_type == 74)
+            party->drop(hero, item.id);
     (void)party->equip(hero, bow);
-    const auto archer = opengold::original::Combatant::decode(party->profile(hero).data);
+    auto archer = opengold::original::Combatant::decode(party->profile(hero).data);
+    check(archer && archer->missile && !archer->missile->loaded &&
+              !archer->missile->needs_no_ammunition,
+          "An ordinary native bow requires readied arrows");
+    const auto pre_migration =
+        opengold::encode_campaign(*party, nullptr, "Original ammunition", game);
+    const auto old_save = [&](const std::string &save, unsigned version)
+    {
+        return std::string("OPENGOLD-CAMPAIGN ") + std::to_string(version) +
+               save.substr(save.find('\n'));
+    };
+    for (const auto version : {60, 61})
+    {
+        auto restored =
+            opengold::decode_campaign(old_save(pre_migration, version), *creation,
+                                      party->rule_module(), "Original ammunition", nullptr);
+        const auto &member = restored.party.roster.front();
+        auto arrows = std::ranges::find_if(member.item_sources,
+                                           [](const auto &it)
+                                           {
+                                               return it.second.stored.type == 30;
+                                           });
+        check(arrows != member.item_sources.end(),
+              "Earlier Dark Queen saves recover the missing arrow supply");
+        const auto &ammo = arrows->second;
+        auto expected = definitions.at(80);
+        expected.stored.hidden_name_words = 0;
+        expected.stored.stack_size = 40;
+        expected.stored.write_item_fields();
+        check(ammo.stored.raw == expected.stored.raw && ammo.base.raw == expected.base.raw &&
+                  ammo.decoded_name == expected.decoded_name &&
+                  std::ranges::find(member.equipped, arrows->first) != member.equipped.end(),
+              "The migration recreates and readies the actual forty +2 arrows");
+        auto migrated = std::make_shared<opengold::CampaignParty>(
+            opengold::original::rules_module(content), creation);
+        const auto ident = arrows->first;
+        migrated->restore(std::move(restored.party));
+        migrated->unequip(hero, ident);
+        migrated->drop(hero, ident);
+        auto current = opengold::encode_campaign(*migrated, nullptr, "Original ammunition", game);
+        auto spent = opengold::decode_campaign(current, *creation, migrated->rule_module(),
+                                               "Original ammunition", nullptr);
+        auto &final = spent.party.roster.front();
+        check(std::ranges::none_of(final.item_sources,
+                                   [](const auto &it)
+                                   {
+                                       return it.second.stored.type == 30;
+                                   }),
+              "Reloading a current save leaves the exhausted stack empty");
+    }
+    party->take_item(hero, definitions.at(91));
+    auto bolts = party->member(hero).character.inventory().items().back().id;
+    (void)party->equip(hero, bolts);
+    check(!opengold::original::Combatant::decode(party->profile(hero).data)->missile->loaded,
+          "Quarrels cannot load an ordinary bow");
+    party->unequip(hero, bolts);
+    party->take_item(hero, definitions.at(80));
+    auto arrows = party->member(hero).character.inventory().items().back().id;
+    (void)party->equip(hero, arrows);
+    archer = opengold::original::Combatant::decode(party->profile(hero).data);
     check(archer && archer->missile && archer->missile->loaded &&
-              archer->missile->needs_no_ammunition && !archer->missile->thrown,
-          "The native bow is immediately playable with unlimited ammunition");
+              !archer->missile->needs_no_ammunition,
+          "The native bow shoots the readied +2 arrows");
+    // A carried crossbow needs its own matching supply. An existing arrow stack
+    // keeps its actual count, even though it is smaller than a new starter stack.
+    const auto crossbow =
+        std::ranges::find_if(definitions,
+                             [](const auto &entry)
+                             {
+                                 const auto &base = entry.second.base;
+                                 return base.worn_location == 0 &&
+                                        base.has(opengold::por::item_property::fires_quarrels) &&
+                                        base.has(opengold::por::item_property::fires_ammunition);
+                             });
+    check(crossbow != definitions.end(), "Find an authentic native crossbow");
+    party->drop(hero, bolts);
+    party->take_item(hero, crossbow->second);
+    const auto carried = opengold::encode_campaign(*party, nullptr, "Original ammunition", game);
+    const auto migrated = opengold::decode_campaign(
+        old_save(carried, 61), *creation, party->rule_module(), "Original ammunition", nullptr);
+    const auto &member = migrated.party.roster.front();
+    unsigned recovered_bolts = 0, kept_arrows = 0;
+    for (const auto &[id, source] : member.item_sources)
+    {
+        if (source.stored.type == 30)
+        {
+            ++kept_arrows;
+            check(id == arrows && source.stored.stack_size == definitions.at(80).stored.stack_size,
+                  "An existing arrow stack keeps its identity and quantity");
+        }
+        if (source.stored.type == 12)
+        {
+            auto expected = definitions.at(91);
+            expected.stored.hidden_name_words = 0;
+            expected.stored.stack_size = 40;
+            expected.stored.write_item_fields();
+            check(source.stored.raw == expected.stored.raw &&
+                      source.base.raw == expected.base.raw &&
+                      source.decoded_name == expected.decoded_name &&
+                      std::ranges::find(member.equipped, id) == member.equipped.end(),
+                  "An unready crossbow gains the actual native +2 bolts as carried stock");
+            ++recovered_bolts;
+        }
+    }
+    check(kept_arrows == 1 && recovered_bolts == 1,
+          "A native loadout with mixed launchers gains only the missing matching stack");
     // Every installed creature must construct a real Original Rules combat
     // session with its counted equipment and abilities. This is a fixture
     // audit, not a claim that those encounters have been won.
@@ -1697,6 +2563,15 @@ void installed_records_decode()
         check(combat.pending_encounter().has_value(),
               "Native dungeon staging reaches a real encounter");
         const auto &fight = *combat.pending_encounter();
+        static constexpr std::array<unsigned, 7> wanderers{20, 20, 42, 17, 61, 21, 7};
+        const auto realm = combat.script_variable(opengold::por::EclAddress{0x3A});
+        check(
+            realm < wanderers.size() && fight.summoning_reserves.size() == 10 &&
+                fight.summoning_reserves.front().definition ==
+                    world.resources()->encounter_creatures.at(wanderers[realm]).id.key() &&
+                fight.summoning_reserves.front().side ==
+                    (realm == 5 ? opengold::rules::Side::opposition : opengold::rules::Side::party),
+            "Dark Queen stages the ten native realm-specific creature records independently of its loaded encounter");
         check(fight.morale == 100,
               "Native COMBAT receives the script's actual morale, including its gnome allies");
         check(fight.field.geometry.width == 50 && fight.field.geometry.height == 25 &&
@@ -1705,6 +2580,10 @@ void installed_records_decode()
                   !fight.enemies.empty() && !fight.art.empty() &&
                   fight.art.front().image.width > 0 && fight.art.front().action,
               "The native encounter supplies its complete field, tiles, ready and action art");
+        if (terrain < 32)
+        {
+            river_water_lets_shots_across(fight.field);
+        }
         if (terrain == 0)
         {
             const bool first_undead =
@@ -1883,15 +2762,15 @@ void installed_records_decode()
             outcome.outcome = rules::Outcome::fled;
             for (const auto id : {hero, survivor, companion})
             {
-                rules::CombatantView member;
-                member.id = id;
-                member.name = party->member(id).character.sheet().name;
-                member.side =
+                rules::CombatantView member_view;
+                member_view.id = id;
+                member_view.name = party->member(id).character.sheet().name;
+                member_view.side =
                     id == hero && scenario != 0 ? rules::Side::opposition : rules::Side::party;
-                member.hit_points = party->member(id).vitals.hit_points;
-                member.persistent = party->member(id).vitals;
-                member.fled = id == survivor || (id == companion && scenario == 0);
-                outcome.combatants.push_back(std::move(member));
+                member_view.hit_points = party->member(id).vitals.hit_points;
+                member_view.persistent = party->member(id).vitals;
+                member_view.fled = id == survivor || (id == companion && scenario == 0);
+                outcome.combatants.push_back(std::move(member_view));
             }
             rules::CombatantView enemy;
             enemy.id = flight.pending_encounter()->enemies.front().id;
@@ -2140,11 +3019,11 @@ void installed_records_decode()
     std::vector<opengold::rules::Participant> whole_burning;
     for (const unsigned id : {2U, 1U})
     {
-        opengold::rules::Participant member;
-        member.id = id;
-        member.character_profile = burning_profile.encode();
-        member.state = opengold::rules::VitalState{500, false, burning_profile.encode(), {}};
-        whole_burning.push_back(std::move(member));
+        opengold::rules::Participant participant;
+        participant.id = id;
+        participant.character_profile = burning_profile.encode();
+        participant.state = opengold::rules::VitalState{500, false, burning_profile.encode(), {}};
+        whole_burning.push_back(std::move(participant));
     }
     auto sliced_burning = whole_burning;
     opengold::RandomState whole_random{67}, sliced_random{67};
@@ -2651,19 +3530,38 @@ int main()
                   static_cast<unsigned>(opengold::GoldBoxGame::death_knights_of_krynn) == 8,
               "Append Dark Queen without renumbering released game identities");
         native_progression_and_spells_use_dark_queen_rules();
+        cleric_creation_uses_one_die_per_roll();
+        native_creation_limits_alignments_and_patrons();
+        native_quick_target_picks_use_the_candidate_count();
         native_constitution_raises_the_death_save();
         every_native_creation_choice_produces_a_live_profile();
         native_knight_petitions_apply_every_required_level_loss();
         native_training_does_not_become_a_later_level_drain();
+        native_camp_fire_shield_observes_the_underwater_script_flag();
         native_drain_rolls_keep_separate_hp_and_xp();
         native_combat_drain_updates_campaign_and_restores_live_xp();
-        native_fire_shield_can_be_prepared_before_combat();
+        native_readied_eyes_resist_stone_to_flesh();
+        for (const auto title : {opengold::GoldBoxGame::curse_of_the_azure_bonds,
+                                 opengold::GoldBoxGame::secret_of_the_silver_blades,
+                                 opengold::GoldBoxGame::pools_of_darkness,
+                                 opengold::GoldBoxGame::gateway_to_the_savage_frontier,
+                                 opengold::GoldBoxGame::treasures_of_the_savage_frontier,
+                                 opengold::GoldBoxGame::champions_of_krynn,
+                                 opengold::GoldBoxGame::death_knights_of_krynn,
+                                 opengold::GoldBoxGame::dark_queen_of_krynn,
+                                 opengold::GoldBoxGame::unlimited_adventures})
+        {
+            native_fire_shield_can_be_prepared_before_combat(title);
+        }
         native_potions_can_be_prepared_before_combat();
         native_calendar_history_survives_long_campaign_saves();
         native_camps_respect_disabled_encounter_checks();
         native_scripts_spend_one_flagged_prepared_copy();
+        a_companion_added_again_carries_his_record_gear_once();
+        a_companion_joins_any_party_below_eight();
         native_scripted_transfer_records_the_settled_previous_square();
         native_square_flags_follow_redraw_scripted_and_player_moves();
+        native_quest_inventory_reads_live_campaign_flags();
         native_find_special_queries_the_selected_members_active_effects();
         library_wall_overlays_keep_pixels_outside_the_plain_piece();
         native_world_and_virtual_character_fields_remain_distinct();

@@ -1,4 +1,6 @@
 #include "opengold/original_combat.h"
+#include "opengold/character_rules.h"
+#include "opengold/original_game.h"
 #include "opengold/buck_rogers_combat.h"
 #include "champions_rules.h"
 #include "death_knights_effects.h"
@@ -18,11 +20,61 @@
 
 namespace opengold::original
 {
+// A creature's Strength again (fxengine.pas, RecalcAbility): its own, less
+// what a disease has wasted, or the best its Enlarge and Strength effects
+// give; a change moves its blows' to-hit and damage when they take Strength.
+void recalculate_combat_strength(Combatant &n, GoldBoxGame game)
+{
+    constexpr int enlarged = 12, strengthened = 38;
+    int base = n.natural_strength, exceptional = n.natural_exceptional_strength;
+    if (const auto wasted = std::ranges::find(n.effects, strength_wasted, &Effect::code);
+        wasted != n.effects.end() && wasted->strength > 0)
+    {
+        base = std::max(3, base - wasted->strength);
+        exceptional = 0;
+    }
+    for (const auto &e : n.effects)
+    {
+        if (e.code != enlarged && e.code != strengthened &&
+            !(game == GoldBoxGame::dark_queen_of_krynn && e.code == 113))
+        {
+            continue;
+        }
+        const auto [given, given_exceptional] = strength_of_code(e.strength);
+        if (stronger_than(given, given_exceptional, base, exceptional))
+        {
+            base = given;
+            exceptional = given_exceptional;
+        }
+    }
+    if (n.strength_counts)
+    {
+        n.thac0 += strength_to_hit_bonus(n.strength, n.exceptional_strength) -
+                   strength_to_hit_bonus(base, exceptional);
+        const int more_damage = strength_damage_bonus(base, exceptional) -
+                                strength_damage_bonus(n.strength, n.exceptional_strength);
+        n.attacks[0].modifier += more_damage;
+        if (n.large_attack)
+        {
+            n.large_attack->modifier += more_damage;
+        }
+    }
+    n.strength = base;
+    n.exceptional_strength = exceptional;
+}
+
 namespace
 {
 
 constexpr std::string_view profile_format = "combatant14";
 constexpr std::string_view native_profile_format = "combatant15";
+constexpr std::string_view imported_profile_format = "combatant16";
+constexpr std::string_view imported_progression_format = "combatant17";
+
+int effect_flags(const Effect &effect)
+{
+    return static_cast<int>(effect.on_remove) + 2 * effect.saved_native_id;
+}
 
 std::vector<int> numbers_of(const Combatant &c)
 {
@@ -80,17 +132,22 @@ std::vector<int> numbers_of(const Combatant &c)
     for (const auto &effect : c.effects)
     {
         numbers.insert(numbers.end(),
-                       {effect.code, effect.minutes, effect.strength, effect.on_remove ? 1 : 0});
+                       {effect.code, effect.minutes, effect.strength, effect_flags(effect)});
     }
     numbers.push_back(static_cast<int>(c.spells.size()));
-    numbers.insert(numbers.end(), c.spells.begin(), c.spells.end());
+    for (const int number : c.spells)
+        numbers.push_back(c.kit_spell_table ? kit_saved_spell(number, false, true) : number);
     numbers.push_back(static_cast<int>(c.items.size()));
     for (const auto &item : c.items)
     {
+        const auto stored = [&](int id)
+        {
+            return c.kit_spell_table ? kit_saved_spell(id, !item.scroll, true) : id;
+        };
         numbers.insert(numbers.end(),
                        {item.ordinal, item.readied ? 1 : 0, item.scroll ? 1 : 0, item.slot,
-                        item.identified ? 1 : 0, item.spells[0], item.spells[1], item.spells[2],
-                        item.charges, item.quantity});
+                        item.identified ? 1 : 0, stored(item.spells[0]), stored(item.spells[1]),
+                        stored(item.spells[2]), item.charges, item.quantity});
     }
     if (c.native_progression)
     {
@@ -119,7 +176,14 @@ std::string Combatant::encode() const
     // Every combat snapshot encodes every combatant, so no number gets a
     // string of its own.
     const auto numbers = numbers_of(*this);
-    std::string text(native_progression ? native_profile_format : profile_format);
+    const bool imported = std::ranges::any_of(effects,
+                                              [](const Effect &e)
+                                              {
+                                                  return e.saved_native_id != 0;
+                                              });
+    std::string text(native_progression
+                         ? (imported ? imported_progression_format : native_profile_format)
+                         : (imported ? imported_profile_format : profile_format));
     // A space and the widest int ("-2147483648").
     constexpr std::size_t widest_number = 12;
     text.reserve(text.size() + numbers.size() * 4);
@@ -133,10 +197,13 @@ std::string Combatant::encode() const
     return text;
 }
 
-std::optional<Combatant> Combatant::decode(std::string_view data)
+std::optional<Combatant> Combatant::decode(std::string_view data, std::optional<GoldBoxGame> game)
 {
-    const bool native = data.starts_with(native_profile_format);
-    if (!native && !data.starts_with(profile_format))
+    const bool imported =
+        data.starts_with(imported_profile_format) || data.starts_with(imported_progression_format);
+    const bool native =
+        data.starts_with(native_profile_format) || data.starts_with(imported_progression_format);
+    if (!imported && !native && !data.starts_with(profile_format))
     {
         return std::nullopt;
     }
@@ -271,7 +338,12 @@ std::optional<Combatant> Combatant::decode(std::string_view data)
         {
             return std::nullopt;
         }
-        c.effects.push_back({next[0], next[1], next[2], next[3] != 0});
+        if (next[3] < 0 || next[3] > (imported ? 511 : 1))
+        {
+            return std::nullopt;
+        }
+        c.effects.push_back({next[0], next[1], next[2], (next[3] & 1) != 0,
+                             static_cast<std::uint8_t>(next[3] / 2)});
     }
     const auto spell_count = *next++;
     for (int n = 0; n < spell_count; ++n)
@@ -349,6 +421,16 @@ std::optional<Combatant> Combatant::decode(std::string_view data)
     {
         return std::nullopt;
     }
+    if (game == GoldBoxGame::unlimited_adventures)
+    {
+        c.kit_spell_table = true;
+        for (auto &number : c.spells)
+            number = kit_saved_spell(number, false, false);
+        std::erase(c.spells, 0);
+        for (auto &item : c.items)
+            for (auto &number : item.spells)
+                number = kit_saved_spell(number, !item.scroll, false);
+    }
     return c;
 }
 
@@ -403,6 +485,15 @@ int current_dual_class_level(const por::CharacterRecord &record)
 // EarlierClassActive).
 bool earlier_class_active(const por::CharacterRecord &record)
 {
+    if (record.game == GoldBoxGame::unlimited_adventures)
+    {
+        const auto &l = record.levels;
+        // Native order in class_level starts with cleric, knight, fighter.
+        for (const auto level : {l.cleric, l.monk, l.fighter, l.paladin, l.ranger, l.mage, l.thief})
+            if (level)
+                return record.race == 7 && level > record.level_at_class_change;
+        return false;
+    }
     return keeps_earlier_class(record.game) &&
            current_dual_class_level(record) > record.level_at_class_change;
 }
@@ -412,9 +503,9 @@ por::ClassLevels levels_that_count(const por::CharacterRecord &record)
 {
     const auto &now = record.levels;
     const auto before = active_earlier_levels(record);
-    const auto sum = [](std::uint8_t a, std::uint8_t b)
+    const auto sum = [&record](std::uint8_t a, std::uint8_t b)
     {
-        return static_cast<std::uint8_t>(a + b);
+        return record.game == GoldBoxGame::unlimited_adventures ? std::max(a,b) : static_cast<std::uint8_t>(a + b);
     };
     return {sum(now.cleric, before.cleric),   sum(now.druid, before.druid),
             sum(now.fighter, before.fighter), sum(now.paladin, before.paladin),
@@ -472,11 +563,6 @@ const CarriedItem *readied_quarrels(std::span<const CarriedItem> carried,
     return found == carried.end() ? nullptr : &*found;
 }
 
-// Name word 186 is "Holding": a readied bag of holding carries 5,000 coins'
-// weight for nothing (charhlp.pas, RecalcStats).
-constexpr std::uint8_t holding_word = 186;
-constexpr int bag_of_holding_weight = 5000;
-
 // The coins' weight of every item carried and every coin.
 int load_of(const por::CharacterRecord &record, std::span<const CarriedItem> carried)
 {
@@ -498,8 +584,7 @@ int load_of(const por::CharacterRecord &record, std::span<const CarriedItem> car
     }
     if (bag)
     {
-        load =
-            std::max(load < bag_of_holding_weight ? 0 : load - bag_of_holding_weight, readied_load);
+        load = static_cast<int>(bag_of_holding_load(load, readied_load));
     }
     return load;
 }
@@ -537,9 +622,9 @@ Missile missile_of(const por::CharacterRecord &record, std::span<const CarriedIt
             shot = readied_quarrels(carried, ammunition);
         }
     }
-    m.needs_no_ammunition =
-        (record.game == GoldBoxGame::dark_queen_of_krynn && !m.thrown) ||
-        (!shot && type.properties == (bit::dexterity_missile | bit::fires_ammunition));
+    m.needs_no_ammunition = type.properties == (bit::dexterity_missile | bit::fires_ammunition) ||
+                            (record.game == GoldBoxGame::dark_queen_of_krynn &&
+                             type.properties == (bit::strength_bonus | bit::fires_ammunition));
     m.loaded = shot || m.needs_no_ammunition;
     m.quantity = shot ? shot->item.stack_size : 0;
     if (m.thrown)
@@ -687,7 +772,6 @@ int secret_traits(const por::CharacterRecord &record)
     // 20h proof against a vorpal blade (effhndlr.pas, EffVorpal).
     if (record.game == GoldBoxGame::pools_of_darkness)
     {
-        traits |= (targets & 0x10) ? trait::poison_proof : 0;
         traits |= (targets & 0x20) ? trait::beheading_proof : 0;
     }
     return traits;
@@ -731,9 +815,8 @@ int dark_queen_traits(const por::CharacterRecord &record)
     traits |= flags & 0x02 ? trait::person | trait::mammal : 0;
     traits |= flags & 0x10 ? trait::snake : 0;
     traits |= flags & 0x20 ? dark_queen_effect::disruption_double_trait : 0;
-    traits |= targets & 0x02 ? dark_queen_effect::mind_spell_trait : 0;
+    traits |= targets & 0x02 ? trait::mind_spell_target : 0;
     traits |= targets & 0x08 ? trait::unliving : 0;
-    traits |= targets & 0x10 ? trait::poison_proof : 0;
     traits |= targets & 0x80 ? champions_dragon_trait : 0;
     traits |= targets & 0x04 ? champions_reptile_trait : 0;
     return traits;
@@ -831,17 +914,27 @@ std::optional<Effect> granted_effect(const CarriedItem &carried, GoldBoxGame gam
 // A thief backstabs with no weapon, a club or a dagger (item types 3 and 4)
 // or a broad, long or short sword (17 to 19) in any armor (cbtacts.pas,
 // IsBackstab, in Secret's reconstruction); in Pools of Darkness also with an
-// item of type 63 or 67 (its IsBackstab).
+// item of type 63 or 67, as in Treasures, Dark Queen and UA. UA also allows 13.
 bool secret_backstab_weapon(const CarriedItem *weapon, GoldBoxGame game)
 {
     const int type = weapon ? weapon->item.type : 0;
-    const bool darkness_type = game == GoldBoxGame::pools_of_darkness && (type == 63 || type == 67);
+    const bool late_type = (vga_engine(game) || game == GoldBoxGame::unlimited_adventures) &&
+                           (type == 63 || type == 67);
+    const bool kit_type = game == GoldBoxGame::unlimited_adventures && type == 13;
     const bool hoopak = krynn_game(game) && type == 67;
-    return !weapon || hoopak || type == 3 || type == 4 || (type >= 17 && type <= 19) ||
-           darkness_type;
+    return !weapon || hoopak || type == 3 || type == 4 || (type >= 17 && type <= 19) || late_type ||
+           kit_type;
 }
 
 } // namespace
+
+int fight_race_code(Race race, GoldBoxGame game)
+{
+    por::CharacterRecord record;
+    record.game = game;
+    record.race = static_cast<std::uint8_t>(record_race(race, game));
+    return combat_race(record);
+}
 
 // The items a creature can use: a scroll (an item whose type sits in slots
 // 11 to 13) with a spell, or another item with a spell or power. In Pool of
@@ -859,9 +952,9 @@ std::vector<UsableItem> usable_items(std::span<const CarriedItem> carried, GoldB
         usable.ordinal = static_cast<int>(n);
         usable.readied = c.item.readied();
         usable.slot = c.type.worn_location;
-        usable.identified = c.item.hidden_name_words == 0;
+        usable.identified = (c.item.hidden_name_words & 7) == 0;
         usable.quantity = c.item.stack_size;
-        if (usable.slot > 10 && usable.slot < 14)
+        if (original_scroll_type(game, c.item.type, usable.slot))
         {
             usable.scroll = true;
             for (std::size_t s = 0; s < bytes.size(); ++s)
@@ -953,7 +1046,7 @@ int darkness_canonical_effect(int code) noexcept
 }
 
 // Unlimited Adventures' monsters' effects by the fight's numbers (the
-// kit's effects.c and fxcombat.c, judged by what each does; docs/games/ua.md,
+// kit's effects.c and fxcombat.c, judged by what each does; docs/PROJECT-REFERENCE.md,
 // Monsters' effects). The kit numbers its effects as the Krynn games do, so
 // none keeps its number by chance; those no game's effect plays are
 // kit_effect_offset higher.
@@ -1012,7 +1105,7 @@ int kit_canonical_effect(int code) noexcept
         {217, 101},
         {220, 296},
         {223, 480},
-        // Its items' (docs/games/ua.md, Items' special effects): resisting
+        // Its items' (docs/PROJECT-REFERENCE.md, Items' special effects): resisting
         // cold, a curse, a ring of invisibility and a luckstone.
         {10, 10},
         {36, 36},
@@ -1083,10 +1176,50 @@ int treasures_canonical_effect(int code) noexcept
     return code > 127 ? code + vga_effect_offset : darkness_canonical_effect(code);
 }
 
+int effect_level_bits(GoldBoxGame game) noexcept
+{
+    return vga_engine(game) || game == GoldBoxGame::unlimited_adventures ? 5 : 4;
+}
 } // namespace
+
+int mirror_image_strength(GoldBoxGame game, int count, int caster_level) noexcept
+{
+    if (game == GoldBoxGame::pool_of_radiance)
+    {
+        return count;
+    }
+    // The DOS handlers OR the caster level into the count shifted to its native position.
+    return ((count << effect_level_bits(game)) | caster_level) & 255;
+}
+
+int mirror_image_unit(GoldBoxGame game, int strength) noexcept
+{
+    // A newly cast packed spell always has at least one image. Values 1–4
+    // were written by earlier remake builds that stored only the image count.
+    const bool old_count =
+        game != GoldBoxGame::dark_queen_of_krynn && strength >= 1 && strength <= 4;
+    return game == GoldBoxGame::pool_of_radiance || old_count ? 1 : 1 << effect_level_bits(game);
+}
+
+int dispel_percent(GoldBoxGame game, int caster_level, int strength) noexcept
+{
+    const int effect_level = strength & ((1 << effect_level_bits(game)) - 1);
+    const int difference = caster_level - effect_level;
+    return 50 + (difference >= 0 ? 5 : 2) * difference;
+}
 
 int canonical_effect(int code, GoldBoxGame game) noexcept
 {
+    // All ten AD&D tables assign native effect 19 to Find Traps.
+    if ((code == 19 && !is_buck_rogers(game)) ||
+        (code == 5 && game == GoldBoxGame::unlimited_adventures))
+    {
+        return code;
+    }
+    if (code == 69 && game == GoldBoxGame::unlimited_adventures)
+    {
+        return 269;
+    }
     if (code == 0)
     {
         return 0;
@@ -1230,10 +1363,16 @@ int canonical_effect(int code, GoldBoxGame game) noexcept
 
 Combatant combatant_from_record(const por::CharacterRecord &record,
                                 std::span<const CarriedItem> carried,
-                                std::span<const por::EffectRecord> effects)
+                                std::span<const por::EffectRecord> effects,
+                                CombatantBreakdown *breakdown)
 {
     Combatant c;
+    // The parts a sheet explains, noted as each is taken; unread otherwise.
+    CombatantBreakdown unread;
+    auto &parts = breakdown ? *breakdown : unread;
+    parts = {};
     const bool kit = record.game == GoldBoxGame::unlimited_adventures;
+    c.kit_spell_table = kit;
     const auto scores = abilities_with_items(record, carried);
     const int strength = scores.strength, exceptional = scores.exceptional_strength;
     const int dexterity = scores.dexterity;
@@ -1247,12 +1386,13 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
         c.attacks[form] = {attack.attacks_per_two_rounds, attack.damage.count, attack.damage.sides,
                            attack.damage.modifier};
     }
-    c.thac0 = record.base_thac0;
-    const auto *weapon = readied_in(carried, weapon_slot);
+    c.thac0 = parts.base_thac0 = record.base_thac0;
+    const auto *weapon = parts.weapon = readied_in(carried, weapon_slot);
     if (!weapon && uses_strength)
     {
-        c.thac0 -= strength_to_hit_bonus(strength, exceptional);
-        c.attacks[0].modifier += strength_damage_bonus(strength, exceptional);
+        c.thac0 -= parts.strength_to_hit = strength_to_hit_bonus(strength, exceptional);
+        c.attacks[0].modifier += parts.strength_damage =
+            strength_damage_bonus(strength, exceptional);
     }
     if (weapon)
     {
@@ -1260,28 +1400,33 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
         const auto &type = weapon->type;
         if (type.has(bit::dexterity_missile))
         {
-            c.thac0 -= dexterity_missile_bonus(dexterity);
+            c.thac0 -= parts.dexterity_to_hit = dexterity_missile_bonus(dexterity);
         }
         c.attacks[0].dice = type.small_medium_damage.count;
         c.attacks[0].sides = type.small_medium_damage.sides;
         c.attacks[0].modifier = type.small_medium_damage.modifier;
         if (type.has(bit::strength_bonus) && uses_strength)
         {
-            c.thac0 -= strength_to_hit_bonus(strength, exceptional);
-            c.attacks[0].modifier += strength_damage_bonus(strength, exceptional);
+            c.thac0 -= parts.strength_to_hit = strength_to_hit_bonus(strength, exceptional);
+            c.attacks[0].modifier += parts.strength_damage =
+                strength_damage_bonus(strength, exceptional);
         }
         int plus = weapon->item.magic_bonus;
+        parts.enchantment_to_hit = parts.enchantment_damage = plus;
         const auto ammunition = ammunition_types(record.game);
         const auto *bolts = readied_quarrels(carried, ammunition);
         const auto *arrows = readied_of_type(carried, ammunition.arrows);
         if (type.has(bit::fires_quarrels) && bolts)
         {
             plus += bolts->item.magic_bonus;
+            parts.ammunition_to_hit += bolts->item.magic_bonus;
         }
         if (type.has(bit::fires_arrows) && arrows)
         {
             plus += arrows->item.magic_bonus;
+            parts.ammunition_to_hit += arrows->item.magic_bonus;
         }
+        parts.ammunition_damage = parts.ammunition_to_hit;
         c.attacks[0].modifier += plus;
         // Against a large creature the weapon's large dice and modifier take
         // the small ones' place (cbtacts.pas, RollAttacks).
@@ -1291,10 +1436,12 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
         if (combat_race(record) == elf_race && elf_weapon(weapon->item.type, record.game))
         {
             ++plus;
+            parts.race_skill_to_hit = 1;
         }
         if (krynn_game(record.game) && record.race == 5 && weapon->item.type == 67)
         {
             plus += 2; // Kender's hoopak accuracy, after damage's bonus was applied.
+            parts.hoopak_to_hit = 2;
         }
         c.thac0 -= plus;
     }
@@ -1312,6 +1459,7 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
         if (r.type.worn_location == shield_slot)
         {
             adjustments[1] = protection + r.item.magic_bonus;
+            parts.shield = &r;
         }
         else if (protection == 0)
         {
@@ -1325,12 +1473,18 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
             }
             c.save_bonus += r.item.save_bonus;
         }
-        else
+        else if (protection + r.item.magic_bonus > adjustments[4])
         {
-            adjustments[4] = std::max(adjustments[4], protection + r.item.magic_bonus);
+            adjustments[4] = protection + r.item.magic_bonus;
+            parts.armor = &r;
         }
     }
-    adjustments[4] = std::max(adjustments[4], stored(record.base_armor_class));
+    if (stored(record.base_armor_class) >= adjustments[4])
+    {
+        adjustments[4] = stored(record.base_armor_class);
+        parts.armor = nullptr;
+    }
+    parts.armor_adjustments = adjustments;
     c.movement = encumbered_movement(c.movement, load_of(record, carried),
                                      weight_allowance(strength, exceptional));
     c.armor_class =
@@ -1347,7 +1501,12 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
         std::max({l.cleric, l.druid, l.fighter, l.paladin, l.ranger, l.mage, l.thief, l.monk});
     c.level = std::max<int>(c.level, record.highest_level_raw);
     c.class_levels = {l.cleric, l.druid, l.fighter, l.paladin, l.ranger, l.mage, l.thief, l.monk};
-    c.attack_level = l.fighter > 0 && combat_race(record) > monster_race ? l.fighter : 1;
+    // Champions RecalcStats uses its highest fighter, knight (slot 7) or ranger
+    // level. A monster never receives the class sweep budget.
+    const int attack_level = record.game == GoldBoxGame::champions_of_krynn
+                                 ? std::max({l.fighter, l.monk, l.ranger})
+                                 : l.fighter;
+    c.attack_level = combat_race(record) > monster_race ? std::max(1, attack_level) : 1;
     c.initiative_bonus = dexterity_missile_bonus(dexterity);
     c.morale = record.npc_flag;
     c.intelligence = scores.intelligence;
@@ -1371,7 +1530,7 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
     // Secret does (its reconstruction's cbtacts.pas, effhndlr.pas and magic.pas).
     const bool secret = record.game == GoldBoxGame::secret_of_the_silver_blades ||
                         record.game == GoldBoxGame::pools_of_darkness || krynn_game(record.game);
-    if (secret)
+    if (secret || kit || record.game == GoldBoxGame::treasures_of_the_savage_frontier)
     {
         c.backstabs = l.thief > 0 && secret_backstab_weapon(weapon, record.game);
     }
@@ -1402,9 +1561,25 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
                    ? treasures_traits(record)
                : record.game == GoldBoxGame::gateway_to_the_savage_frontier ? gateway_traits(record)
                                                                             : 0;
-    if ((record.game == GoldBoxGame::death_knights_of_krynn ||
-         record.game == GoldBoxGame::dark_queen_of_krynn) &&
-        l.mage > 0 && record.robe_order >= 1 && record.robe_order <= 3)
+    const bool late = record.game == GoldBoxGame::pools_of_darkness ||
+                      record.game == GoldBoxGame::treasures_of_the_savage_frontier ||
+                      record.game == GoldBoxGame::dark_queen_of_krynn || kit;
+    if (late && (record.target_flags & 0x10) != 0)
+        c.traits |= trait::poison_proof;
+    if (late && (record.creature_type_flags & 0x40) != 0)
+        c.traits |= trait::hold_animal;
+    if ((late || record.game == GoldBoxGame::death_knights_of_krynn) &&
+        (record.target_flags & 0x08) != 0)
+        c.traits |= trait::immune_to_death_magic;
+    if (kit && (record.creature_type_flags & 2) != 0)
+        c.traits |= trait::mammal;
+    if (kit && (record.target_flags & 2) != 0)
+        c.traits |= trait::mind_spell_target;
+    if ((record.creature_type_flags & 0x45) != 0)
+    {
+        c.traits |= trait::animal_invisibility_mask;
+    }
+    if (krynn_game(record.game) && l.mage > 0 && record.robe_order >= 1 && record.robe_order <= 3)
     {
         c.effects.push_back(
             {death_knights_effect::casting_moon, 0, 4 * record.robe_order + 2, false});
@@ -1416,7 +1591,8 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
     {
         if (memorized != 0 && memorized < 0x80)
         {
-            c.spells.push_back(canonical_spell(memorized, record.game));
+            if (const int number = canonical_spell(memorized, record.game))
+                c.spells.push_back(number);
         }
     }
     c.race = combat_race(record);
@@ -1465,6 +1641,11 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
             c.effects.push_back(*granted);
         }
     }
+    // Dark Queen's behind_target also admits its raw effect 190 without thief levels.
+    if (record.game == GoldBoxGame::dark_queen_of_krynn && !c.thief_level &&
+        std::ranges::find(c.effects, canonical_effect(190, record.game), &Effect::code) !=
+            c.effects.end())
+        c.backstabs = secret_backstab_weapon(weapon, record.game);
     return c;
 }
 
@@ -1489,14 +1670,14 @@ ItemScores item_scores(GoldBoxGame game) noexcept
     {
     case GoldBoxGame::curse_of_the_azure_bonds:
     case GoldBoxGame::gateway_to_the_savage_frontier:
+    case GoldBoxGame::champions_of_krynn:
+    case GoldBoxGame::death_knights_of_krynn:
         return ItemScores::every_score;
     case GoldBoxGame::treasures_of_the_savage_frontier:
         return ItemScores::strength_and_dexterity;
     case GoldBoxGame::secret_of_the_silver_blades:
     case GoldBoxGame::pools_of_darkness:
     case GoldBoxGame::unlimited_adventures:
-    case GoldBoxGame::champions_of_krynn:
-    case GoldBoxGame::death_knights_of_krynn:
     case GoldBoxGame::dark_queen_of_krynn:
         return ItemScores::strength;
     default:
@@ -1573,7 +1754,8 @@ std::pair<int, int> strength_with_items(const por::AbilityScores &own,
         {
             offer(std::min(18 + effect, 25), effect == 0 ? 100 : 0);
         }
-        if (code == power::strength_18_00 && scores != ItemScores::every_score)
+        if (code == power::strength_18_00 && game != GoldBoxGame::curse_of_the_azure_bonds &&
+            game != GoldBoxGame::gateway_to_the_savage_frontier)
         {
             offer(18, 100);
         }
@@ -1768,43 +1950,189 @@ std::array<int, 9> magic_user_slots_with_items(std::array<int, 9> slots,
 
 AmmunitionTypes ammunition_types(GoldBoxGame game) noexcept
 {
-    if (game == GoldBoxGame::pools_of_darkness)
+    // The native ready routines assign these item types to the arrow and
+    // quarrel slots; only the later titles accept the special quarrel too.
+    if (game == GoldBoxGame::pools_of_darkness ||
+        game == GoldBoxGame::treasures_of_the_savage_frontier ||
+        game == GoldBoxGame::unlimited_adventures || game == GoldBoxGame::dark_queen_of_krynn)
     {
-        return AmmunitionTypes{30, 12, 74};
+        return {30, 12, 74};
     }
-    // Unlimited Adventures' are Secret's, and its quarrels of slaying (its
-    // charview.c, ready_check; hero.c, recalc_stats).
-    if (game == GoldBoxGame::unlimited_adventures || game == GoldBoxGame::dark_queen_of_krynn)
+    if (game == GoldBoxGame::secret_of_the_silver_blades ||
+        game == GoldBoxGame::champions_of_krynn || game == GoldBoxGame::death_knights_of_krynn)
     {
-        return AmmunitionTypes{30, 12, 0x4A};
+        return {30, 12};
     }
-    return game == GoldBoxGame::secret_of_the_silver_blades ? AmmunitionTypes{30, 12}
-                                                            : AmmunitionTypes{73, 28};
+    return {73, 28};
 }
 
 bool elf_weapon(std::uint8_t type, GoldBoxGame game) noexcept
 {
-    if (game == GoldBoxGame::dark_queen_of_krynn)
+    if (game == GoldBoxGame::dark_queen_of_krynn || game == GoldBoxGame::unlimited_adventures)
     {
         return type == 18 || type == 19 || (type >= 21 && type <= 27);
     }
-    if (game == GoldBoxGame::secret_of_the_silver_blades)
+    if (game == GoldBoxGame::secret_of_the_silver_blades || vga_engine(game) || krynn_game(game))
     {
         return type == 18 || type == 19 || (type >= 22 && type <= 26);
     }
     return type == 36 || type == 37 || (type > 40 && type < 45);
 }
 
+std::vector<Effect> saved_character_effects(std::span<const por::EffectRecord> rows,
+                                            GoldBoxGame game)
+{
+    std::vector<Effect> effects;
+    for (const auto &row : rows)
+    {
+        if (row.code)
+        {
+            effects.push_back({canonical_effect(row.code, game), row.duration_raw, row.data,
+                               row.table_flag != 0, row.code});
+        }
+    }
+    return effects;
+}
+
+std::vector<Effect> sequel_effects(std::span<const Effect> effects, GoldBoxGame earlier,
+                                   GoldBoxGame sequel)
+{
+    std::vector<Effect> result;
+    for (auto e : effects)
+    {
+        int native = e.saved_native_id;
+        if (!native)
+        {
+            // Character history markers have no DOS effect number.
+            if (e.code == age_in_years || e.code == strength_wasted || e.code == restoring)
+            {
+                continue;
+            }
+            // A spell cast by the rebuilt game holds its canonical handler number.
+            for (int id = 1; id <= 255; ++id)
+            {
+                if (canonical_effect(id, earlier) == e.code)
+                {
+                    native = id;
+                    break;
+                }
+            }
+        }
+        if (sequel == GoldBoxGame::treasures_of_the_savage_frontier)
+        {
+            // DOS RemapLegacyType rejects every other Gateway effect.
+            static constexpr std::pair<int, int> allowed[] = {{97, 97},  {26, 26}, {47, 47},
+                                                              {48, 48},  {18, 7},  {107, 95},
+                                                              {124, 18}, {8, 8},   {134, 105}};
+            const auto found = std::ranges::find(allowed, native, &std::pair<int, int>::first);
+            native = found == std::end(allowed) ? 0 : found->second;
+        }
+        if (native)
+        {
+            e.code = canonical_effect(native, sequel);
+            e.saved_native_id = static_cast<std::uint8_t>(native);
+            result.push_back(e);
+        }
+    }
+    return result;
+}
+
+void remove_finished_imported_effects(std::vector<Effect> &effects, GoldBoxGame game)
+{
+    // The native PostCbt tables, independent of an effect's duration or onRemove callback.
+    static constexpr std::uint8_t champions_secret[]{3, 11, 21, 23, 27, 35, 40, 51, 52, 53, 31};
+    static constexpr std::uint8_t gateway[]{3,  11, 13,  21,  23,  27,  35,  40, 51, 52,
+                                            53, 91, 136, 137, 139, 142, 144, 31, 150};
+    static constexpr std::uint8_t dark_queen[]{3,  11,  21,  23,  27,  35,  31,  51,  52,
+                                               53, 120, 118, 111, 106, 178, 177, 149, 77};
+    static constexpr std::uint8_t death_knights[]{3,  6,  11, 13, 21, 23,  27,  30,  35, 40,
+                                                  52, 53, 57, 31, 77, 107, 108, 111, 118};
+    static constexpr std::uint8_t pools[]{3,  11, 21,  23,  27,  35,  31, 51,
+                                          52, 53, 120, 118, 111, 106, 77};
+    static constexpr std::uint8_t treasures[]{3,  11,  21,  23,  27,  35, 31,  51, 52,
+                                              53, 120, 118, 111, 106, 77, 156, 42};
+    std::span<const std::uint8_t> cleared;
+    switch (game)
+    {
+    case GoldBoxGame::champions_of_krynn:
+    case GoldBoxGame::secret_of_the_silver_blades:
+        cleared = champions_secret;
+        break;
+    case GoldBoxGame::gateway_to_the_savage_frontier:
+        cleared = gateway;
+        break;
+    case GoldBoxGame::dark_queen_of_krynn:
+        cleared = dark_queen;
+        break;
+    case GoldBoxGame::death_knights_of_krynn:
+        cleared = death_knights;
+        break;
+    case GoldBoxGame::pools_of_darkness:
+        cleared = pools;
+        break;
+    case GoldBoxGame::treasures_of_the_savage_frontier:
+        cleared = treasures;
+        break;
+    default:
+        return;
+    }
+    for (const auto id : cleared)
+    {
+        const auto found = std::ranges::find(effects, id, &Effect::saved_native_id);
+        if (found != effects.end())
+        {
+            effects.erase(found);
+        }
+    }
+}
+
+int barkskin_spell_effect(GoldBoxGame game) noexcept
+{
+    switch (game)
+    {
+    case GoldBoxGame::death_knights_of_krynn:
+        return canonical_effect(48, game);
+    case GoldBoxGame::pools_of_darkness:
+    case GoldBoxGame::treasures_of_the_savage_frontier:
+    case GoldBoxGame::dark_queen_of_krynn:
+    case GoldBoxGame::unlimited_adventures:
+        return canonical_effect(13, game);
+    default:
+        return 0;
+    }
+}
+
+// Pool's magic.pas::SpellAnimateDead and effhndlr.pas::EffAnimateDead.
+void apply_pool_animation(Combatant &target, bool npc)
+{
+    target.undead_level = 2;
+    target.movement = 6;
+    target.attack_level = 0;
+    target.spells.clear();
+    target.creature_type = 4;
+    target.morale = npc ? pool_animated_npc : pool_animated_member;
+}
+
+void end_pool_animation(Combatant &target)
+{
+    target.creature_type = 0;
+    target.undead_level = 0;
+    target.movement = 12;
+    target.attack_level = target.class_levels[static_cast<std::size_t>(ClassSlot::fighter)];
+    if (target.morale == pool_animated_member)
+        target.morale = 0;
+}
+
 bool lasting_condition(const Effect &effect, GoldBoxGame game) noexcept
 {
-    static constexpr std::array<int, 38> lasting{
+    static constexpr std::array<int, 40> lasting{
         33, 34, 43, 44, 55, 15, 22, 36, 268, 340, 341, 12, 38, strength_wasted, 23,
         // Treasures' romance's love (131), which its pair keeps.
         1331,
         // The spells cast in camp before a fight (camp.pas, NoncombatCastMenu),
         // Pools of Darkness's Protection from Fire, Fire Touch, Iron Skin and
         // Mind Blank among them, plus the two globes of invulnerability.
-        1, 8, 9, 10, 16, 17, 20, 24, 25, 28, 37, 39, 41, 45, 46, 49, 263, 457, 519, 521, 522, 523};
+        1, 8, 9, 10, 14, 16, 17, 19, 20, 24, 25, 28, 37, 39, 41, 45, 46, 49, 263, 457, 519, 521, 522, 523};
     constexpr int rot = 50, mummy_rot = 57, helpless = 31;
     const int code = effect.code;
     const bool pool_rot =
@@ -1813,6 +2141,12 @@ bool lasting_condition(const Effect &effect, GoldBoxGame game) noexcept
     // rots, and the Charisma it has taken.
     const bool kit_rot = game == GoldBoxGame::unlimited_adventures &&
                          (code == rot || code == kit_rotting || code == charisma_rotted);
+    // Champions' temple treats these native conditions after combat as well
+    // (temple.pas, CureWounds). Their canonical IDs differ from earlier games'.
+    const bool champions_ailment =
+        game == GoldBoxGame::champions_of_krynn &&
+        (code == canonical_effect(50, game) || code == canonical_effect(57, game) ||
+         code == canonical_effect(68, game));
     const bool helpless_for_good = code == helpless && effect.minutes == 0;
     const bool breath_scroll = breath_scroll_before_fights(game) && code == 273;
     const bool native_venom =
@@ -1820,8 +2154,18 @@ bool lasting_condition(const Effect &effect, GoldBoxGame game) noexcept
         (code == dark_queen_effect::venomed || code == dark_queen_effect::rot_recovery ||
          code == kit_rotting || code == charisma_rotted ||
          code == dark_queen_effect::spore_infection || code == dark_queen_effect::green_fire ||
-         code == 269 || code == 113 || code == 250 || code == 254 || code == 343);
-    return pool_rot || kit_rot || helpless_for_good || breath_scroll || native_venom ||
+         code == 113);
+    const bool fire_shield = game != GoldBoxGame::pool_of_radiance && !is_buck_rogers(game) &&
+                             (code == 250 || code == 254 || code == 343);
+    const bool animal_spell =
+        (code == 269 && game != GoldBoxGame::pool_of_radiance) ||
+        (game == GoldBoxGame::death_knights_of_krynn && code == canonical_effect(69, game));
+    const bool kit_detection = game == GoldBoxGame::unlimited_adventures && code == 5;
+    return (game == GoldBoxGame::unlimited_adventures && code == ua_cure_allowance) ||
+           (code != 0 && code == barkskin_spell_effect(game)) || fire_shield || animal_spell ||
+           (game == GoldBoxGame::pool_of_radiance && code == pool_animation) || kit_detection ||
+           effect.saved_native_id != 0 || pool_rot || kit_rot || champions_ailment ||
+           helpless_for_good || breath_scroll || native_venom ||
            std::ranges::find(lasting, code) != lasting.end();
 }
 
@@ -1832,16 +2176,65 @@ HammerMaking hammer_making(GoldBoxGame game) noexcept
         return {20, 243, 137, false, false};
     }
     if (game == GoldBoxGame::curse_of_the_azure_bonds ||
-        game == GoldBoxGame::gateway_to_the_savage_frontier ||
-        game == GoldBoxGame::unlimited_adventures)
+        game == GoldBoxGame::gateway_to_the_savage_frontier)
     {
         return {20, 243, 0xA0, true, false};
+    }
+    if (game == GoldBoxGame::unlimited_adventures)
+    {
+        return {6, 121, 0x89, false, true};
     }
     return {6, 121, 0x80, false, true};
 }
 
+bool original_scroll_type(GoldBoxGame game, unsigned type, unsigned slot) noexcept
+{
+    switch (game)
+    {
+    case GoldBoxGame::pool_of_radiance:
+    case GoldBoxGame::curse_of_the_azure_bonds:
+    case GoldBoxGame::gateway_to_the_savage_frontier:
+        return slot >= 11 && slot <= 13;
+    case GoldBoxGame::secret_of_the_silver_blades:
+    case GoldBoxGame::dark_queen_of_krynn:
+    case GoldBoxGame::unlimited_adventures:
+        return type == 39 || type == 40 || type == 73;
+    case GoldBoxGame::champions_of_krynn:
+    case GoldBoxGame::death_knights_of_krynn:
+    case GoldBoxGame::pools_of_darkness:
+    case GoldBoxGame::treasures_of_the_savage_frontier:
+        return type == 39 || type == 40;
+    default:
+        return false;
+    }
+}
+
+void clear_scroll_entry(por::ItemRecord &item, unsigned entry, GoldBoxGame game)
+{
+    if (entry >= item.effect_codes.size() || !item.effect_codes[entry])
+        return;
+    item.effect_codes[entry] = item.raw[60 + entry] = 0;
+    const bool early = game == GoldBoxGame::pool_of_radiance ||
+                       game == GoldBoxGame::curse_of_the_azure_bonds ||
+                       game == GoldBoxGame::gateway_to_the_savage_frontier;
+    const unsigned word = early ? 1 : 0;
+    const unsigned one_spell = early ? 210 : 100;
+    auto &name = item.name_components[word];
+    // Some unnumbered records (including older saved items) contain only
+    // spell bytes. Only a native count word changes when a spell is spent.
+    if (name >= one_spell && name <= one_spell + 2)
+        item.raw[47 + word] = --name;
+}
+
 bool is_spiritual_hammer(const por::ItemRecord &item, GoldBoxGame game) noexcept
 {
+    // Campaigns saved before the kit's native item was restored may still
+    // hold the older Curse-style conjured hammer until its spell expires.
+    if (game == GoldBoxGame::unlimited_adventures && item.type == 20 &&
+        item.name_components[2] == 243 && item.effect_codes[1] == 23 && item.effect_codes[2] == 0xA0)
+    {
+        return true;
+    }
     const auto making = hammer_making(game);
     return item.type == making.type && item.name_components[2] == making.name_word;
 }
@@ -1868,6 +2261,7 @@ por::ItemRecord spiritual_hammer_record(GoldBoxGame game) noexcept
 namespace
 {
 constexpr std::string_view rested_format = "rested";
+constexpr std::string_view imported_rested_format = "rested2";
 } // namespace
 
 CarriedState carried_state(std::string_view resources, GoldBoxGame game)
@@ -1875,17 +2269,26 @@ CarriedState carried_state(std::string_view resources, GoldBoxGame game)
     CarriedState carried;
     if (resources.starts_with(rested_format))
     {
-        std::istringstream in{std::string(resources.substr(rested_format.size()))};
+        const bool imported = resources.starts_with(imported_rested_format);
+        std::istringstream in{std::string(
+            resources.substr(imported ? imported_rested_format.size() : rested_format.size()))};
         Effect effect;
         int on_remove{};
-        while (in >> effect.code >> effect.minutes >> effect.strength >> on_remove)
+        while (in >> std::ws && !in.eof())
         {
-            effect.on_remove = on_remove != 0;
+            if (!(in >> effect.code >> effect.minutes >> effect.strength >> on_remove) ||
+                effect.code <= 0 || effect.minutes < 0 || effect.strength < 0 || on_remove < 0 ||
+                on_remove > (imported ? 511 : 1))
+            {
+                throw std::invalid_argument("Invalid saved effect record");
+            }
+            effect.on_remove = (on_remove & 1) != 0;
+            effect.saved_native_id = static_cast<std::uint8_t>(on_remove / 2);
             carried.conditions.push_back(effect);
         }
         return carried;
     }
-    carried.last_fight = Combatant::decode(resources);
+    carried.last_fight = Combatant::decode(resources, game);
     if (carried.last_fight)
     {
         std::ranges::copy_if(carried.last_fight->effects, std::back_inserter(carried.conditions),
@@ -1897,24 +2300,44 @@ CarriedState carried_state(std::string_view resources, GoldBoxGame game)
     return carried;
 }
 
+bool enabled_for_battle_experience(const rules::VitalState &state, GoldBoxGame game)
+{
+    if (state.dead || state.hit_points <= 0 || state.description == stoned_description)
+    {
+        return false;
+    }
+    // Animate Dead restores HP and places the member on the battlefield.
+    // The native ANIMATED status still bars both division and payment.
+    const auto carried = carried_state(state.resources, game);
+    const auto &effects = carried.last_fight ? carried.last_fight->effects : carried.conditions;
+    return std::ranges::find(effects, 32, &Effect::code) == effects.end();
+}
+
 std::string rested_state(std::span<const Effect> conditions)
 {
     if (conditions.empty())
     {
         return {};
     }
-    std::string text(rested_format);
+    const bool imported = std::ranges::any_of(conditions,
+                                              [](const Effect &e)
+                                              {
+                                                  return e.saved_native_id != 0;
+                                              });
+    std::string text(imported ? imported_rested_format : rested_format);
     for (const auto &e : conditions)
     {
         text += ' ' + std::to_string(e.code) + ' ' + std::to_string(e.minutes) + ' ' +
-                std::to_string(e.strength) + ' ' + (e.on_remove ? '1' : '0');
+                std::to_string(e.strength) + ' ' + std::to_string(effect_flags(e));
     }
     return text;
 }
 
 std::vector<std::string_view> saved_record_formats()
 {
-    return {profile_format, native_profile_format, ground_record_format};
+    return {profile_format,          native_profile_format,
+            imported_profile_format, imported_progression_format,
+            imported_rested_format,  ground_record_format};
 }
 
 namespace
@@ -2007,31 +2430,41 @@ std::optional<ReadyRefusal> class_refusal(const CarriedItem &chosen, const ItemU
     return std::nullopt;
 }
 
+namespace
+{
+// Whether `other`, readied, holds the place `chosen` would take: one place
+// up to the boots, or one stack of arrows or of quarrels.
+bool holds_place_of(const CarriedItem &chosen, const CarriedItem &other, GoldBoxGame game)
+{
+    constexpr std::uint8_t boots_slot = 8;
+    const auto place = chosen.type.worn_location;
+    const auto ammunition = ammunition_types(game);
+    const bool shot =
+        chosen.item.type == ammunition.arrows || ammunition.shot_as_quarrel(chosen.item.type);
+    const bool same_place = place <= boots_slot && other.type.worn_location == place;
+    // Quarrels and blessed bolts fill the one bolt place.
+    const bool same_stack = shot && (other.item.type == chosen.item.type ||
+                                     (ammunition.shot_as_quarrel(other.item.type) &&
+                                      ammunition.shot_as_quarrel(chosen.item.type)));
+    return same_place || same_stack;
+}
+} // namespace
+
 std::optional<ReadyRefusal> readying_refusal(const CarriedItem &chosen,
                                              std::span<const CarriedItem> readied,
                                              const ItemUser &user, GoldBoxGame game)
 {
-    constexpr std::uint8_t boots_slot = 8;
     if (const auto refusal = class_refusal(chosen, user, game))
     {
         return refusal;
     }
     const auto place = chosen.type.worn_location;
-    const auto ammunition = ammunition_types(game);
-    const bool shot =
-        chosen.item.type == ammunition.arrows || ammunition.shot_as_quarrel(chosen.item.type);
     unsigned hands = chosen.type.hands, rings = 0;
     for (const auto &other : readied)
     {
         hands += other.type.hands;
-        const auto other_place = other.type.worn_location;
-        rings += other_place == first_ring_slot ? 1 : 0;
-        const bool same_place = place <= boots_slot && other_place == place;
-        // Quarrels and blessed bolts fill the one bolt place.
-        const bool same_stack = shot && (other.item.type == chosen.item.type ||
-                                         (ammunition.shot_as_quarrel(other.item.type) &&
-                                          ammunition.shot_as_quarrel(chosen.item.type)));
-        if (same_place || same_stack)
+        rings += other.type.worn_location == first_ring_slot ? 1 : 0;
+        if (holds_place_of(chosen, other, game))
         {
             return ReadyRefusal::place_taken;
         }
@@ -2049,11 +2482,78 @@ std::optional<ReadyRefusal> readying_refusal(const CarriedItem &chosen,
 
 namespace
 {
+// The one readied item that holds the place `chosen` would take; none when
+// the place is free or more than one holds it.
+std::optional<std::size_t> item_in_place(const CarriedItem &chosen,
+                                         std::span<const CarriedItem> readied, GoldBoxGame game)
+{
+    std::optional<std::size_t> holder;
+    for (std::size_t at = 0; at < readied.size(); ++at)
+    {
+        if (!holds_place_of(chosen, readied[at], game))
+        {
+            continue;
+        }
+        if (holder)
+        {
+            return std::nullopt;
+        }
+        holder = at;
+    }
+    return holder;
+}
+} // namespace
+
+std::vector<std::size_t> items_in_the_way(const CarriedItem &chosen,
+                                          std::span<const CarriedItem> readied, GoldBoxGame game)
+{
+    constexpr unsigned all_hands = 2;
+    std::vector<std::size_t> in_the_way;
+    const auto holder = item_in_place(chosen, readied, game);
+    if (holder)
+    {
+        in_the_way.push_back(*holder);
+    }
+    unsigned hands = chosen.type.hands;
+    std::vector<std::size_t> holding;
+    for (std::size_t at = 0; at < readied.size(); ++at)
+    {
+        if (at != holder && readied[at].type.hands > 0)
+        {
+            hands += readied[at].type.hands;
+            holding.push_back(at);
+        }
+    }
+    if (hands <= all_hands)
+    {
+        return in_the_way;
+    }
+    if (chosen.type.hands >= all_hands)
+    {
+        in_the_way.insert(in_the_way.end(), holding.begin(), holding.end());
+        return in_the_way;
+    }
+    // A one-handed item takes a hand from the one two-handed item readied.
+    const auto two_handed = std::ranges::find_if(holding,
+                                                 [&](std::size_t at)
+                                                 {
+                                                     return readied[at].type.hands >= all_hands;
+                                                 });
+    if (two_handed != holding.end() && hands - readied[*two_handed].type.hands <= all_hands)
+    {
+        in_the_way.push_back(*two_handed);
+    }
+    return in_the_way;
+}
+
+namespace
+{
 constexpr std::string_view fight_record_format = "FIGHTRECORD1";
 constexpr std::string_view native_fight_record_format = "FIGHTRECORD2";
 // A record that changed class also keeps its earlier levels and its level
 // at the change.
 constexpr std::string_view dual_class_fight_record_format = "FIGHTRECORD3";
+constexpr std::string_view krynn_dual_fight_record_format = "FIGHTRECORD4";
 
 bool changed_class(const por::CharacterRecord &r)
 {
@@ -2091,12 +2591,13 @@ std::string encode_fight_record(const por::CharacterRecord &r)
     {
         add(coins);
     }
-    const bool native = r.game == GoldBoxGame::dark_queen_of_krynn;
+    // Earlier Krynn profiles also carry the caster's patron into and across a fight.
+    const bool native = krynn_game(r.game);
     if (native)
     {
         add(r.deity, r.knight_order, r.robe_order);
     }
-    const bool dual = !native && changed_class(r);
+    const bool dual = r.game != GoldBoxGame::dark_queen_of_krynn && changed_class(r);
     if (dual)
     {
         const auto &e = r.levels_before_class_change;
@@ -2108,9 +2609,10 @@ std::string encode_fight_record(const por::CharacterRecord &r)
     {
         add(static_cast<unsigned char>(c));
     }
-    std::string text(native ? native_fight_record_format
-                     : dual ? dual_class_fight_record_format
-                            : fight_record_format);
+    std::string text(native && dual ? krynn_dual_fight_record_format
+                     : native       ? native_fight_record_format
+                     : dual         ? dual_class_fight_record_format
+                                    : fight_record_format);
     for (const int number : numbers)
     {
         text += ' ' + std::to_string(number);
@@ -2120,8 +2622,9 @@ std::string encode_fight_record(const por::CharacterRecord &r)
 
 std::optional<por::CharacterRecord> decode_fight_record(std::string_view data)
 {
-    const bool native = data.starts_with(native_fight_record_format);
-    const bool dual = data.starts_with(dual_class_fight_record_format);
+    const bool krynn_dual = data.starts_with(krynn_dual_fight_record_format);
+    const bool native = krynn_dual || data.starts_with(native_fight_record_format);
+    const bool dual = krynn_dual || data.starts_with(dual_class_fight_record_format);
     if (!native && !dual && !data.starts_with(fight_record_format))
     {
         return std::nullopt;
@@ -2192,8 +2695,7 @@ std::optional<por::CharacterRecord> decode_fight_record(std::string_view data)
         {
             take(*order);
         }
-        if (r.game != GoldBoxGame::dark_queen_of_krynn || r.deity > 7 || r.knight_order > 3 ||
-            r.robe_order > 3)
+        if (!krynn_game(r.game) || r.deity > 7 || r.knight_order > 3 || r.robe_order > 3)
         {
             return std::nullopt;
         }
@@ -2215,9 +2717,170 @@ std::optional<por::CharacterRecord> decode_fight_record(std::string_view data)
     return r;
 }
 
+por::ClassLevels record_levels(const ClassLevels &levels) noexcept
+{
+    const auto level = [&levels](ClassSlot slot)
+    {
+        return static_cast<std::uint8_t>(level_in(levels, slot));
+    };
+    return {level(ClassSlot::cleric),  level(ClassSlot::druid),  level(ClassSlot::fighter),
+            level(ClassSlot::paladin), level(ClassSlot::ranger), level(ClassSlot::magic_user),
+            level(ClassSlot::thief),   level(ClassSlot::monk)};
+}
+
+// Fight profiles can include active former levels. Remove only the levels actually
+// lost since the record supplied that profile; retain the separate original history.
+por::ClassLevels live_scroll_levels(const por::CharacterRecord &reader,
+                                    const ClassLevels &live) noexcept
+{
+    const auto baseline = levels_that_count(reader);
+    const auto &now = reader.levels;
+    const auto remaining = [&](std::uint8_t por::ClassLevels::*column, ClassSlot slot)
+    {
+        const int lost = std::max(0, baseline.*column - level_in(live, slot));
+        return static_cast<std::uint8_t>(std::max(0, now.*column - lost));
+    };
+    using L = por::ClassLevels;
+    return {remaining(&L::cleric, ClassSlot::cleric),   remaining(&L::druid, ClassSlot::druid),
+            remaining(&L::fighter, ClassSlot::fighter), remaining(&L::paladin, ClassSlot::paladin),
+            remaining(&L::ranger, ClassSlot::ranger),   remaining(&L::mage, ClassSlot::magic_user),
+            remaining(&L::thief, ClassSlot::thief),     remaining(&L::monk, ClassSlot::monk)};
+}
+
+namespace
+{
+auto native_first_class(const por::ClassLevels &levels, GoldBoxGame game)
+{
+    // CKIT stores its knight in slot 1 (the normalized monk column).
+    const std::array slots{
+        levels.cleric,  game == GoldBoxGame::unlimited_adventures ? levels.monk : levels.druid,
+        levels.fighter, levels.paladin,
+        levels.ranger,  levels.mage,
+        levels.thief};
+    const auto first = std::ranges::find_if(slots,
+                                            [](auto value)
+                                            {
+                                                return value != 0;
+                                            });
+    return std::pair{first - slots.begin(), first == slots.end() ? 0 : int(*first)};
+}
+
+por::ClassLevels scroll_menu_levels(const por::CharacterRecord &reader) noexcept
+{
+    const auto &now = reader.levels;
+    const auto game = reader.game;
+    if ((game != GoldBoxGame::gateway_to_the_savage_frontier &&
+         game != GoldBoxGame::unlimited_adventures &&
+         game != GoldBoxGame::secret_of_the_silver_blades &&
+         game != GoldBoxGame::treasures_of_the_savage_frontier &&
+         game != GoldBoxGame::pools_of_darkness) ||
+        combat_race(reader) != human_race ||
+        native_first_class(now, game).second <= reader.level_at_class_change)
+        return now;
+    const auto &old = reader.levels_before_class_change;
+    return {std::max(now.cleric, old.cleric),   std::max(now.druid, old.druid),
+            std::max(now.fighter, old.fighter), std::max(now.paladin, old.paladin),
+            std::max(now.ranger, old.ranger),   std::max(now.mage, old.mage),
+            std::max(now.thief, old.thief),     std::max(now.monk, old.monk)};
+}
+
+} // namespace
+
+bool scroll_cleric(const por::CharacterRecord &reader) noexcept
+{
+    // These three AddScrollSpells procedures compare the old clerical level itself
+    // with the threshold. Gateway and later engines ask their effective class level.
+    if (reader.game == GoldBoxGame::curse_of_the_azure_bonds ||
+        reader.game == GoldBoxGame::secret_of_the_silver_blades ||
+        reader.game == GoldBoxGame::champions_of_krynn)
+        return reader.levels.cleric ||
+               reader.levels_before_class_change.cleric > reader.level_at_class_change;
+    return scroll_menu_levels(reader).cleric > 0;
+}
+
+bool scroll_entry_usable(const por::CharacterRecord &reader, const Spell &known,
+                         bool armored_in_combat) noexcept
+{
+    const auto game = reader.game;
+    const bool secret = game == GoldBoxGame::secret_of_the_silver_blades;
+    const bool queen = game == GoldBoxGame::dark_queen_of_krynn;
+    if (!secret && !queen && game != GoldBoxGame::unlimited_adventures)
+        return true;
+    const auto levels = scroll_menu_levels(reader);
+    const auto &scores = reader.current_abilities;
+    switch (known.caster_class)
+    {
+    case SpellClass::cleric:
+        return scores.wisdom > 8 &&
+               (levels.cleric || levels.paladin > 8 || (queen && levels.monk > 5));
+    case SpellClass::druid:
+        return scores.wisdom > 8 && levels.ranger > (secret ? 6 : queen ? 7 : 0);
+    case SpellClass::magic_user:
+        return scores.intelligence > 8 &&
+               ((levels.mage && !(armored_in_combat && combat_race(reader) == human_race)) ||
+                levels.ranger > 8 || levels.thief > 10);
+    default:
+        return false;
+    }
+}
+
+unsigned scroll_read_chance(const por::CharacterRecord &reader) noexcept
+{
+    const auto game = reader.game;
+    if (game == GoldBoxGame::pool_of_radiance)
+        return 100;
+    auto levels = reader.levels;
+    if (game == GoldBoxGame::curse_of_the_azure_bonds ||
+        game == GoldBoxGame::secret_of_the_silver_blades ||
+        game == GoldBoxGame::gateway_to_the_savage_frontier ||
+        game == GoldBoxGame::champions_of_krynn)
+    {
+        // FirstEarlierClass looks only at humans, even before requalification.
+        if (combat_race(reader) == human_race)
+        {
+            const auto earlier = native_first_class(reader.levels_before_class_change, game).first;
+            if (earlier == 0 || earlier == 5)
+                return 100;
+        }
+    }
+    else
+        levels = scroll_menu_levels(reader);
+    return levels.cleric || levels.mage ? 100U : levels.thief > 9 ? 75U : 0U;
+}
+
 por::ClassLevels active_earlier_levels(const por::CharacterRecord &record)
 {
     return earlier_class_active(record) ? record.levels_before_class_change : por::ClassLevels{};
+}
+
+// The member's state with its conditions changed: its last fight's numbers
+// keep the change, or after a rest only its conditions do.
+void change_conditions(const rules::CharacterSheet &sheet, rules::VitalState &state,
+                       const std::function<void(std::vector<Effect> &)> &change)
+{
+    auto carried = carried_state(state.resources, game_of(sheet.identity));
+    if (carried.last_fight)
+    {
+        change(carried.last_fight->effects);
+        state.resources = carried.last_fight->encode();
+        return;
+    }
+    change(carried.conditions);
+    state.resources = rested_state(carried.conditions);
+}
+
+void restore_friends(const rules::CharacterSheet &caster, rules::VitalState &state, int bonus, int minutes)
+{
+    change_conditions(caster, state,
+                      [&](std::vector<Effect> &effects)
+                      {
+                          std::erase_if(effects,
+                                        [](const Effect &effect)
+                                        {
+                                            return effect.code == friends_effect;
+                                        });
+                          effects.push_back({friends_effect, minutes, bonus, true});
+                      });
 }
 
 } // namespace opengold::original

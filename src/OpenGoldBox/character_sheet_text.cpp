@@ -2,6 +2,7 @@
 #include "class_text.h"
 #include "godot_text.h"
 #include "character_sheet_text.h"
+#include "krynn_sheet_names.h"
 #include "inventory_label.h"
 #include "character_text.h"
 #include "hp_presentation.h"
@@ -9,6 +10,7 @@
 #include "training_control.h"
 #include "opengold/srd5.h"
 #include "opengold/original.h"
+#include "opengold/krynn_calendar.h"
 #include "opengold/buck_rogers_characters.h"
 #include "opengold/buck_rogers_rules.h"
 #include "game_resources.h"
@@ -75,21 +77,16 @@ std::string original_identity_and_attributes(const Character &character, const P
          {"class", i18n::text(s.character_class)},
          {"alignment", i18n::text(s.alignment)},
          {"age", original.age}});
+    if (krynn_game(original::game_of(s.identity)))
+    {
+        const auto phases =
+            party ? original::krynn_moons(original::krynn_calendar_day(party->state().time_minutes))
+                        .phases
+                  : original.krynn_moon_phases;
+        text += presentation::krynn_moons_text(phases) + "\n";
+    }
     if (original::game_of(s.identity) == GoldBoxGame::dark_queen_of_krynn)
     {
-        // Stored Native identities, including imported and replayed petitions.
-        // These are display names, never orders inferred from alignment.
-        static constexpr std::array knight_orders{"", N_("Crown"), N_("Sword"), N_("Rose")};
-        static constexpr std::array robe_orders{"", N_("White"), N_("Red"), N_("Black")};
-        // The same numbered deities offered by Original's creation choices.
-        static constexpr std::array deities{"",
-                                            N_("Paladine"),
-                                            N_("Majere"),
-                                            N_("Kiri-Jolith"),
-                                            N_("Mishakal"),
-                                            N_("Sirrion"),
-                                            N_("Reorx"),
-                                            N_("Shinare")};
         bool shown = false;
         const auto row = [&](const char *label, int value, const auto &names)
         {
@@ -102,9 +99,9 @@ std::string original_identity_and_attributes(const Character &character, const P
                 shown = true;
             }
         };
-        row(N_("Knight order"), original.knight_order, knight_orders);
-        row(N_("Robe order"), original.robe_order, robe_orders);
-        row(N_("Deity"), original.deity, deities);
+        row(N_("Knight order"), original.knight_order, presentation::knight_orders);
+        row(N_("Robe order"), original.robe_order, presentation::robe_orders);
+        row(N_("Deity"), original.deity, presentation::deities);
         if (shown)
         {
             text += '\n';
@@ -438,9 +435,11 @@ std::string identity_and_attributes(const Character &character, const PartyMembe
 }
 
 // AC, status effects, features, inventory and training: what the town's sheet
-// shows below the portrait.
-std::string details(const settings::Settings &settings, const Character &character,
-                    const PartyMember *member, const CampaignParty *party)
+// shows below the portrait. A character on its own has its Armor Class from
+// `rules` with nothing readied, as the party will count it.
+std::string details(const settings::Settings &settings, const rules::RulesModule &rules,
+                    const Character &character, const PartyMember *member,
+                    const CampaignParty *party)
 {
     const auto &s = character.sheet();
     if (const auto record = buck_rogers_record(character, member, party))
@@ -448,22 +447,19 @@ std::string details(const settings::Settings &settings, const Character &charact
         return buck_rogers_details(settings, *record);
     }
     std::string text;
-    if (member)
+    try
     {
-        try
-        {
-            const auto p = party->profile(member->id);
-            text += "\n\n" + i18n::formatted("AC {ac}   Speed {speed} ft",
-                                             {{"ac", p.armor_class}, {"speed", p.movement_feet}});
-        }
-        catch (const std::exception &e)
-        {
-            text += "\n\n" + rich_text_literal(e.what());
-        }
-        if (!member->vitals.description.empty())
-        {
-            text += "\n" + rich_text_literal(member->vitals.description);
-        }
+        const auto p = member ? party->profile(member->id) : rules.character_profile(s, {});
+        text += "\n\n" + i18n::formatted("AC {ac}   Speed {speed} ft",
+                                         {{"ac", p.armor_class}, {"speed", p.movement_feet}});
+    }
+    catch (const std::exception &e)
+    {
+        text += "\n\n" + rich_text_literal(e.what());
+    }
+    if (member && !member->vitals.description.empty())
+    {
+        text += "\n" + rich_text_literal(member->vitals.description);
     }
     if (member)
     {
@@ -527,17 +523,30 @@ std::string details(const settings::Settings &settings, const Character &charact
             }
         }
     }
-    text += presentation::training_summary(s.training).utf8().get_data();
+    // The original rules have no training (CAMPAIGN-GUIDE.md, Original rules).
+    if (!s.original)
+    {
+        text += presentation::training_summary(s.training).utf8().get_data();
+    }
     return text;
 }
 } // namespace
 
 namespace presentation
 {
-String sheet_text(const settings::Settings &settings, const Character &character)
+std::string krynn_moons_text(const std::array<int, 3> &phases)
+{
+    return i18n::formatted(N_("Solinari: {white}   Lunitari: {red}   Nuitari: {black}"),
+                           {{"white", i18n::text(krynn_moon_names.at(phases[0]))},
+                            {"red", i18n::text(krynn_moon_names.at(phases[1]))},
+                            {"black", i18n::text(krynn_moon_names.at(phases[2]))}});
+}
+
+String sheet_text(const settings::Settings &settings, const rules::RulesModule &rules,
+                  const Character &character)
 {
     return gs(identity_and_attributes(character, nullptr, nullptr) +
-              details(settings, character, nullptr, nullptr));
+              details(settings, rules, character, nullptr, nullptr));
 }
 
 String sheet_text(const settings::Settings &settings, const CampaignParty &party,
@@ -551,6 +560,6 @@ SheetSections sheet_sections(const settings::Settings &settings, const CampaignP
                              const PartyMember &member)
 {
     return {gs(identity_and_attributes(member.character, &member, &party)),
-            gs(details(settings, member.character, &member, &party))};
+            gs(details(settings, party.rule_module(), member.character, &member, &party))};
 }
 } // namespace presentation

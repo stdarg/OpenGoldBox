@@ -1,5 +1,5 @@
 // The 256-color pictures of Pools of Darkness and Treasures of the Savage
-// Frontier, read from the games' own files (docs/games/darkness.md). Skipped
+// Frontier, read from the games' own files (docs/PROJECT-REFERENCE.md). Skipped
 // unless both games' folders are found (installed_games.h).
 #include "opengold/formats.h"
 #include "opengold/treasures_texts.h"

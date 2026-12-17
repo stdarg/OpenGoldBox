@@ -260,7 +260,7 @@ void allied_transit()
 // together: every square must be open, the dearest square sets the cost, and
 // it stops only where both squares are free.
 // The original rules count half-moves: 2 a straight step and 3 a diagonal
-// one, times the ground's cost (docs/ORIGINAL-RULES.md).
+// one, times the ground's cost (docs/CAMPAIGN-GUIDE.md).
 void original_step_costs()
 {
     Battlefield board{5, 5, std::vector<Terrain>(25, Terrain::open)};
@@ -362,7 +362,7 @@ void original_large_steps()
 }
 
 // Buck Rogers' impassable ground stops feet as an obstacle does, but sight
-// crosses it (docs/games/countdown.md).
+// crosses it (docs/PROJECT-REFERENCE.md).
 void impassable_ground()
 {
     for (const auto ground : {Terrain::impassable, Terrain::impassable_cover})

@@ -93,10 +93,6 @@ class DoorHost
   private:
     // Whether the lock ahead is a wizard lock (door code 3).
     [[nodiscard]] bool wizard_locked_ahead(const TourHost &tour) const;
-    // Whether a failed Bash at the lock ahead takes Bash away from it.
-    [[nodiscard]] bool closes_bash(const TourHost &tour,
-                                   std::span<const opengold::DoorAttempt> attempts,
-                                   int difficulty) const;
     void try_locked_door(TourHost &tour, opengold::DoorMethod method);
     // The shop whose secret door is on the edge ahead of the party, if any.
     [[nodiscard]] const opengold::ShopSite *entrance_ahead(TourHost &tour) const;

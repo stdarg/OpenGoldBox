@@ -1,4 +1,4 @@
-// The Buck Rogers games' solar map in the session (docs/games/countdown.md,
+// The Buck Rogers games' solar map in the session (docs/PROJECT-REFERENCE.md,
 // "The solar map"): the rocket's state in zone 0, its steps between the
 // script's step and search entries, and the map drawn as the original draws
 // it. The rules are original::step_rocket and place_bodies

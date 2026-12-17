@@ -1,5 +1,5 @@
 extends SceneTree
-# The running game banks its winning party at an actual win (docs/SAVES.md,
+# The running game banks its winning party at an actual win (docs/CAMPAIGN-GUIDE.md,
 # The winning party), through the exploration screen's refresh, the host and
 # opengold::WinnerCapture. Matrix Cubed's earned route saves its team one
 # step before the square that wins the game, facing it

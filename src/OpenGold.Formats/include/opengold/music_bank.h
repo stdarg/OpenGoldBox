@@ -11,7 +11,7 @@
 // The music of the later games: the songs their music driver plays (Secret of
 // the Silver Blades' SOUND.DAX, MUSIC.DAX in Gateway, Pools of Darkness and
 // Treasures of the Savage Frontier, and the .SMS files of Pools of Darkness'
-// introduction). The layout: docs/games/later-sound.md.
+// introduction). The layout: docs/PROJECT-REFERENCE.md.
 namespace opengold
 {
 
@@ -26,7 +26,7 @@ struct MusicEvent
     // A note's pitch in semitones (00h to 7Fh), music_rest, or a control
     // (81h to FEh), which plays nothing and takes no time.
     std::uint8_t code{};
-    // A note's or rest's length code (docs/games/later-sound.md), or the
+    // A note's or rest's length code (docs/PROJECT-REFERENCE.md), or the
     // control's value.
     std::uint8_t argument{};
     std::uint32_t start_tick{};

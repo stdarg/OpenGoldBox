@@ -185,6 +185,7 @@ theme_override_constants/separation = 6
 custom_minimum_size = Vector2(104, 30)
 theme_type_variation = &"ButtonText14"
 text = "Fire"
+metadata/i18n_context = "ship order"
 
 [node name="Target" type="Button" parent="Margin/Columns/Main/Orders/First"]
 custom_minimum_size = Vector2(104, 30)
@@ -195,6 +196,7 @@ text = "Target"
 custom_minimum_size = Vector2(104, 30)
 theme_type_variation = &"ButtonText14"
 text = "Load"
+metadata/i18n_context = "ship order"
 
 [node name="JuryRig" type="Button" parent="Margin/Columns/Main/Orders/First"]
 custom_minimum_size = Vector2(104, 30)
@@ -218,6 +220,7 @@ theme_override_constants/separation = 6
 custom_minimum_size = Vector2(104, 30)
 theme_type_variation = &"ButtonText14"
 text = "Close"
+metadata/i18n_context = "ship order"
 
 [node name="Withdraw" type="Button" parent="Margin/Columns/Main/Orders/Second"]
 custom_minimum_size = Vector2(104, 30)
@@ -238,11 +241,13 @@ text = "Board"
 custom_minimum_size = Vector2(104, 30)
 theme_type_variation = &"ButtonText14"
 text = "Command"
+metadata/i18n_context = "ship order"
 
 [node name="Aid" type="Button" parent="Margin/Columns/Main/Orders/Second"]
 custom_minimum_size = Vector2(104, 30)
 theme_type_variation = &"ButtonText14"
 text = "Aid"
+metadata/i18n_context = "ship order"
 
 [node name="Boost" type="Button" parent="Margin/Columns/Main/Orders/Second"]
 custom_minimum_size = Vector2(124, 30)

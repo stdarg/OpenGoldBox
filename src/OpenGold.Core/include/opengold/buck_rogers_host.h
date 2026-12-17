@@ -2,7 +2,7 @@
 #define OPENGOLD_BUCK_ROGERS_HOST_H
 
 // The Buck Rogers games' script host (buck_rogers_host.cpp,
-// buck_rogers_solar_map.cpp; docs/games/countdown.md, "Scripts"): the
+// buck_rogers_solar_map.cpp; docs/PROJECT-REFERENCE.md, "Scripts"): the
 // commands the party answers, the commands their table changed or added, the
 // current character's record as their scripts read and write it, and the
 // solar map. It reaches the tour through TourHost (tour_host.h), lent for
@@ -63,7 +63,9 @@ class BuckRogersHost
     void enable_buck_rogers_party_commands(TourHost &tour);
     // The current character's record as their scripts read it from 7C00h
     // (eclmenu.pas SpecialReadZ1), and as they change it (SpecialWriteZ1).
-    void add_buck_rogers_record(const TourHost &tour, PartySlot slot, EclHostReply &reply) const;
+    static constexpr EclAddress character_place{0x7EB1};
+    void add_buck_rogers_record(const TourHost &tour, PartySlot slot, EclHostReply &reply,
+                                bool selection_failed) const;
     void read_buck_rogers_character(TourHost &tour);
     // The commands their table changed or added; false for the commands the
     // other games' host answers. `encounters` stages and fights their
@@ -84,7 +86,7 @@ class BuckRogersHost
     // fights and the ship-combat screen draw it.
     [[nodiscard]] static std::vector<CombatArt> buck_rogers_team_art(const TourHost &tour);
 
-    // The solar map while snapshot().solar_map (docs/games/countdown.md,
+    // The solar map while snapshot().solar_map (docs/PROJECT-REFERENCE.md,
     // "The solar map"): the bodies' phase and the rocket as zone 0 keeps
     // them. The rocket flies by explore() with a step in one of the eight
     // directions: the script's step entry spends the fuel, the rocket steps

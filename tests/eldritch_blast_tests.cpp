@@ -204,7 +204,7 @@ void access()
     check(access.cantrip_choices == 2 && access.cantrips.size() == 1 &&
               access.cantrips[0].source_id == "class:warlock:pact_magic",
           "Explicit real Pact Magic grant");
-    for (auto bad : std::vector<std::vector<std::string>>{
+    for (const auto &bad : std::vector<std::vector<std::string>>{
              {"eldritch_blast", "eldritch_blast"}, {"fire_bolt"}, {"unknown"}})
     {
         d.cantrips = bad;

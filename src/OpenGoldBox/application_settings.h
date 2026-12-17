@@ -21,6 +21,8 @@ bool flag(const char *name);
 godot::String path();
 godot::String saved_game_path();
 godot::String saved_language();
+int text_size_percent();
+bool save_text_size(int percent);
 int combat_zoom_percent();
 // [combat] encounter_challenge: a percentage of the SRD's Moderate XP budget, 0-200.
 unsigned encounter_challenge();
@@ -201,6 +203,15 @@ bool save_volume_percent(SoundKind kind, int percent);
 [[nodiscard]] double sound_volume(SoundKind kind);
 // Every monster ability back to its default.
 bool restore_monster_abilities();
+
+struct Language
+{
+    const char *code;
+    const char *native_name;
+};
+
+inline constexpr std::array<Language, 3> languages{
+    {{"en", "English"}, {"es", "Español"}, {"fr", "Français"}}};
 bool valid_language(const godot::String &locale);
 
 struct Validation
@@ -249,8 +260,7 @@ class Settings
     // The game chosen on the startup menu: Pool of Radiance until another is chosen.
     [[nodiscard]] opengold::GoldBoxGame chosen_game() const;
     void choose_game(opengold::GoldBoxGame game);
-    // The rules the new game's question chose (docs/ORIGINAL-RULES.md): what a new
-    // game plays by until it is asked.
+    // Startup sets the player's choice before opening a new party.
     [[nodiscard]] GameRules chosen_rules() const;
     void choose_rules(GameRules rules);
     [[nodiscard]] GameStart chosen_game_start() const;
@@ -260,7 +270,7 @@ class Settings
     // Radiance's under [game]; another's under [games] by its game_folder name)
     // while it still holds the game's files, else the one OPENGOLD_GAME_DIR,
     // OPENGOLD_GOLDBOX_DIR or the search upward from the game's own folder finds
-    // by its files (opengold/game_finder.h, docs/TECH.md); nothing when neither.
+    // by its files (opengold/game_finder.h, docs/PROJECT-REFERENCE.md); nothing when neither.
     // Startup asks the player to confirm a found folder before saving it.
     [[nodiscard]] std::optional<opengold::GameFolder>
     locate_game_folder(opengold::GoldBoxGame game) const;
@@ -268,7 +278,7 @@ class Settings
     [[nodiscard]] godot::String game_folder(opengold::GoldBoxGame game) const;
     bool save_game_folder(opengold::GoldBoxGame game, const godot::String &directory);
     // The design an Unlimited Adventures game plays: a folder the construction
-    // kit made (NAME.DSN), kept under [games] as UA_DESIGN (docs/games/ua.md).
+    // kit made (NAME.DSN), kept under [games] as UA_DESIGN (docs/PROJECT-REFERENCE.md).
     [[nodiscard]] godot::String design_folder() const;
     bool save_design_folder(const godot::String &directory);
 
@@ -280,7 +290,8 @@ class Settings
 
     std::optional<godot::String> confirmed_path_, confirmed_language_;
     opengold::GoldBoxGame current_game_{opengold::GoldBoxGame::pool_of_radiance};
-    GameRules current_rules_{new_game_rules};
+    // Standalone scene checks bypass startup and use SRD unless run with --original-rules.
+    GameRules current_rules_{GameRules::Set::srd};
     GameStart current_start_;
     std::map<opengold::GoldBoxGame, godot::String> confirmed_folders_;
     std::optional<godot::String> confirmed_design_;

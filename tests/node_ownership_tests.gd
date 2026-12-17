@@ -16,14 +16,15 @@ func run_checks() -> void:
         # Its layout scene is found by the node name the game's scenes give it.
         dialog.name = "SaveSlots"
         root.add_child(dialog)
-        require(dialog.get_child_count() == 6, "Native save dialog must attach all controls")
+        require(dialog.get_child_count() == 7, "Native save dialog must attach all controls")
         var children: Array[WeakRef] = []
-        for name in ["Help", "Slots", "Name", "Status", "Action", "Cancel"]:
+        for name in ["Help", "Slots", "Name", "Status", "Action", "Cancel", "LargeTextForm"]:
             var child := dialog.get_node(name)
             require(child.get_parent() == dialog, "Native control must belong to its dialog")
             children.append(weakref(child))
         require(dialog.get_node("Action") is Button and dialog.get_node("Cancel") is Button,
             "Actions must remain native buttons")
+        children.append(weakref(dialog.get_node("LargeTextForm/FormScrollBar")))
         dialog.free()
         for child in children:
             require(child.get_ref() == null, "Freeing the dialog must release its native children")

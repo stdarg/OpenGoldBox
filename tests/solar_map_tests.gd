@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Countdown to Doomsday's solar map on the exploration screen
-# (docs/games/countdown.md, "The solar map"), played through the real screen
+# (docs/PROJECT-REFERENCE.md, "The solar map"), played through the real screen
 # from the save opengold_countdown_solar_map_fixture writes: a new team out of
 # Earth's orbit. The pad and the arrow keys fly the rocket at once; a step
 # spends the script's fuel and moves the game clock; the pointer over Earth
@@ -121,13 +121,16 @@ func shot(name: String) -> void:
 func check_fits(size: Vector2i) -> void:
 	root.size = size
 	await settle(12)
-	var window := Rect2(Vector2.ZERO, Vector2(size))
+	var window := root.get_visible_rect()
 	var outside := []
 	for node in town().find_children("*", "Control", true, false):
 		var control := node as Control
 		if not control.is_visible_in_tree() or control.size.x < 2 or control.size.y < 2:
 			continue
-		if control.get_parent() is ScrollContainer or control.get_parent().get_parent() is ScrollContainer:
+		var ancestor := control.get_parent()
+		while ancestor is Control and not ancestor is ScrollContainer:
+			ancestor = ancestor.get_parent()
+		if ancestor is ScrollContainer:
 			continue
 		var rect := control.get_global_rect().grow(-1)
 		if not window.encloses(rect):
@@ -184,6 +187,8 @@ func run_checks() -> void:
 	require(not solar().has("hover_name"), "Empty space names nothing")
 
 	# A step back onto Earth: its script's menu, then Exit to fly on.
+	var display := root.get_node("DisplayLayout")
+	require(display.set_text_size(150), "Set the enlarged solar map text")
 	await key(KEY_HOME)
 	var choices: ItemList = town().get_node("%Choices")
 	var offered := []
@@ -191,14 +196,37 @@ func run_checks() -> void:
 	require(rocket() == "Rocket (9, 8)   Northwest" and offered == ["SALVATION", "TYCHO", "EXIT"],
 		"At Earth the script offers Salvation and Tycho: " + rocket() + " " + str(offered))
 	require(label("MapTitle") == "Earth" and solar().get("picture_name", "") == "EARTH", "Earth's picture is named")
+	require(Rect2(Vector2.ZERO, choices.size).encloses(choices.get_item_rect(2)),
+		"All of Exit is visible in orbit at 150%%: %s in %s" % [choices.get_item_rect(2), choices.size])
 	await shot("earth")
-	await key(KEY_RIGHT)
+	require(choices.has_focus(), "Keyboard focus starts on the Earth menu")
+	await key(KEY_KP_6)
 	require(rocket().begins_with("Rocket (9, 8)"), "The pad and keys wait while the body's menu asks")
-	choices.select(2)
-	choices.item_selected.emit(2)
-	await press(town().get_node("%Continue"))
+	await key(KEY_DOWN)
+	await key(KEY_DOWN)
+	require(choices.is_selected(2), "Keyboard navigation reaches Exit")
+	await key(KEY_ENTER)
+	await go_on()
+	await fly("PadEast")
+	await key(KEY_LEFT)
+	await check_fits(Vector2i(1120, 800))
+	require(choices.item_count == 3 and Rect2(Vector2.ZERO, choices.size).encloses(choices.get_item_rect(2)),
+		"All three responses fit in the smaller window")
+	var choose: Button = town().get_node("%Continue")
+	require(not choose.disabled and root.get_visible_rect().encloses(choose.get_global_rect()),
+		"Choose stays reachable beside the Earth menu")
+	for point in [choices.get_global_transform_with_canvas() * choices.get_item_rect(2).get_center(),
+			choose.get_global_rect().get_center()]:
+		for down in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.position = point
+			click.pressed = down
+			root.push_input(click, true)
+		await settle()
 	await go_on()
 	require(not town().get_node("%PadEast").disabled, "Exit leaves Earth's orbit, free to fly")
+	require(display.set_text_size(100), "Restore the default solar map text")
 	await check_fits(Vector2i(1120, 800))
 
 	# Fly at once off: the original's Move mode, Move first and Done to stop.

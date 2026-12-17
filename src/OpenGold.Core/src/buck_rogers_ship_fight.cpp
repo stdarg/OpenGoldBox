@@ -121,30 +121,73 @@ original::ShipCombatStart ship_combat_start(GoldBoxGame game, Ship party_ship,
             .options = options};
 }
 
-ShipFightAftermath follow_ship_fight(GoldBoxGame game, original::ShipCombatEnd end,
-                                     const original::ShipCombatOptions &options,
-                                     RandomState &random)
+rules::Message antidote_question(const original::AntidoteOffer &offer,
+                                 std::span<const original::TeamMember> team)
 {
-    ShipFightAftermath aftermath{.end = std::move(end)};
-    auto &crew = aftermath.end.crew;
-    // No one left alive: the team is destroyed (DetermineCombatResults).
-    if (std::ranges::none_of(crew, alive))
+    return {"Use {carrier}'s antidote on {patient}?",
+            {{"carrier", team[offer.carrier].character.name},
+             {"patient", team[offer.patient].character.name}}};
+}
+
+std::vector<rules::Message> treatment_messages(const original::TreatmentReport &report,
+                                               std::span<const original::TeamMember> team)
+{
+    std::vector<rules::Message> messages;
+    for (const auto &line : report.lines)
     {
-        aftermath.team_destroyed = true;
-        return aftermath;
+        const auto &helper = team[line.helper].character.name;
+        const auto &patient = team[line.patient].character.name;
+        using Kind = original::TreatmentLine::Kind;
+        switch (line.kind)
+        {
+        case Kind::wounds_healed:
+            messages.push_back({"{helper} heals {patient} for {points}.",
+                                {{"helper", helper},
+                                 {"patient", patient},
+                                 {"points", std::to_string(line.hit_points)}}});
+            break;
+        case Kind::poison_cured:
+            messages.push_back(
+                {"{helper} cures {patient}'s poison.", {{"helper", helper}, {"patient", patient}}});
+            break;
+        case Kind::antidote_used:
+            messages.push_back({"{helper}'s antidote cures {patient}.",
+                                {{"helper", helper}, {"patient", patient}}});
+            break;
+        case Kind::coma:
+            messages.push_back({"{patient} falls into a coma.", {{"patient", patient}}});
+            break;
+        }
     }
-    original::recover_after_fight(crew, false);
-    if (aftermath.end.treatment_pending)
+    using Summary = original::TreatmentSummary;
+    switch (report.summary)
     {
-        // The antidote is used whenever one is carried, as after a ground
-        // fight (buck_rogers_host.cpp).
-        aftermath.treatment = original::treat_injuries(
-            crew,
-            [](std::size_t, std::size_t)
-            {
-                return true;
-            },
-            random);
+    case Summary::no_injuries:
+        messages.push_back({"No injuries were sustained.", {}});
+        break;
+    case Summary::no_medics:
+        messages.push_back({"No medics are available.", {}});
+        break;
+    case Summary::nothing_treated:
+        messages.push_back({"No injuries were successfully treated.", {}});
+        break;
+    case Summary::healing_completed:
+        messages.push_back({"Healing completed.", {}});
+        break;
+    }
+    return messages;
+}
+
+namespace
+{
+void finish_ship_care(GoldBoxGame game, ShipFightAftermath &aftermath,
+                      const original::ShipCombatOptions &options, RandomState &random)
+{
+    auto &crew = aftermath.end.crew;
+    if (aftermath.medical_care)
+    {
+        aftermath.treatment = aftermath.medical_care->report();
+        aftermath.medical_care.reset();
     }
     if (aftermath.end.repair_pending)
     {
@@ -166,7 +209,47 @@ ShipFightAftermath follow_ship_fight(GoldBoxGame game, original::ShipCombatEnd e
             }
         }
     }
+}
+
+} // namespace
+
+ShipFightAftermath follow_ship_fight(GoldBoxGame game, original::ShipCombatEnd end,
+                                     const original::ShipCombatOptions &options,
+                                     RandomState &random)
+{
+    ShipFightAftermath aftermath{.end = std::move(end)};
+    auto &crew = aftermath.end.crew;
+    if (std::ranges::none_of(crew, alive))
+    {
+        aftermath.team_destroyed = true;
+        return aftermath;
+    }
+    original::recover_after_fight(crew, false);
+    if (aftermath.end.treatment_pending)
+    {
+        aftermath.medical_care.emplace().advance(crew, random);
+        if (aftermath.medical_care->offer())
+        {
+            return aftermath;
+        }
+    }
+    finish_ship_care(game, aftermath, options, random);
     return aftermath;
+}
+
+bool answer_ship_antidote(GoldBoxGame game, ShipFightAftermath &aftermath,
+                          const original::ShipCombatOptions &options, RandomState &random, bool use)
+{
+    if (!aftermath.medical_care || !aftermath.medical_care->offer())
+    {
+        return false;
+    }
+    aftermath.medical_care->advance(aftermath.end.crew, random, use);
+    if (aftermath.medical_care->complete())
+    {
+        finish_ship_care(game, aftermath, options, random);
+    }
+    return true;
 }
 
 std::vector<ShipMemoryCell> ship_memory_cells(std::span<const original::ShipMemoryWrite> writes)

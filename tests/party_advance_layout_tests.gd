@@ -31,25 +31,27 @@ func run_checks() -> void:
     var town_arrow: Button = load("res://scenes/control_templates/party_advance.tscn").instantiate()
     row.add_child(town_arrow)
     await process_frame
-    town_arrow.call("place_in_member_row", "Ari")
+    var lines := PackedStringArray(["Ari", "Fighter"])
+    row.call("show_member", null, lines, PackedStringArray(), &"", PackedStringArray(), true)
     short_x = town_arrow.position.x
-    town_arrow.call("place_in_member_row", "Aribeth Longname")
-    if town_arrow.position.x <= short_x or not row.get_rect().encloses(town_arrow.get_rect()):
+    lines[0] = "Aribeth Longname"
+    row.call("show_member", null, lines, PackedStringArray(), &"", PackedStringArray(), true)
+    var title := row.get_node("Name") as Label
+    if town_arrow.position.x <= short_x or not row.get_rect().encloses(town_arrow.get_rect()) or \
+            title.get_rect().intersects(town_arrow.get_rect()):
         push_error("Town advance arrow must follow the rendered name inside its row")
         quit(1)
         return
     # A member who will fight for the monsters is named in the original's
     # yellow, over the leader's gold.
-    var lines := PackedStringArray(["Ari", "Fighter"])
-    row.call("show_member", null, lines, PackedStringArray(), &"", PackedStringArray(), true)
     var gold: Color = row.get_theme_color("gold", "OpenGoldPalette")
-    if row.call("name_color") != gold:
+    if title.get_theme_color("font_color") != gold:
         push_error("The leader is named in gold")
         quit(1)
         return
     row.call("show_member", null, lines, PackedStringArray(), &"", PackedStringArray(), true, true)
     var hostile: Color = row.get_theme_color("hostile", "OpenGoldPalette")
-    if row.call("name_color") != hostile or hostile == gold:
+    if title.get_theme_color("font_color") != hostile or hostile == gold:
         push_error("A member who will turn on the party is named in yellow")
         quit(1)
         return

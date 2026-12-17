@@ -164,7 +164,7 @@ func defeated() -> bool:
 
 # Remembers each spell the log names.
 func note_spells() -> void:
-    for line in (combat().get_node("LogStack/Log") as RichTextLabel).get_parsed_text().split("\n"):
+    for line in (combat().get_node("%Log") as RichTextLabel).get_parsed_text().split("\n"):
         if line.contains(" casts ") and not spell_lines.has(line):
             spell_lines[line] = true
 
@@ -175,7 +175,7 @@ func prompt() -> String:
     return combat().get_node("Prompt").text
 
 func log_text() -> String:
-    return (combat().get_node("LogStack/Log") as RichTextLabel).get_parsed_text()
+    return (combat().get_node("%Log") as RichTextLabel).get_parsed_text()
 
 # A log line other than a member's turn starting: something happened.
 func last_event() -> String:
@@ -246,7 +246,7 @@ func approach() -> void:
             continue
         if combat().selected_character_cell() != me: return
 
-# Quick holds its ground while no one sees an enemy (docs/AI.md): the player
+# Quick holds its ground while no one sees an enemy (docs/PROJECT-REFERENCE.md): the player
 # takes the party back and goes after it until something happens.
 func hunt() -> void:
     say("  standoff: %s; going after the enemy" % fight_turn_text().get_slice("\n", 0))
@@ -255,7 +255,7 @@ func hunt() -> void:
         if not has_combat() or defeated() or last_event() != event: break
         await press_any(combat(), QUICK_PROMPTS + ["Take control"])
         if not has_combat(): break
-        var end: Button = combat().get_node("End")
+        var end: Button = combat().get_node("%End")
         if not end.is_visible_in_tree() or end.disabled:
             await settle(4)
             continue
@@ -282,7 +282,7 @@ func play_fight() -> bool:
     var held_back := 0
     walked.clear()
     while has_combat() and not defeated():
-        if not quick_pressed and (combat().get_node("End") as Button).is_visible_in_tree():
+        if not quick_pressed and (combat().get_node("%End") as Button).is_visible_in_tree():
             # On Easy the same moves after a reload lose the same way: a retry
             # holds members back at first.
             if held_back < retry % 6:
@@ -293,7 +293,7 @@ func play_fight() -> bool:
             quick_pressed = true
             # The party's casters use their spells, as a player would have them.
             var want_magic := retry % 12 < 6
-            if has_combat() and (combat().get_node("QuickMagic") as Button).text.ends_with("Off") == want_magic:
+            if has_combat() and (combat().get_node("%QuickMagic") as Button).text.ends_with("Off") == want_magic:
                 await key(KEY_M)
         if not has_combat(): break
         await press_any(combat(), QUICK_PROMPTS)

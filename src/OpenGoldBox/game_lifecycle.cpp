@@ -23,6 +23,10 @@ using presentation::required_node;
 
 void GameLifecycle::_bind_methods()
 {
+    ClassDB::bind_static_method("GameLifecycle", D_METHOD("text_size_percent"),
+                                &settings::text_size_percent);
+    ClassDB::bind_static_method("GameLifecycle", D_METHOD("save_text_size", "percent"),
+                                &settings::save_text_size);
 }
 
 settings::Settings &application_settings(const Node &node)

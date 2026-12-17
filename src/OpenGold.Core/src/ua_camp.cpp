@@ -1,4 +1,4 @@
-// The camp menu of an Unlimited Adventures design (docs/games/ua.md, Camping;
+// The camp menu of an Unlimited Adventures design (docs/PROJECT-REFERENCE.md, Camping;
 // the reconstruction's camp.c, camp_menu, alter_menu and fix_menu, and
 // rest.c, rest_menu and camp_rest): Rest for the time the player sets, Alter
 // the party's order or drop a member, and Fix the party with its healing
@@ -321,7 +321,7 @@ void UaSession::rest_in_service()
 // difficulty are the game's own settings.
 void UaSession::alter_menu()
 {
-    ask_kit({{"Order", {}}, {"Drop", {}}, {"Exit", {}}},
+    ask_kit({{"Order", {}}, {.source = "Drop", .context = "party roster"}, {"Exit", {}}},
             [this](std::size_t choice)
             {
                 if (choice == 0)

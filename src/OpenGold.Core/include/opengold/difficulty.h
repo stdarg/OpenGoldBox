@@ -29,7 +29,7 @@ inline constexpr std::array<std::string_view, 5> difficulty_names{"easy", "norma
                                                                   "nightmare", "infernal"};
 
 // The Buck Rogers games' Novice, a level below Easy that only they offer
-// (docs/BUCK-ROGERS.md, Difficulty). Every other game plays it as Easy.
+// (docs/PROJECT-REFERENCE.md, Difficulty). Every other game plays it as Easy.
 inline constexpr std::string_view novice_name = "novice";
 
 [[nodiscard]] constexpr std::optional<Difficulty> parse_difficulty(std::string_view name) noexcept

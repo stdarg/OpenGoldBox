@@ -192,34 +192,7 @@ void SoundBoardView::_process(double delta)
     ++frames_;
     if (check_finishing_)
     {
-        // Give the audio mixer time to release stopped playback handles and
-        // the scene tree time to free the queued node before checking shutdown.
-        check_elapsed_ += delta;
-        if (check_elapsed_ < .2)
-        {
-            return;
-        }
-        check_passed_ = check_passed_ && !teardown_check_output_->is_playing();
-        teardown_check_output_->set_gain(0);
-        teardown_check_output_->stop();
-        bool rejected = false;
-        try
-        {
-            teardown_check_output_->play(99);
-        }
-        catch (const std::runtime_error &)
-        {
-            rejected = true;
-        }
-        check_passed_ = check_passed_ && rejected;
-        teardown_check_output_.reset();
-        UtilityFunctions::print(
-            check_passed_
-                ? "Sound board check passed: 21 buttons, completion, replay, switching, stop, volume, mute, RAII teardown, freed node"
-                : "Sound board control check failed");
-        check_finishing_ = false;
-        checking_ = false;
-        get_tree()->quit(check_passed_ ? 0 : 1);
+        finish_teardown_check(delta);
         return;
     }
     if (audio_ && selected_ >= 0 && !audio_->current_sound())
@@ -237,6 +210,11 @@ void SoundBoardView::_process(double delta)
     {
         return;
     }
+    advance_playback_check(delta);
+}
+
+void SoundBoardView::advance_playback_check(double delta)
+{
     check_elapsed_ += delta;
     auto *player = get_node<AudioStreamPlayer>("Player");
     if (check_elapsed_ > 20)
@@ -252,32 +230,7 @@ void SoundBoardView::_process(double delta)
     }
     if (++check_index_ == 21)
     {
-        get_node<HSlider>("Volume")->set_value(35);
-        get_node<Button>("Mute")->set_pressed(true);
-        const auto muted = player->get_volume_linear() == 0;
-        get_node<Button>("Mute")->set_pressed(false);
-        const auto restored = std::abs(player->get_volume_linear() - .35) < .0001;
-        get_node<Button>("Sound2")->emit_signal("pressed");
-        const auto first_stream = player->get_stream();
-        get_node<Button>("Sound2")->emit_signal("pressed");
-        const auto replayed = player->get_stream() == first_stream && audio_->current_sound() == 2;
-        get_node<Button>("Sound3")->emit_signal("pressed");
-        const auto switched = player->get_stream() != first_stream && audio_->current_sound() == 3;
-        get_node<Button>("Stop")->emit_signal("pressed");
-        const auto stopped = !player->is_playing() && !audio_->current_sound();
-        get_node<Button>("Sound2")->emit_signal("pressed");
-        audio_.reset(); // Destruction during playback must stop and detach the stream.
-        const auto released = !player->is_playing() && player->get_stream().is_null();
-        loaded_ = false;
-        selected_ = -1;
-        check_passed_ = muted && restored && replayed && switched && stopped && released;
-        // This adapter must survive the scene-owned node being freed first.
-        teardown_check_output_ = std::make_unique<GodotSoundOutput>(*player);
-        teardown_check_output_->prepare(
-            SoundBank({SoundEffect{99, "Lifecycle fixture", false, 5041, {{1000, true}}}}));
-        player->queue_free();
-        check_elapsed_ = 0;
-        check_finishing_ = true;
+        check_controls_and_begin_teardown(*player);
         return;
     }
     check_elapsed_ = 0;
@@ -290,4 +243,66 @@ void SoundBoardView::_process(double delta)
         checking_ = false;
         get_tree()->quit(1);
     }
+}
+
+void SoundBoardView::check_controls_and_begin_teardown(AudioStreamPlayer &player)
+{
+    get_node<HSlider>("Volume")->set_value(35);
+    get_node<Button>("Mute")->set_pressed(true);
+    const auto muted = player.get_volume_linear() == 0;
+    get_node<Button>("Mute")->set_pressed(false);
+    const auto restored = std::abs(player.get_volume_linear() - .35) < .0001;
+    get_node<Button>("Sound2")->emit_signal("pressed");
+    const auto first_stream = player.get_stream();
+    get_node<Button>("Sound2")->emit_signal("pressed");
+    const auto replayed = player.get_stream() == first_stream && audio_->current_sound() == 2;
+    get_node<Button>("Sound3")->emit_signal("pressed");
+    const auto switched = player.get_stream() != first_stream && audio_->current_sound() == 3;
+    get_node<Button>("Stop")->emit_signal("pressed");
+    const auto stopped = !player.is_playing() && !audio_->current_sound();
+    get_node<Button>("Sound2")->emit_signal("pressed");
+    audio_.reset(); // Destruction during playback must stop and detach the stream.
+    const auto released = !player.is_playing() && player.get_stream().is_null();
+    loaded_ = false;
+    selected_ = -1;
+    check_passed_ = muted && restored && replayed && switched && stopped && released;
+    // This adapter must survive the scene-owned node being freed first.
+    teardown_check_output_ = std::make_unique<GodotSoundOutput>(player);
+    teardown_check_output_->prepare(
+        SoundBank({SoundEffect{99, "Lifecycle fixture", false, 5041, {{1000, true}}}}));
+    player.queue_free();
+    check_elapsed_ = 0;
+    check_finishing_ = true;
+}
+
+void SoundBoardView::finish_teardown_check(double delta)
+{
+    // Give the audio mixer time to release stopped playback handles and
+    // the scene tree time to free the queued node before checking shutdown.
+    check_elapsed_ += delta;
+    if (check_elapsed_ < .2)
+    {
+        return;
+    }
+    check_passed_ = check_passed_ && !teardown_check_output_->is_playing();
+    teardown_check_output_->set_gain(0);
+    teardown_check_output_->stop();
+    bool rejected = false;
+    try
+    {
+        teardown_check_output_->play(99);
+    }
+    catch (const std::runtime_error &)
+    {
+        rejected = true;
+    }
+    check_passed_ = check_passed_ && rejected;
+    teardown_check_output_.reset();
+    UtilityFunctions::print(
+        check_passed_
+            ? "Sound board check passed: 21 buttons, completion, replay, switching, stop, volume, mute, RAII teardown, freed node"
+            : "Sound board control check failed");
+    check_finishing_ = false;
+    checking_ = false;
+    get_tree()->quit(check_passed_ ? 0 : 1);
 }

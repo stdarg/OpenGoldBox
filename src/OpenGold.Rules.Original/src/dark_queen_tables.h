@@ -3,7 +3,7 @@
 
 #include <array>
 
-// Native numeric rule facts, verified against installed DQK.EXE. See docs/games/dark-queen.md.
+// Native numeric rule facts, verified against installed DQK.EXE. See docs/PROJECT-REFERENCE.md.
 namespace opengold::original::dark_queen_data
 {
 

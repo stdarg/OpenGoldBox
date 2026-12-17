@@ -1,6 +1,7 @@
 #include "godot_text.h"
 #include "class_text.h"
 #include "inventory_label.h"
+#include <utility>
 #include <godot_cpp/classes/option_button.hpp>
 #include <godot_cpp/classes/check_box.hpp>
 #include "application_settings.h"
@@ -18,6 +19,8 @@
 #include "earlier_game_dialog.h"
 #include "modify_character_dialog.h"
 #include "town_sheet_dialog.h"
+#include "character_sheet_data.h"
+#include "character_sheet_model.h"
 #include "character_sheet_text.h"
 #include "equipment_choice_dialog.h"
 #include "combat_view.h"
@@ -125,6 +128,12 @@ void CharacterCreationView::setup_party()
     required_node<Button>(*this, "PartyPanel/MakeLeader")
         .connect("pressed",
                  presentation::guarded(this, &CharacterCreationView::make_roster_leader));
+    required_node<Control>(*this, "PartyPanel/CharacterSheet")
+        .connect("item_activated",
+                 presentation::guarded(this, &CharacterCreationView::toggle_sheet_item));
+    required_node<Control>(*this, "PartyPanel/CharacterSheet")
+        .connect("strategy_chosen",
+                 presentation::guarded(this, &CharacterCreationView::choose_sheet_strategy));
     required_node<TownSheetDialog>(*this, "TownSheet")
         .connect_host(
             [this]() -> CampaignParty &
@@ -138,6 +147,29 @@ void CharacterCreationView::setup_party()
             [this](const std::exception &failure)
             {
                 report_failure(failure);
+            },
+            [this](opengold::MemberId member, TownSheetDialog::CrewAction action)
+            {
+                auto *town = Object::cast_to<RolfTourView>(get_node_or_null("CampaignTown"));
+                using Action = TownSheetDialog::CrewAction;
+                const bool trade = action == Action::trade || action == Action::trade_available;
+                if (!town || !town->can_open_crew_menu(trade))
+                {
+                    return false;
+                }
+                return action == Action::gear_available || action == Action::trade_available ||
+                       town->open_crew_menu(member, trade, true);
+            },
+            [this](opengold::MemberId member) -> Ref<Texture2D>
+            {
+                if (!art_)
+                {
+                    return {};
+                }
+                return presentation::image_texture(
+                    por::party_combat_icons(campaign_->member(member), *art_,
+                                            looks_or_none(body_catalog_))
+                        .ready);
             });
     required_node<Button>(*this, "PartyPanel/Pool")
         .connect("pressed", presentation::guarded(this, &CharacterCreationView::show_pool));
@@ -409,6 +441,8 @@ void CharacterCreationView::show_earlier_game()
 
 void CharacterCreationView::show_modify()
 {
+    if (!buck_rogers())
+        return;
     const auto &roster = campaign_->state().roster;
     if (roster_index_ >= roster.size())
     {
@@ -657,6 +691,7 @@ void CharacterCreationView::refresh_party()
     list->call("show_members", members);
     auto *items = &required_node<ItemList>(*this, "PartyPanel/Inventory");
     items->clear();
+    bool character_sheet = false;
     std::string sheet = i18n::utf8(
         "Create a character, finish its sheet, then Add to party.\n\nA party holds six characters, and up to two others may join it on the way. Removed members remain in the roster.");
     if (!state.roster.empty())
@@ -665,8 +700,14 @@ void CharacterCreationView::refresh_party()
         list->select(static_cast<std::int32_t>(std::find(rows.begin(), rows.end(), roster_index_) -
                                                rows.begin()));
         const auto &m = state.roster[roster_index_];
-        sheet =
-            presentation::sheet_text(application_settings(*this), *campaign_, m).utf8().get_data();
+        character_sheet = presentation::has_character_sheet(
+            campaign_->rule_module(), m.character, campaign_->game_record(m.id));
+        if (!character_sheet)
+        {
+            sheet = presentation::sheet_text(application_settings(*this), *campaign_, m)
+                        .utf8()
+                        .get_data();
+        }
         const auto profile = campaign_->profile(m.id);
         for (const auto &item : m.character.inventory().items())
         {
@@ -713,7 +754,11 @@ void CharacterCreationView::refresh_party()
     {
         required_node<Label>(*this, name).set_visible(!state.roster.empty());
     }
-    required_node<RichTextLabel>(*this, "PartyPanel/Sheet").call("render", gs(sheet));
+    show_party_sheet(character_sheet, gs(sheet));
+    // The character sheet lists the member's items and readies them itself.
+    items->set_visible(!character_sheet);
+    required_node<Button>(*this, "PartyPanel/ActionRow1/Equip").set_visible(!character_sheet);
+    required_node<Button>(*this, "PartyPanel/ActionRow2/Unequip").set_visible(!character_sheet);
     required_node<Label>(*this, "PartyPanel/Status")
         .set_text(
             error_.is_empty()
@@ -752,10 +797,9 @@ void CharacterCreationView::refresh_party()
                                                               : N_("Add from Pool or Curse")));
     // Only an active member who is not already the leader can be made leader.
     const auto chosen = state.roster.empty() ? MemberId{} : state.roster[roster_index_].id;
-    // The original games' party menu offers Modify for a character before
-    // its first experience; the SRD's creation has none.
+    // D&D characters now adjust their scores only during creation.
     auto &modify = required_node<Button>(*this, "PartyPanel/ActionRow1/Modify");
-    modify.set_visible(game_rules_of(*campaign_).set == GameRules::Set::original);
+    modify.set_visible(buck_rogers() && game_rules_of(*campaign_).set == GameRules::Set::original);
     modify.set_disabled(!chosen || !campaign_->modifiable(chosen));
     modify.set_tooltip_text(i18n::text(N_(
         "Change a character's ability scores and Hit Points before it gains its first experience.")));
@@ -763,6 +807,63 @@ void CharacterCreationView::refresh_party()
         .set_disabled(!chosen || chosen == campaign_->leader() ||
                       std::find(state.slots.begin(), state.slots.end(), chosen) ==
                           state.slots.end());
+}
+
+// A D&D member under the original rules has the character sheet of
+// character_sheet.tscn, which carries its portrait; the SRD's and Buck
+// Rogers's members, and an empty roster's guidance, keep the text sheet
+// beside the panel's own portrait.
+void CharacterCreationView::show_party_sheet(bool character_sheet, const String &text)
+{
+    auto &text_sheet = required_node<RichTextLabel>(*this, "PartyPanel/Sheet");
+    auto &sheet = required_node<Control>(*this, "PartyPanel/CharacterSheet");
+    text_sheet.set_visible(!character_sheet);
+    required_node<TextureRect>(*this, "PartyPanel/Portrait").set_visible(!character_sheet);
+    sheet.set_visible(character_sheet);
+    if (!character_sheet)
+    {
+        party_sheet_member_ = {};
+        text_sheet.call("render", text);
+        return;
+    }
+    const auto &m = campaign_->state().roster[roster_index_];
+    auto data = presentation::character_sheet_data(
+        presentation::character_sheet::member_sheet(*campaign_, m),
+        portraits_->texture(m.character.appearance(), m.character.creation_data()),
+        required_node<TextureRect>(*this, "PartyPanel/ReadySprite").get_texture());
+    // Settings switch auto-equip on; each member keeps its own strategy.
+    if (settings::auto_equip())
+    {
+        presentation::offer_auto_equip(data, m.gear_preference);
+    }
+    presentation::show_item_notice(data, std::exchange(party_sheet_notice_, {}));
+    // The same member again keeps the sheet's place and the keyboard's.
+    sheet.call(party_sheet_member_ == m.id ? "refresh" : "present", data);
+    party_sheet_member_ = m.id;
+}
+
+void CharacterCreationView::toggle_sheet_item(std::int64_t item)
+{
+    const auto &roster = campaign_->state().roster;
+    if (campaign_defeated_ || roster_index_ >= roster.size())
+    {
+        return;
+    }
+    party_sheet_notice_ = presentation::toggle_readied(*campaign_, roster[roster_index_].id,
+                                                       static_cast<std::uint64_t>(item));
+    error_ = "";
+    refresh_party();
+}
+
+void CharacterCreationView::choose_sheet_strategy(std::int64_t index)
+{
+    const auto &roster = campaign_->state().roster;
+    if (campaign_defeated_ || roster_index_ >= roster.size())
+    {
+        return;
+    }
+    campaign_->set_gear_preference(roster[roster_index_].id,
+                                   static_cast<opengold::GearPreference>(index));
 }
 
 void CharacterCreationView::make_roster_leader()
@@ -1251,8 +1352,8 @@ void CharacterCreationView::party_action(PartyAction action)
                 return;
             }
             const auto added = campaign_->add_pc(*completed_);
-            campaign_->add_coins(Coin::gold, creator_->starting_gold());
-            campaign_->add_coins(Coin::platinum, creator_->starting_platinum());
+            campaign_->add_coins(Coin::gold, creator_->starting_gold(), added);
+            campaign_->add_coins(Coin::platinum, creator_->starting_platinum(), added);
             outfit_for_game(*campaign_, added, game_rules_files(application_settings(*this)));
             added_to_party_ = true;
             roster_index_ = campaign_->state().roster.size() - 1;
@@ -1348,6 +1449,8 @@ void CharacterCreationView::party_action(PartyAction action)
                 auto *sheet = &required_node<TownSheetDialog>(*this, "TownSheet");
                 town->connect("party_member_selected",
                               presentation::guarded(sheet, &TownSheetDialog::show_member));
+                town->connect("leader_changed",
+                              presentation::guarded(this, &CharacterCreationView::show_leader_change));
                 town->connect(
                     "level_up_requested",
                     presentation::guarded(this, &CharacterCreationView::open_advancement));

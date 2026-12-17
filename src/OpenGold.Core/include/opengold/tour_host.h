@@ -35,6 +35,8 @@ class TourHost : public TownServiceHost
   public:
     using TownServiceHost::screen;
     [[nodiscard]] virtual const TourSnapshot &screen() const noexcept = 0;
+    // The occupied party ordinal a native script uses for this stable slot.
+    [[nodiscard]] virtual unsigned script_member_index(PartySlot slot) const = 0;
     // The areas as load() read them; null for synthetic resources.
     [[nodiscard]] virtual std::shared_ptr<const PhlanResources> resources() const noexcept = 0;
     // The areas of the map the party is on (RolfTourSession::area_resources).
@@ -99,7 +101,7 @@ class TourHost : public TownServiceHost
     // Whether a data/shops location's map is the one the party is on.
     [[nodiscard]] virtual bool on_map(const std::string &archive, unsigned record) const = 0;
     // The party steps, turns or looks; false when the way is blocked.
-    virtual bool move_party(ExplorationCommand command) = 0;
+    virtual bool move_party(ExplorationCommand command, bool pass_lock = false) = 0;
     virtual void announce_camp_attack() = 0;
     // Treasures' romance scene is told: the camp goes on without telling it
     // again.

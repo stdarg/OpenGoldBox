@@ -148,24 +148,24 @@ void LevelUpLabView::prepare_view()
     classes_ = rules->choices(opengold::rules::CreationField::character_class);
     races_ = rules->choices(opengold::rules::CreationField::race);
     genders_ = rules->choices(opengold::rules::CreationField::gender);
-    add_options(required_node<OptionButton>(*this, "Class"), classes_);
-    add_options(required_node<OptionButton>(*this, "Race"), races_);
-    add_options(required_node<OptionButton>(*this, "Gender"), genders_);
-    auto &level = required_node<OptionButton>(*this, "CurrentLevel");
+    add_options(required_node<OptionButton>(*this, "%Class"), classes_);
+    add_options(required_node<OptionButton>(*this, "%Race"), races_);
+    add_options(required_node<OptionButton>(*this, "%Gender"), genders_);
+    auto &level = required_node<OptionButton>(*this, "%CurrentLevel");
     for (int n = 1; n <= 3; ++n)
     {
         level.add_item(String::num_int64(n));
     }
     level.select(0);
-    required_node<Button>(*this, "CreateCharacter")
+    required_node<Button>(*this, "%CreateCharacter")
         .connect("pressed", presentation::guarded(this, &LevelUpLabView::create_character));
-    required_node<Button>(*this, "OpenLevelUp")
+    required_node<Button>(*this, "%OpenLevelUp")
         .connect("pressed", presentation::guarded(this, &LevelUpLabView::open_level_up));
-    required_node<Button>(*this, "SaveCharacter")
+    required_node<Button>(*this, "%SaveCharacter")
         .connect("pressed", presentation::guarded(this, &LevelUpLabView::open_saves).bind(true));
-    required_node<Button>(*this, "LoadCharacter")
+    required_node<Button>(*this, "%LoadCharacter")
         .connect("pressed", presentation::guarded(this, &LevelUpLabView::open_saves).bind(false));
-    required_node<Button>(*this, "ViewCharacter")
+    required_node<Button>(*this, "%ViewCharacter")
         .connect("pressed", presentation::guarded(this, &LevelUpLabView::show_sheet));
     required_node<Button>(*this, "CharacterSheet/Close")
         .connect("pressed", presentation::guarded(this, &LevelUpLabView::close_sheet));
@@ -206,7 +206,7 @@ void LevelUpLabView::prepare_view()
 
 void LevelUpLabView::report_failure(const std::exception &failure)
 {
-    required_node<Label>(*this, "Status").set_text(i18n::text(failure.what()));
+    required_node<Label>(*this, "%Status").set_text(i18n::text(failure.what()));
 }
 
 void LevelUpLabView::create_character()
@@ -215,9 +215,9 @@ void LevelUpLabView::create_character()
     std::shared_ptr<const opengold::rules::CharacterRules> rules =
         opengold::srd5::character_rules();
     opengold::rules::CharacterDraft draft;
-    draft.character_class = selected_id(required_node<OptionButton>(*this, "Class"), classes_);
-    draft.race = selected_id(required_node<OptionButton>(*this, "Race"), races_);
-    draft.gender = selected_id(required_node<OptionButton>(*this, "Gender"), genders_);
+    draft.character_class = selected_id(required_node<OptionButton>(*this, "%Class"), classes_);
+    draft.race = selected_id(required_node<OptionButton>(*this, "%Race"), races_);
+    draft.gender = selected_id(required_node<OptionButton>(*this, "%Gender"), genders_);
     const auto alignments = rules->choices(opengold::rules::CreationField::alignment);
     const auto backgrounds = rules->choices(opengold::rules::CreationField::background);
     if (alignments.empty() || backgrounds.empty())
@@ -226,7 +226,7 @@ void LevelUpLabView::create_character()
     }
     draft.alignment = alignments.front().id;
     draft.background = backgrounds.front().id;
-    const auto entered = required_node<LineEdit>(*this, "Name").get_text().strip_edges();
+    const auto entered = required_node<LineEdit>(*this, "%Name").get_text().strip_edges();
     draft.name = entered.is_empty() ? i18n::text(N_("Review character")).utf8().get_data()
                                     : entered.utf8().get_data();
     draft.rolled = true;
@@ -239,7 +239,7 @@ void LevelUpLabView::create_character()
         opengold::srd5::load(presentation::path_from_godot(game_rules_file())), rules);
     const auto id = next->add_pc(opengold::Character(*rules, std::move(draft), {}));
     next->award_experience(2700, "level-up-lab");
-    const int target = required_node<OptionButton>(*this, "CurrentLevel").get_selected() + 1;
+    const int target = required_node<OptionButton>(*this, "%CurrentLevel").get_selected() + 1;
     for (int level = 1; level < target; ++level)
     {
         if (!next->can_advance(id))
@@ -279,7 +279,7 @@ void LevelUpLabView::save_character(const std::filesystem::path &path)
     }
     opengold::write_campaign_file(
         path, opengold::encode_campaign(*campaign_, nullptr, lab_asset_identity));
-    required_node<Label>(*this, "Status").set_text(i18n::text(N_("Character saved.")));
+    required_node<Label>(*this, "%Status").set_text(i18n::text(N_("Character saved.")));
 }
 
 void LevelUpLabView::load_character(const std::filesystem::path &path)
@@ -303,7 +303,7 @@ void LevelUpLabView::load_character(const std::filesystem::path &path)
     campaign_ = std::move(next);
     member_ = id;
     refresh_result();
-    required_node<Label>(*this, "Status").set_text(i18n::text(N_("Character loaded.")));
+    required_node<Label>(*this, "%Status").set_text(i18n::text(N_("Character loaded.")));
 }
 
 void LevelUpLabView::show_sheet()
@@ -333,12 +333,12 @@ void LevelUpLabView::advanced()
 
 void LevelUpLabView::refresh_result()
 {
-    auto &button = required_node<Button>(*this, "OpenLevelUp");
+    auto &button = required_node<Button>(*this, "%OpenLevelUp");
     button.set_disabled(!campaign_ || !member_ || !campaign_->can_advance(member_));
-    required_node<Button>(*this, "SaveCharacter").set_disabled(!campaign_ || !member_);
-    required_node<Button>(*this, "ViewCharacter").set_disabled(!campaign_ || !member_);
-    auto &summary = required_node<Label>(*this, "Summary");
-    auto &status = required_node<Label>(*this, "Status");
+    required_node<Button>(*this, "%SaveCharacter").set_disabled(!campaign_ || !member_);
+    required_node<Button>(*this, "%ViewCharacter").set_disabled(!campaign_ || !member_);
+    auto &summary = required_node<Label>(*this, "%Summary");
+    auto &status = required_node<Label>(*this, "%Status");
     if (!campaign_ || !member_)
     {
         summary.set_text(i18n::text(N_("Choose a character and press Create Character.")));

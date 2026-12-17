@@ -201,11 +201,24 @@ class Cpu
     std::uint8_t reg8(unsigned index) const;
     void set_reg8(unsigned index, std::uint8_t value);
 
-    std::uint32_t alu(unsigned operation, std::uint32_t a, std::uint32_t b, bool wide);
-    std::uint32_t shift(unsigned operation, std::uint32_t value, unsigned count, bool wide);
-    void set_logic_flags(std::uint32_t result, bool wide);
-    void set_szp(std::uint32_t result, bool wide);
-    void group3(std::uint8_t modrm, bool wide);
+    enum class OperandWidth
+    {
+        byte,
+        word
+    };
+
+    // For instructions with byte and word variants, bit 0 selects the operand size.
+    static constexpr OperandWidth opcode_width(std::uint8_t opcode)
+    {
+        return (opcode & 1U) ? OperandWidth::word : OperandWidth::byte;
+    }
+
+    std::uint32_t alu(unsigned operation, std::uint32_t a, std::uint32_t b, OperandWidth width);
+    std::uint32_t shift(unsigned operation, std::uint32_t value, unsigned count,
+                        OperandWidth width);
+    void set_logic_flags(std::uint32_t result, OperandWidth width);
+    void set_szp(std::uint32_t result, OperandWidth width);
+    void group3(std::uint8_t modrm, OperandWidth width);
     void string_operation(std::uint8_t opcode);
     bool condition(unsigned code) const;
     void far_return(std::uint16_t release, bool restore_flags);

@@ -14,6 +14,7 @@ function(write_third_party_notices output extra_notices)
     file(READ "${engine_file}" engine_notices)
     file(REMOVE "${engine_file}")
     file(READ "${GODOT_CPP_LICENSE}" godot_cpp_license)
+    file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../data/rules/srd-5.2.1/FRENCH-TERMINOLOGY.txt" french_terminology)
     file(WRITE "${output}"
         "OpenGoldBox includes the following third-party software.\n\n"
         "Pool of Radiance is not included. OpenGoldBox reads the game files from a copy\n"
@@ -23,6 +24,7 @@ function(write_third_party_notices output extra_notices)
         "================================================================================\n"
         "godot-cpp (C++ bindings for GDExtension)\n\n"
         "${godot_cpp_license}\n"
+        "French game terminology\n\n${french_terminology}\n"
         "${extra_notices}")
 endfunction()
 

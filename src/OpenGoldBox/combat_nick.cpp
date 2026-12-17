@@ -12,7 +12,7 @@ using namespace godot;
 
 void CombatView::begin_nick()
 {
-    if (presentation::required_node<Button>(*this, "Nick").is_disabled())
+    if (presentation::required_node<Button>(*this, "%Nick").is_disabled())
     {
         return;
     }
@@ -54,6 +54,6 @@ void CombatView::confirm_nick()
     const String key = choices->get_item_metadata(index);
     light_item_ = static_cast<unsigned>(key.get_slice("#", 1).to_int());
     cancel_nick();
-    presentation::required_node<Button>(*this, "Nick").release_focus();
+    presentation::required_node<Button>(*this, "%Nick").release_focus();
     select_mode(key.get_slice("#", 0));
 }

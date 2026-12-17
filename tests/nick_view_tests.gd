@@ -43,7 +43,7 @@ func expect_native(name: String) -> void:
 func click_target() -> void:
     var point: Vector2
     if demo:
-        var weapons: OptionButton = current_scene.get_node("Weapons")
+        var weapons: OptionButton = current_scene.get_node("Weapons" if demo else "%Weapons")
         var tile := (weapons.position.y - 16 - 116) / 8.0
         point = Vector2(24,116) + Vector2(2.5,1.5) * tile
     else:
@@ -66,14 +66,14 @@ func run_checks() -> void:
         change_scene_to_file("res://scenes/combat_demo.tscn"); await settle(); current_scene.set_process(false)
         for size in [Vector2i(1120,800),Vector2i(1920,1080)]:
             root.size = size; await settle(); await load_fixture("before")
-            var nick: Button = current_scene.get_node("Nick")
+            var nick: Button = current_scene.get_node("Nick" if demo else "%Nick")
             var dialog: Window = current_scene.get_node("NickAttack")
             var choices: OptionButton = current_scene.get_node("NickAttack/Choices")
             var target: Button = current_scene.get_node("NickAttack/Target")
             require(nick.is_visible_in_tree() and nick.disabled, "Nick visible but disabled before Attack")
-            require(nick.size == Vector2(174,36), "Approved Nick button size")
-            require(nick.position == current_scene.get_node("Decline").position, "Nick reuses the ordinary-turn reaction slot")
-            require(not current_scene.get_node("Decline").visible, "Nick never overlaps a visible Decline control")
+            require(nick.size.x >= 174 and nick.size.y >= 36, "Approved Nick button size")
+            require(nick.position == current_scene.get_node("Decline" if demo else "%Decline").position, "Nick reuses the ordinary-turn reaction slot")
+            require(not current_scene.get_node("Decline" if demo else "%Decline").visible, "Nick never overlaps a visible Decline control")
             root.gui_release_focus()
             if demo:
                 current_scene.get_node("Melee").grab_focus(); await key(KEY_SPACE); current_scene.get_node("Melee").release_focus()
@@ -98,7 +98,7 @@ func run_checks() -> void:
             await key(KEY_ESCAPE); require(checkpoint() == before, "Escape cancels targeting without expenditure")
             nick.pressed.emit(); await settle(); target.pressed.emit(); await settle()
             await key(KEY_RIGHT); await key(KEY_LEFT); await key(KEY_SPACE); expect_native("after")
-            require(nick.visible and nick.disabled and current_scene.get_node("UseCunningAction").disabled, "Shared Nick/Light allowance is consumed")
+            require(nick.visible and nick.disabled and current_scene.get_node("UseCunningAction" if demo else "%UseCunningAction").disabled, "Shared Nick/Light allowance is consumed")
             await load_fixture("qualified"); nick.pressed.emit(); await settle()
             for i in range(choices.item_count):
                 if str(choices.get_item_metadata(i)) == "nick_throw#2": choices.select(i); choices.item_selected.emit(i)

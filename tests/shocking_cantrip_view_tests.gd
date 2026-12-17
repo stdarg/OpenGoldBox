@@ -129,6 +129,8 @@ func run_checks() -> void:
 	for i in range(6):
 		await drag(current_scene.get_node("Dice" + str(i)).get_global_rect().get_center(), current_scene.get_node("Score" + str(i)).get_global_rect().get_center())
 	await press("Next")
+	await preload("creation_points.gd").finish(self)
+	await settle()
 	await choose("Choices", "Wizard")
 	await press("Next")
 	var fixed: RichTextLabel = current_scene.get_node("TrainingFixed")
@@ -161,7 +163,7 @@ func run_checks() -> void:
 	require(current_scene.get_node("Next").disabled and current_scene.get_node("SpellChoices/Rows/Pending").visible, "Available Wizard choices must be completed")
 	await complete_wizard_choices()
 	await press("Next")
-	require(current_scene.get_node("PageTitle").text == "Combat appearance", "Combat appearance follows choices")
+	require(current_scene.get_node("PageTitle").text == "Combat icon", "Combat icon follows choices")
 	await press("Back")
 	require(blast.button_pressed, "Back retains choice")
 	for locale in ["en", "es"]:

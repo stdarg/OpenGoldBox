@@ -73,7 +73,7 @@ Equipment authored_offering(const opengold::ShopOffering &offering)
 } // namespace
 
 void ShopService::shops(const PhlanResources *town, std::vector<opengold::ShopSite> sites,
-                        opengold::ShopStock kept)
+                        opengold::ShopStock kept, bool pool_ammunition)
 {
     const bool original = kept == opengold::ShopStock::original;
     if (original)
@@ -90,11 +90,10 @@ void ShopService::shops(const PhlanResources *town, std::vector<opengold::ShopSi
         auto &stock = stocks.emplace_back();
         for (const auto &offering : site.offerings)
         {
-            // A record may still list arrows or quarrels; there is no ammunition.
-            // New Phlan's records number their items as Pool of Radiance.
-            if (offering.item_type < 128 && opengold::original_item::is_ammunition(
-                                                opengold::GoldBoxGame::pool_of_radiance,
-                                                static_cast<std::uint8_t>(offering.item_type)))
+            if (!pool_ammunition && offering.item_type < 128 &&
+                opengold::original_item::is_ammunition(
+                    opengold::GoldBoxGame::pool_of_radiance,
+                    static_cast<std::uint8_t>(offering.item_type)))
             {
                 continue;
             }
@@ -116,6 +115,7 @@ void ShopService::shops(const PhlanResources *town, std::vector<opengold::ShopSi
             }
         }
     }
+    kept_ = kept;
     shops_ = std::move(sites);
     shop_stocks_ = std::move(stocks);
 }
@@ -123,6 +123,18 @@ void ShopService::shops(const PhlanResources *town, std::vector<opengold::ShopSi
 void ShopService::enter_shop(TownServiceHost &host, std::uint64_t request,
                              std::optional<std::uint16_t> price_level)
 {
+    // Pool's ShopBuyMenu prepares every zero-value row at one gold before purchase.
+    if (host.uses_original_pool_rules())
+    {
+        for (auto &item : treasure_)
+        {
+            if (!item.stored.value)
+            {
+                item.stored.value = 1;
+                item.stored.raw[58] = 1;
+            }
+        }
+    }
     shop_request_ = request;
     price_level_ = price_level;
     host.screen().phase = TourPhase::shopping;
@@ -166,7 +178,7 @@ std::uint32_t ShopService::price(const Equipment &item) const noexcept
     // Secret's, Curse's and Gateway's levels: 10h asks the value, each bit
     // lower halves it and each bit higher doubles it. Any other level asks the
     // value, as the listing shows: Secret's and Curse's Buy left such a price
-    // unset, charging the last one (docs/ORIGINAL-RULES.md, Bugs); Gateway's
+    // unset, charging the last one (docs/CAMPAIGN-GUIDE.md, Bugs); Gateway's
     // charges the value.
     const std::uint32_t worth = std::max(value, 1U);
     switch (*price_level_)
@@ -251,7 +263,10 @@ bool RolfTourSession::leave_shop(std::uint64_t ticket)
 
 bool RolfTourSession::appraises() const noexcept
 {
-    return game() == GoldBoxGame::gateway_to_the_savage_frontier;
+    return game() == GoldBoxGame::gateway_to_the_savage_frontier ||
+           (campaign_ && campaign_->rule_module().plays_original_records() &&
+            (pool_appraisal_table(game()) || game() == GoldBoxGame::secret_of_the_silver_blades ||
+             vga_engine(game()) || krynn_game(game())));
 }
 
 bool RolfTourSession::appraise_at_shop(std::uint64_t ticket)

@@ -17,6 +17,12 @@ if not exist "%CMAKE_EXE%" goto missing_cmake
 call "%VSDEV_CMD%" -arch=x64
 if errorlevel 1 exit /b %errorlevel%
 
+rem A renamed or moved checkout leaves build folders CMake refuses to reuse.
+set "BUILD_DIR=build"
+if not "%PRESET%"=="default" set "BUILD_DIR=build\%PRESET%"
+"%CMAKE_EXE%" "-DBUILD_DIR=%BUILD_DIR%" -P cmake\remove_moved_build_dir.cmake
+if errorlevel 1 exit /b %errorlevel%
+
 "%CMAKE_EXE%" --preset %PRESET% -Werror=dev -Werror=deprecated
 if errorlevel 1 exit /b %errorlevel%
 

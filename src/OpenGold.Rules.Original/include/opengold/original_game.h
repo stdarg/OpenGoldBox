@@ -14,8 +14,17 @@ namespace opengold::original
 // The game whose original rules an identity names (identity()).
 [[nodiscard]] GoldBoxGame game_of(const rules::Identity &identity);
 
+// These exploration engines let Knock pass a lock for a single step.
+[[nodiscard]] constexpr bool uses_curse_door_rules(GoldBoxGame game) noexcept
+{
+    return game == GoldBoxGame::curse_of_the_azure_bonds ||
+           game == GoldBoxGame::secret_of_the_silver_blades ||
+           game == GoldBoxGame::gateway_to_the_savage_frontier ||
+           game == GoldBoxGame::champions_of_krynn;
+}
+
 // What a new character starts with where the game's maker chooses it: an
-// Unlimited Adventures design's game record (docs/games/ua.md).
+// Unlimited Adventures design's game record (docs/PROJECT-REFERENCE.md).
 struct StartingStock
 {
     // Shared among a character's classes, then trained to the levels it reaches.

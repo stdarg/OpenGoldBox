@@ -1,4 +1,4 @@
-// Buck Rogers: Countdown to Doomsday, plan step B3.1 (docs/BUCK-ROGERS.md): the
+// Buck Rogers: Countdown to Doomsday, plan step B3.1 (docs/PROJECT-REFERENCE.md): the
 // engine plays the game. A team made by Countdown's creation rules starts the
 // campaign, which runs the game's own scripts through the script host, shows
 // its 3D views and pictures, plays its ground fights through the combat
@@ -25,6 +25,7 @@
 #include "tour_access.h"
 #include "test_support.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -230,7 +231,7 @@ void the_campaign_opens(const std::filesystem::path &folder)
 // every square under every area kind the scripts give, and the wildernesses'
 // every ground on many dice, asks only for tiles its set's file holds, but
 // LOTEK's indoor walls, whose last tile (53rd) the file lacks
-// (docs/games/countdown.md, Bugs).
+// (docs/PROJECT-REFERENCE.md, Bugs).
 void arenas_use_the_tiles_the_files_hold(const std::filesystem::path &folder)
 {
     auto campaign = start_campaign(folder);
@@ -577,7 +578,7 @@ void dock_and_launch(opengold::por::RolfTourSession &session, unsigned number)
     fly_on(session);
 }
 
-// The solar map (docs/games/countdown.md, "The solar map"): a new game's
+// The solar map (docs/PROJECT-REFERENCE.md, "The solar map"): a new game's
 // rocket starts in Earth's orbit at phase 0 and its menu is script 34's; a
 // step east spends the script's fuel, takes three days and heals; the bodies'
 // menus are the script's own, Ceres's lands at its outpost; and the map
@@ -816,7 +817,7 @@ void write_training_fixture(const std::filesystem::path &folder, std::string_vie
 }
 
 // The hospital of an outpost of script 99 as its script runs it
-// (docs/games/countdown.md, "The outposts"): the wounded member is healed to
+// (docs/PROJECT-REFERENCE.md, "The outposts"): the wounded member is healed to
 // full Hit Points for 160 times the multiplier of 16, from the bank's
 // account when it holds the fee, else from the patient's credits, else not
 // at all; the shipped script compared one byte of the fee and never refused
@@ -880,6 +881,141 @@ void the_hospital_heals_for_its_fee(const std::filesystem::path &folder)
     const auto refused = visit_hospital(folder, 100);
     check(!refused.healed && refused.bank == 100,
           "The hospital refuses a patient no one can pay for: " + std::to_string(refused.bank));
+}
+
+// Runs the session on, reading each page, until its script stops.
+void run_to_rest(opengold::por::RolfTourSession &session, const std::string &what)
+{
+    for (unsigned screen = 0; screen < 200; ++screen)
+    {
+        session.advance(1);
+        const auto &snapshot = session.snapshot();
+        check(snapshot.phase != TourPhase::faulted, what + " runs: " + snapshot.diagnostic);
+        if (snapshot.phase == TourPhase::completed)
+        {
+            return;
+        }
+        if (snapshot.phase == TourPhase::awaiting_continue)
+        {
+            check(session.choose(snapshot.continue_ticket, 0), what + " goes on");
+        }
+    }
+    throw std::runtime_error(what + " does not stop");
+}
+
+// A double of the team's `model` joins as an NPC, as a script adds one.
+void add_npc_double(opengold::CampaignParty &party, opengold::MemberId model, std::string source)
+{
+    auto record = og::buck_rogers_record_of(party.game_record(model)).value();
+    record.creature.npc = 0x80 | 50;
+    const auto id =
+        party.recruit(std::move(source),
+                      opengold::Character(*party.character_rules(), og::buck_rogers_draft(record),
+                                          opengold::por::CharacterAppearance{}),
+                      50);
+    party.keep_game_record(id, og::encode_ground_record(record));
+}
+
+// The Baby Lowlander's ADD NPC (ECL5:81 8C25h), as the DOS game adds anyone
+// to a team of fewer than eight, whatever its members are (saveload.pas
+// AddCreatureToParty; #898): it joins last in the team's order, as
+// AddCharToParty appends it, and is the selected member (#914), with both
+// NPC positions taken too, and the save keeps it there. A team of eight takes
+// no one, and the script goes on (its SAVE sets 4CB1h) with the team and its
+// selected member as they were.
+void the_baby_lowlander_joins_any_team_below_eight(const std::filesystem::path &folder)
+{
+    enum class Team
+    {
+        one_npc,
+        two_npcs_and_five_pcs,
+        eight
+    };
+    for (const auto team : {Team::one_npc, Team::two_npcs_and_five_pcs, Team::eight})
+    {
+        auto campaign = start_campaign(folder);
+        auto &party = *campaign.party;
+        auto &session = campaign.session;
+        run_to_rest(session, "Countdown's opening");
+        // The Lowlander village, where the team's walk meets the baby.
+        opengold::test::TourAccess::enter(session, 81, {13, 3, opengold::por::MapDirection::north});
+        run_to_rest(session, "The walk into the Lowlander village");
+        const auto model = party.state().slots[0];
+        add_npc_double(party, model, "check:first-npc");
+        if (team != Team::one_npc)
+        {
+            add_npc_double(party, model, "check:second-npc");
+        }
+        if (team == Team::two_npcs_and_five_pcs)
+        {
+            party.remove(party.state().slots[2]);
+        }
+        opengold::test::TourAccess::select_character(session, opengold::PartySlot{1});
+        const auto before = party.state().slots;
+        const auto roster = party.state().roster.size();
+        opengold::test::TourAccess::run_from(session, 81, 0x8C25);
+        run_to_rest(session, "The Baby Lowlander's ADD NPC");
+        check(session.script_variable(opengold::por::EclAddress{0x4CB1}) == 1,
+              "The script goes on past ADD NPC to its SAVE");
+        const auto &slots = party.state().slots;
+        const auto baby = std::ranges::find_if(party.state().roster,
+                                               [](const auto &member)
+                                               {
+                                                   return member.npc_source == "buck-rogers:61";
+                                               });
+        if (team == Team::eight)
+        {
+            check(slots == before && party.state().roster.size() == roster &&
+                      baby == party.state().roster.end(),
+                  "A team of eight takes no Baby Lowlander");
+            check(opengold::test::TourAccess::selected_character(session).index == 1,
+                  "The refused ADD NPC keeps the selected member");
+            continue;
+        }
+        check(baby != party.state().roster.end() && slots[7] == baby->id,
+              "The Baby Lowlander joins last in the team's order");
+        check(opengold::test::TourAccess::selected_character(session).index == 7 &&
+                  party.state().selected_slot.index == 7,
+              "The Baby Lowlander is the selected member");
+        const auto assets = opengold::campaign_asset_identity(folder);
+        const auto saved = opengold::encode_campaign(party, &session, assets, countdown);
+        const auto restored = opengold::decode_campaign(saved, *campaign.creation,
+                                                        party.rule_module(), assets, &session);
+        auto restored_party = std::make_shared<opengold::CampaignParty>(
+            og::rules_module(opengold::load_original_content(folder, countdown)),
+            campaign.creation);
+        restored_party->restore(restored.party);
+        check(restored_party->state().slots == slots, "The save keeps each member in its position");
+        if (team != Team::two_npcs_and_five_pcs)
+        {
+            continue;
+        }
+        // A player character joins in a free position while fewer than six
+        // are in the team (chargen.pas AddCharacterMenu), an NPC's too.
+        opengold::RandomState random{898};
+        const auto new_pc = [&]
+        {
+            return opengold::Character(
+                *campaign.creation,
+                og::buck_rogers_draft(
+                    new_member(folder, Race::terran, Profession::warrior, "Late", random)),
+                opengold::por::CharacterAppearance{});
+        };
+        party.remove(slots[6]);
+        const auto sixth = party.add_pc(new_pc());
+        check(slots[6] == sixth, "The team's sixth player character joins a free NPC position");
+        party.remove(slots[7]);
+        bool refused = false;
+        try
+        {
+            (void)party.add_pc(new_pc());
+        }
+        catch (const std::runtime_error &)
+        {
+            refused = true;
+        }
+        check(refused && !slots[7], "No seventh player character joins the team");
+    }
 }
 
 // What the walk met: each failure with where it happened, each hand-off to a
@@ -970,7 +1106,7 @@ bool fight(Campaign &campaign, const std::filesystem::path &folder, WalkLog &log
            const std::string &where)
 {
     // Which tile set the arena is drawn with, in zero gravity or not, and
-    // whether it asks for a tile the set's file lacks (docs/games/countdown.md).
+    // whether it asks for a tile the set's file lacks (docs/PROJECT-REFERENCE.md).
     {
         const auto &session = campaign.session;
         const auto machine = opengold::test::TourAccess::machine(session);
@@ -1208,7 +1344,41 @@ Campaign at_ship_fight(const std::filesystem::path &folder, const ShipFightSetup
     return campaign;
 }
 
-// SHIP COMBAT opens the ship fight through the session (docs/games/countdown.md,
+void poison_two_crew(opengold::CampaignParty &party)
+{
+    // One dose for two poisoned crew members. Leave the first four
+    // positions at their stations so the pilot can still withdraw.
+    for (std::size_t i = 0; i < 6; ++i)
+    {
+        const auto id = party.state().slots[i];
+        auto record = og::buck_rogers_record_of(party.game_record(id)).value();
+        for (const auto skill :
+             {og::Skill::treat_poisoning, og::Skill::first_aid, og::Skill::treat_light_wounds,
+              og::Skill::treat_serious_wounds, og::Skill::treat_critical_wounds})
+        {
+            record.creature.skills[static_cast<unsigned>(skill) - 1] = 0;
+        }
+        std::erase_if(record.items,
+                      [](const br::Item &item)
+                      {
+                          return item.type == og::antidote_type;
+                      });
+        if (i == 0)
+        {
+            br::Item dose;
+            dose.type = og::antidote_type;
+            dose.quantity = 1;
+            record.items.push_back(dose);
+        }
+        if (i >= 4)
+        {
+            og::poison_kills(record.creature);
+        }
+        party.keep_game_record(id, og::encode_ground_record(record));
+    }
+}
+
+// SHIP COMBAT opens the ship fight through the session (docs/PROJECT-REFERENCE.md,
 // "Ship combat"): the enemy of the call's type named as the first of its
 // type, the team's ship from 4D00h and the team as the crew. Its end goes to
 // the script: a lost or broken-off fight leaves outcome 1 in 4BBAh and
@@ -1232,6 +1402,7 @@ void ship_fights_play_through_the_session(const std::filesystem::path &folder)
               "The escape's SHIP COMBAT waits for the Adder type, pilot 80, to-hit 16");
         check(!session.finish_ship_combat(session.snapshot().continue_ticket),
               "A ship fight not yet played has no end to give");
+        poison_two_crew(*campaign.party);
         auto &fight = opengold::por::ship_fight(session, {});
         check(fight.ship(og::ShipSide::enemy).name == "Adder" &&
                   fight.ship(og::ShipSide::party).name == "Maelstrom Rider" && fight.range() == 8 &&
@@ -1265,8 +1436,36 @@ void ship_fights_play_through_the_session(const std::filesystem::path &folder)
         check(fight.over() && fight.end().outcome == 1 && !fight.end().boarded,
               "Withdrawing loses the enemy from the scanners");
         const auto pilot = fight.pilot();
-        check(session.finish_ship_combat(session.snapshot().continue_ticket),
-              "The fight's end goes to the script");
+        const auto fight_ticket = session.snapshot().continue_ticket;
+        check(session.finish_ship_combat(fight_ticket) &&
+                  session.snapshot().phase == TourPhase::ship_combat,
+              "The first dose offer holds the native ship script");
+        const auto *after = opengold::por::ship_fight_aftermath(session);
+        check(after && after->medical_care && after->medical_care->offer()->patient == 4 &&
+                  !after->repairs,
+              "Repairs wait while the first ship patient is offered a dose");
+        const auto first = session.snapshot().continue_ticket;
+        check(!session.finish_ship_combat(fight_ticket, true) &&
+                  session.finish_ship_combat(first) &&
+                  session.snapshot().continue_ticket == first &&
+                  session.finish_ship_combat(first, false),
+              "Polling preserves the offer and a stale answer cannot use the dose");
+        after = opengold::por::ship_fight_aftermath(session);
+        const auto second = session.snapshot().continue_ticket;
+        check(
+            after && after->medical_care && after->medical_care->offer()->patient == 5 &&
+                !session.finish_ship_combat(first, true) &&
+                session.finish_ship_combat(second, true),
+            "The declined dose reaches the next patient exactly once before the fight's end goes to the script");
+        const auto patient_status = [&](std::size_t i)
+        {
+            return og::status_of(og::buck_rogers_record_of(
+                                     campaign.party->game_record(campaign.party->state().slots[i]))
+                                     ->creature);
+        };
+        check(patient_status(4) == og::BuckRogersStatus::comatose &&
+                  patient_status(5) == og::BuckRogersStatus::unconscious,
+              "The ship campaign commits the declined and accepted patients' health");
         check(opengold::por::ship_fight_aftermath(session) &&
                   !opengold::por::ship_fight_aftermath(session)->team_destroyed &&
                   opengold::por::ship_fight_aftermath(session)->repairs,
@@ -1362,6 +1561,11 @@ void write_ship_fixture(const std::filesystem::path &folder)
     std::filesystem::create_directories(directory);
     opengold::write_campaign_file(
         directory / "countdown-team.save",
+        opengold::encode_campaign(*campaign.party, nullptr,
+                                  opengold::campaign_asset_identity(folder), countdown));
+    poison_two_crew(*campaign.party);
+    opengold::write_campaign_file(
+        directory / "countdown-poisoned-team.save",
         opengold::encode_campaign(*campaign.party, nullptr,
                                   opengold::campaign_asset_identity(folder), countdown));
 }
@@ -1718,6 +1922,7 @@ int main(int argc, char **argv)
         the_solar_map_flies(folder);
         each_body_offers_its_places(folder);
         the_hospital_heals_for_its_fee(folder);
+        the_baby_lowlander_joins_any_team_below_eight(folder);
         training_waits_for_its_choices(folder);
         the_title_music_plays(folder);
         ship_fights_play_through_the_session(folder);

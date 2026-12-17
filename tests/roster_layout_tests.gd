@@ -25,10 +25,10 @@ func check_layout(creation: Control, size: Vector2i) -> void:
     var sheet := rect(creation, "Sheet")
     require(sheet.size.x >= 400, "The sheet is %d px wide at %s" % [sheet.size.x, size])
     var portrait := rect(creation, "Portrait")
-    var window := Rect2(Vector2.ZERO, Vector2(size))
+    var window := root.get_visible_rect()
     for name in ["Sheet", "Inventory", "ReadySprite", "ActionSprite", "ReadyLabel", "ActionLabel",
             "ActionRow1", "Pool", "Load"]:
-        require(window.encloses(rect(creation, name)), "%s fits the window at %s" % [name, size])
+        require(preload("ui_audit_checks.gd").reachable_bounds(creation.get_node("PartyPanel/" + name), window).encloses(rect(creation, name)), "%s fits the window at %s" % [name, size])
         if name != "Pool" and name != "Load":
             require(not portrait.intersects(rect(creation, name)),
                 "The portrait clears %s at %s" % [name, size])

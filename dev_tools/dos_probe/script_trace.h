@@ -51,6 +51,7 @@ class ScriptTrace
     std::ofstream out_;
     std::optional<std::uint16_t> run_start_, run_end_;
     bool bytes_{};
+    Machine::WatchGroup watches_;
 };
 } // namespace opengold::probe
 

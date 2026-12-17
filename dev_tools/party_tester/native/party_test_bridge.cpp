@@ -228,13 +228,13 @@ Dictionary PartyTestBridge::catalog()
             pool.push_back(gs(character.sheet().name) + " - " + choice_label(species, draft.race) +
                            " " + choice_label(classes, draft.character_class));
         }
-        for (std::size_t n = 0; n < areas_.size(); ++n)
+        for (const auto &area : areas_)
         {
-            areas.push_back(areas_[n].label);
+            areas.push_back(area.label);
         }
-        for (std::size_t n = 0; n < creatures_.size(); ++n)
+        for (const auto &creature : creatures_)
         {
-            creatures.push_back(creatures_[n].label);
+            creatures.push_back(creature.label);
         }
         Array difficulties;
         for (const auto name : difficulty_names)

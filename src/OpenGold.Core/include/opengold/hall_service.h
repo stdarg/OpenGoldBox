@@ -39,6 +39,13 @@ class HallService
     }
     // The party chose the menu's `choice`.
     bool choose_at_hall(TownServiceHost &host, std::size_t choice);
+    // J at a Pool of Radiance hall under the original rules, in a game
+    // launched with --sting (chargen.pas, MainMenu): "I Understand,
+    // master...", and for the rest of the visit the hall trains as the
+    // original does under STING (CampaignParty::sting_training). False where
+    // the hall has no such training. The visit alone keeps it, so no save
+    // does.
+    bool use_sting(TownServiceHost &host);
 
     [[nodiscard]] bool visiting() const noexcept
     {
@@ -59,6 +66,7 @@ class HallService
         {
             session,
             lessons,
+            petition,
             lesson,
             back,
             leave,
@@ -88,6 +96,8 @@ class HallService
         unsigned class_mask{};
         // The win's training, which answers no script as the party leaves.
         bool after_win{};
+        // J was pressed under STING (use_sting).
+        bool sting{};
     };
 
     std::optional<HallVisit> hall_visit_;

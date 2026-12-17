@@ -40,7 +40,7 @@ static func drawn_rect(control: Control) -> Rect2:
         if label.text.strip_edges().is_empty(): return Rect2()
         var spacing := label.get_theme_constant("line_spacing")
         var pitch := label.get_theme_font("font").get_height(label.get_theme_font_size("font_size")) + spacing
-        var height: float = min(rect.size.y, label.get_visible_line_count() * pitch - spacing)
+        var height: float = clampf(label.get_visible_line_count() * pitch - spacing, 0, rect.size.y)
         # Its widest line, wrapped at the label's width.
         var width: float = min(rect.size.x, label.get_theme_font("font").get_multiline_string_size(
             label.text, label.horizontal_alignment, rect.size.x,
@@ -86,6 +86,21 @@ static func inside_scroll(control: Control) -> bool:
         node = node.get_parent()
     return false
 
+# Fixed-coordinate forms retain the native drop targets and scroll their actual
+# control rectangles. Check both ends of that scrollbar's reachable area.
+static func reachable_bounds(control: Control, viewport_bounds: Rect2) -> Rect2:
+    var field := control
+    while field:
+        if field.has_meta("scrollable_form_field"):
+            var bar := field.get_parent().get_node_or_null("LargeTextForm/FormScrollBar") as VScrollBar
+            if bar and bar.is_visible_in_tree():
+                var result := viewport_bounds
+                result.position.y -= bar.value
+                result.size.y += maxf(0, bar.max_value - bar.page)
+                return result
+        field = field.get_parent_control()
+    return viewport_bounds
+
 static func related(a: Node, b: Node) -> bool:
     return a.is_ancestor_of(b) or b.is_ancestor_of(a)
 
@@ -125,7 +140,7 @@ static func audit(root: Node, window: Vector2) -> PackedStringArray:
     var findings := PackedStringArray()
     var controls := []
     visible_controls(root, controls)
-    var bounds := Rect2(Vector2.ZERO, window).grow(1)
+    var bounds := Rect2(Vector2.ZERO, root.get_visible_rect().size if root is Window else window).grow(1)
     for control in controls:
         var problem := text_problem(control)
         if not problem.is_empty():
@@ -133,7 +148,7 @@ static func audit(root: Node, window: Vector2) -> PackedStringArray:
         # Where it draws: a label's empty box may hang past the window unseen.
         var drawn := drawn_rect(control)
         if not inside_scroll(control) and drawn.size.x > 0 and drawn.size.y > 0 and \
-                not bounds.encloses(drawn):
+                not reachable_bounds(control, bounds).encloses(drawn):
             findings.append(describe(control, root) + ": off-window at " + str(drawn))
     var content := controls.filter(func(c): return is_content(c) and not in_overlay(c))
     for i in range(content.size()):

@@ -198,6 +198,12 @@ func run_checks() -> void:
 	var names := party_names()
 	require(names == file_names(), folder + ": the default party's six members explore: " + str(names))
 	if failed: return
+	if folder.begins_with("buck-rogers-") and not loading:
+		var summary: Label = town().get_node("%Party")
+		require(summary.text.begins_with(str(names[0]) + " / HP ") and
+			summary.text.ends_with("\nPersonal credits 1000 / Pooled credits 0"),
+			folder + ": the starting member has personal credits and an empty pool: " + summary.text)
+		if failed: return
 	if loading:
 		print("Default party passed: " + folder + " continued from its save with " + str(names) + ".")
 		quit(0)

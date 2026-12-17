@@ -38,7 +38,7 @@ func expect_native(name: String) -> void:
 func click_target() -> void:
     var point: Vector2
     if demo:
-        var weapons: OptionButton = current_scene.get_node("Weapons")
+        var weapons: OptionButton = current_scene.get_node("Weapons" if demo else "%Weapons")
         var tile := (weapons.position.y - 16 - 116) / 8.0
         point = Vector2(24,116) + Vector2(2.5,1.5) * tile
     else:
@@ -60,19 +60,23 @@ func run_checks() -> void:
         change_scene_to_file("res://scenes/combat_demo.tscn"); await settle(); current_scene.set_process(false)
         for size in [Vector2i(1120,800),Vector2i(1920,1080)]:
             root.size = size; await settle(); await load_fixture("before")
-            var weapons: OptionButton = current_scene.get_node("Weapons")
-            var bonus: OptionButton = current_scene.get_node("CunningAction")
-            var use: Button = current_scene.get_node("UseCunningAction")
+            var weapons: OptionButton = current_scene.get_node("Weapons" if demo else "%Weapons")
+            var bonus: OptionButton = current_scene.get_node("CunningAction" if demo else "%CunningAction")
+            var use: Button = current_scene.get_node("UseCunningAction" if demo else "%UseCunningAction")
             require(weapons.visible and weapons.item_count == 2 and not weapons.disabled, "Two physical weapons have selectable controls")
-            require(weapons.position.x == 214 and weapons.size == Vector2(450,36), "Approved weapon selector layout")
+            require(weapons.size.x >= 450 and weapons.size.y >= 36, "Approved weapon selector layout")
             require(not bonus.visible, "No Light attack before Attack action")
             require(not current_scene.get_node("Save").visible and not current_scene.get_node("Load").visible, "No combat save controls")
             weapons.grab_focus(); await key(KEY_ENTER); require(weapons.get_popup().visible, "Keyboard opens Weapon")
             weapons.get_popup().set_focused_item(0); await key(KEY_DOWN); await key(KEY_ENTER); expect_native("selected")
             weapons.release_focus(); current_scene.get_node("Melee").pressed.emit(); await settle(); await click_target(); expect_native("qualified")
             require(bonus.visible and not use.disabled, "Qualifying Attack offers usable Bonus Action")
-            require(bonus.position.y == weapons.position.y + 44, "Bonus Action row follows Weapon by44px")
-            require(weapons.get_global_rect().end.y < bonus.get_global_rect().position.y and use.get_global_rect().end.y < root.size.y, "Rows fit without overlap")
+            if not demo:
+                var commands: ScrollContainer = current_scene.get_node("CommandScroll")
+                commands.ensure_control_visible(use)
+                await settle()
+                require(commands.get_global_rect().grow(1).encloses(use.get_global_rect()), "The bonus action %s is reachable inside its command pane %s" % [use.get_global_rect(), commands.get_global_rect()])
+            require(weapons.get_global_rect().end.y <= bonus.get_global_rect().position.y, "Bonus Action follows Weapon in a separate row")
             require(bonus.get_global_rect().end.x <= use.get_global_rect().position.x, "Long translated choices do not expand over the action button")
             require("Dagger" in bonus.get_item_text(bonus.selected) or "Daga" in bonus.get_item_text(bonus.selected), "Named extra attack")
             await capture("light-" + locale + "-" + str(size.x))

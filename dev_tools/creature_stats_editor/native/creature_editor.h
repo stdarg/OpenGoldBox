@@ -44,7 +44,13 @@ class CreatureEditor : public godot::RefCounted
     std::filesystem::path repository_, game_directory_;
     std::optional<opengold::creatures::CreatureData> data_;
 
+    enum class ImportMode
+    {
+        preview,
+        publish
+    };
+
     [[nodiscard]] godot::String import(const godot::String &edits, const godot::String &date,
-                                       bool write) const;
+                                       ImportMode mode) const;
 };
 #endif

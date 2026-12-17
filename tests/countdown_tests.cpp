@@ -1,16 +1,21 @@
-// Buck Rogers: Countdown to Doomsday, plan steps B1 and B2 (docs/BUCK-ROGERS.md):
+// Buck Rogers: Countdown to Doomsday, plan steps B1 and B2 (docs/PROJECT-REFERENCE.md):
 // its script commands, its records, what its scripts ask of the engine and
 // the rules of its characters (careers, skills, creation, training), first
 // on made-up bytes, then on the game's own files when its folder is found
-// (installed_games.h, docs/games/countdown.md). The whole census
+// (installed_games.h, docs/PROJECT-REFERENCE.md). The whole census
 // of the real files also runs in tests/game_census.cmake.
 #include "opengold/buck_rogers_battlefield.h"
 #include "opengold/buck_rogers_combat.h"
 #include "opengold/buck_rogers_characters.h"
 #include "opengold/buck_rogers_records.h"
 #include "opengold/buck_rogers_rules.h"
+#include "opengold/buck_rogers_ship_fight.h"
+#include "opengold/campaign_session.h"
+#include "opengold/buck_rogers_upkeep.h"
 #include "opengold/buck_rogers_scripts.h"
 #include "opengold/campaign_encounter.h"
+#include "opengold/campaign_save.h"
+#include "opengold/rolf_tour.h"
 #include "opengold/difficulty.h"
 #include "opengold/dice.h"
 #include "opengold/ecl.h"
@@ -238,7 +243,7 @@ void items_ships_and_types_are_read()
           "A ship holds six systems, its type and eight weapon mounts");
 }
 
-// The rules of step B2 (docs/games/countdown.md, "Rules"). Each test names
+// The rules of step B2 (docs/PROJECT-REFERENCE.md, "Rules"). Each test names
 // the routine of the original it follows.
 
 namespace br = opengold::buck_rogers;
@@ -891,7 +896,7 @@ void records_round_trip()
     check(decoded && br::encode_items(*decoded) == items, "Items encode back to their bytes");
 }
 
-// Ground combat (step B2; docs/games/countdown.md, "Ground combat"): each
+// Ground combat (step B2; docs/PROJECT-REFERENCE.md, "Ground combat"): each
 // check names the routine of the original it follows.
 
 // ITEMS' rows the checks use, as the game's file has them (checked against
@@ -1166,9 +1171,24 @@ void area_weapons_blast()
         const auto stun = og::roll_blast(12, types[35], 0, random);
         check(stun.damage == 0 && stun.minutes >= 3 && stun.minutes <= 6,
               "A stun grenade stuns for its 1d4 + 2 and does no damage");
+        auto expected = random;
         const auto gas = og::roll_blast(7, types[34], 0, random);
-        check(gas.damage == 0 && gas.minutes >= 2 && gas.minutes <= 7,
-              "Gas leaves its victims helpless 2 to 7 rounds (the original's 0d0 for good)");
+        check(gas.damage == 0 && gas.minutes == 0 && random == expected,
+              "Direct 0d0 gas produces an untimed effect and consumes no duration roll");
+        std::vector<og::GroundEffect> effects;
+        check(og::give_ground_effect(effects, {og::ground_effect::helpless, gas.minutes, 0}, false,
+                                     false, false),
+              "A failed direct gas save applies helplessness");
+        for (int round = 0; round < 8; ++round)
+        {
+            og::age_ground_effects(effects);
+        }
+        check(effects.size() == 1 && effects[0].minutes == 0,
+              "Direct stock gas remains after eight rounds");
+        const auto timed = og::roll_blast(7, types[35], 1, random);
+        const auto native_duration = opengold::roll_die(expected, 4) + types[35].damage_bonus + 1;
+        check(timed.damage == 0 && timed.minutes == native_duration && random == expected,
+              "A gas projectile with dice takes its timer from its own damage roll");
         const auto dazzle = og::roll_blast(5, types[36], 0, random);
         check(dazzle.damage >= 1 && dazzle.damage <= 3 && dazzle.minutes >= 2 &&
                   dazzle.minutes <= 7,
@@ -1380,7 +1400,7 @@ void the_new_commands_are_offered()
 void every_difficulty_level()
 {
     // fxengine.pas AttackRoll and eclvm.pas EclLoadMonster;
-    // docs/BUCK-ROGERS.md, Difficulty.
+    // docs/PROJECT-REFERENCE.md, Difficulty.
     using og::BuckRogersDifficulty;
     using opengold::DifficultySetting;
     const std::array<int, 6> to_hit{2, 1, 0, -1, -2, -3};
@@ -1461,14 +1481,27 @@ GroundFight ground_fight(std::vector<opengold::rules::Participant> participants,
                          bool outdoors = false, bool zero_gravity = false,
                          GoldBoxGame game = countdown,
                          std::vector<opengold::rules::Terrain> ground = {},
-                         std::vector<std::uint8_t> move_cost = {})
+                         std::vector<std::uint8_t> move_cost = {},
+                         std::vector<std::uint8_t> native_tiles = {}, unsigned morale = 100)
 {
     opengold::rules::Encounter encounter;
+    encounter.morale = morale;
     encounter.battlefield.width = 12;
     encounter.battlefield.height = 8;
     encounter.battlefield.terrain =
         ground.empty() ? std::vector(96, opengold::rules::Terrain::open) : std::move(ground);
     encounter.battlefield.move_cost = std::move(move_cost);
+    if (!native_tiles.empty())
+    {
+        encounter.battlefield.buck_first_tile = 1;
+        encounter.battlefield.buck_terrain = std::move(native_tiles);
+        for (std::size_t i = 0; i < encounter.battlefield.buck_terrain.size(); ++i)
+        {
+            const auto kind = encounter.battlefield.buck_terrain[i];
+            encounter.battlefield.terrain[i] = og::combat_ground(kind);
+            encounter.battlefield.move_cost.push_back(og::combat_terrain(kind).cost);
+        }
+    }
     encounter.participants = std::move(participants);
     encounter.outdoors = outdoors;
     encounter.zero_gravity = zero_gravity;
@@ -1477,6 +1510,534 @@ GroundFight ground_fight(std::vector<opengold::rules::Participant> participants,
     GroundFight fight{og::rules_module(std::move(content)), nullptr};
     fight.session = fight.module->create(std::move(encounter), seed);
     return fight;
+}
+
+// A script opens the real postcombat and shop menus. The last SHOP proves
+// that abandoning a pool resumes the waiting instruction only once.
+// Exercise the native player menus through their campaign entry points.
+struct BuckGearVisit
+{
+    std::shared_ptr<const opengold::rules::CharacterRules> creation;
+    std::shared_ptr<opengold::CampaignParty> party;
+    std::shared_ptr<opengold::por::PhlanResources> town =
+        std::make_shared<opengold::por::PhlanResources>();
+    std::unique_ptr<opengold::por::RolfTourSession> session;
+    opengold::RandomState random{5};
+    GoldBoxGame game;
+
+    explicit BuckGearVisit(GoldBoxGame title) : game(title)
+    {
+        og::Content content;
+        content.game = game;
+        creation = og::character_rules(og::default_aging, game);
+        party = std::make_shared<opengold::CampaignParty>(og::rules_module(content), creation);
+        town->buck_rogers_item_types = ground_types();
+        town->buck_rogers_item_words = {"", "Rifle", "Grenades", "Scrap"};
+        town->buck_rogers_templates = {ground_item(9, 1, false)};
+    }
+
+    void add(std::string name, std::uint8_t npc, std::uint8_t enabled, std::vector<br::Item> gear)
+    {
+        auto made = og::new_buck_rogers_character(Race::terran, og::Gender::male,
+                                                  Profession::warrior, game, random);
+        made.name = name;
+        made.npc = npc;
+        made.enabled = enabled;
+        made.credits = 7;
+        const og::GroundRecord record{made, std::move(gear), town->buck_rogers_item_types};
+        const auto id =
+            party->add_pc(opengold::Character(*creation, og::buck_rogers_draft(record), {}));
+        party->keep_game_record(id, og::encode_ground_record(record));
+    }
+
+    void start(const Bytes &body = {0x4B, 0, 1, 0})
+    {
+        using namespace opengold::por;
+        const auto script = std::make_shared<EclProgram>(
+            EclProgram::decode(script_with_body(body), "Buck campaign fixture", game));
+        town->opening_script = 1;
+        town->programs[1] = script;
+        town->script_banks[1] = 1;
+        session = std::make_unique<RolfTourSession>(
+            GeoMap{}, script, std::array<opengold::Image, 3>{}, 0x8014, WallArtSet{}, town);
+        session->campaign_party(party);
+        session->advance(0);
+    }
+
+    void choose(std::string_view label)
+    {
+        const auto s = session->snapshot();
+        const auto found = std::ranges::find(s.choices, label);
+        check(found != s.choices.end() &&
+                  session->choose(s.continue_ticket,
+                                  static_cast<std::size_t>(found - s.choices.begin())),
+              "Choose " + std::string(label) + " from " + s.dialogue + " " + s.diagnostic);
+    }
+
+    bool open(unsigned slot, bool credits = false)
+    {
+        return session->open_buck_rogers_gear(party->state().slots[slot], credits);
+    }
+
+    void item(std::size_t index)
+    {
+        const auto s = session->snapshot();
+        check(index < s.choices.size() && session->choose(s.continue_ticket, index),
+              "Select a native inventory row");
+    }
+
+    bool offers(std::string_view label) const
+    {
+        const auto &choices = session->snapshot().choices;
+        return std::ranges::find(choices, label) != choices.end();
+    }
+
+    void amount(std::string_view value)
+    {
+        const auto ticket = session->snapshot().continue_ticket;
+        check(session->snapshot().taking_credits && session->input(ticket, value) &&
+                  !session->input(ticket, value),
+              "A credit trade answers one amount prompt");
+    }
+    og::GroundRecord record(unsigned slot) const
+    {
+        return og::buck_rogers_record_of(party->game_record(party->state().slots[slot])).value();
+    }
+};
+
+void buck_shop_offers(GoldBoxGame game)
+{
+    BuckGearVisit visit(game);
+    auto rifle = ground_item(9, 41);
+    rifle.name_parts[0] = 1;
+    rifle.value = 200;
+    auto grenades = ground_item(35, 3, false);
+    grenades.name_parts[0] = 2;
+    grenades.value = 101;
+    grenades.flags = 0;
+    auto scrap = ground_item(9, 1, false);
+    scrap.name_parts[0] = 3;
+    scrap.value = 0;
+    visit.add("Seller", 0, 1, {rifle, grenades, scrap});
+    visit.add("Active NPC", 0x80, 1, {grenades});
+    visit.add("Disabled NPC", 0x80, 0, {grenades});
+    visit.start();
+    visit.party->select(opengold::PartySlot{1});
+    visit.choose("Sell");
+    check(visit.session->snapshot().choices == std::vector<std::string>{"Back"},
+          "An active NPC offers no gear for sale");
+    visit.choose("Back");
+    visit.party->select(opengold::PartySlot{0});
+    visit.choose("Sell");
+    check(visit.session->snapshot().choices.size() == 3,
+          "Only the two unreadied items and Back are offered");
+    visit.choose("Grenades: 150 credits");
+    check(visit.session->snapshot().choices == std::vector<std::string>{"Yes", "No"} &&
+              visit.session->snapshot().dialogue.find("150 credits") != std::string::npos,
+          "The full bundle receives the native offer, default Yes");
+    const auto before = visit.record(0);
+    visit.choose("No");
+    check(visit.record(0).items == before.items && visit.record(0).creature.credits == 7,
+          "Declining keeps the seller's gear and cash");
+    visit.choose("Grenades: 150 credits");
+    visit.choose("Yes");
+    visit.choose("Scrap: 0 credits");
+    check(visit.session->snapshot().dialogue.find("dispose") != std::string::npos,
+          "Worthless gear is offered for disposal");
+    visit.choose("No");
+    visit.choose("Scrap: 0 credits");
+    visit.choose("Yes");
+    check(visit.record(0).items == std::vector<br::Item>{rifle} &&
+              visit.record(0).creature.credits == 157,
+          "An accepted sale removes the bundle and a disposal pays zero; the readied weapon stays");
+    visit.choose("Back");
+    visit.party->select(opengold::PartySlot{2});
+    visit.choose("Sell");
+    visit.choose("Grenades: 150 credits");
+    visit.choose("Yes");
+    check(visit.record(2).items.empty() && visit.record(2).creature.credits == 157 &&
+              visit.record(1).creature.credits == 7,
+          "A disabled NPC sells its own gear");
+    visit.choose("Back");
+    check(visit.open(0), "The PC opens Gear in this shop");
+    visit.item(0);
+    check(!visit.offers("Sell"), "Gear requires the rifle to be unreadied before offering it");
+    visit.choose("Unready");
+    visit.item(0);
+    visit.choose("Sell");
+    check(visit.session->snapshot().dialogue.find("100 credits") != std::string::npos,
+          "Gear offers the same native price as the shop");
+    visit.choose("Yes");
+    visit.choose("Exit");
+    visit.choose("Exit");
+    const auto saved = opengold::encode_campaign(*visit.party, nullptr, "shop sales", game);
+    const auto loaded =
+        opengold::decode_campaign(saved, *visit.creation, visit.party->rule_module(), "shop sales",
+                                  static_cast<const opengold::por::RolfTourSession *>(nullptr));
+    visit.party->restore(loaded.party);
+    check(visit.record(0).items.empty() && visit.record(0).creature.credits == 257,
+          "Unreadying and selling the rifle survives save and reload");
+}
+
+void buck_personal_gear(GoldBoxGame game)
+{
+    BuckGearVisit visit(game);
+    auto heavy = ground_item(17, 2, false);
+    heavy.name_parts[0] = 1;
+    heavy.weight = 1100;
+    auto grenades = ground_item(35, 7, false);
+    grenades.name_parts[0] = 2;
+    auto antidote = ground_item(og::antidote_type, 2, false);
+    antidote.flags = 0;
+    antidote.name_parts[0] = 3;
+    auto larger = grenades;
+    larger.quantity = 97;
+    visit.add("One", 0, 1, {heavy, grenades, antidote});
+    visit.add("Two", 0x80, 1, {larger, antidote});
+    auto full_pack = std::vector<br::Item>(14, antidote);
+    full_pack.push_back(grenades);
+    visit.add("Three", 0x80, 0, std::move(full_pack));
+    visit.start();
+
+    check(visit.open(0), "Gear opens from a shop");
+    visit.item(2);
+    visit.choose("Halve");
+    visit.item(3);
+    visit.choose("Halve");
+    check(visit.session->snapshot().dialogue.find("Cannot halve") != std::string::npos,
+          "A single poison antidote cannot be halved");
+    visit.choose("Back");
+    visit.item(2);
+    visit.choose("Join");
+    visit.item(0);
+    visit.choose("Ready");
+    visit.item(0);
+    check(!visit.offers("Trade") && !visit.offers("Drop") && !visit.offers("Sell"),
+          "Readied gear cannot be given up");
+    visit.choose("Back");
+    visit.item(1);
+    visit.choose("Ready");
+    check(visit.session->snapshot().dialogue.find("already in use") != std::string::npos &&
+              !og::readied(visit.record(0).items[1]),
+          "Weapon and grenade share one ready slot");
+    visit.choose("Back");
+    visit.choose("Exit");
+    check(visit.offers("Buy"), "Gear returns to the shop");
+    visit.choose("Exit");
+    const auto armed = visit.record(0);
+    check(visit.session->can_leave() && og::readied_weapon(armed.items, armed.types) == 0 &&
+              og::readying_ends_turn(armed.types[heavy.type]),
+          "The heavy weapon starts readied for the next fight without spending a combat turn");
+
+    check(visit.open(2), "The disabled NPC can rearrange its gear in exploration");
+    visit.item(0);
+    visit.choose("Halve");
+    check(visit.record(2).items.size() == 16 && visit.record(2).items[0].quantity == 1 &&
+              visit.record(2).items[1].quantity == 1,
+          "Halve permits the sixteenth slot for the two antidotes");
+    visit.item(0);
+    check(!visit.offers("Halve") && visit.offers("Trade"),
+          "A full pack hides Halve; disabled NPCs can trade");
+    visit.choose("Back");
+    visit.choose("Exit");
+    check(visit.open(0), "Crew Gear opens while exploring");
+    visit.item(1);
+    visit.choose("Ready");
+    visit.choose("Back"); // Occupied by the heavy weapon.
+    visit.item(0);
+    visit.choose("Unready");
+    visit.item(1);
+    visit.choose("Ready");
+    visit.item(1);
+    visit.choose("Halve");
+    auto split = visit.record(0);
+    check(split.items.size() == 4 && split.items[1].quantity == 4 && og::readied(split.items[1]) &&
+              split.items[2].quantity == 3 && !og::readied(split.items[2]),
+          "Halve keeps the larger readied half and inserts the unreadied half");
+    visit.item(2);
+    visit.choose("Trade");
+    visit.choose("Three");
+    check(visit.session->snapshot().dialogue.find("cannot carry") != std::string::npos &&
+              visit.record(0).items == split.items && visit.record(2).items.size() == 16,
+          "A full recipient refuses even a compatible stack before joining");
+    visit.choose("Two");
+    check(std::ranges::any_of(visit.record(1).items,
+                              [](const auto &i)
+                              {
+                                  return i.type == 35 && i.quantity == 100;
+                              }) &&
+              visit.record(0).items.size() == 3,
+          "Trade to an active NPC joins a compatible bundle");
+    visit.item(1);
+    visit.choose("Unready");
+    visit.item(1);
+    visit.choose("Trade");
+    visit.choose("Two");
+    auto target = visit.record(1);
+    check(std::ranges::any_of(target.items,
+                              [](const auto &i)
+                              {
+                                  return i.type == 35 && i.quantity == 100;
+                              }) &&
+              std::ranges::any_of(target.items,
+                                  [](const auto &i)
+                                  {
+                                      return i.type == 35 && i.quantity == 4;
+                                  }),
+          "A bundle crossing 100 keeps its overflow");
+    visit.item(0);
+    visit.choose("Halve");
+    check(visit.session->snapshot().dialogue.find("Cannot halve") != std::string::npos,
+          "An unjoinable heavy weapon refuses Halve");
+    visit.choose("Trade");
+    visit.choose("Two");
+    check(visit.record(1).items.back().type == heavy.type &&
+              visit.record(1).creature.encumbrance >= 1100,
+          "DOS accepts heavy gear when a slot is free and recalculates encumbrance");
+    visit.item(0);
+    visit.choose("Drop");
+    check(visit.session->snapshot().choices == std::vector<std::string>{"No", "Yes"},
+          "Permanent Drop defaults to No");
+    visit.choose("No");
+    check(visit.record(0).items.size() == 1, "Declining Drop retains the item");
+    visit.choose("Drop");
+    visit.choose("Yes");
+    visit.choose("Exit");
+    check(visit.session->can_leave() && visit.record(0).items.empty(),
+          "Confirmed Drop leaves a persisted empty inventory");
+    check(visit.open(1), "Active NPC gear remains accessible");
+    visit.item(0);
+    check(!visit.offers("Trade"), "An active NPC cannot give away its items");
+    visit.choose("Join");
+    visit.choose("Exit");
+    check(visit.open(2), "Open disabled NPC's antidote bundles");
+    visit.item(0);
+    visit.choose("Join");
+    check(visit.record(2).items.size() == 2 && visit.record(2).items[0].quantity == 28,
+          "Manual Join recombines all compatible antidotes");
+    visit.choose("Exit");
+    const auto preserved = visit.record(1).items;
+    const auto saved = opengold::encode_campaign(*visit.party, nullptr, "gear", game);
+    const auto loaded =
+        opengold::decode_campaign(saved, *visit.creation, visit.party->rule_module(), "gear",
+                                  static_cast<const opengold::por::RolfTourSession *>(nullptr));
+    visit.party->restore(loaded.party);
+    check(visit.record(0).items.empty() && visit.record(1).items == preserved &&
+              visit.record(2).items[0].quantity == 28,
+          "All three inventories survive save and reload");
+}
+
+void buck_personal_credits(GoldBoxGame game)
+{
+    BuckGearVisit visit(game);
+    visit.add("One", 0, 1, {});
+    visit.add("Two", 0, 1, {});
+    visit.add("NPC", 0x80, 1, {});
+    visit.start();
+    const auto balances = [&](unsigned a, unsigned b)
+    {
+        for (const auto [slot, amount] : {std::pair{0u, a}, std::pair{1u, b}})
+        {
+            auto person = visit.record(slot);
+            person.creature.credits = amount;
+            visit.party->keep_game_record(visit.party->state().slots[slot],
+                                          og::encode_ground_record(person));
+        }
+    };
+    visit.choose("Pool");
+    balances(100, 10);
+    check(!visit.open(2, true) && visit.open(0, true),
+          "TRADE is available to the PC, unavailable to an active NPC");
+    visit.choose("Two");
+    visit.amount("30");
+    check(visit.record(0).creature.credits == 70 && visit.record(1).creature.credits == 40 &&
+              visit.session->snapshot().taking_credits &&
+              visit.session->pooled_buck_rogers_credits() == 14,
+          "The transfer keeps its recipient and leaves the displayed pool undisturbed");
+    visit.amount("");
+    visit.choose("One");
+    check(visit.session->snapshot().dialogue.find("pool holds 14") != std::string::npos,
+          "Self-selection exits and never touches the communal pool");
+    for (const auto [entered, moved] :
+         {std::pair{"65535", 65535u}, std::pair{"65536", 0u}, std::pair{"70000", 4464u}})
+    {
+        balances(70000, 10);
+        check(visit.open(0, true), "Start another personal transfer");
+        visit.choose("Two");
+        visit.amount(entered);
+        check(visit.record(0).creature.credits == 70000 - moved &&
+                  visit.record(1).creature.credits == 10 + moved,
+              "TradeMoney receives the DOS Word after the input is capped by the giver's balance");
+        visit.amount("0");
+        visit.choose("Back");
+    }
+    balances(30, 40);
+    check(visit.open(0, true), "Start a final trade");
+    visit.choose("Two");
+    visit.amount("9999999999");
+    check(visit.offers("Buy") && visit.record(0).creature.credits == 0 &&
+              visit.record(1).creature.credits == 70,
+          "An over-budget input transfers the available credits and closes Trade");
+    visit.party->select(opengold::PartySlot{1});
+    visit.choose("Buy");
+    visit.item(0);
+    visit.choose("Back");
+    check(visit.record(1).creature.credits == 69 && visit.record(1).items.size() == 1 &&
+              visit.session->snapshot().dialogue.find("pool holds 14") != std::string::npos,
+          "The recipient can spend the transferred credits on a shop purchase");
+    const auto saved = opengold::encode_campaign(*visit.party, nullptr, "personal trade", game);
+    visit.party->restore(opengold::decode_campaign(
+                             saved, *visit.creation, visit.party->rule_module(), "personal trade",
+                             static_cast<const opengold::por::RolfTourSession *>(nullptr))
+                             .party);
+    check(visit.record(0).creature.credits == 0 && visit.record(1).creature.credits == 69,
+          "Both sides of the transfer survive reload exactly once");
+}
+void buck_booty_and_shop_transactions(GoldBoxGame game)
+{
+    using namespace opengold::por;
+    og::Content content;
+    content.game = game;
+    std::shared_ptr<const opengold::rules::CharacterRules> creation =
+        og::character_rules(og::default_aging, game);
+    auto party = std::make_shared<opengold::CampaignParty>(og::rules_module(content), creation);
+    auto town = std::make_shared<PhlanResources>();
+    town->buck_rogers_item_types = ground_types();
+    auto loot = ground_item(9, 41, false);
+    loot.name_parts[0] = 1;
+    loot.value = 213;
+    town->buck_rogers_item_words = {"", "Rifle"};
+    town->buck_rogers_templates = {loot};
+    opengold::RandomState random{5};
+    for (const auto name : {"One", "Two", "Three"})
+    {
+        auto made = og::new_buck_rogers_character(Race::terran, og::Gender::male,
+                                                  Profession::warrior, game, random);
+        made.name = name;
+        og::GroundRecord record{made, {}, town->buck_rogers_item_types};
+        const auto id =
+            party->add_pc(opengold::Character(*creation, og::buck_rogers_draft(record), {}));
+        record.creature.credits = 0;
+        if (record.creature.name == "Three")
+        {
+            record.creature.npc = og::party_member_npc;
+            record.items.assign(og::max_carried_items, loot);
+        }
+        party->keep_game_record(id, og::encode_ground_record(record));
+    }
+    const auto bytes = script_with_body(
+        {0x27, 0, 100, 0,    1, 0,    1, 0x24, // TREASURE 100 and a rifle, then COMBAT
+         0x4B, 0, 1,   0x4B, 0, 1,             // two shops
+         0x27, 0, 100, 0,    0, 0x24,          // 100 credits only
+         0x27, 0, 0,   0,    1, 0,    1, 0x24, 0});
+    const auto script =
+        std::make_shared<EclProgram>(EclProgram::decode(bytes, "treasure test", game));
+    town->opening_script = 1;
+    town->programs[1] = script;
+    town->script_banks[1] = 1;
+    RolfTourSession session({}, script, {}, 0x8014, {}, town);
+    session.campaign_party(party);
+    session.advance(0);
+    check(session.pooled_buck_rogers_credits() == 100,
+          "The exploration balance reports the script's pooled credits");
+    const auto choose = [&](std::string_view label)
+    {
+        const auto s = session.snapshot();
+        const auto found = std::ranges::find(s.choices, label);
+        check(found != s.choices.end() &&
+                  session.choose(s.continue_ticket,
+                                 static_cast<std::size_t>(found - s.choices.begin())),
+              "Choose " + std::string(label) + " from " + s.dialogue + " " + s.diagnostic);
+    };
+    const auto get = [&](unsigned slot)
+    {
+        return og::buck_rogers_record_of(party->game_record(party->state().slots[slot])).value();
+    };
+    const auto transfer = [&](unsigned slot, std::string_view value)
+    {
+        party->select(opengold::PartySlot(slot));
+        choose("Take the credits");
+        const auto s = session.snapshot();
+        check(s.phase == TourPhase::awaiting_input && s.taking_credits &&
+                  !session.can_select_member(),
+              "The amount prompt retains its recipient");
+        check(session.input(s.continue_ticket, value) && !session.input(s.continue_ticket, value),
+              "An amount or cancellation returns to the menu once");
+    };
+    const auto revisit = [&]
+    {
+        choose("Exit");
+        const auto s = session.snapshot();
+        check(s.choices == std::vector<std::string>{"Yes", "No"} &&
+                  session.choose(s.continue_ticket, 0) && !session.choose(s.continue_ticket, 0),
+              "The default returns to the same menu once");
+    };
+    revisit(); // Items and money remain.
+    party->select(opengold::PartySlot{2});
+    choose("Take Rifle");
+    check(get(2).items.size() == og::max_carried_items &&
+              session.snapshot().dialogue.find("cannot carry") != std::string::npos,
+          "A full pack leaves the item in the booty");
+    party->select(opengold::PartySlot{0});
+    choose("Take Rifle");
+    const auto taken = get(0);
+    check(taken.creature.credits == 0 && taken.items.size() == 1 && taken.items[0].value == 213 &&
+              taken.items[0].quantity == 41,
+          "A penniless member takes the item intact");
+    transfer(0, "");
+    transfer(0, "0");
+    choose("Take the credits");
+    check(!session.input(session.snapshot().continue_ticket, "-1") &&
+              session.snapshot().taking_credits,
+          "An invalid amount leaves the transaction open");
+    check(session.input(session.snapshot().continue_ticket, "30"), "Take thirty credits");
+    transfer(1, "20");
+    revisit(); // Money only.
+    check(get(0).creature.credits == 30 && get(1).creature.credits == 20 &&
+              session.pooled_buck_rogers_credits() == 50,
+          "Separate recipients take only their chosen amounts and the displayed pool falls");
+    choose("Divvy");
+    check(get(0).creature.credits == 47 && get(1).creature.credits == 37 &&
+              get(2).creature.credits == 0,
+          "Two PCs receive 17 each from fifty credits shared with a party NPC");
+    choose("Exit"); // Empty booty resumes at the first SHOP.
+    choose("Pool");
+    revisit();
+    transfer(1, "20");
+    check(get(1).creature.credits == 20, "Shop TAKE also takes a partial amount");
+    choose("Exit");
+    choose("No");
+    check(session.snapshot().dialogue.find("pool holds 0") != std::string::npos,
+          "Abandoning the shop pool resumes at the next shop with an empty pool");
+    choose("Pool");
+    transfer(0, "9000000000");
+    check(get(0).creature.credits == 20 && get(1).creature.credits == 0,
+          "Input above the full balance takes exactly the pool");
+    choose("Exit");
+    auto nonpooler = get(1);
+    nonpooler.creature.npc = 0x85;
+    party->keep_game_record(party->state().slots[1], og::encode_ground_record(nonpooler));
+    choose("Divvy");
+    check(get(0).creature.credits == 70 && get(1).creature.credits == 0 &&
+              get(2).creature.credits == 0,
+          "From 100 credits the PC gets 50, the B3h NPC gets zero, and the other NPC gets zero");
+    check(std::ranges::find(session.snapshot().choices, "Divvy") ==
+              session.snapshot().choices.end(),
+          "An emptied pool offers no second payout");
+    choose("Exit");
+    revisit(); // Items only.
+    choose("Exit");
+    choose("No");
+    check(session.can_leave(), "Confirmed abandonment resumes the script through its end");
+    const auto save = opengold::encode_campaign(*party, nullptr, "treasure-fixture", game);
+    const auto loaded =
+        opengold::decode_campaign(save, *creation, party->rule_module(), "treasure-fixture",
+                                  static_cast<const RolfTourSession *>(nullptr));
+    opengold::CampaignParty restored(og::rules_module(content), creation);
+    restored.restore(loaded.party);
+    check(restored.game_record(restored.state().slots[0]) ==
+              party->game_record(party->state().slots[0]),
+          "A save and reload retain the actual pickup and final credit balance");
 }
 
 void the_campaign_clock_preserves_the_current_native_record()
@@ -1652,6 +2213,200 @@ bool to_turn_of(opengold::rules::CombatSession &session, opengold::rules::Entity
     return false;
 }
 
+void a_surrendering_escort_returns_from_a_ground_victory()
+{
+    using namespace opengold::rules;
+    for (const auto game : {countdown, GoldBoxGame::matrix_cubed})
+    {
+        auto crew = made_fighter(Profession::warrior);
+        auto escort = crew;
+        escort.companion = 1;
+        escort.npc = 128;
+        escort.base_movement = 2;
+        escort.abilities[static_cast<unsigned>(og::BuckRogersAbility::intelligence)] = 10;
+        auto fight = ground_fight({ground_participant(1, Side::party, {1, 1}, crew, {}),
+                                   ground_participant(2, Side::party, {1, 3}, escort, {}),
+                                   ground_participant(3, Side::opposition, {10, 4}, crew, {})},
+                                  55, false, false, game);
+        auto &session = *fight.session;
+        check(to_turn_of(session, 2), "Morale belongs to the companion's Quick action");
+        auto replay = fight.module->restore(session.save());
+        const auto quick = *offered(session, "quick");
+        check(session.submit(quick) && replay->submit(quick) && replay->save() == session.save(),
+              "The native surrender and its approach roll replay identically");
+        auto result = view_of(session.snapshot(), 2);
+        const auto record = og::buck_rogers_record_of(result.persistent.resources);
+        check(record && result.fled && !result.conscious &&
+                  result.hit_points == escort.hit_points &&
+                  record->creature.hit_points == escort.hit_points &&
+                  og::status_of(record->creature) == og::BuckRogersStatus::fleeing &&
+                  !record->creature.enabled,
+              "The losing escort leaves the field with its native health intact");
+        std::array team{og::TeamMember{record->creature, record->items}};
+        og::recover_after_fight(team, false);
+        check(team[0].character.hit_points == escort.hit_points && team[0].character.enabled &&
+                  og::status_of(team[0].character) == og::BuckRogersStatus::okay,
+              "The winning team brings its surrendered companion back without needing a clinic");
+        escort.hit_points = 4;
+        auto foe = ground_fight({ground_participant(1, Side::party, {1, 1}, crew, {}),
+                                 ground_participant(2, Side::opposition, {10, 6}, escort, {})},
+                                55, false, false, game, {}, {}, {}, 0);
+        for (int n = 0; n < 12 && foe.session->snapshot().outcome == Outcome::ongoing; ++n)
+        {
+            const auto cmd =
+                offered(*foe.session, foe.session->snapshot().actor == 2 ? "quick" : "end");
+            check(cmd && foe.session->submit(*cmd), "Let the time and morale of the hostile run");
+        }
+        const auto hostile = view_of(foe.session->snapshot(), 2);
+        const auto defeated = og::buck_rogers_record_of(hostile.persistent.resources);
+        check(hostile.surrendered && defeated && defeated->creature.hit_points == 0 &&
+                  og::status_of(defeated->creature) == og::BuckRogersStatus::unconscious,
+              "An opposing companion that surrenders falls unconscious at zero Hit Points");
+    }
+}
+
+void simultaneous_ground_guards_follow_the_movers_target_list()
+{
+    using namespace opengold::rules;
+
+    struct Case
+    {
+        Cell near_cell{6, 4}, far_cell{10, 4};
+        std::uint16_t hit_points{100};
+        bool reverse_roster{}, mover_last{}, first_misses{}, flying{}, short_range{}, wall{};
+        Footprint near_size{};
+    };
+
+    for (const auto game : {countdown, GoldBoxGame::matrix_cubed})
+    {
+        const auto run = [&](Case setup, std::vector<std::string> expected)
+        {
+            auto runner = made_fighter(Profession::rocket_jock);
+            runner.hit_points = runner.hit_point_maximum = setup.hit_points;
+            runner.base_armor_class = 70;
+            og::level_of(runner.skills, Skill::use_jetpack) = 100;
+            auto mover = ground_participant(1, Side::party, {4, 5}, runner, {ground_item(30)});
+            auto gunner = made_fighter(Profession::rocket_jock);
+            gunner.base_combat = 99;
+            auto far = ground_participant(3, Side::opposition, setup.far_cell, gunner,
+                                          {ground_item(setup.short_range ? 15 : 9, 10)});
+            gunner.base_combat = setup.first_misses ? 0 : 99;
+            auto near = ground_participant(2, Side::opposition, setup.near_cell, gunner,
+                                           {ground_item(9, 10)});
+            near.footprint = setup.near_size;
+            near.name = "Near";
+            far.name = "Far";
+            std::vector<Participant> roster{mover, far, near};
+            if (setup.reverse_roster)
+            {
+                std::swap(roster[1], roster[2]);
+            }
+            if (setup.mover_last)
+            {
+                std::rotate(roster.begin(), roster.begin() + 1, roster.end());
+            }
+            std::vector<Terrain> terrain(96, Terrain::open);
+            if (setup.wall)
+            {
+                terrain[4 * 12 + 8] = Terrain::obstacle;
+            }
+            auto fight = ground_fight(std::move(roster), 21, true, false, game, std::move(terrain));
+            auto &session = *fight.session;
+            std::set<EntityId> ready;
+            for (int turn = 0; turn < 12; ++turn)
+            {
+                const auto actor = session.snapshot().actor;
+                if (actor == 1 && ready.size() == 2)
+                {
+                    break;
+                }
+                const auto command = offered(session, actor == 1 ? "end" : "guard");
+                check(command && session.submit(*command),
+                      "The two gunners take their guard turns");
+                if (actor != 1)
+                {
+                    ready.insert(actor);
+                }
+            }
+            check(session.snapshot().actor == 1 && ready.size() == 2,
+                  "Both guards await the mover");
+            if (setup.flying)
+            {
+                const auto pack = offered(session, "jetpack");
+                check(pack && session.submit(*pack), "The mover starts its jetpack");
+            }
+            const auto before = session.save();
+            const auto commands = session.legal_commands();
+            const auto step =
+                std::ranges::find_if(commands,
+                                     [&](const Command &command)
+                                     {
+                                         return command.verb == (setup.flying ? "land" : "move") &&
+                                                command.destination == Cell{4, 4};
+                                     });
+            check(step != commands.end() && session.submit(*step), "The mover triggers the guards");
+            const auto after = session.snapshot();
+            const auto log = after.log();
+            std::vector<std::string> attackers;
+            for (const auto &line : log)
+            {
+                if (line.ends_with(" strikes from guard."))
+                {
+                    attackers.push_back(line.substr(0, line.find(' ')));
+                }
+            }
+            check(attackers == expected, "The guards fire in DOS target-list order");
+            for (const auto &guard : {near, far})
+            {
+                const bool fired = std::ranges::find(expected, guard.name) != expected.end();
+                const auto record =
+                    og::decode_ground_record(view_of(after, guard.id).persistent.resources);
+                check(record && !record->items.empty() &&
+                          (record->items.front().quantity < 10) == fired,
+                      "Only a guard that fired spent rounds");
+            }
+            if (setup.hit_points == 1)
+            {
+                check(view_of(after, 1).hit_points <= 0, "The hit disables the mover");
+            }
+            if (setup.first_misses)
+            {
+                check(std::ranges::find(log, "Near misses BUCK.") != log.end(),
+                      "The second guard fires after the first misses");
+            }
+            auto replay = fight.module->restore(before);
+            check(replay->submit(*step) && replay->save() == session.save(),
+                  "Restoring before the move reproduces guard state, ammunition and rolls");
+            if (setup.short_range && !setup.flying)
+            {
+                const auto moves = session.legal_commands();
+                const auto approach = std::ranges::find_if(
+                    moves,
+                    [](const Command &command)
+                    {
+                        return command.verb == "move" && command.destination == Cell{6, 5};
+                    });
+                check(approach != moves.end() && session.submit(*approach),
+                      "The mover approaches the guard that held its fire");
+                const auto later = session.snapshot().log();
+                check(std::ranges::count(later, "Far strikes from guard.") == 1 &&
+                          std::ranges::count(later, "Near strikes from guard.") == 1,
+                      "The waiting guard fires on a later step and the spent guard stays quiet");
+            }
+        };
+        run({.hit_points = 1}, {"Near"});
+        run({.hit_points = 1, .reverse_roster = true}, {"Near"});
+        run({.hit_points = 1, .first_misses = true}, {"Near", "Far"});
+        run({.near_cell = {4, 2}, .far_cell = {2, 4}}, {"Near", "Far"});
+        run({.near_cell = {6, 2}, .far_cell = {1, 4}}, {"Far", "Near"});
+        run({.near_cell = {6, 2}, .far_cell = {1, 4}, .mover_last = true}, {"Near", "Far"});
+        run({.near_cell = {1, 4}, .far_cell = {4, 1}, .near_size = {2, 1}}, {"Near", "Far"});
+        run({.wall = true}, {"Near"});
+        run({.short_range = true}, {"Near"});
+        run({.flying = true, .short_range = true}, {"Near", "Far"});
+    }
+}
+
 void a_fight_runs_by_the_buck_rogers_rules()
 {
     using opengold::rules::Cell;
@@ -1696,6 +2451,27 @@ void a_fight_runs_by_the_buck_rogers_rules()
           "The fight leaves the trooper's record down, with its status as the original sets it");
     const auto restored = fight.module->restore(session.save());
     check(restored->save() == session.save(), "A Buck Rogers fight saves and restores");
+}
+
+void acid_spit_uses_one_percentile_and_only_rolls_damage_on_a_hit()
+{
+    bool tested_30 = false, tested_31 = false;
+    for (unsigned seed = 1; seed < 1000 && !(tested_30 && tested_31); ++seed)
+    {
+        opengold::RandomState rng{seed}, expected{seed};
+        const int chance = opengold::roll_die(expected, 100);
+        int damage = 0;
+        if (chance <= 30)
+        {
+            damage = opengold::roll_die(expected, 8);
+            damage += opengold::roll_die(expected, 8);
+        }
+        check(og::acid_spit_damage(rng) == damage && rng == expected,
+              "Acid spits hit on 1–30 and draw exactly one 2d8 damage roll on a hit");
+        tested_30 |= chance == 30;
+        tested_31 |= chance == 31;
+    }
+    check(tested_30 && tested_31, "Both sides of the native acid hit boundary were tested");
 }
 
 void area_weapons_and_clouds_in_a_fight()
@@ -1753,6 +2529,58 @@ void area_weapons_and_clouds_in_a_fight()
     const auto restored = chaffed.module->restore(chaffed.session->save());
     check(restored->save() == chaffed.session->save() && restored->save() != before,
           "The cloud saves and restores with the fight");
+}
+
+void a_direct_gas_hit_stays_helpless_across_rounds_and_a_checkpoint()
+{
+    using namespace opengold::rules;
+    auto gunner = made_fighter(Profession::rocket_jock);
+    gunner.base_combat = 90;
+    auto target = made_fighter(Profession::warrior);
+    target.saves[og::ground_save::gas] = 20;
+    for (const auto game : {countdown, GoldBoxGame::matrix_cubed})
+    {
+        auto battle = ground_fight(
+            {ground_participant(1, Side::party, {1, 3}, gunner, {ground_item(34, 1, true, 7)}),
+             ground_participant(2, Side::opposition, {4, 3}, target, {}),
+             ground_participant(3, Side::opposition, {10, 6}, target, {})},
+            77, false, false, game);
+        auto &session = *battle.session;
+        check(to_turn_of(session, 1), "The gas grenade thrower gets a turn");
+        const auto commands = session.legal_commands();
+        const auto launch = std::ranges::find_if(commands,
+                                                 [](const Command &command)
+                                                 {
+                                                     return command.verb == "launch" &&
+                                                            command.destination == Cell{4, 3};
+                                                 });
+        auto replay = battle.module->restore(session.save());
+        check(launch != commands.end() && session.submit(*launch) && replay->submit(*launch) &&
+                  replay->save() == session.save(),
+              "The gas grenade launch replays exactly");
+        auto verify = [](const CombatSession &fight)
+        {
+            const auto record =
+                og::decode_ground_record(view_of(fight.snapshot(), 2).persistent.resources);
+            check(record.has_value(), "The direct gas victim keeps its native creature record");
+            const auto effect = std::ranges::find(record->effects, og::ground_effect::helpless,
+                                                  &og::GroundEffect::code);
+            check(effect != record->effects.end() && effect->minutes == 0,
+                  "The grenade's direct victim keeps the DOS zero-minute helplessness");
+        };
+        verify(session);
+        replay = battle.module->restore(session.save());
+        const unsigned last = session.snapshot().round + 8;
+        for (int turns = 0; turns < 50 && session.snapshot().round < last; ++turns)
+        {
+            const auto end = offered(session, "end");
+            check(end && session.submit(*end) && replay->submit(*end),
+                  "The rest of the team and opposition hold their positions");
+        }
+        check(session.snapshot().round >= last && session.save() == replay->save(),
+              "Both checkpoint paths play past the longest later cloud-entry duration");
+        verify(*replay);
+    }
 }
 
 // What the combat screen shows of a ground fight: the chaff a grenade lays,
@@ -1991,10 +2819,11 @@ void ground_costs_its_own_movement()
     const auto arena = opengold::por::buck_rogers_battlefield(
         opengold::por::GeoMap{}, 8, 8, opengold::por::mars_wilderness, 64, 3, 7, 255);
     const auto &costs = arena.field.geometry.move_cost;
-    check(costs.size() == arena.terrain.size(), "The arena has a cost for every square");
+    check(costs.size() == arena.field.geometry.buck_terrain.size(),
+          "The arena has a cost for every square");
     for (std::size_t n = 0; n < costs.size(); ++n)
     {
-        check(costs[n] == combat_terrain(arena.terrain[n]).cost,
+        check(costs[n] == combat_terrain(arena.field.geometry.buck_terrain[n]).cost,
               "Each square costs what its kind of terrain costs");
     }
     const auto runner = made_fighter(Profession::warrior);
@@ -2159,6 +2988,588 @@ Bytes record_of(const std::filesystem::path &path, unsigned id)
     return found->bytes;
 }
 
+void native_quick_equips_and_aims_for_both_sides(GoldBoxGame game)
+{
+    using namespace opengold::rules;
+    using og::readied;
+    enum class Scene
+    {
+        melee,
+        ammunition,
+        heavy,
+        area,
+        no_aim
+    };
+    for (const auto side : {Side::party, Side::opposition})
+    {
+        const auto enemy = side == Side::party ? Side::opposition : Side::party;
+        for (const auto scene :
+             {Scene::melee, Scene::ammunition, Scene::heavy, Scene::area, Scene::no_aim})
+        {
+            auto gunner = made_fighter(Profession::warrior);
+            gunner.base_combat = 100;
+            gunner.abilities.fill(12);
+            gunner.base_movement = 12;
+            gunner.unarmed_dice_count = {1, 0};
+            gunner.unarmed_dice_sides = {2, 0};
+            gunner.unarmed_damage_bonus = {};
+            auto other = made_fighter(Profession::warrior);
+            other.hit_points = other.hit_point_maximum = 200;
+            std::vector<br::Item> inventory;
+            Cell gun{2, 3}, victim{3, 3};
+            if (scene == Scene::melee)
+                inventory = {ground_item(2, 0, false), ground_item(22, 0, false),
+                             ground_item(24, 0, false)};
+            if (scene == Scene::ammunition)
+                inventory = {ground_item(9, 0, true), ground_item(7, 20, false)};
+            if (scene == Scene::heavy)
+            {
+                inventory = {ground_item(17, 3, false, 10)};
+                victim = {7, 3};
+            }
+            if (scene == Scene::area)
+            {
+                inventory = {ground_item(33, 2, true, 6)};
+                victim = {5, 2};
+            }
+            if (scene == Scene::no_aim)
+            {
+                inventory = {ground_item(33, 2, true, 6), ground_item(2, 0, false)};
+                gun = {5, 3};
+                victim = {6, 3};
+            }
+            std::vector<Participant> group{ground_participant(1, side, gun, gunner, inventory),
+                                           ground_participant(2, enemy, victim, other, {})};
+            if (scene == Scene::area)
+            {
+                group.push_back(ground_participant(3, enemy, {5, 4}, other, {}));
+                group.push_back(ground_participant(4, side, {3, 3}, other, {}));
+            }
+            if (scene == Scene::no_aim)
+                group.push_back(ground_participant(3, side, {7, 3}, other, {}));
+            auto battle = ground_fight(std::move(group), 77, false, false, game);
+            auto &session = *battle.session;
+            check(to_turn_of(session, 1), "The native actor gets a turn");
+            const auto quick = offered(session, "quick");
+            auto replay = battle.module->restore(session.save());
+            check(
+                quick && session.submit(*quick) && replay->submit(*quick) &&
+                    session.save() == replay->save(),
+                "Quick and hostile native choices replay with identical random state and equipment");
+            const auto state = session.snapshot();
+            const auto record =
+                og::decode_ground_record(view_of(state, 1).persistent.resources).value();
+            const auto &items = record.items;
+            if (scene == Scene::melee)
+                check(readied(items[0]) && !readied(items[1]) && readied(items[2]) &&
+                          view_of(state, 2).hit_points < 200,
+                      "An unarmed actor equips its melee weapon and best armor before attacking");
+            if (scene == Scene::ammunition)
+                check(!readied(items[0]) && readied(items[1]) && items[0].quantity == 0 &&
+                          items[1].quantity < 20,
+                      "An empty laser is put away and the alternate gun spends its own ammunition");
+            if (scene == Scene::heavy)
+            {
+                check(readied(items[0]) && items[0].quantity == 3 &&
+                          view_of(state, 2).hit_points == 200 && state.actor != 1 &&
+                          std::ranges::any_of(state.log_entries,
+                                              [](const LogEntry &line)
+                                              {
+                                                  return line.message.source ==
+                                                         "{name} readies a heavy weapon.";
+                                              }),
+                      "Readying a heavy weapon hands over the turn without firing");
+                check(to_turn_of(session, 1) && session.submit(*offered(session, "quick")),
+                      "The heavy weapon fires on a subsequent turn");
+                const auto later = session.snapshot();
+                const auto used =
+                    og::decode_ground_record(view_of(later, 1).persistent.resources).value();
+                check(!readied(used.items[0]) && used.items[0].quantity == 2 &&
+                          view_of(later, 2).hit_points < 200,
+                      "A fired heavy weapon spends one round and must be readied again");
+            }
+            if (scene == Scene::area)
+                check(view_of(state, 2).hit_points < 200 && view_of(state, 3).hit_points < 200 &&
+                          view_of(state, 4).hit_points == 200 && items[0].quantity == 1,
+                      "The chosen empty aim hits both separated enemies and spares the ally");
+            if (scene == Scene::no_aim)
+                check(items[0].quantity == 2 && !readied(items[0]) && readied(items[1]) &&
+                          view_of(state, 2).hit_points < 200 && view_of(state, 3).hit_points == 200,
+                      "With no useful aim, the actor keeps its grenade and attacks with a blade");
+        }
+    }
+}
+
+void native_blast_changes_terrain_and_the_first_eligible_companion(GoldBoxGame game)
+{
+    using namespace opengold;
+    using namespace opengold::rules;
+    using por::buck_rogers_tile_frame;
+    const auto folder = files_of(game);
+    if (!folder)
+    {
+        return;
+    }
+    const auto retail = load_campaign(*folder, game).resources();
+    const auto &art = retail->buck_rogers_tile_sets.at("MARSCOM.DAX");
+    check(art.size() > 34 && art[25].rgba != art[33].rgba,
+          "The installed combat set has distinct pictures for original and blasted cover");
+    const auto area = por::buck_rogers_battlefield({}, 8, 8, por::mars_wilderness, 64, 1, 1,
+                                                   static_cast<unsigned>(art.size()));
+    const auto &arena = area.field.geometry;
+    const auto native = std::ranges::find(arena.buck_terrain, 94);
+    check(native != arena.buck_terrain.end() &&
+              area.field.tiles[static_cast<std::size_t>(native - arena.buck_terrain.begin())] == 25,
+          "The original arena builder places native 94 with its installed Mars combat frame");
+    const auto slot = [](int x, int y)
+    {
+        return static_cast<std::size_t>(y * 12 + x);
+    };
+    constexpr Cell aim{4, 3}, starting{3, 4};
+    auto gunner = made_fighter(Profession::rocket_jock);
+    gunner.base_combat = 100;
+    auto soldier = made_fighter(Profession::warrior);
+    soldier.hit_points = soldier.hit_point_maximum = 120;
+    enum class Scene
+    {
+        ordinary,
+        no_escape,
+        dazzle,
+        behind_wall,
+        plasma
+    };
+    bool seen_paired = false, seen_unpaired = false;
+    for (const auto scene :
+         {Scene::ordinary, Scene::no_escape, Scene::dazzle, Scene::behind_wall, Scene::plasma})
+    {
+        for (unsigned seed = 1; seed <= (scene == Scene::ordinary ? 40u : 1u); ++seed)
+        {
+            std::vector<std::uint8_t> tiles(96, 45);
+            if (scene == Scene::no_escape)
+            {
+                for (int y = 0; y < 8; ++y)
+                    for (int x = 0; x < 12; ++x)
+                        if (std::abs(x - aim.x) > 1 || std::abs(y - aim.y) > 1)
+                            tiles[slot(x, y)] = 8;
+            }
+            tiles[slot(4, 2)] = *native;
+            tiles[slot(5, 2)] = 118;
+            tiles[slot(8, 1)] = 94;
+            if (scene == Scene::behind_wall)
+            {
+                tiles[slot(5, 2)] = 45; // Do not put a vertical blast transition above this wall.
+                tiles[slot(5, 3)] = 8;
+                tiles[slot(6, 3)] = 94;
+            }
+            const bool dazzle = scene == Scene::dazzle;
+            const auto weapon = dazzle                        ? ground_item(36, 1, true, 5)
+                                : scene == Scene::behind_wall ? ground_item(18, 2, true, 11)
+                                : scene == Scene::plasma      ? ground_item(17, 2, true, 10)
+                                                              : ground_item(33, 1, true, 6);
+            auto ally = ground_participant(2, Side::party, starting, soldier, {});
+            auto record = og::decode_ground_record(ally.character_profile).value();
+            record.effects.push_back({og::ground_effect::unkillable, 0, 0});
+            ally.character_profile = og::encode_ground_record(record);
+            std::vector<Participant> participants{
+                ground_participant(1, Side::party,
+                                   scene == Scene::no_escape ? Cell{3, 3} : Cell{1, 3}, gunner,
+                                   {weapon}),
+                ally, ground_participant(3, Side::opposition, aim, soldier, {})};
+            if (scene == Scene::behind_wall)
+                participants.push_back(
+                    ground_participant(4, Side::opposition, {6, 3}, soldier, {}));
+            auto battle =
+                ground_fight(std::move(participants), seed, false, false, game, {}, {}, tiles);
+            auto &session = *battle.session;
+            check(to_turn_of(session, 1), "The equipped shooter can take the blast test turn");
+            const auto commands = session.legal_commands();
+            const auto launch =
+                std::ranges::find_if(commands,
+                                     [&](const Command &c)
+                                     {
+                                         return c.verb == "launch" && c.destination == aim;
+                                     });
+            if (scene == Scene::ordinary && seed == 1)
+            {
+                const auto saved = session.save();
+                const auto extension = saved.rfind("12:BUCKTERRAIN1");
+                check(extension != std::string::npos &&
+                          saved.find("OGORIGINALCOMBAT 34") != std::string::npos,
+                      "The native arena has its own internal checkpoint format");
+                bool refused = false;
+                try
+                {
+                    auto missing = battle.module->restore(saved.substr(0, extension));
+                }
+                catch (const std::runtime_error &)
+                {
+                    refused = true;
+                }
+                check(refused, "A format 34 checkpoint without terrain is truncated");
+                constexpr std::string_view old_checkpoint =
+#include "fixtures/buck-ground-checkpoint-32.inc"
+                    ;
+                const auto legacy = battle.module->restore(old_checkpoint);
+                check(
+                    legacy->save() == old_checkpoint &&
+                        legacy->snapshot().battlefield.buck_terrain.empty() &&
+                        legacy->snapshot().battlefield.move_cost ==
+                            std::vector<std::uint8_t>(96, 1),
+                    "The actual format 32 writer's checkpoint preserves costs and cover byte for byte");
+            }
+            auto replay = battle.module->restore(session.save());
+            check(launch != commands.end() && session.submit(*launch) && replay->submit(*launch) &&
+                      replay->save() == session.save(),
+                  "Terrain, leap, random state and damage replay identically");
+            const auto out = session.snapshot();
+            const auto &board = out.battlefield;
+            check(battle.module->restore(session.save())->save() == session.save(),
+                  "A post-blast checkpoint retains the changed board");
+            check(board.buck_terrain[slot(8, 1)] == 94,
+                  "Out-of-range native terrain remains intact");
+            if (dazzle)
+            {
+                check(board.buck_terrain == tiles && view_of(out, 2).cell == starting,
+                      "Dazzle skips the terrain scan and the companion's leap");
+                continue;
+            }
+            check(
+                board.buck_terrain[slot(4, 2)] == 131 && board.move_cost[slot(4, 2)] == 2 &&
+                    board.at({4, 2}) == Terrain::open &&
+                    buck_rogers_tile_frame(board.buck_terrain[slot(4, 2)], 1,
+                                           static_cast<unsigned>(art.size())) == 33 &&
+                    view_of(out, 3).hit_points < 120,
+                "All three native blast kinds change 94 to 131, removing cover and updating cost and frame");
+            if (scene == Scene::ordinary)
+            {
+                check(
+                    view_of(out, 2).cell == Cell{2, 4} && view_of(out, 2).hit_points == 120,
+                    "The first eligible companion leaps to the first nearest empty exit before damage");
+                if (board.buck_terrain[slot(5, 2)] == 146)
+                {
+                    seen_paired = true;
+                    check(board.buck_terrain[slot(5, 3)] == 147 ||
+                              board.buck_terrain[slot(5, 3)] == 153,
+                          "The paired conversion also rewrites the native square below");
+                }
+                else
+                {
+                    seen_unpaired = true;
+                    check(board.buck_terrain[slot(5, 2)] == 152 &&
+                              board.buck_terrain[slot(5, 3)] == 45,
+                          "The unpaired variant leaves the lower square intact");
+                }
+                if (seen_paired && seen_unpaired)
+                {
+                    break;
+                }
+            }
+            if (scene == Scene::no_escape)
+                check(view_of(out, 2).cell == starting && view_of(out, 2).hit_points < 120,
+                      "A companion with no empty exit is among the ordinary blast targets");
+            if (scene == Scene::behind_wall)
+                check(
+                    board.buck_terrain[slot(6, 3)] == 131 && view_of(out, 4).hit_points == 120,
+                    "Native terrain changes across a wall while the wall protects the creature there");
+        }
+    }
+    check(seen_paired && seen_unpaired, "Both native terrain variants were exercised");
+}
+
+void buck_aftermath_asks_before_consuming_a_patients_antidote(GoldBoxGame game)
+{
+    using namespace opengold;
+    using namespace opengold::por;
+    using Status = og::BuckRogersStatus;
+    const auto folder = files_of(game);
+    if (!folder)
+    {
+        return;
+    }
+    const auto retail = load_campaign(*folder, game).resources();
+    enum class Case
+    {
+        decline_then_accept,
+        accept_first,
+        no_dose,
+        skilled_medic,
+        ordinary_wounds,
+        healthy,
+        skip
+    };
+    for (const auto setup : {Case::decline_then_accept, Case::accept_first, Case::no_dose,
+                             Case::skilled_medic, Case::ordinary_wounds, Case::healthy, Case::skip})
+    {
+        BuckGearVisit visit(game);
+        *visit.town = *retail;
+        const bool poison = setup != Case::ordinary_wounds && setup != Case::healthy;
+        const bool offers_dose = setup == Case::decline_then_accept || setup == Case::accept_first;
+        visit.add("Patient A", 0, 1, {});
+        visit.add("Doc", 0, 1,
+                  setup == Case::no_dose ? std::vector<br::Item>{}
+                                         : std::vector{ground_item(og::antidote_type, 1, false)});
+        visit.add("Patient B", 0, 1, {});
+        std::vector<og::TeamMember> native;
+        for (unsigned n = 0; n < 3; ++n)
+        {
+            auto record = visit.record(n);
+            auto &c = record.creature;
+            c.skills.fill(0);
+            c.hit_points = c.hit_point_maximum = 40;
+            if (n == 1)
+            {
+                if (setup != Case::no_dose)
+                {
+                    c.career = og::record_career(Profession::medic);
+                }
+                if (setup == Case::skilled_medic)
+                {
+                    c.skills[static_cast<unsigned>(og::Skill::treat_poisoning) - 1] = 100;
+                }
+                if (setup == Case::ordinary_wounds || setup == Case::skilled_medic)
+                {
+                    c.skills[static_cast<unsigned>(og::Skill::treat_light_wounds) - 1] = 100;
+                }
+            }
+            else if (poison)
+            {
+                og::poison_kills(c);
+            }
+            else if (setup == Case::ordinary_wounds && n == 0)
+            {
+                c.hit_points = 3;
+            }
+            visit.party->keep_game_record(visit.party->state().slots[n],
+                                          og::encode_ground_record(record));
+            native.push_back(og::ground_team_member(record));
+        }
+
+        const unsigned icon = retail->buck_rogers_icons.at(1).at(2);
+        // LOAD MONSTER and COMBAT are the real campaign entry points. The
+        // public resolution receives a finished battle with one downed enemy.
+        Bytes body{0x09,
+                   0,
+                   static_cast<std::uint8_t>(setup == Case::skip),
+                   1,
+                   0x80,
+                   0x4B,
+                   0x0B,
+                   0,
+                   35,
+                   0,
+                   1,
+                   0,
+                   static_cast<std::uint8_t>(icon),
+                   0x24,
+                   0};
+        if (game == GoldBoxGame::matrix_cubed)
+        {
+            body[8] = 42;
+        }
+        visit.start(body);
+        check(visit.session->snapshot().phase == TourPhase::combat,
+              "The installed script starts a native battle: " +
+                  visit.session->snapshot().diagnostic);
+        rules::Snapshot won;
+        won.identity = visit.party->identity();
+        won.outcome = rules::Outcome::victory;
+        rules::CombatantView defeated;
+        defeated.id = 1000;
+        defeated.side = rules::Side::opposition;
+        defeated.dead = true;
+        won.combatants.push_back(defeated);
+        check(visit.session->resolve_combat(won), "The host resolves the ground battle");
+        auto shown = visit.session->snapshot();
+        if (setup == Case::skip)
+        {
+            check(shown.dialogue.find("antidote") == std::string::npos &&
+                      og::status_of(visit.record(0).creature) == Status::poisoned &&
+                      visit.record(1).items.size() == 1,
+                  "The script's skip-treatment bit bypasses both treatment and reporting");
+            continue;
+        }
+
+        og::ShipCombatEnd end;
+        end.crew = native;
+        end.treatment_pending = true;
+        RandomState ship_dice{55};
+        auto ship = follow_ship_fight(game, end, {}, ship_dice);
+        if (offers_dose)
+        {
+            check(shown.choices == std::vector<std::string>{"Yes", "No"} &&
+                      shown.dialogue.find("Patient A") != std::string::npos &&
+                      shown.dialogue.find("Doc") != std::string::npos && ship.medical_care &&
+                      ship.medical_care->offer()->patient == 0 &&
+                      ship.medical_care->offer()->carrier == 1,
+                  "Ground and ship both offer the first patient's named carrier with Yes first");
+            const auto first_ticket = shown.continue_ticket;
+            const bool accept = setup == Case::accept_first;
+            visit.choose(accept ? "Yes" : "No");
+            check(answer_ship_antidote(game, ship, {}, ship_dice, accept),
+                  "Ship care accepts one decision");
+            check(!visit.session->choose(first_ticket, 0),
+                  "A repeated answer to the first patient is stale");
+            if (!accept)
+            {
+                check(visit.session->snapshot().dialogue.find("Patient B") != std::string::npos &&
+                          ship.medical_care && ship.medical_care->offer()->patient == 2,
+                      "Declining preserves the single dose for the second patient");
+                visit.choose("Yes");
+                check(answer_ship_antidote(game, ship, {}, ship_dice, true),
+                      "The second patient's decision is applied");
+            }
+            const unsigned treated = accept ? 0 : 2, lost = accept ? 2 : 0;
+            check(og::status_of(visit.record(treated).creature) == Status::unconscious &&
+                      og::status_of(visit.record(lost).creature) == Status::comatose &&
+                      og::status_of(ship.end.crew[treated].character) == Status::unconscious &&
+                      og::status_of(ship.end.crew[lost].character) == Status::comatose &&
+                      visit.record(1).items.empty() && ship.end.crew[1].items.empty(),
+                  "The same single dose cures the chosen patient in ground and ship outcomes");
+        }
+        shown = visit.session->snapshot();
+        check(shown.choices == std::vector<std::string>{"Continue"} && ship.treatment &&
+                  !ship.medical_care,
+              "The calculated ground report precedes booty and ship treatment is complete");
+        if (setup == Case::healthy || setup == Case::no_dose)
+        {
+            check(shown.dialogue.find(setup == Case::healthy
+                                          ? "No injuries were sustained."
+                                          : "No medics are available.") != std::string::npos,
+                  "The report distinguishes an uninjured team and no available medic");
+        }
+        if (setup == Case::ordinary_wounds)
+        {
+            const auto gained = visit.record(0).creature.hit_points - 3;
+            check(
+                gained > 0 &&
+                    shown.dialogue.find("Doc heals Patient A for " + std::to_string(gained) +
+                                        ".") != std::string::npos,
+                "The ordinary medical report gives the named medic, patient and actual restored HP");
+        }
+        if (setup == Case::skilled_medic)
+        {
+            check(visit.record(1).items.size() == 1 && ship.end.crew[1].items.size() == 1 &&
+                      shown.dialogue.find("Doc cures Patient A's poison.") != std::string::npos &&
+                      shown.dialogue.find("Doc heals Patient A for ") != std::string::npos,
+                  "Successful medical checks treat poison and wounds without using a dose");
+        }
+        const auto previous = ship_dice;
+        check(!answer_ship_antidote(game, ship, {}, ship_dice, true) && ship_dice == previous,
+              "A completed treatment report neither rerolls nor spends a dose");
+        const auto report_ticket = shown.continue_ticket;
+        visit.choose("Continue");
+        check(!visit.session->choose(report_ticket, 0) &&
+                  visit.session->snapshot().choices != shown.choices,
+              "Acknowledging the ground report advances once to the postbattle menu or script");
+    }
+}
+
+// Run the shipped LOAD/SAVE, LOAD/PRINT and SKILL CHECK/LOAD/XP sequences.
+// The fixture supplies their already-chosen branch and captures native cells
+// between instructions so two incorrect slot translations cannot cancel out.
+void buck_scripts_walk_the_occupied_party(GoldBoxGame game)
+{
+    using namespace opengold;
+    using namespace opengold::por;
+    const auto folder = files_of(game);
+    if (!folder)
+    {
+        return;
+    }
+    const bool matrix = game == GoldBoxGame::matrix_cubed;
+    const auto scene = record_of(*folder / (matrix ? "ECL1.DAX" : "ECL4.DAX"), matrix ? 32 : 64);
+    const auto hail = record_of(*folder / (matrix ? "ECL1.DAX" : "ECL2.DAX"), matrix ? 19 : 34);
+    const auto &memory = ecl_memory(game);
+    const auto append = [&](Bytes &body, const Bytes &record, unsigned address, std::size_t count)
+    {
+        const auto first = address - memory.origin + memory.record_header_size;
+        check(first + count <= record.size(), "Script fixture slice is in its installed record");
+        body.insert(body.end(), record.begin() + first, record.begin() + first + count);
+    };
+    for (const bool sparse : {false, true})
+    {
+        BuckGearVisit visit(game);
+        visit.add("First", 0, 1, {});
+        if (sparse)
+        {
+            visit.add("Leaves", 0, 1, {});
+        }
+        visit.add("Second", 0, 1, {});
+        const unsigned place = sparse ? 2 : 1;
+        if (sparse)
+        {
+            visit.party->remove(visit.party->state().slots[1]);
+        }
+        auto expert = visit.record(place);
+        auto first_member = visit.record(0);
+        // The shipped hail checks skill 74, corrected at the actual hail
+        // address to 76. The copied sequence has the same unique expert.
+        for (const auto number : {74u, 76u})
+        {
+            expert.creature.skills[number - 1] = 200;
+            first_member.creature.skills[number - 1] = 0;
+        }
+        visit.party->keep_game_record(visit.party->state().slots[0],
+                                      og::encode_ground_record(first_member));
+        visit.party->keep_game_record(visit.party->state().slots[place],
+                                      og::encode_ground_record(expert));
+        const auto initial_xp = expert.creature.experience;
+        // 7F79 holds the observer's occupied ordinal. Capture the selected
+        // place, first letter of the native name and the failed LOAD's status.
+        Bytes body{0x09, 0, 1, 1, 0x79, 0x7F};
+        if (matrix)
+        {
+            append(body, scene, 0x8C1B, 9); // LOAD 1; zero the four-byte wallet
+        }
+        else
+        {
+            append(body, scene, 0x9594, 8); // LOAD observer; PRINT current name
+        }
+        body.insert(body.end(), {0x09, 1,    0xB1, 0x7E, 1,    0x80, 0x7F, 0x09, 1,    0,    0x7C,
+                                 1,    0x81, 0x7F, 0x0A, 0,    127,  0x09, 1,    0,    0x7D, 1,
+                                 0x82, 0x7F, 0x09, 1,    0,    0x7C, 1,    0x83, 0x7F, 0x0A, 0,
+                                 0x81, 0x09, 1,    0,    0x7D, 1,    0x84, 0x7F, 0x09, 0,    1,
+                                 1,    0x7A, 0x7F, 0x09, 0,    1,    1,    0x7B, 0x7F});
+        const unsigned check_address = matrix ? 0x932E : 0x8DE8;
+        append(body, hail, check_address, 9);      // SKILL CHECK
+        append(body, hail, check_address + 20, 9); // LOAD selected expert; grant 100 XP
+        body.insert(body.end(), {0x39, 0x80, 0, 0x09, 1, 0xB1, 0x7E, 1, 0x85, 0x7F, 0});
+        visit.start(body);
+        const auto cell = [&](std::uint16_t address)
+        {
+            return visit.session->script_variable(EclAddress{address});
+        };
+        check(cell(0x7F80) == 1 && cell(0x7F81) == 'S',
+              "The fixed native ordinal selects the second occupied member and its name");
+        check(cell(0x7F82) == 0 && cell(0x7F83) == 'S' && cell(0x7F84) == 1,
+              "An invalid LOAD masks only status; a high-bit LOAD restores the selected record");
+        check(visit.record(0).creature.credits == 7 &&
+                  visit.record(place).creature.credits == (matrix ? 0u : 7u),
+              "The Matrix robbery empties precisely the second remaining member's wallet");
+        check(cell(0x7F7A) == 1 && visit.record(place).creature.experience == initial_xp + 100 &&
+                  visit.record(0).creature.experience == first_member.creature.experience,
+              "The hail reports and credits the expert: ordinal " + std::to_string(cell(0x7F7A)) +
+                  ", XP " + std::to_string(visit.record(place).creature.experience) +
+                  ", first XP " + std::to_string(visit.record(0).creature.experience) + ", " +
+                  visit.session->snapshot().diagnostic);
+        check(visit.session->snapshot().choosing_member, "The fixture reaches WHO");
+        visit.choose("Second");
+        visit.session->advance(0);
+        check(cell(0x7F85) == 1 && visit.party->state().selected_slot.index == place,
+              "WHO selected ordinal " + std::to_string(cell(0x7F85)) + ", physical slot " +
+                  std::to_string(visit.party->state().selected_slot.index) +
+                  ", expected 1/" + std::to_string(place) + ", " + visit.session->snapshot().diagnostic);
+        const auto save = encode_campaign(*visit.party, nullptr, "buck-script-order", game);
+        const auto decoded =
+            decode_campaign(save, *visit.creation, visit.party->rule_module(), "buck-script-order",
+                            static_cast<const RolfTourSession *>(nullptr));
+        visit.party->restore(decoded.party);
+        check(visit.party->state().selected_slot.index == place &&
+                  visit.record(place).creature.experience == initial_xp + 100,
+              "The selected member and its sparse physical position survive a reload");
+    }
+}
+
 void the_census_is_complete(const std::filesystem::path &folder)
 {
     check(opengold::identify_game(folder) == countdown, "The folder is Countdown to Doomsday's");
@@ -2308,13 +3719,14 @@ void a_new_character_uses_the_games_items(const std::filesystem::path &folder)
 void the_hail_is_corrected_where_it_is(const std::filesystem::path &folder)
 {
     const auto listing = opengold::list_buck_rogers_scripts(folder, countdown);
+
     struct Hail
     {
         std::uint16_t address{};
         unsigned shipped{};
     };
-    const std::array<Hail, 3> hails{
-        {{0x8DE8, 74}, {0x8E67, 70}, {0x8ED1, 69}}};
+
+    const std::array<Hail, 3> hails{{{0x8DE8, 74}, {0x8E67, 70}, {0x8ED1, 69}}};
     for (const auto &[address, shipped] : hails)
     {
         const auto use = std::ranges::find_if(listing.skill_checks,
@@ -2430,11 +3842,32 @@ int main()
         injuries_follow_the_damage();
         the_new_commands_are_offered();
         every_difficulty_level();
+        for (const auto game : {countdown, GoldBoxGame::matrix_cubed})
+        {
+            buck_personal_gear(game);
+            buck_personal_credits(game);
+        }
+        buck_shop_offers(countdown);
+        buck_shop_offers(GoldBoxGame::matrix_cubed);
+        buck_aftermath_asks_before_consuming_a_patients_antidote(countdown);
+        buck_aftermath_asks_before_consuming_a_patients_antidote(GoldBoxGame::matrix_cubed);
+        buck_scripts_walk_the_occupied_party(countdown);
+        buck_scripts_walk_the_occupied_party(GoldBoxGame::matrix_cubed);
+        buck_booty_and_shop_transactions(countdown);
+        buck_booty_and_shop_transactions(GoldBoxGame::matrix_cubed);
         the_campaign_clock_preserves_the_current_native_record();
         trained_native_hit_points_survive_campaign_validation();
         campaign_rest_uses_the_native_record_and_status();
         a_fight_runs_by_the_buck_rogers_rules();
+        a_surrendering_escort_returns_from_a_ground_victory();
+        simultaneous_ground_guards_follow_the_movers_target_list();
+        acid_spit_uses_one_percentile_and_only_rolls_damage_on_a_hit();
         area_weapons_and_clouds_in_a_fight();
+        native_quick_equips_and_aims_for_both_sides(countdown);
+        native_quick_equips_and_aims_for_both_sides(GoldBoxGame::matrix_cubed);
+        native_blast_changes_terrain_and_the_first_eligible_companion(countdown);
+        native_blast_changes_terrain_and_the_first_eligible_companion(GoldBoxGame::matrix_cubed);
+        a_direct_gas_hit_stays_helpless_across_rounds_and_a_checkpoint();
         the_view_shows_chaff_and_led_companions();
         medics_and_jetpacks_in_a_fight();
         zero_gravity_and_difficulty_in_a_fight();

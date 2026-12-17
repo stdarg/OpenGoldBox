@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[node name="CureAnyway" type="ConfirmationDialog"]
+title = "Cure Disease"
+visible = false
+transient = true
+exclusive = true
+initial_position = 2
+dialog_autowrap = true
+ok_button_text = "Yes"
+cancel_button_text = "No"

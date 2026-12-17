@@ -607,6 +607,29 @@ std::optional<String> RolfTourView::use_outside_combat(opengold::MemberId user,
                                                        const String &action_text,
                                                        const String &target_text)
 {
+    if (campaign_->camp_action_needs_confirmation(patient, id.utf8().get_data()))
+    {
+        auto &rest = presentation::required_node<Window>(*this, "RestDialog");
+        const bool from_rest = rest.is_visible();
+        auto question = presentation::instantiate_control<Window>("res://scenes/cure_anyway.tscn");
+        question->set(
+            "dialog_text",
+            i18n::format(
+                N_("{name} is not diseased. Cure anyway?"),
+                {{"name",
+                  String::utf8(campaign_->member(patient).character.sheet().name.c_str())}}));
+        question->connect(
+            "confirmed",
+            presentation::guarded(this, &RolfTourView::confirm_healthy_cure)
+                .bind(static_cast<int64_t>(user), static_cast<int64_t>(patient), from_rest));
+        for (const char *signal : {"confirmed", "canceled"})
+        {
+            question->connect(signal, Callable(question.get(), "queue_free"));
+        }
+        Node &parent = from_rest ? static_cast<Node &>(rest) : static_cast<Node &>(*this);
+        presentation::attach_child(parent, std::move(question))->popup_centered();
+        return std::nullopt;
+    }
     // Where a Pools of Darkness or Pool of Radiance script bars magic, the
     // Cast menu refuses (camp.pas, CanDoSpellActivity).
     if (dax() && dax()->magic_barred())
@@ -687,7 +710,10 @@ std::optional<String> RolfTourView::use_outside_combat(opengold::MemberId user,
     // Cortarra); without one the party casts it alone.
     if (dax())
     {
-        dax()->cast_outside_combat(user, patient, id.utf8().get_data());
+        if (!dax()->cast_outside_combat(user, patient, id.utf8().get_data()))
+        {
+            return i18n::text(N_("That has no effect underwater!"));
+        }
     }
     else
     {
@@ -710,6 +736,40 @@ std::optional<String> RolfTourView::use_outside_combat(opengold::MemberId user,
            (id == "lay_on_hands_cure"
                 ? i18n::text(N_("No longer Poisoned."))
                 : i18n::text(N_("HP restored:")) + " " + String::num_int64(party_hp() - before));
+}
+
+void RolfTourView::confirm_healthy_cure(std::int64_t user_id, std::int64_t patient_id,
+                                        bool from_rest)
+{
+    if (!campaign_ || campaign_->in_combat())
+    {
+        return;
+    }
+    const auto user = static_cast<opengold::MemberId>(user_id);
+    const auto patient = static_cast<opengold::MemberId>(patient_id);
+    String message;
+    try
+    {
+        campaign_->use_camp_action(user, patient, "paladin:cure_disease", true);
+        message = i18n::format(
+            N_("{name} cures the healthy."),
+            {{"name", String::utf8(campaign_->member(user).character.sheet().name.c_str())}});
+    }
+    catch (const std::exception &e)
+    {
+        message = i18n::text(e.what());
+    }
+    if (from_rest)
+    {
+        rest_result_ = message;
+        refresh_rest();
+    }
+    else
+    {
+        refresh_cast();
+        refresh();
+        presentation::required_node<Label>(*this, "CastPanel/%Status").set_text(message);
+    }
 }
 
 void RolfTourView::rest_use()

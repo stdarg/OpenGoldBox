@@ -11,6 +11,18 @@ var _drop_row := -1
 var _drop_below := false
 
 
+func _ready() -> void:
+    theme_changed.connect(_fit_lines)
+    _fit_lines()
+
+
+func _fit_lines() -> void:
+    if fixed_icon_size.x > 0:
+        var font := get_theme_font("font")
+        var four_lines := ceili(4 * font.get_height(get_theme_font_size("font_size")))
+        fixed_icon_size.y = maxi(fixed_icon_size.x, four_lines)
+
+
 func show_members(members: Array) -> void:
     _members = members
     for index in item_count:

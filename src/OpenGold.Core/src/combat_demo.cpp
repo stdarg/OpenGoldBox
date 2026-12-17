@@ -3,6 +3,7 @@
 #include "opengold/diagnostic_log.h"
 #include "opengold/authored_items.h"
 #include "opengold/combat_demo.h"
+#include "opengold/buck_rogers_battlefield.h"
 #include "opengold/campaign_party.h"
 #include "opengold/creature_catalog.h"
 #include "opengold/ecl_machine.h"
@@ -661,6 +662,22 @@ void CombatDemo::encounter(CampaignEncounter encounter, std::uint64_t seed)
         enemy.surprised = encounter.surprise == Surprise::monsters;
         participants.push_back(std::move(enemy));
     }
+    std::vector<bool> summoning_ground;
+    if (!encounter.summoning_reserves.empty())
+    {
+        // DUNGCOM and WILDCOM art use separate zero-based tile banks.
+        // Their local tiles 22 and 37 are native combat cells 23 and 69.
+        const auto floor = encounter.outdoors ? 37U : 22U;
+        summoning_ground = std::move(encounter.field.summoning_ground);
+        if (summoning_ground.empty())
+            for (const auto tile : encounter.field.tiles)
+                summoning_ground.push_back(tile == floor);
+        for (auto &reserve : encounter.summoning_reserves)
+        {
+            reserve.summoning_reserve = true;
+            participants.push_back(std::move(reserve));
+        }
+    }
     // Every fight of a campaign rolls its own dice: the same seed alone would
     // give each one the same rolls. Both numbers are saved, so a reload repeats
     // them unless the difficulty gave it new dice (reseed_after_load).
@@ -695,7 +712,8 @@ void CombatDemo::encounter(CampaignEncounter encounter, std::uint64_t seed)
          encounter.turning_penalty,
          impl_->campaign_->state().time_minutes,
          encounter.zero_gravity,
-         encounter.underwater},
+         encounter.underwater,
+         std::move(summoning_ground)},
         seed);
     install_combat(std::move(next), {});
     impl_->seed_ = seed;
@@ -1227,6 +1245,17 @@ void CombatDemo::attack_allies(rules::EntityId attacker)
     impl_->combat_->turn_against_party(turning);
 }
 
+bool CombatDemo::sting_victory()
+{
+    if (!impl_->combat_ || !impl_->combat_->sting_victory())
+    {
+        return false;
+    }
+    synchronize_party();
+    finish_combat();
+    return true;
+}
+
 void CombatDemo::revisit()
 {
     if (!script_complete() || !impl_->combat_ ||
@@ -1312,9 +1341,20 @@ void CombatDemo::answer_continue(bool fight_on)
     }
 }
 
-const std::vector<std::uint8_t> &CombatDemo::battlefield_tiles() const
+std::vector<std::uint8_t> CombatDemo::battlefield_tiles(const rules::Battlefield &field) const
 {
-    return impl_->battlefield_tiles_;
+    if (field.buck_terrain.empty() || impl_->terrain_art_.empty())
+    {
+        return impl_->battlefield_tiles_;
+    }
+    std::vector<std::uint8_t> tiles;
+    tiles.reserve(field.buck_terrain.size());
+    for (const auto kind : field.buck_terrain)
+    {
+        tiles.push_back(por::buck_rogers_tile_frame(
+            kind, field.buck_first_tile, static_cast<unsigned>(impl_->terrain_art_.size())));
+    }
+    return tiles;
 }
 
 const std::vector<Image> &CombatDemo::terrain_art() const

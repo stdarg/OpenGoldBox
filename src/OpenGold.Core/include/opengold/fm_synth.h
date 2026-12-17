@@ -7,7 +7,7 @@
 // An FM synthesizer in the manner of the AdLib card's chip, Yamaha's OPL2:
 // nine channels of two operators each, driven by writes to the chip's
 // registers. It is our own model of the chip's documented behaviour, not a
-// copy of its circuit; docs/games/later-sound.md says what it covers.
+// copy of its circuit; docs/PROJECT-REFERENCE.md says what it covers.
 namespace opengold
 {
 

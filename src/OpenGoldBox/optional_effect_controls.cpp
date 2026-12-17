@@ -68,9 +68,7 @@ void refresh_optional_effect(godot::Node &root,
     const bool multiple = choice->options.size() > 1;
     options->set_visible(multiple);
     required_node<Label>(*w, "ResolveLabel").set_visible(multiple);
-    auto &layout = required_node<Node>(*w, "Layout");
-    layout.call("play", multiple ? "multiple" : "single");
-    layout.call("advance", 0);
+    required_node<Node>(*w, "Layout").call("arrange", multiple);
     auto *label = &required_node<Label>(*w, "Text");
     const auto *option = choice->options.empty() ? nullptr : &choice->options[selected];
     w->set_title(i18n::render(option ? option->title : choice->title));

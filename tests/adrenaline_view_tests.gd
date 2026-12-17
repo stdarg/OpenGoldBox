@@ -30,8 +30,8 @@ func run_checks() -> void:
     await settle()
     var combat := current_scene
     combat.set_process(false)
-    var rush: Button = combat.get_node("ActionChoices/AdrenalineRush")
-    var dash: Button = combat.get_node("ActionChoices/Dash")
+    var rush: Button = combat.get_node("%ActionChoices/AdrenalineRush")
+    var dash: Button = combat.get_node("%ActionChoices/Dash")
     var modal: Window = combat.get_node("TemporaryHP")
     require(not combat.get_node("Save").visible and not combat.get_node("Load").visible, "Player save controls stay unavailable during combat")
     for fixture in ["initial", "pending"]:

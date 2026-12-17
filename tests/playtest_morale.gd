@@ -41,7 +41,7 @@ func prompt() -> String:
     return combat().get_node("Prompt").text
 
 func log_text() -> String:
-    return combat().get_node("LogStack/Log").get_parsed_text()
+    return combat().get_node("%Log").get_parsed_text()
 
 func load_fixture(name: String) -> void:
     var bytes := FileAccess.get_file_as_bytes(fixtures.path_join(name + ".save"))
@@ -107,13 +107,13 @@ func fight_over() -> bool:
 func wait_for_hero() -> void:
     for i in range(600):
         await settle(5)
-        var decline: Button = combat().get_node("Decline")
+        var decline: Button = combat().get_node("%Decline")
         if decline.visible and not decline.disabled:
             decline.pressed.emit()
         if hero_turn() or fight_over():
             return
         if combat().get_node("StatusStack/Turn").text.get_slice("\n", 0).ends_with("Ally turn"):
-            combat().get_node("End").pressed.emit()
+            combat().get_node("%End").pressed.emit()
 
 # Reports each watched line the log gained since `before`.
 func report_new_lines(before: String) -> void:
@@ -149,7 +149,7 @@ func morale(name: String) -> void:
         var before := log_text()
         await attack()
         if not fight_over():
-            combat().get_node("End").pressed.emit()
+            combat().get_node("%End").pressed.emit()
             await wait_for_hero()
         report_new_lines(before)
         if watched_since(before):
@@ -168,7 +168,7 @@ func bandage() -> void:
         if fight_over(): break
         await attack()
         if not fight_over():
-            combat().get_node("End").pressed.emit()
+            combat().get_node("%End").pressed.emit()
             await wait_for_hero()
     await settle(20)
     report_new_lines(before)
@@ -179,7 +179,7 @@ func flee() -> void:
     report.append("== flee button")
     await load_fixture("flee")
     await capture("flee-1-start")
-    var button: Button = combat().get_node("Flee")
+    var button: Button = combat().get_node("%Flee")
     if not button.visible or button.disabled:
         report.append("  FLEE NOT OFFERED"); return
     var before := log_text()

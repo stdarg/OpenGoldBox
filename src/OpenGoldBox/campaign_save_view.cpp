@@ -416,6 +416,8 @@ void CharacterCreationView::load_campaign_bytes(const std::string &bytes)
         auto *sheet = &required_node<TownSheetDialog>(*this, "TownSheet");
         town->connect("party_member_selected",
                       presentation::guarded(sheet, &TownSheetDialog::show_member));
+        town->connect("leader_changed",
+                      presentation::guarded(this, &CharacterCreationView::show_leader_change));
         town->connect("level_up_requested",
                       presentation::guarded(this, &CharacterCreationView::open_advancement));
         town->connect("reincarnation_requested",

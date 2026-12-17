@@ -42,13 +42,13 @@ func run_checks() -> void:
         current_scene.set_process(false)
         # A character woken Prone by a rest-interrupting encounter, on its turn.
         await load_fixture("stand")
-        var stand: Button = current_scene.get_node("StandUp")
+        var stand: Button = current_scene.get_node("StandUp" if demo else "%StandUp")
         require(stand.visible and not stand.disabled, "A woken Prone character can stand")
         require(stand.text == ("Stand up" if locale == "en" else "Levantarse"), "Stand translation")
         for size in [Vector2i(1120, 800), Vector2i(1920, 1080)]:
             root.size = size; await settle()
-            require(stand.get_rect().end.y <= current_scene.get_node("LogStack/LogHeader").global_position.y, "Stand up fits above the log")
-            require(current_scene.get_node("LogStack/Log").get_global_rect().end.y - current_scene.get_node("LogStack/LogHeader").global_position.y >= 48, "The posture row preserves readable log space")
+            require(stand.get_rect().end.y <= current_scene.get_node("LogStack/LogHeader" if demo else "%LogHeader").global_position.y, "Stand up fits above the log")
+            require(current_scene.get_node("LogStack/Log" if demo else "%Log").get_global_rect().end.y - current_scene.get_node("LogStack/LogHeader" if demo else "%LogHeader").global_position.y >= 48, "The posture row preserves readable log space")
             require(stand.focus_mode == Control.FOCUS_ALL, "Keyboard focus retained")
             if not captures.is_empty():
                 DirAccess.make_dir_recursive_absolute(captures)

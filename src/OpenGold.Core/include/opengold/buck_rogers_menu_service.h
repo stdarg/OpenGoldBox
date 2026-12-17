@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -39,7 +40,10 @@ class BuckRogersMenuService
         shop,
         shop_buy,
         shop_sell,
+        shop_offer,
         shop_ammunition,
+        take_amount,
+        confirm_exit,
         team,
         rest
     };
@@ -51,23 +55,35 @@ class BuckRogersMenuService
 
     [[nodiscard]] bool choosing() const noexcept
     {
-        return buck_rogers_menu_.has_value();
+        return gear_.has_value() || buck_rogers_menu_.has_value();
     }
 
     // A shop or the booty, at which the party list chooses who buys or takes.
     [[nodiscard]] bool selects_member() const noexcept
     {
-        return buck_rogers_menu_ &&
+        return !gear_ && buck_rogers_menu_ &&
                (buck_rogers_menu_->kind == Kind::shop || buck_rogers_menu_->kind == Kind::booty);
     }
 
+    bool open_gear(TownServiceHost &host, MemberId owner, bool trade_credits);
+
+    bool gear_open() const noexcept
+    {
+        return gear_.has_value();
+    }
     bool choose_in_buck_rogers_menu(TownServiceHost &host, std::size_t choice);
+    bool input_credits(TownServiceHost &host, std::string_view value);
 
     // The fight's or the script's booty (gdvars.pas availableItems) and the
     // team's pool of credits (poolCredits), kept while a script runs.
     void add_credits(std::uint32_t credits) noexcept
     {
         buck_rogers_pool_ += credits;
+    }
+
+    [[nodiscard]] std::uint32_t pooled_credits() const noexcept
+    {
+        return buck_rogers_pool_;
     }
 
     // The item comes first in the booty, as the original inserts it.
@@ -105,6 +121,64 @@ class BuckRogersMenuService
     static void rest_buck_rogers_team(CampaignParty &campaign, int days);
 
   private:
+    struct GearMenu
+    {
+        enum class Page
+        {
+            list,
+            item,
+            recipient,
+            drop,
+            sale,
+            credit_recipient,
+            credit_amount
+        };
+        enum class Action
+        {
+            select,
+            ready,
+            trade,
+            drop,
+            give,
+            discard,
+            sell,
+            accept_sale,
+            choose_credit_recipient,
+            halve,
+            join,
+            back,
+            exit
+        };
+
+        struct Choice
+        {
+            Action action;
+            std::size_t index{};
+        };
+
+        Page page{};
+        MemberId owner{}, credit_recipient{};
+        std::size_t index{};
+        std::optional<buck_rogers::Item> selected;
+        std::vector<Choice> choices;
+
+        bool item_changed(const std::vector<buck_rogers::Item> &items) const
+        {
+            return page != Page::list && page != Page::credit_recipient &&
+                   page != Page::credit_amount &&
+                   (index >= items.size() || !selected || *selected != items[index]);
+        }
+
+        std::string previous_dialogue;
+        std::vector<rules::Message> previous_host_dialogue;
+    };
+
+    std::optional<GearMenu> gear_;
+    void show_gear(TownServiceHost &host, std::vector<rules::Message> notice = {});
+    bool choose_gear(TownServiceHost &host, std::size_t choice);
+    bool give_personal_credits(TownServiceHost &host, std::uint32_t amount);
+    void leave_gear(TownServiceHost &host);
+
     struct BuckRogersMenu
     {
         using Kind = BuckRogersMenuService::Kind;
@@ -116,6 +190,8 @@ class BuckRogersMenuService
             pool_credits,
             buy,
             sell,
+            accept_sale,
+            decline_sale,
             ammunition_clip,
             ammunition_fill,
             open_buy,
@@ -124,7 +200,9 @@ class BuckRogersMenuService
             back,
             train,
             rest_a_day,
-            leave
+            leave,
+            return_to_menu,
+            abandon
         };
 
         struct Choice
@@ -133,7 +211,16 @@ class BuckRogersMenuService
             std::size_t index{};
         };
 
-        Kind kind{};
+        struct Sale
+        {
+            MemberId seller{};
+            std::size_t index{};
+            buck_rogers::Item item;
+        };
+
+        std::optional<Sale> offer;
+        Kind kind{}, origin{};
+        MemberId recipient{};
         std::uint64_t request{};
         std::vector<Choice> choices;
         std::vector<buck_rogers::Item> stock;
@@ -141,6 +228,7 @@ class BuckRogersMenuService
 
     void show_buck_rogers_menu(TownServiceHost &host, BuckRogersMenu::Kind kind,
                                std::vector<rules::Message> notice = {});
+    static rules::Message sale_prompt(const PhlanResources &town, const buck_rogers::Item &item);
     void close_buck_rogers_menu(TownServiceHost &host);
     [[nodiscard]] static std::string buck_rogers_item_name(const PhlanResources &town,
                                                            const buck_rogers::Item &item);

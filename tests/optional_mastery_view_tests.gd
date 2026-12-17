@@ -11,7 +11,7 @@ func modal_key(code: int) -> void:
 func click_cell(cell: Vector2i) -> void:
     var point: Vector2
     if demo:
-        var tile: float = (current_scene.get_node("Weapons").position.y - 16 - 116) / 8.0
+        var tile: float = (current_scene.get_node("Weapons" if demo else "%Weapons").position.y - 16 - 116) / 8.0
         point = Vector2(24,116) + (Vector2(cell) + Vector2(0.5,0.5)) * tile
     else:
         var canvas: Control = current_scene.get_node("BattlefieldScroll/Canvas")
@@ -45,7 +45,7 @@ func run_checks() -> void:
                 await capture(weapon + "-" + locale + "-" + str(size.x))
                 await activate(dialog.get_node("Use"))
                 if weapon in ["greataxe","warhammer"]:
-                    require(not dialog.visible and not current_scene.get_node("End").disabled, "Targeting has a usable Skip effect control")
+                    require(not dialog.visible and not current_scene.get_node("End" if demo else "%End").disabled, "Targeting has a usable Skip effect control")
                     expect_native(weapon + "-targeting"); await capture(weapon + "-targeting-" + locale + "-" + str(size.x))
                     root.gui_release_focus(); await key(KEY_RIGHT); await key(KEY_LEFT); await key(KEY_SPACE)
                 require(not dialog.visible,"Use resolves effect"); expect_native(weapon + "-used")

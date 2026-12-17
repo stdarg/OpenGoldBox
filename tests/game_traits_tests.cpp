@@ -7,6 +7,7 @@
 
 namespace
 {
+using opengold::BattleCoins;
 using opengold::CampaignLoader;
 using opengold::CombatIconFormat;
 using opengold::GoldBoxGame;
@@ -19,8 +20,7 @@ void every_game_has_a_row()
     {
         const auto &row = traits(game);
         const std::string title(opengold::game_title(game));
-        check(row.gem_experience > 0 && row.picture_disks > 0,
-              title + " has its loot and picture facts");
+        check(row.picture_disks > 0, title + " has picture disks");
         check((row.loader == CampaignLoader::none) == (game == GoldBoxGame::unlimited_adventures),
               title + " has a loader unless it cannot be played yet");
         check(row.later_campaign.has_value() == (row.loader == CampaignLoader::later),
@@ -62,9 +62,12 @@ void rows_hold_the_games_facts()
               traits(GoldBoxGame::matrix_cubed).combat_icons == CombatIconFormat::vga &&
               traits(GoldBoxGame::death_knights_of_krynn).combat_icons == CombatIconFormat::ega,
           "Combat icon formats");
-    check(traits(GoldBoxGame::dark_queen_of_krynn).gem_experience == 2 &&
-              traits(GoldBoxGame::pools_of_darkness).gem_experience == 5,
-          "A gem is worth 2 experience in The Dark Queen of Krynn and 5 elsewhere");
+    check(traits(GoldBoxGame::dark_queen_of_krynn).battle_coins == BattleCoins::highest_only &&
+              traits(GoldBoxGame::pools_of_darkness).battle_coins == BattleCoins::highest_only &&
+              traits(GoldBoxGame::champions_of_krynn).battle_coins == BattleCoins::champions &&
+              traits(GoldBoxGame::secret_of_the_silver_blades).battle_coins ==
+                  BattleCoins::forgotten_realms,
+          "Native battle XP uses the title's own denominations");
     check(traits(GoldBoxGame::death_knights_of_krynn).picture_disks == 7 &&
               traits(GoldBoxGame::countdown_to_doomsday).picture_disks == 9 &&
               traits(GoldBoxGame::curse_of_the_azure_bonds).picture_disks == 6,

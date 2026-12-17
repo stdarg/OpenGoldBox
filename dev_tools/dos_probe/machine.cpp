@@ -31,28 +31,28 @@ std::string upper(std::string text)
 // DOS wildcard match of one 8.3 name part: '*' matches the rest, '?' one character.
 bool part_matches(const std::string &pattern, const std::string &name)
 {
-    std::size_t n = 0;
-    for (std::size_t p = 0; p < pattern.size(); ++p)
+    std::size_t name_index = 0;
+    for (const char token : pattern)
     {
-        if (pattern[p] == '*')
+        if (token == '*')
         {
             return true;
         }
-        if (pattern[p] == '?')
+        if (token == '?')
         {
-            if (n < name.size())
+            if (name_index < name.size())
             {
-                ++n;
+                ++name_index;
             }
             continue;
         }
-        if (n >= name.size() || pattern[p] != name[n])
+        if (name_index >= name.size() || token != name[name_index])
         {
             return false;
         }
-        ++n;
+        ++name_index;
     }
-    return n == name.size();
+    return name_index == name.size();
 }
 
 bool wildcard_matches(const std::string &pattern, const std::string &name)
@@ -299,7 +299,21 @@ void Machine::press(std::uint8_t scan_code, std::uint8_t ascii)
 
 void Machine::watch(std::uint32_t first, std::uint32_t last, Watch callback)
 {
-    watches_.push_back({first, last, std::move(callback)});
+    watches_.push_back({first, last, std::move(callback), nullptr});
+}
+
+void Machine::WatchGroup::watch(std::uint32_t first, std::uint32_t last, Watch callback)
+{
+    machine_.watches_.push_back({first, last, std::move(callback), this});
+}
+
+Machine::WatchGroup::~WatchGroup()
+{
+    std::erase_if(machine_.watches_,
+                  [this](const WatchRange &range)
+                  {
+                      return range.group == this;
+                  });
 }
 
 std::uint8_t Machine::read(std::uint32_t linear)

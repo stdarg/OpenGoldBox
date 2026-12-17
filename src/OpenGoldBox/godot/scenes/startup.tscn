@@ -1,7 +1,11 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scenes/startup_fade.gd" id="1_fade"]
 [ext_resource type="PackedScene" path="res://scenes/game_folder_questions.tscn" id="2_folders"]
+
+[ext_resource type="Script" path="res://scenes/text_size_picker.gd" id="3_size"]
+
+[ext_resource type="Script" path="res://scenes/large_text_form.gd" id="4_form"]
 
 [node name="Startup" type="StartupView"]
 layout_mode = 3
@@ -43,8 +47,8 @@ stretch_mode = 5
 [node name="LanguageDialog" type="Window" parent="."]
 title = "Language"
 initial_position = 1
-size = Vector2i(560, 330)
-min_size = Vector2i(560, 330)
+size = Vector2i(800, 520)
+min_size = Vector2i(800, 520)
 visible = false
 unresizable = true
 transient = true
@@ -53,39 +57,60 @@ auto_translate_mode = 2
 
 [node name="Background" type="Panel" parent="LanguageDialog"]
 theme_type_variation = &"StartupDialogSurface"
-offset_right = 560.0
-offset_bottom = 330.0
+anchor_right = 1
+anchor_bottom = 1
 mouse_filter = 2
 
 [node name="Title" type="Label" parent="LanguageDialog"]
+offset_left = 24
+offset_top = 12
+offset_right = 776
+offset_bottom = 82
 theme_type_variation = &"LabelHighlightText24"
-offset_left = 24.0
-offset_top = 18.0
-offset_right = 536.0
-offset_bottom = 56.0
 text = "Choose language"
 
 [node name="Choices" type="ItemList" parent="LanguageDialog"]
+offset_left = 24
+offset_top = 90
+offset_right = 776
+offset_bottom = 264
 theme_type_variation = &"ItemListText22RowGap18"
-offset_left = 24.0
-offset_top = 76.0
-offset_right = 536.0
-offset_bottom = 192.0
 allow_reselect = true
 
+[node name="TextSizeLabel" type="Label" parent="LanguageDialog"]
+offset_left = 24
+offset_top = 278
+offset_right = 394
+offset_bottom = 348
+text = "Text size"
+
+[node name="TextSize" type="OptionButton" parent="LanguageDialog"]
+offset_left = 400
+offset_top = 278
+offset_right = 776
+offset_bottom = 348
+script = ExtResource("3_size")
+
 [node name="Status" type="Label" parent="LanguageDialog"]
+offset_left = 24
+offset_top = 354
+offset_right = 776
+offset_bottom = 432
 theme_type_variation = &"LabelText15"
-offset_left = 24.0
-offset_top = 202.0
-offset_right = 536.0
-offset_bottom = 244.0
 autowrap_mode = 3
 
+[node name="Cancel" type="Button" parent="LanguageDialog"]
+offset_left = 24
+offset_top = 434
+offset_right = 384
+offset_bottom = 504
+text = "Cancel"
+
 [node name="Continue" type="Button" parent="LanguageDialog"]
-offset_left = 292.0
-offset_top = 262.0
-offset_right = 536.0
-offset_bottom = 306.0
+offset_left = 400
+offset_top = 434
+offset_right = 776
+offset_bottom = 504
 text = "Continue"
 
 [node name="Text" type="TextureRect" parent="ImageFit/Image"]
@@ -98,13 +123,6 @@ anchor_bottom = 0.87
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
-
-[node name="Cancel" type="Button" parent="LanguageDialog"]
-offset_left = 24.0
-offset_top = 262.0
-offset_right = 268.0
-offset_bottom = 306.0
-text = "Cancel"
 
 [node name="FolderQuestions" parent="." instance=ExtResource("2_folders")]
 
@@ -364,3 +382,27 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="TitleSound" type="AudioStreamPlayer" parent="."]
+
+[node name="LargeTextForm" type="Control" parent="GamePicker"]
+script = ExtResource("4_form")
+always_reflow = true
+fit_dialog = true
+rows = PackedStringArray("Buttons")
+
+[node name="LargeTextForm" type="Control" parent="MainMenu"]
+script = ExtResource("4_form")
+always_reflow = true
+fit_dialog = true
+rows = PackedStringArray("Buttons")
+
+[node name="LargeTextForm" type="Control" parent="GameMenu"]
+script = ExtResource("4_form")
+always_reflow = true
+fit_dialog = true
+rows = PackedStringArray("Buttons")
+
+[node name="LargeTextForm" type="Control" parent="RulesDialog"]
+script = ExtResource("4_form")
+always_reflow = true
+fit_dialog = true
+rows = PackedStringArray("Rows")

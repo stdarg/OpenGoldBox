@@ -1,4 +1,4 @@
-// The Buck Rogers games' pages of the creation screen (docs/CHARACTER-CREATION.md,
+// The Buck Rogers games' pages of the creation screen (docs/PROJECT-REFERENCE.md,
 // "The Buck Rogers games"): the same screen and creator as every game's, with
 // the pages where these games' rules differ. The character is its record
 // (opengold/buck_rogers_creation.h); every number shown comes from the rules.
@@ -7,10 +7,12 @@
 #include "character_creation_view.h"
 #include "character_text.h"
 #include "game_resources.h"
+#include "godot_keys.h"
 #include "godot_nodes.h"
 #include "godot_text.h"
 #include "guarded_handlers.h"
 #include "localization.h"
+#include "opengold/buck_rogers_combat.h"
 #include "opengold/buck_rogers_creation.h"
 #include "opengold/original.h"
 #include "opengold/original_content.h"
@@ -22,8 +24,9 @@
 #include <godot_cpp/classes/label.hpp>
 #include <godot_cpp/classes/line_edit.hpp>
 #include <godot_cpp/classes/rich_text_label.hpp>
+#include <godot_cpp/classes/style_box.hpp>
 #include <godot_cpp/classes/button_group.hpp>
-#include <godot_cpp/classes/h_box_container.hpp>
+#include <godot_cpp/classes/container.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/classes/texture_rect.hpp>
 #include <algorithm>
@@ -145,13 +148,26 @@ Button *add_button(Node &rows, const String &name, const String &text,
     return button;
 }
 
-void color(Control &control, const Control &theme_owner, const char *palette_color)
+// A locked skill's row in the theme's disabled control text, as its + is.
+void show_locked(Control &control, const Control &theme_owner)
 {
-    const auto shade = theme_owner.get_theme_color(palette_color, "OpenGoldPalette");
+    const auto shade = theme_owner.get_theme_color("font_disabled_color", "Button");
     for (const char *state : {"font_color", "font_pressed_color", "font_hover_color",
                               "font_hover_pressed_color", "font_focus_color"})
     {
         control.add_theme_color_override(state, shade);
+    }
+}
+
+// The selected skill's row drawn as the creation lists draw their selection
+// (the theme's selected row); the others stay flat.
+void show_selected(Button &row, const Control &theme_owner)
+{
+    const auto selected = theme_owner.get_theme_stylebox("normal", "SelectedMemberRow");
+    row.set_flat(false);
+    for (const char *state : {"normal", "hover", "pressed", "hover_pressed"})
+    {
+        row.add_theme_stylebox_override(state, selected);
     }
 }
 
@@ -207,6 +223,26 @@ String refusal_note(og::SkillRefusal refusal, int max_per_skill)
     }
     return {};
 }
+// A list the player picks from keeps room for several whole rows, its header
+// included, whatever the text size: never less than the 540 px it has at the
+// reference size, and taller once larger text makes its rows taller.
+void keep_rows_in_view(GridContainer &rows, int whole_rows)
+{
+    auto *scroll = Object::cast_to<Control>(rows.get_parent());
+    const int columns = std::max(1, rows.get_columns());
+    real_t row_height = 0;
+    for (int n = 0; n < std::min(rows.get_child_count(), columns * 2); ++n)
+    {
+        if (const auto *cell = Object::cast_to<Control>(rows.get_child(n)))
+        {
+            row_height = std::max(row_height, cell->get_combined_minimum_size().y);
+        }
+    }
+    const auto separation = static_cast<real_t>(rows.get_theme_constant("v_separation"));
+    const real_t needed = (row_height + separation) * static_cast<real_t>(whole_rows + 1) + row_height / 2;
+    scroll->set_custom_minimum_size({0, std::max<real_t>(540, needed)});
+}
+
 } // namespace
 
 bool CharacterCreationView::buck_rogers() const
@@ -232,7 +268,7 @@ void CharacterCreationView::setup_buck_rogers()
         .connect("pressed", presentation::guarded(this, &CharacterCreationView::roll));
     // The groups as tabs, where the original pages through them with Prev
     // and Next (the user's choice, 2026-11-20).
-    auto &tabs = required_node<HBoxContainer>(*this, "Skills/Groups");
+    auto &tabs = required_node<Container>(*this, "Skills/Groups");
     const Ref<ButtonGroup> group(memnew(ButtonGroup));
     for (std::size_t tab = 0; tab < skill_tabs.size(); ++tab)
     {
@@ -244,10 +280,15 @@ void CharacterCreationView::setup_buck_rogers()
                         presentation::guarded(this, &CharacterCreationView::skill_tab_selected)
                             .bind(static_cast<std::int64_t>(tab)));
     }
-    // A ConfirmationDialog, reached as a Window: the game's Godot class list
-    // leaves that class out.
-    required_node<Window>(*this, "UnspentSkills")
-        .connect("confirmed", presentation::guarded(this, &CharacterCreationView::leave_skills));
+    auto &question = required_node<Window>(*this, "UnspentSkills");
+    required_node<Button>(question, "Rows/Buttons/Leave")
+        .connect("pressed", presentation::guarded(this, &CharacterCreationView::leave_skills));
+    required_node<Button>(question, "Rows/Buttons/Stay")
+        .connect("pressed", presentation::guarded(this, &CharacterCreationView::stay_on_skills));
+    question.connect("close_requested",
+                     presentation::guarded(this, &CharacterCreationView::stay_on_skills));
+    question.connect("window_input",
+                     presentation::guarded(this, &CharacterCreationView::unspent_skills_input));
     auto &icons = required_node<GridContainer>(*this, "BodyIcons/Grid");
     for (unsigned icon = 0; icon < presentation::buck_rogers_body_icon_count; ++icon)
     {
@@ -447,7 +488,9 @@ void CharacterCreationView::show_buck_rogers_roll()
 }
 
 // A Warrior's weapon specializations (viewchar.pas SpecializationMenu): the
-// weapons of item templates 1 to 15, at most three in one.
+// weapons of item templates 1 to 15, at most three in one. Each adds to hit
+// and to damage, but only to hit with the Sonic Stunner, whose hit stuns
+// (charhlp.pas WeaponAdjust).
 void CharacterCreationView::show_buck_rogers_specializations()
 {
     const auto *training = buck_rogers_training();
@@ -461,10 +504,15 @@ void CharacterCreationView::show_buck_rogers_specializations()
     }
     const auto files = game_rules_files(application_settings(*this));
     const auto &stock = buck_rogers_stock(files);
+    const auto stunner =
+        std::ranges::find(stock.templates, og::ground_item::sonic_stunner,
+                          &opengold::buck_rogers::Item::type);
     required_node<Label>(*this, "Specializations/Count")
         .set_text(i18n::format(
-            N_("Chosen {chosen} of {count}. Each adds one to hit and to damage with its weapon, at most three in one."),
-            {{"chosen", asked.chosen_specializations}, {"count", asked.specializations}}));
+            N_("Chosen {chosen} of {count}. Each adds one to hit and to damage with its weapon, at most three in one. The {stunner} gets only the bonus to hit."),
+            {{"chosen", asked.chosen_specializations},
+             {"count", asked.specializations},
+             {"stunner", gs(opengold::buck_rogers_item_name(*stunner, stock.item_words))}}));
     auto &rows = required_node<GridContainer>(*this, "Specializations/Scroll/Rows");
     clear_rows(rows);
     for (const auto type : og::specializable_weapon_types(stock.templates))
@@ -498,6 +546,7 @@ void CharacterCreationView::show_buck_rogers_specializations()
                          asked.specializations, {{"count", asked.specializations}}));
     required_node<Button>(*this, "Next")
         .set_disabled(asked.chosen_specializations < asked.specializations);
+    keep_rows_in_view(rows, 5);
 }
 
 // The spending begins from the roll, and starts over with another.
@@ -575,7 +624,6 @@ void CharacterCreationView::show_buck_rogers_skills()
              {"known", spending.known_general_skills()},
              {"limit", spending.general_skills_allowed()}}));
     }
-    color(points, *this, "score_positive");
     for (std::size_t n = 0; n < skill_tabs.size(); ++n)
     {
         required_node<Button>(*this, gs("Skills/Groups/Tab" + std::to_string(n)))
@@ -600,10 +648,11 @@ void CharacterCreationView::show_buck_rogers_skills()
     }
     auto &rows = required_node<GridContainer>(*this, "Skills/Scroll/Rows");
     clear_rows(rows);
-    for (const auto *header : {N_("Skill"), N_("Points"), N_("Bonus"), N_("Total"), "", "", ""})
+    for (const auto *header :
+         {N_("Skill"), N_("Points"), N_("Ability score"), N_("Total"), "", "", ""})
     {
-        add_label(rows, gs(std::string("Header") + header),
-                  *header ? i18n::text(header) : String());
+        add_label(rows, gs(std::string("Header") + header), *header ? i18n::text(header) : String())
+            ->set_theme_type_variation("AttributeColumn");
     }
     auto shown = character;
     spending.apply_to(shown);
@@ -618,6 +667,10 @@ void CharacterCreationView::show_buck_rogers_skills()
                                 "res://scenes/control_templates/buck_rogers_skill.tscn");
         name->set_toggle_mode(true);
         name->set_pressed_no_signal(static_cast<int>(skill) == selected_skill_);
+        if (name->is_pressed())
+        {
+            show_selected(*name, *this);
+        }
         name->connect("pressed", presentation::guarded(this, &CharacterCreationView::skill_selected)
                                      .bind(static_cast<int>(skill)));
         std::array<Label *, 3> numbers{
@@ -634,20 +687,14 @@ void CharacterCreationView::show_buck_rogers_skills()
         raise->set_disabled(refusal != og::SkillRefusal::none);
         raise->connect("pressed", presentation::guarded(this, &CharacterCreationView::skill_raised)
                                       .bind(static_cast<int>(skill)));
-        auto *note =
-            add_label(rows, gs("Note" + n), refusal_note(refusal, spending.max_per_skill()));
+        add_label(rows, gs("Note" + n), refusal_note(refusal, spending.max_per_skill()));
         if (locked)
         {
-            color(*name, *this, "score_negative");
+            show_locked(*name, *this);
             for (auto *number : numbers)
             {
-                color(*number, *this, "score_negative");
+                show_locked(*number, *this);
             }
-            color(*note, *this, "score_negative");
-        }
-        else if (refusal != og::SkillRefusal::none)
-        {
-            color(*note, *this, "score_positive");
         }
     }
     // What the selected skill needs (SkillScreen's "Needs N points in"), and
@@ -705,6 +752,7 @@ void CharacterCreationView::show_buck_rogers_skills()
             : matrix
                 ? N_("A new Matrix Cubed character starts with its career's skills set. You can move points from one skill to another of the same kind; there are no new points to spend.")
                 : N_("Spend career points on career skills and general points on general skills. Points can be taken back until the character is finished.")));
+    keep_rows_in_view(rows, 5);
 }
 
 // The body icon (chargen.pas CustomizeIcon): the 36 icons, the chosen one's
@@ -850,8 +898,36 @@ bool CharacterCreationView::skill_points_unspent() const
            spending_->career_points() + spending_->general_points() > 0;
 }
 
+void CharacterCreationView::ask_to_leave_skills()
+{
+    auto &question = required_node<Window>(*this, "UnspentSkills");
+    required_node<Label>(question, "Rows/Text")
+        .set_text(i18n::text(
+            training_open_
+                ? N_("Some skill points are unspent. They are lost once you leave the skills. Leave the skills?")
+                : N_("Some skill points are unspent. They are lost once the character is finished. Leave the skills?")));
+    question.popup_centered();
+    required_node<Button>(question, "Rows/Buttons/Leave").grab_focus();
+}
+
+void CharacterCreationView::stay_on_skills()
+{
+    required_node<Window>(*this, "UnspentSkills").hide();
+}
+
+// Escape answers Stay, as the dialog's close button does.
+void CharacterCreationView::unspent_skills_input(const Ref<InputEvent> &event)
+{
+    if (presentation::escape_pressed(event))
+    {
+        required_node<Window>(*this, "UnspentSkills").set_input_as_handled();
+        stay_on_skills();
+    }
+}
+
 void CharacterCreationView::leave_skills()
 {
+    stay_on_skills();
     perform(
         [&]
         {

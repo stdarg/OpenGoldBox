@@ -1,6 +1,6 @@
 // data/companions, which the game builds the original's NPCs who join the
 // party from
-// (dev_tools/docs/creature-stats-editor-interface.md).
+// (dev_tools/combat_sprite_catalog/README.md).
 #include "opengold/companions.h"
 #include "opengold/srd5.h"
 #include "test_support.h"

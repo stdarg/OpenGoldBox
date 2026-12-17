@@ -87,7 +87,7 @@ constexpr std::array<std::pair<const char *, const char *>, 10> action_buttons{
      {"HealingWord", "healing_word"},
      {"ScorchingRay", "scorching_ray"},
      {"Blindness", "blindness"},
-     {"ActionChoices/Dash", "dash"},
+     {"%ActionChoices/Dash", "dash"},
      {"Dodge", "dodge"},
      {"Disengage", "disengage"}}};
 
@@ -116,7 +116,8 @@ String original_action_label(const Command &command)
         return i18n::format(command.verb == "ready" ? N_("Ready {item}") : N_("Put away {item}"),
                             {{"item", String::utf8(command.label.c_str())}});
     }
-    const char *label = command.verb == "guard"      ? N_("Guard")
+    const char *label = command.verb == "undo_move"  ? N_("Undo move")
+                        : command.verb == "guard"    ? N_("Guard")
                         : command.verb == "delay"    ? N_("Delay")
                         : command.verb == "turn"     ? N_("Turn undead")
                         : command.verb == "yell"     ? N_("Yell")
@@ -776,41 +777,43 @@ void CombatView::_ready()
     {
         return;
     }
+    required_node<Control>(*this, "PartyRowsBounds")
+        .connect("member_selected", presentation::guarded(this, &CombatView::select_party_slot));
     for (const auto &[node, verb] : action_buttons)
     {
         required_node<Button>(*this, node)
             .connect("pressed",
                      presentation::guarded(this, &CombatView::select_mode).bind(String(verb)));
     }
-    required_node<OptionButton>(*this, "ActionChoices/Spells/Cantrip")
+    required_node<OptionButton>(*this, "%ActionChoices/Spells/Cantrip")
         .connect("item_selected", presentation::guarded(this, &CombatView::cantrip_selected));
-    required_node<Button>(*this, "ActionChoices/Spells/CastCantrip")
+    required_node<Button>(*this, "%ActionChoices/Spells/CastCantrip")
         .connect("pressed", presentation::guarded(this, &CombatView::cast_cantrip));
-    required_node<Button>(*this, "Stabilize")
+    required_node<Button>(*this, "%Stabilize")
         .connect("pressed",
                  presentation::guarded(this, &CombatView::select_mode).bind("stabilize"));
     required_node<Button>(*this, "TacticalMind/Use")
         .connect("pressed", presentation::guarded(this, &CombatView::immediate).bind("mind_use"));
     required_node<Button>(*this, "TacticalMind/Skip")
         .connect("pressed", presentation::guarded(this, &CombatView::immediate).bind("mind_skip"));
-    required_node<Button>(*this, "StandUp")
+    required_node<Button>(*this, "%StandUp")
         .connect("pressed", presentation::guarded(this, &CombatView::immediate).bind("stand_up"));
-    required_node<OptionButton>(*this, "ThrownWeapon")
+    required_node<OptionButton>(*this, "%ThrownWeapon")
         .connect("item_selected", presentation::guarded(this, &CombatView::thrown_selected));
-    required_node<Button>(*this, "Throw")
+    required_node<Button>(*this, "%Throw")
         .connect("pressed", presentation::guarded(this, &CombatView::begin_throw));
-    required_node<OptionButton>(*this, "ItemAction")
+    required_node<OptionButton>(*this, "%ItemAction")
         .connect("item_selected", presentation::guarded(this, &CombatView::item_selected));
-    required_node<Button>(*this, "UseItemAction")
+    required_node<Button>(*this, "%UseItemAction")
         .connect("pressed", presentation::guarded(this, &CombatView::use_item));
-    required_node<Button>(*this, "UseCunningAction")
+    required_node<Button>(*this, "%UseCunningAction")
         .connect("pressed", presentation::guarded(this, &CombatView::use_cunning_action));
-    required_node<OptionButton>(*this, "CunningAction")
+    required_node<OptionButton>(*this, "%CunningAction")
         .connect("item_selected", presentation::guarded(this, &CombatView::cunning_selected));
-    required_node<Button>(*this, "ActionChoices/ActionSurge")
+    required_node<Button>(*this, "%ActionChoices/ActionSurge")
         .connect("pressed",
                  presentation::guarded(this, &CombatView::immediate).bind(String("action_surge")));
-    required_node<Button>(*this, "ActionChoices/AdrenalineRush")
+    required_node<Button>(*this, "%ActionChoices/AdrenalineRush")
         .connect(
             "pressed",
             presentation::guarded(this, &CombatView::immediate).bind(String("adrenaline_rush")));
@@ -828,21 +831,21 @@ void CombatView::_ready()
     required_node<Button>(*this, "SecondWind")
         .connect("pressed",
                  presentation::guarded(this, &CombatView::immediate).bind(String("second_wind")));
-    required_node<Button>(*this, "End")
+    required_node<Button>(*this, "%End")
         .connect("pressed",
                  presentation::guarded(this, &CombatView::immediate).bind(String("end")));
-    required_node<Button>(*this, "Flee")
+    required_node<Button>(*this, "%Flee")
         .connect("pressed", presentation::guarded(this, &CombatView::flee));
-    required_node<Button>(*this, "Quick")
+    required_node<Button>(*this, "%Quick")
         .connect("pressed", presentation::guarded(this, &CombatView::quick));
-    required_node<Button>(*this, "TakeControl")
+    required_node<Button>(*this, "%TakeControl")
         .connect("pressed", presentation::guarded(this, &CombatView::take_control));
-    required_node<Button>(*this, "QuickMagic")
+    required_node<Button>(*this, "%QuickMagic")
         .connect("pressed", presentation::guarded(this, &CombatView::toggle_quick_magic));
-    required_node<Button>(*this, "React")
+    required_node<Button>(*this, "%React")
         .connect("pressed",
                  presentation::guarded(this, &CombatView::immediate).bind(String("opportunity")));
-    required_node<Button>(*this, "Decline")
+    required_node<Button>(*this, "%Decline")
         .connect("pressed",
                  presentation::guarded(this, &CombatView::immediate).bind(String("decline")));
     required_node<Button>(*this, "Training")
@@ -859,13 +862,13 @@ void CombatView::_ready()
         .connect("pressed", presentation::guarded(this, &CombatView::save_game));
     required_node<Button>(*this, "Load")
         .connect("pressed", presentation::guarded(this, &CombatView::load_game));
-    required_node<Button>(*this, "ZoomOut100")
+    required_node<Button>(*this, "%ZoomOut100")
         .connect("pressed", presentation::guarded(this, &CombatView::adjust_zoom).bind(-100));
-    required_node<Button>(*this, "ZoomOut10")
+    required_node<Button>(*this, "%ZoomOut10")
         .connect("pressed", presentation::guarded(this, &CombatView::adjust_zoom).bind(-10));
-    required_node<Button>(*this, "ZoomIn10")
+    required_node<Button>(*this, "%ZoomIn10")
         .connect("pressed", presentation::guarded(this, &CombatView::adjust_zoom).bind(10));
-    required_node<Button>(*this, "ZoomIn100")
+    required_node<Button>(*this, "%ZoomIn100")
         .connect("pressed", presentation::guarded(this, &CombatView::adjust_zoom).bind(100));
     const auto args = OS::get_singleton()->get_cmdline_user_args();
     checking_ = args.has("--combat-check");
@@ -930,7 +933,7 @@ void CombatView::_ready()
                 required_node<Control>(*this, name).hide();
             }
         }
-        required_node<Label>(*this, "Footer")
+        required_node<Label>(*this, "%Footer")
             .set_text(i18n::text(N_(
                 "Arrows/Numpad: move | Shift+arrow: diagonal | A: action | Space: use | Z: slot | Enter: end")));
         for (const char *name : {"StatusStack", "Prompt", "Help"})
@@ -954,25 +957,10 @@ void CombatView::_ready()
 
 void CombatView::layout()
 {
-    followed_.reset();
     static const Battlefield empty_board{12, 9, {}};
     const auto &board = demo_ && demo_->has_combat() ? demo_.snapshot().battlefield : empty_board;
-    bool party_controls = false;
-    if (demo_ && demo_->has_combat())
-    {
-        const auto &state = demo_.snapshot();
-        party_controls =
-            state.outcome == Outcome::ongoing &&
-            std::any_of(state.combatants.begin(), state.combatants.end(),
-                        [&](const auto &actor)
-                        {
-                            return actor.id == state.actor && actor.side == rules::Side::party;
-                        });
-    }
-    const Dictionary geometry = required_node<Node>(*this, "CombatLayout")
-                                    .call("apply_layout", Vector2i(board.width, board.height),
-                                          combat_zoom_, party_controls);
-    laid_out_controls_height_ = geometry["controls_height"];
+    required_node<Node>(*this, "CombatLayout")
+        .call("apply_layout", Vector2i(board.width, board.height), combat_zoom_);
     auto &scroll = required_node<ScrollContainer>(*this, "BattlefieldScroll");
     required_node<Control>(*this, "CombatBackdrop").queue_redraw();
     for (int i = 0; i < scroll.get_child_count(true); ++i)
@@ -985,29 +973,31 @@ void CombatView::layout()
     auto &canvas = required_node<Control>(*this, "BattlefieldScroll/Canvas");
     canvas.queue_redraw();
     const int zoom_percent = static_cast<int>(std::lround(combat_zoom_ * 100));
-    required_node<Label>(*this, "ZoomLevel").set_text(String::num_int64(zoom_percent) + "%");
-    required_node<Button>(*this, "ZoomOut100").set_disabled(zoom_percent <= 10);
-    required_node<Button>(*this, "ZoomOut10").set_disabled(zoom_percent <= 10);
-    required_node<Button>(*this, "ZoomIn10").set_disabled(zoom_percent >= 1000);
-    required_node<Button>(*this, "ZoomIn100").set_disabled(zoom_percent >= 1000);
+    required_node<Label>(*this, "%ZoomLevel").set_text(String::num_int64(zoom_percent) + "%");
+    required_node<Button>(*this, "%ZoomOut100").set_disabled(zoom_percent <= 10);
+    required_node<Button>(*this, "%ZoomOut10").set_disabled(zoom_percent <= 10);
+    required_node<Button>(*this, "%ZoomIn10").set_disabled(zoom_percent >= 1000);
+    required_node<Button>(*this, "%ZoomIn100").set_disabled(zoom_percent >= 1000);
 }
 
-// How far below the battlefield the log starts: the rows of controls showing.
-double CombatView::controls_height(bool show_controls) const
+// A newly opened fight has its own board and acting creature. Ordinary
+// refreshes and window resizes preserve the player's pan.
+void CombatView::refresh_encounter()
 {
-    return required_node<Node>(*this, "CombatLayout").call("controls_height", show_controls);
-}
-
-void CombatView::layout_reaction_controls(bool show_controls)
-{
-    required_node<Node>(*this, "CombatLayout").call("layout_reaction_controls", show_controls);
-}
-
-// The header takes the lines it needs at the top of the log's area; the log
-// fills the rest.
-void CombatView::layout_log()
-{
-    required_node<Node>(*this, "CombatLayout").call("layout_log");
+    followed_.reset();
+    layout();
+    refresh();
+    if (demo_ && demo_->has_combat())
+    {
+        const auto &state = demo_.snapshot();
+        const auto actor = std::find_if(state.combatants.begin(), state.combatants.end(),
+                                        [&](const auto &entry) { return entry.id == state.actor; });
+        if (actor != state.combatants.end())
+        {
+            required_node<Node>(*this, "CombatLayout")
+                .call_deferred("center_on", Vector2i(actor->cell.x, actor->cell.y), combat_zoom_);
+        }
+    }
 }
 
 void CombatView::training()
@@ -1019,7 +1009,7 @@ void CombatView::training()
                                 settings::flag("--conditions"));
         sync_art(application_settings(*this));
         mode_ = "move";
-        refresh();
+        refresh_encounter();
     }
     catch (const std::exception &e)
     {
@@ -1038,7 +1028,7 @@ void CombatView::slums()
                              settings::difficulty());
         mode_ = "move";
         sync_art(application_settings(*this));
-        refresh();
+        refresh_encounter();
     }
     catch (const std::exception &e)
     {
@@ -1067,7 +1057,7 @@ void CombatView::next()
         {
             demo_.change().continue_script();
             sync_art(application_settings(*this));
-            refresh();
+            refresh_encounter();
         }
     }
     catch (const std::exception &e)
@@ -1082,7 +1072,7 @@ void CombatView::revisit()
     try
     {
         demo_.change().revisit();
-        refresh();
+        refresh_encounter();
     }
     catch (const std::exception &e)
     {
@@ -1516,7 +1506,7 @@ void CombatView::load_game()
         demo_.change().restore_combat(bytes);
         sync_art(application_settings(*this));
         error_.clear();
-        refresh();
+        refresh_encounter();
     }
     catch (const std::exception &e)
     {
@@ -1535,7 +1525,7 @@ void CombatView::restore_original(std::string_view checkpoint, opengold::origina
     demo_ = std::move(original);
     sync_art(application_settings(*this));
     error_.clear();
-    refresh();
+    refresh_encounter();
 }
 
 // For the checks: a fight saved under a game's original rules, such as a Buck
@@ -1586,12 +1576,13 @@ void CombatView::select_mode(const String &verb)
         immediate(verb);
         return;
     }
+    required_node<ScrollContainer>(*this, "BattlefieldScroll").grab_focus();
     refresh();
 }
 
 void CombatView::cantrip_selected(std::int64_t index)
 {
-    auto *choices = &required_node<OptionButton>(*this, "ActionChoices/Spells/Cantrip");
+    auto *choices = &required_node<OptionButton>(*this, "%ActionChoices/Spells/Cantrip");
     if (index < 0 || index >= choices->get_item_count())
     {
         return;
@@ -1611,7 +1602,7 @@ bool CombatView::matches_item(const Command &command) const
 
 void CombatView::weapon_selected(std::int64_t index)
 {
-    auto *choices = &required_node<OptionButton>(*this, "Weapons");
+    auto *choices = &required_node<OptionButton>(*this, "%Weapons");
     if (!demo_ || !demo_->has_combat() || index < 0 || index >= choices->get_item_count())
     {
         return;
@@ -1629,9 +1620,9 @@ void CombatView::weapon_selected(std::int64_t index)
 
 void CombatView::use_cunning_action()
 {
-    auto *choices = &required_node<OptionButton>(*this, "CunningAction");
+    auto *choices = &required_node<OptionButton>(*this, "%CunningAction");
     if (choices->get_selected() < 0 ||
-        required_node<Button>(*this, "UseCunningAction").is_disabled())
+        required_node<Button>(*this, "%UseCunningAction").is_disabled())
     {
         return;
     }
@@ -1640,7 +1631,7 @@ void CombatView::use_cunning_action()
     if (verb.begins_with("light_"))
     {
         light_item_ = static_cast<unsigned>(key.get_slice("#", 1).to_int());
-        required_node<Button>(*this, "UseCunningAction").release_focus();
+        required_node<Button>(*this, "%UseCunningAction").release_focus();
         select_mode(verb);
     }
     else if (verb == "lay_on_hands" || verb == "lay_on_hands_cure" ||
@@ -1648,7 +1639,7 @@ void CombatView::use_cunning_action()
              verb.begins_with("flurry_") || verb == "bardic_inspiration")
     {
         // A touched ally is chosen on the battlefield, like a spell target.
-        required_node<Button>(*this, "UseCunningAction").release_focus();
+        required_node<Button>(*this, "%UseCunningAction").release_focus();
         select_mode(verb);
     }
     else
@@ -1672,7 +1663,7 @@ void CombatView::cast_cantrip()
 
 void CombatView::thrown_selected(std::int64_t index)
 {
-    auto *choices = &required_node<OptionButton>(*this, "ThrownWeapon");
+    auto *choices = &required_node<OptionButton>(*this, "%ThrownWeapon");
     if (index < 0 || index >= choices->get_item_count())
     {
         return;
@@ -1701,7 +1692,7 @@ void CombatView::use_item()
     {
         return;
     }
-    required_node<Button>(*this, "UseItemAction").release_focus();
+    required_node<Button>(*this, "%UseItemAction").release_focus();
     const auto &offered = demo_.legal_commands();
     if (item_verb_.starts_with(original_action_prefix))
     {
@@ -1748,11 +1739,11 @@ void CombatView::use_item()
 
 void CombatView::begin_throw()
 {
-    if (required_node<Button>(*this, "Throw").is_disabled())
+    if (required_node<Button>(*this, "%Throw").is_disabled())
     {
         return;
     }
-    required_node<Button>(*this, "Throw").release_focus();
+    required_node<Button>(*this, "%Throw").release_focus();
     select_mode("throw");
 }
 
@@ -1771,6 +1762,7 @@ void CombatView::adjust_zoom(int percentage_points)
     {
         return;
     }
+    followed_.reset();
     combat_zoom_ = next / 100.0;
     // The next fight opens at this zoom, as the Options menu's would.
     settings::save_combat_zoom(next);
@@ -1778,6 +1770,15 @@ void CombatView::adjust_zoom(int percentage_points)
     refresh();
     // ScrollContainer applies its new child bounds during the layout pass.
     zoom_center_frames_ = 2;
+}
+
+void CombatView::select_party_slot(int slot)
+{
+    if (campaign_ && !flee_mode_ && slot >= 0 &&
+        static_cast<unsigned>(slot) < campaign_->state().slots.size())
+    {
+        select_party(campaign_->state().slots[static_cast<unsigned>(slot)]);
+    }
 }
 
 void CombatView::select_party(EntityId id)
@@ -2672,6 +2673,14 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
         return;
     }
     const Ref<InputEventKey> key = event;
+    const bool activates_control = key.is_valid() && (key->get_keycode() == Key::KEY_ENTER ||
+                                                      key->get_keycode() == Key::KEY_KP_ENTER ||
+                                                      key->get_keycode() == Key::KEY_SPACE);
+    if (activates_control &&
+        bool(required_node<Control>(*this, "PartyRowsBounds").call("member_has_focus")))
+    {
+        return;
+    }
     // While fleeing, the AI acts for the party; keys and clicks do not.
     if (const Ref<InputEventMouseButton> click = event;
         flee_mode_ &&
@@ -2702,7 +2711,7 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
     {
         if (key->get_keycode() == Key::KEY_ESCAPE ||
             (key->get_keycode() == Key::KEY_SPACE &&
-             required_node<Button>(*this, "End").has_focus()))
+             required_node<Button>(*this, "%End").has_focus()))
         {
             immediate("end");
             get_viewport()->set_input_as_handled();
@@ -2713,17 +2722,17 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
     // These guards precede square targeting so Enter cannot launch while
     // either control is focused.
     if (key.is_valid() &&
-        (required_node<OptionButton>(*this, "ItemAction").has_focus() ||
-         required_node<OptionButton>(*this, "ItemAction").get_popup()->is_visible() ||
-         (required_node<Button>(*this, "UseItemAction").has_focus() &&
+        (required_node<OptionButton>(*this, "%ItemAction").has_focus() ||
+         required_node<OptionButton>(*this, "%ItemAction").get_popup()->is_visible() ||
+         (required_node<Button>(*this, "%UseItemAction").has_focus() &&
           (key->get_keycode() == Key::KEY_ENTER || key->get_keycode() == Key::KEY_KP_ENTER ||
            key->get_keycode() == Key::KEY_SPACE))))
     {
         return;
     }
     if (key.is_valid() &&
-        (required_node<OptionButton>(*this, "ThrownWeapon").has_focus() ||
-         required_node<OptionButton>(*this, "ThrownWeapon").get_popup()->is_visible()))
+        (required_node<OptionButton>(*this, "%ThrownWeapon").has_focus() ||
+         required_node<OptionButton>(*this, "%ThrownWeapon").get_popup()->is_visible()))
     {
         return;
     }
@@ -2801,31 +2810,22 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
             return;
         }
     }
-    if (key.is_valid() &&
-        (required_node<Button>(*this, "Throw").has_focus() ||
-         required_node<Button>(*this, "Stabilize").has_focus() ||
-         required_node<Button>(*this, "StandUp").has_focus() ||
-         required_node<Button>(*this, "Nick").has_focus() ||
-         required_node<Button>(*this, "UseCunningAction").has_focus() ||
-         required_node<Button>(*this, "ActionChoices/ActionSurge").has_focus() ||
-         required_node<Button>(*this, "ActionChoices/AdrenalineRush").has_focus() ||
-         required_node<Button>(*this, "ActionChoices/Dash").has_focus() ||
-         required_node<Button>(*this, "ActionChoices/Spells/CastCantrip").has_focus()) &&
-        (key->get_keycode() == Key::KEY_ENTER || key->get_keycode() == Key::KEY_KP_ENTER ||
-         key->get_keycode() == Key::KEY_SPACE))
+    if (auto *focus = get_viewport()->gui_get_focus_owner();
+        activates_control && focus &&
+        required_node<Control>(*this, "CommandScroll").is_ancestor_of(focus))
     {
         return;
     }
-    if (key.is_valid() && (required_node<OptionButton>(*this, "Weapons").has_focus() ||
-                           required_node<OptionButton>(*this, "Weapons").get_popup()->is_visible()))
+    if (key.is_valid() && (required_node<OptionButton>(*this, "%Weapons").has_focus() ||
+                           required_node<OptionButton>(*this, "%Weapons").get_popup()->is_visible()))
     {
         return;
     }
     if (key.is_valid() &&
-        (required_node<OptionButton>(*this, "CunningAction").has_focus() ||
-         required_node<OptionButton>(*this, "CunningAction").get_popup()->is_visible() ||
-         required_node<OptionButton>(*this, "ActionChoices/Spells/Cantrip").has_focus() ||
-         required_node<OptionButton>(*this, "ActionChoices/Spells/Cantrip")
+        (required_node<OptionButton>(*this, "%CunningAction").has_focus() ||
+         required_node<OptionButton>(*this, "%CunningAction").get_popup()->is_visible() ||
+         required_node<OptionButton>(*this, "%ActionChoices/Spells/Cantrip").has_focus() ||
+         required_node<OptionButton>(*this, "%ActionChoices/Spells/Cantrip")
              .get_popup()
              ->is_visible()))
     {
@@ -2834,6 +2834,17 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
     if (key.is_valid() && key->is_pressed() && !key->is_echo() && !key->is_ctrl_pressed() &&
         demo_->has_combat())
     {
+        // Pool of Radiance's STING (combat.pas, ManualControl): launched with
+        // --sting, Alt+X on a member's turn under the player wins the fight.
+        if (key->get_keycode() == Key::KEY_X && key->is_alt_pressed() &&
+            settings::flag("--sting") && !quick_turn(demo_.snapshot()) &&
+            demo_.change().sting_victory())
+        {
+            mode_ = "move";
+            refresh();
+            get_viewport()->set_input_as_handled();
+            return;
+        }
         if (quick_key(key->get_keycode()))
         {
             get_viewport()->set_input_as_handled();
@@ -2883,6 +2894,17 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
         {
             mode_ = "move";
             refresh();
+            get_viewport()->set_input_as_handled();
+            return;
+        }
+        if (key->get_keycode() == Key::KEY_ESCAPE && mode_ == "move" &&
+            std::ranges::any_of(demo_.legal_commands(),
+                                [](const auto &command)
+                                {
+                                    return command.verb == "undo_move";
+                                }))
+        {
+            immediate("undo_move");
             get_viewport()->set_input_as_handled();
             return;
         }
@@ -3017,21 +3039,6 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
     }
     const auto local =
         get_global_transform_with_canvas().affine_inverse().xform(mouse->get_position());
-    if (mouse->is_pressed() && mouse->get_button_index() == MouseButton::MOUSE_BUTTON_LEFT &&
-        campaign_)
-    {
-        const int slot =
-            required_node<Control>(*this, "PartyRowsBounds").call("slot_at_root", local);
-        if (slot >= 0)
-        {
-            if (const auto id = campaign_->state().slots[static_cast<unsigned>(slot)])
-            {
-                select_party(id);
-            }
-            get_viewport()->set_input_as_handled();
-            return;
-        }
-    }
     // Keep clicks on the scrollbars out of combat targeting.
     if (!scroll->get_rect().has_point(local))
     {
@@ -3073,6 +3080,7 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
     {
         return;
     }
+    scroll->grab_focus();
     if (aiming || aims_area(mode_))
     {
         if (!aiming)
@@ -3377,7 +3385,7 @@ void CombatView::refresh()
     required_node<RichTextLabel>(*this, "StatusStack/Roster").call("render", roster);
     for (unsigned slot = 0; slot < 8; ++slot)
     {
-        auto *label = &required_node<RichTextLabel>(*this, gs("PartyHP" + std::to_string(slot)));
+        auto *label = &required_node<RichTextLabel>(*this, gs("%PartyHP" + std::to_string(slot)));
         const auto id = campaign_ ? campaign_->state().slots[slot] : 0;
         label->set_visible(static_cast<bool>(id));
         if (!id)
@@ -3395,16 +3403,38 @@ void CombatView::refresh()
             continue;
         }
         const auto &a = *found;
-        label->call("render", presentation::hp_text(a.hit_points, a.max_hit_points, a.dead,
-                                                    a.temporary_hp, a.hp_messages) +
-                                  "  " + i18n::format("AC {ac}", {{"ac", a.armor_class}}));
+        auto stats = presentation::hp_text(a.hit_points, a.max_hit_points, a.dead, a.temporary_hp,
+                                           a.hp_messages) +
+                     "  " + i18n::format("AC {ac}", {{"ac", a.armor_class}});
+        PackedStringArray conditions;
+        const auto add_condition = [&conditions](const rules::Message &message)
+        {
+            const auto name = i18n::render(message);
+            if (!name.is_empty() && !conditions.has(name))
+            {
+                conditions.append(name);
+            }
+        };
+        for (const auto &condition : a.conditions)
+        {
+            add_condition(condition);
+        }
+        for (const auto &effect : a.status_effects)
+        {
+            add_condition(effect.name);
+        }
+        if (!conditions.is_empty())
+        {
+            stats += "\n" + presentation::bbcode_literal(String::utf8(" · ").join(conditions));
+        }
+        label->call("render", stats);
     }
     const auto active = std::find_if(s.combatants.begin(), s.combatants.end(),
                                      [&](const auto &a)
                                      {
                                          return a.id == s.actor;
                                      });
-    auto *cantrips = &required_node<OptionButton>(*this, "ActionChoices/Spells/Cantrip");
+    auto *cantrips = &required_node<OptionButton>(*this, "%ActionChoices/Spells/Cantrip");
     static const std::vector<std::string> no_cantrips;
     const auto &known = player && s.outcome == Outcome::ongoing && active != s.combatants.end()
                             ? active->known_cantrips
@@ -3446,8 +3476,8 @@ void CombatView::refresh()
             static_cast<int>(std::find(known.begin(), known.end(), cantrip_) - known.begin()));
     }
     // The group goes too, so a row without spells has no empty slot to wrap.
-    for (const char *name : {"ActionChoices/Spells", "ActionChoices/Spells/CantripLabel",
-                             "ActionChoices/Spells/Cantrip", "ActionChoices/Spells/CastCantrip"})
+    for (const char *name : {"%ActionChoices/Spells", "%ActionChoices/Spells/CantripLabel",
+                             "%ActionChoices/Spells/Cantrip", "%ActionChoices/Spells/CastCantrip"})
     {
         required_node<Control>(*this, name).set_visible(!known.empty());
     }
@@ -3464,9 +3494,9 @@ void CombatView::refresh()
         }
     }
     const bool show_rush = player && capacity && s.outcome == Outcome::ongoing;
-    required_node<Button>(*this, "ActionChoices/AdrenalineRush").set_visible(show_rush);
-    required_node<Button>(*this, "ActionChoices/Dash").set_visible(show_rush);
-    required_node<Button>(*this, "ActionChoices/AdrenalineRush")
+    required_node<Button>(*this, "%ActionChoices/AdrenalineRush").set_visible(show_rush);
+    required_node<Button>(*this, "%ActionChoices/Dash").set_visible(show_rush);
+    required_node<Button>(*this, "%ActionChoices/AdrenalineRush")
         .set_text(i18n::format("Adrenaline Rush ({remaining}/{maximum})",
                                {{"remaining", rushes}, {"maximum", capacity}}));
     unsigned surges = 0, surge_capacity = 0;
@@ -3481,9 +3511,9 @@ void CombatView::refresh()
             }
         }
     }
-    required_node<Button>(*this, "ActionChoices/ActionSurge")
+    required_node<Button>(*this, "%ActionChoices/ActionSurge")
         .set_visible(player && surge_capacity && s.outcome == Outcome::ongoing);
-    required_node<Button>(*this, "ActionChoices/ActionSurge")
+    required_node<Button>(*this, "%ActionChoices/ActionSurge")
         .set_text(i18n::format("Action Surge ({remaining}/{maximum})",
                                {{"remaining", surges}, {"maximum", surge_capacity}}));
     auto *modal = &required_node<Window>(*this, "TemporaryHP");
@@ -3508,7 +3538,7 @@ void CombatView::refresh()
         modal->hide();
         if (show_rush)
         {
-            required_node<Button>(*this, "ActionChoices/AdrenalineRush").grab_focus();
+            required_node<Button>(*this, "%ActionChoices/AdrenalineRush").grab_focus();
         }
     }
     auto *mind = &required_node<Window>(*this, "TacticalMind");
@@ -3533,13 +3563,13 @@ void CombatView::refresh()
     else if (mind->is_visible())
     {
         mind->hide();
-        required_node<Button>(*this, "End").grab_focus();
+        required_node<Button>(*this, "%End").grab_focus();
     }
     required_node<Button>(*this, "Continue")
         .set_visible(demo_ && (demo_->waiting() || (loaded && s.outcome != Outcome::ongoing)));
-    required_node<Button>(*this, "End")
+    required_node<Button>(*this, "%End")
         .set_visible(!required_node<Button>(*this, "Continue").is_visible());
-    required_node<Button>(*this, "End")
+    required_node<Button>(*this, "%End")
         .set_text(i18n::text(s.effect_targeting                      ? N_("Skip effect")
                              : s.spell_targeting || s.area_targeting ? N_("Cast spell")
                              : s.free_movement                       ? "Finish free move"
@@ -3563,7 +3593,7 @@ void CombatView::refresh()
     static const std::vector<Command> no_commands;
     const auto &offered = loaded ? demo_.legal_commands() : no_commands;
     // The original rules aim a spell as it goes off: its creatures or square
-    // are clicked on the battlefield (docs/ORIGINAL-RULES.md, step 8a).
+    // are clicked on the battlefield (docs/CAMPAIGN-GUIDE.md, step 8a).
     if (std::any_of(offered.begin(), offered.end(),
                     [](const auto &c)
                     {
@@ -3613,7 +3643,7 @@ void CombatView::refresh()
                               (verb == "end" && s.area_targeting && c.verb == "area_cast");
                    });
     };
-    auto *thrown = &required_node<OptionButton>(*this, "ThrownWeapon");
+    auto *thrown = &required_node<OptionButton>(*this, "%ThrownWeapon");
     presentation::SignalsBlocked thrown_quiet(*thrown);
     thrown->clear();
     const auto throwing = std::find_if(s.combatants.begin(), s.combatants.end(),
@@ -3654,8 +3684,7 @@ void CombatView::refresh()
     thrown_quiet.unblock();
     thrown->set_tooltip_text(throw_index >= 0 ? thrown->get_item_text(throw_index) : String());
     const bool show_thrown = s.outcome == Outcome::ongoing && thrown->get_item_count() > 0;
-    const bool thrown_layout_changed = thrown->is_visible() != show_thrown;
-    for (const char *name : {"ThrownWeaponLabel", "ThrownWeapon", "Throw"})
+    for (const char *name : {"%ThrownWeaponLabel", "%ThrownWeapon", "%Throw"})
     {
         required_node<Control>(*this, name).set_visible(show_thrown);
     }
@@ -3666,9 +3695,9 @@ void CombatView::refresh()
                                   return c.verb == "throw" && c.item == thrown_item_;
                               });
     thrown->set_disabled(!enabled("throw"));
-    required_node<Button>(*this, "Throw").set_disabled(!can_throw);
+    required_node<Button>(*this, "%Throw").set_disabled(!can_throw);
     // Items: the gear actions this character can take now (GEAR-1).
-    auto *items = &required_node<OptionButton>(*this, "ItemAction");
+    auto *items = &required_node<OptionButton>(*this, "%ItemAction");
     presentation::SignalsBlocked items_quiet(*items);
     items->clear();
     item_verbs_.clear();
@@ -3716,7 +3745,7 @@ void CombatView::refresh()
                 item_verbs_.push_back(command.verb);
             }
         }
-        // The original rules' own actions (docs/ORIGINAL-RULES.md): a spell to
+        // The original rules' own actions (docs/CAMPAIGN-GUIDE.md): a spell to
         // cast or an item's power to use, Guard, Delay, turning undead and
         // bandaging, and what a spell asks as it goes off: Fire Shield's
         // flames, a Delayed Blast Fireball's delay, Done and Abort; and the
@@ -3761,8 +3790,7 @@ void CombatView::refresh()
     }
     items_quiet.unblock();
     const bool show_items = s.outcome == Outcome::ongoing && !item_verbs_.empty();
-    const bool items_layout_changed = items->is_visible() != show_items;
-    for (const char *name : {"ItemActionLabel", "ItemAction", "UseItemAction"})
+    for (const char *name : {"%ItemActionLabel", "%ItemAction", "%UseItemAction"})
     {
         required_node<Control>(*this, name).set_visible(show_items);
     }
@@ -3782,43 +3810,29 @@ void CombatView::refresh()
                                                      {
                                                          return !a.dead && a.hit_points == 0;
                                                      });
-    const bool aid_layout_changed =
-        required_node<Button>(*this, "Stabilize").is_visible() != show_stabilize;
-    required_node<Button>(*this, "Stabilize").set_visible(show_stabilize);
-    required_node<Button>(*this, "Stabilize").set_disabled(!enabled("stabilize"));
+    required_node<Button>(*this, "%Stabilize").set_visible(show_stabilize);
+    required_node<Button>(*this, "%Stabilize").set_disabled(!enabled("stabilize"));
     const bool show_standing =
         ongoing && cunning_actor != s.combatants.end() && cunning_actor->prone;
-    const bool posture_layout_changed =
-        required_node<Button>(*this, "StandUp").is_visible() != show_standing;
-    required_node<Button>(*this, "StandUp").set_visible(show_standing);
-    required_node<Button>(*this, "StandUp").set_disabled(!enabled("stand_up"));
-    if (aid_layout_changed || posture_layout_changed || thrown_layout_changed ||
-        items_layout_changed)
-    {
-        layout();
-    }
+    required_node<Button>(*this, "%StandUp").set_visible(show_standing);
+    required_node<Button>(*this, "%StandUp").set_disabled(!enabled("stand_up"));
     const auto *choice_actor = cunning_actor != s.combatants.end() && s.outcome == Outcome::ongoing
                                    ? &*cunning_actor
                                    : nullptr;
-    const bool weapon_layout = presentation::refresh_weapons(*this, choice_actor, player);
-    const bool bonus_layout =
-        presentation::refresh_bonus_attacks(*this, choice_actor, offered, player);
+    presentation::refresh_weapons(*this, choice_actor, player);
+    presentation::refresh_bonus_attacks(*this, choice_actor, offered, player);
     presentation::refresh_nick(*this, choice_actor, player && !s.reaction_pending);
     presentation::refresh_initiative(*this, s, offered);
     presentation::refresh_optional_effect(*this, s.optional_effect_choice, player);
     if (s.reaction_pending)
     {
-        required_node<Button>(*this, "Nick").hide();
+        required_node<Button>(*this, "%Nick").hide();
     }
-    if (weapon_layout || bonus_layout)
-    {
-        layout();
-    }
-    required_node<Button>(*this, "ActionChoices/Spells/CastCantrip")
+    required_node<Button>(*this, "%ActionChoices/Spells/CastCantrip")
         .set_disabled(cantrip_.empty() || !enabled(cantrip_));
-    required_node<Button>(*this, "ActionChoices/ActionSurge")
+    required_node<Button>(*this, "%ActionChoices/ActionSurge")
         .set_disabled(!enabled("action_surge"));
-    required_node<Button>(*this, "ActionChoices/AdrenalineRush")
+    required_node<Button>(*this, "%ActionChoices/AdrenalineRush")
         .set_disabled(!enabled("adrenaline_rush"));
     required_node<Button>(*this, "SpellSlot")
         .set_text(i18n::format("Slot level {level}", {{"level", spell_slot_}}));
@@ -3828,10 +3842,10 @@ void CombatView::refresh()
                       !enabled("healing_word") && !enabled("healing_word_2"));
     for (const auto &[node, verb] :
          std::array<std::pair<const char *, const char *>, 5>{{{"Move", "move"},
-                                                               {"End", "end"},
+                                                               {"%End", "end"},
                                                                {"SecondWind", "second_wind"},
-                                                               {"React", "opportunity"},
-                                                               {"Decline", "decline"}}})
+                                                               {"%React", "opportunity"},
+                                                               {"%Decline", "decline"}}})
     {
         required_node<Button>(*this, node).set_disabled(!enabled(verb));
     }
@@ -3839,42 +3853,30 @@ void CombatView::refresh()
         enabled("giant_boon") || enabled("stones_endurance") || enabled("storms_thunder") ||
         enabled("retaliate") || enabled("uncanny_dodge") || enabled("superior_defense"))
     {
-        required_node<Button>(*this, "React").set_disabled(false);
+        required_node<Button>(*this, "%React").set_disabled(false);
     }
     {
         const bool party_turn = loaded && s.outcome == Outcome::ongoing && player;
         const bool reaction =
             loaded && s.outcome == Outcome::ongoing && s.reaction_pending && player;
-        // A row of controls appearing or going resizes the battlefield, so
-        // the log keeps its room.
-        // During a Quick member's turn its row holds Take control.
-        const bool controls_row = party_turn || computer;
-        if (controls_height(controls_row) != laid_out_controls_height_)
-        {
-            layout();
-        }
-        else
-        {
-            layout_reaction_controls(controls_row);
-        }
-        required_node<Button>(*this, "End").set_visible(party_turn && !reaction && !flee_mode_);
-        required_node<Button>(*this, "Quick").set_visible(party_turn && !reaction && !flee_mode_);
-        required_node<Button>(*this, "TakeControl").set_visible(computer);
+        required_node<Button>(*this, "%End").set_visible(party_turn && !reaction && !flee_mode_);
+        required_node<Button>(*this, "%Quick").set_visible(party_turn && !reaction && !flee_mode_);
+        required_node<Button>(*this, "%TakeControl").set_visible(computer);
         // M switches it on any turn; the button shows while the computer plays.
-        required_node<Button>(*this, "QuickMagic").set_visible(computer);
-        required_node<Button>(*this, "QuickMagic")
+        required_node<Button>(*this, "%QuickMagic").set_visible(computer);
+        required_node<Button>(*this, "%QuickMagic")
             .set_text(quick_magic() ? i18n::text(N_("Quick magic: On"))
                                     : i18n::text(N_("Quick magic: Off")));
         // Flee is offered while any party member could still run off the field.
-        required_node<Button>(*this, "Flee")
+        required_node<Button>(*this, "%Flee")
             .set_visible(party_turn && !reaction && !flee_mode_ &&
                          std::any_of(s.combatants.begin(), s.combatants.end(),
                                      [](const auto &a)
                                      {
                                          return a.can_flee;
                                      }));
-        required_node<Button>(*this, "React").set_visible(reaction);
-        required_node<Button>(*this, "Decline").set_visible(reaction);
+        required_node<Button>(*this, "%React").set_visible(reaction);
+        required_node<Button>(*this, "%Decline").set_visible(reaction);
         // React names the reaction asked about: Shield, Hellish Rebuke and so on.
         String react = i18n::text("Opportunity attack");
         for (const auto &c : offered)
@@ -3888,7 +3890,7 @@ void CombatView::refresh()
                 break;
             }
         }
-        required_node<Button>(*this, "React").set_text(react);
+        required_node<Button>(*this, "%React").set_text(react);
     }
     required_node<Button>(*this, "Continue").set_disabled(!demo_ || !demo_->waiting());
     required_node<Button>(*this, "Save").set_disabled(!loaded || demo_->is_slums());
@@ -4058,12 +4060,12 @@ void CombatView::refresh()
                     ? N_("Flying: Land. Click a highlighted square, or Arrows: square | Space: land")
                     : N_("Selected: Launch or throw. Click a highlighted square, or Arrows: square | Space: launch | Escape: cancel")));
     }
-    required_node<Label>(*this, "Footer")
+    required_node<Label>(*this, "%Footer")
         .set_text(i18n::text(
             "Arrows/Numpad: move | Shift+arrow: diagonal | A: action | Space: use | Z: slot | Enter: end | Q: party Quick | M: Quick magic"));
     if (player && s.free_movement)
     {
-        required_node<Label>(*this, "Footer")
+        required_node<Label>(*this, "%Footer")
             .set_text(i18n::format(
                 "Free move: {feet} ft | Arrows/click: move | Escape or Finish free move: finish",
                 {{"feet", s.free_movement->remaining_feet}}));
@@ -4131,7 +4133,7 @@ void CombatView::refresh()
     // choose) and whose turn it is stay in view while the log follows the
     // newest lines. The turn's status shares one line to leave the log room;
     // the footer already lists the keys.
-    required_node<Label>(*this, "LogStack/LogHeader")
+    required_node<Label>(*this, "%LogHeader")
         .set_text(required_node<Label>(*this, "Prompt").get_text() + "\n" +
                   turn.replace("\n", " | "));
     String log;
@@ -4165,13 +4167,12 @@ void CombatView::refresh()
     // The log follows its newest lines (scroll_following in the scene) unless
     // the player has scrolled back, who keeps that place. Asking the content
     // height lays out the text first, so the scroll bar is current.
-    auto *log_view = &required_node<RichTextLabel>(*this, "LogStack/Log");
+    auto *log_view = &required_node<RichTextLabel>(*this, "%Log");
     auto *log_scroll = log_view->get_v_scroll_bar();
     (void)log_view->get_content_height();
     const double previous_scroll = log_scroll->get_value();
     const bool scrolled_back = previous_scroll < log_scroll->get_max() - log_scroll->get_page() - 2;
     log_view->set_text(log);
-    layout_log();
     if (scrolled_back)
     {
         (void)log_view->get_content_height();
@@ -4180,9 +4181,10 @@ void CombatView::refresh()
     required_node<Button>(*this, "Continue").hide();
     if (!campaign_ && !s.free_movement && !s.effect_targeting)
     {
-        required_node<Button>(*this, "End").hide();
+        required_node<Button>(*this, "%End").hide();
     }
     required_node<Control>(*this, "BattlefieldScroll/Canvas").queue_redraw();
+    required_node<Node>(*this, "CombatLayout").call_deferred("fit_decision_area");
     queue_redraw();
     update_hover(get_viewport()->get_mouse_position());
 }
@@ -4235,11 +4237,17 @@ void CombatView::draw_view()
                                         : found->max_hit_points;
                 const auto &sheet = member.character.sheet();
                 entry["selected"] = id == selected_;
+                if (id == snapshot.actor && snapshot.outcome == Outcome::ongoing)
+                {
+                    entry["acting"] =
+                        i18n::text(snapshot.reaction_pending ? N_("Reaction") : N_("Acting"));
+                }
                 entry["name"] = gs(sheet.name);
                 entry["detail"] = i18n::class_summary(sheet) + " / " + i18n::text(sheet.race) +
                                   " / " + i18n::text(sheet.gender);
                 entry["hp"] = hp;
                 entry["maximum"] = maximum;
+                entry["hp_color"] = presentation::hp_color_name(hp, maximum);
                 entry["quick"] = is_quick(id);
                 entry["quick_text"] = i18n::text(N_("QUICK"));
                 if (const auto portrait = portraits_.find(id); portrait != portraits_.end())
@@ -4269,6 +4277,7 @@ Dictionary CombatView::battlefield_visuals()
     data["height"] = s.battlefield.height;
     data["zoom"] = combat_zoom_;
     Array terrain, terrain_textures, overlays, actors;
+    const auto tiles = demo_->battlefield_tiles(s.battlefield);
     for (int y = 0; y < s.battlefield.height; ++y)
     {
         for (int x = 0; x < s.battlefield.width; ++x)
@@ -4279,10 +4288,9 @@ Dictionary CombatView::battlefield_visuals()
                               : kind == Terrain::overgrown ? 3
                                                            : 0);
             const auto index = y * s.battlefield.width + x;
-            if (std::cmp_less(index, demo_->battlefield_tiles().size()) &&
-                demo_->battlefield_tiles()[index] < terrain_art_.size())
+            if (std::cmp_less(index, tiles.size()) && tiles[index] < terrain_art_.size())
             {
-                terrain_textures.push_back(terrain_art_[demo_->battlefield_tiles()[index]]);
+                terrain_textures.push_back(terrain_art_[tiles[index]]);
             }
             else
             {
@@ -4735,10 +4743,10 @@ void CombatView::_process(double delta)
                 required_node<Button>(*this, "TemporaryHP/Keep").emit_signal("pressed");
                 return;
             }
-            if (!required_node<Button>(*this, "ActionChoices/AdrenalineRush").is_disabled())
+            if (!required_node<Button>(*this, "%ActionChoices/AdrenalineRush").is_disabled())
             {
                 const auto before = active->hit_points;
-                required_node<Button>(*this, "ActionChoices/AdrenalineRush").emit_signal("pressed");
+                required_node<Button>(*this, "%ActionChoices/AdrenalineRush").emit_signal("pressed");
                 const auto after = demo_.snapshot();
                 const auto current = std::find_if(after.combatants.begin(), after.combatants.end(),
                                                   [&](const auto &a)

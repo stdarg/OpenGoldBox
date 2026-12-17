@@ -1,5 +1,5 @@
 // Pools of Darkness' opening and ending films, INTRO and FINAL, read from the
-// game's own files (docs/games/darkness.md, "The opening and ending films"). Skipped when
+// game's own files (docs/PROJECT-REFERENCE.md, "The opening and ending films"). Skipped when
 // Pools of Darkness' folder is not found (installed_games.h).
 #include "opengold/vace_film.h"
 #include "installed_games.h"

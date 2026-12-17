@@ -13,7 +13,7 @@ func settle(frames := 6) -> void:
     for frame in range(frames): await process_frame
 
 func item_index(combat: Node, label: String) -> int:
-    var items: OptionButton = combat.get_node("ItemAction")
+    var items: OptionButton = combat.get_node("%ItemAction")
     for i in range(items.item_count):
         if items.get_item_text(i).contains(label): return i
     return -1
@@ -41,9 +41,9 @@ func check() -> void:
     var enemy := Vector2i(-1, -1)
     for actor in combat.battlefield_visuals()["actors"]:
         if not actor.get("party", false): enemy = actor["cell"]
-    var items: OptionButton = combat.get_node("ItemAction")
+    var items: OptionButton = combat.get_node("%ItemAction")
     items.select(index); items.item_selected.emit(index); await settle()
-    combat.get_node("UseItemAction").pressed.emit(); await settle()
+    combat.get_node("%UseItemAction").pressed.emit(); await settle()
     var canvas: Control = combat.get_node("BattlefieldScroll/Canvas")
     var point: Vector2 = canvas.get_global_transform_with_canvas() * ((Vector2(enemy) + Vector2(0.5, 0.5)) * combat.cell_pixels())
     for down in [true, false]:

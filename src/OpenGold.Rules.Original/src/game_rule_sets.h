@@ -21,7 +21,7 @@ struct GameRuleSet
     AbilityLimits (*ability_limits)(Race race, Gender gender, GoldBoxGame game){};
     rules::AbilityArray<int> (*class_minimums)(Profession profession, GoldBoxGame game){};
     std::vector<StartingItem> (*starting_items)(const ClassLevels &levels, GoldBoxGame game){};
-    int (*starting_age)(Race race, Profession profession, RandomState &random, GoldBoxGame game){};
+    StartingAgeDice (*starting_age_dice)(Race race, Profession profession, GoldBoxGame game){};
     int (*thac0)(const ClassLevels &levels, GoldBoxGame game){};
     std::array<int, 5> (*saving_throws)(const ClassLevels &levels, GoldBoxGame game){};
     std::optional<int> (*experience_for_level)(ClassSlot slot, int level, GoldBoxGame game){};

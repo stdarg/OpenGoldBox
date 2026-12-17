@@ -1,5 +1,5 @@
 // Play with Default Party: each game's own default party
-// (data/default_parties, docs/DEFAULT-PARTIES.md), made by the game's creation
+// (data/default_parties, docs/PROJECT-REFERENCE.md), made by the game's creation
 // rules under the original rules and under the SRD. The original rules read
 // the game's files, each game's folder found by its files
 // (installed_games.h); a game whose files are not here is skipped. The SRD parties need no game
@@ -193,6 +193,39 @@ void buck_rogers_choices(opengold::CampaignParty &party,
         opengold::outfit_buck_rogers_character(party, ids[n], stock);
         check(og::buck_rogers_record_of(party.game_record(ids[n]))->items.size() == 2,
               what + ": " + file[n].name + " joins with the two free items");
+    }
+}
+
+// Completing the final caster's choices closes the rest even when more
+// non-casters follow in the configured roster.
+void casters_finish_before_the_last_default_member()
+{
+    constexpr auto game = GoldBoxGame::pool_of_radiance;
+    const auto folder = developer_folder(game);
+    if (folder.empty())
+    {
+        return;
+    }
+    auto members = party_of(game);
+    std::stable_partition(members.begin(), members.end(),
+                          [](const auto &member)
+                          {
+                              return !member.original.spells.empty();
+                          });
+    check(!members.front().original.spells.empty() && members.back().original.spells.empty(),
+          "The regression party has a caster followed by a non-caster");
+    opengold::CampaignParty party(
+        opengold::original::rules_module(opengold::load_original_content(folder, game)),
+        opengold::original::character_rules(opengold::original::default_aging, game));
+    opengold::add_default_party(party, members);
+    const auto ids = members_of(party);
+    check(ids.size() == members.size() && !party.state().spell_rest,
+          "The default party is complete and its spell selection is closed");
+    for (std::size_t n = 0; n < ids.size(); ++n)
+    {
+        check(party.member(ids[n]).character.sheet().name == members[n].name &&
+                  party.memorized_spells(ids[n]).size() == members[n].original.spells.size(),
+              "Every member retains their place and their selected spells");
     }
 }
 
@@ -483,6 +516,7 @@ int main()
 {
     try
     {
+        casters_finish_before_the_last_default_member();
         std::optional<opengold::por::CharacterArt> art;
         if (const auto pool = developer_folder(GoldBoxGame::pool_of_radiance); !pool.empty())
         {

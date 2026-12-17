@@ -1,4 +1,5 @@
 #include "opengold/campaign_save.h"
+#include "opengold/buck_rogers_characters.h"
 #include "opengold/save_file.h"
 #include "opengold/srd5.h"
 #include "opengold/combat_demo.h"
@@ -326,8 +327,8 @@ void file_safety(const std::filesystem::path &directory)
         });
 }
 
-// A build reads and writes one save version: a save of any other version,
-// older or newer, is refused with a message naming both. A different rules
+// The current and explicitly registered prior layouts load. An unknown version
+// is refused with a message naming it and the current version. A different rules
 // version or content alone refuses nothing; only another rules module does.
 void check_save_version(const std::string &saved, const rules::RulesModule &rules,
                         const por::RolfTourSession &town_template)
@@ -344,11 +345,23 @@ void check_save_version(const std::string &saved, const rules::RulesModule &rule
     check(saved.starts_with("OPENGOLD-CAMPAIGN " + std::to_string(save_version) + "\n"),
           "The writer emits the save version at the start of the file");
     check(decode_error(saved).empty(), "The current writer's campaign loads");
-    for (const unsigned other : {save_version - 1, save_version + 1, 45U})
+    const auto old_world = with_save_version(saved, 59);
+    auto migrated =
+        decode_campaign(old_world, *srd5::character_rules(), rules, "fixture-v1", &town_template);
+    auto party = std::make_shared<CampaignParty>(module());
+    party->restore(std::move(migrated.party));
+    migrated.town->attach_restored_party(party);
+    check(encode_campaign(*party, &*migrated.town, "fixture-v1") == saved,
+          "A version 59 party and world preserve every field when written at the current version");
+    auto damaged = old_world;
+    damaged.back() ^= 1;
+    check(decode_error(damaged) == "Campaign save checksum mismatch",
+          "A version 59 body must pass checksum validation before migration");
+    for (const unsigned other : {58U, save_version + 1, 45U})
     {
         const auto refusal = decode_error(with_save_version(saved, other));
         check(refusal == "This save is version " + std::to_string(other) +
-                             ", and this version of OpenGoldBox reads only save version " +
+                             ". OpenGoldBox cannot load it. The current save version is " +
                              std::to_string(save_version) + ".",
               "A save of version " + std::to_string(other) + " is refused naming both versions");
         check(refused_save_version(refusal) == std::to_string(other),
@@ -370,6 +383,60 @@ void check_save_version(const std::string &saved, const rules::RulesModule &rule
     check(decode_error(changed_identity(saved, rules.identity().module)) ==
               "Campaign rules module mismatch",
           "A campaign from another rules module is refused");
+}
+
+void migrate_frozen_buck_save_and_vault()
+{
+    constexpr auto game = GoldBoxGame::countdown_to_doomsday;
+    const auto fixtures = std::filesystem::path(OPENGOLD_SOURCE_DIR) / "tests/fixtures";
+    const auto bytes = read_campaign_file(fixtures / "v59-buck.ogs");
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::default_aging, game);
+    original::Content content;
+    content.game = game;
+    CampaignParty party(original::rules_module(content), creation);
+    const auto load = [&](const std::string &input)
+    {
+        return decode_campaign(input, *creation, party.rule_module(), "migration-v59", nullptr);
+    };
+    const auto migrated = load(bytes);
+    const auto &member = migrated.party.roster.at(0);
+    for (const auto &text : {member.character.creation_data().rules_data, member.vitals.resources})
+    {
+        const auto record = original::buck_rogers_record_of(text);
+        check(
+            text.starts_with(original::ground_record_format) && record && record->effects.empty() &&
+                record->creature.name == "Veteran" && record->creature.credits == 4567 &&
+                record->creature.hit_points == 4 && record->items.at(0).type == 15 &&
+                record->items.at(0).quantity == 3 && record->alternate_items.at(0).type == 31 &&
+                record->alternate_items.at(0).quantity == 2,
+            "The frozen v59 draft and live record migrate with both equipment lists and no invented effects");
+    }
+    party.restore(migrated.party);
+    const auto upgraded = encode_campaign(party, nullptr, "migration-v59", game);
+    party.restore(load(upgraded).party);
+    check(encode_campaign(party, nullptr, "migration-v59", game) == upgraded,
+          "Migrating the prior writer is idempotent");
+    const auto old_vault = read_campaign_file(fixtures / "v59-vault.ogs");
+    const auto vault = por::decode_vault(old_vault);
+    const auto upgraded_vault = por::encode_vault(vault);
+    check(vault.money[4] == 57 &&
+              por::encode_vault(por::decode_vault(upgraded_vault)) == upgraded_vault,
+          "The separate version 59 vault migrates without changing its balance");
+    auto damaged = old_vault;
+    damaged.back() ^= 1;
+    rejects(
+        [&]
+        {
+            (void)por::decode_vault(damaged);
+        });
+    auto future = old_vault;
+    future.replace(future.find("59"), 2, "99");
+    rejects(
+        [&]
+        {
+            (void)por::decode_vault(future);
+        });
 }
 
 // The layout of every save this build writes is committed for its version
@@ -756,6 +823,77 @@ void original_rules_saves_keep_their_aging()
           "An original-rules save is refused under another aging");
 }
 
+void migrate_original_friends()
+{
+    const auto creation = std::shared_ptr(original::character_rules(original::Aging::original));
+    CampaignParty party(original::rules_module(), creation);
+    rules::CharacterDraft draft;
+    draft.name = "Original caster";
+    draft.race = "human";
+    draft.gender = "male";
+    draft.character_class = "fighter";
+    draft.alignment = "lawful_good";
+    RandomState random{7};
+    creation->roll_in_place(draft, random);
+    const auto id = party.add_pc(Character(*creation, draft, {}));
+    auto old = party.state();
+    old.time_minutes = 200;
+    old.friends_member = id;
+    old.friends_bonus = 6;
+    old.friends_until = 204;
+    const original::Effect other{8, 20, 3, true};
+    old.roster[0].vitals.resources = original::rested_state(std::span(&other, 1));
+    const auto migrate = [&](const PartyState &state)
+    {
+        party.restore(state);
+        auto bytes = with_save_version(encode_campaign(party, nullptr, "friends"), 59);
+        return decode_campaign(bytes, *creation, party.rule_module(), "friends", nullptr).party;
+    };
+    auto migrated = migrate(old);
+    const auto conditions = [](const PartyState &state)
+    {
+        return original::carried_state(state.roster[0].vitals.resources,
+                                       GoldBoxGame::pool_of_radiance)
+            .conditions;
+    };
+    check(migrated.friends_member == 0 && migrated.friends_bonus == 0 &&
+              migrated.friends_until == 0 &&
+              conditions(migrated) ==
+                  std::vector<original::Effect>{other, {original::friends_effect, 4, 6, true}},
+          "Only the version 59 Friends caster receives the saved bonus for the remaining minutes");
+    party.restore(migrated);
+    auto updated = encode_campaign(party, nullptr, "friends");
+    party.restore(
+        decode_campaign(updated, *creation, party.rule_module(), "friends", nullptr).party);
+    check(encode_campaign(party, nullptr, "friends") == updated,
+          "The migrated Friends spell is written just once");
+    party.advance_time(std::chrono::minutes{4});
+    check(conditions(party.state()) == std::vector<original::Effect>{{8, 16, 3, true}},
+          "The individual Friends spell expires at the original minute");
+    old.friends_until = old.time_minutes;
+    check(conditions(migrate(old)) == std::vector<original::Effect>{other},
+          "Expired old Friends is cleared");
+    old.friends_until = std::numeric_limits<std::uint64_t>::max();
+    rejects(
+        [&]
+        {
+            (void)migrate(old);
+        });
+    CampaignParty srd(module(), srd5::character_rules());
+    const auto srd_id = srd.add_pc(character("fighter"));
+    auto legacy = srd.state();
+    legacy.friends_member = srd_id;
+    legacy.friends_bonus = 3;
+    legacy.friends_until = 7;
+    srd.restore(legacy);
+    const auto untouched =
+        decode_campaign(with_save_version(encode_campaign(srd, nullptr, "srd"), 59),
+                        *srd5::character_rules(), srd.rule_module(), "srd", nullptr);
+    check(untouched.party.friends_member == srd_id && untouched.party.friends_bonus == 3 &&
+              untouched.party.friends_until == 7,
+          "A legacy SRD party retains its own Friends fields");
+}
+
 // A later Sword petition can return an imported Crown knight to its starting
 // level. Its first divine preparation belongs after that chronological grant.
 void original_knight_petition_preparation_roundtrips()
@@ -858,6 +996,8 @@ int main()
         original_knight_petition_preparation_roundtrips();
         TestDirectory directory;
         schema_matches_its_version();
+        migrate_frozen_buck_save_and_vault();
+        migrate_original_friends();
         roundtrip(directory.path);
         level_four_roundtrip(directory.path);
         fog_saves(directory.path);

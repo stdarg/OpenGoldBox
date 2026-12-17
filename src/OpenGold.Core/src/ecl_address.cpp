@@ -32,7 +32,7 @@ ZoneStarts zone_starts(GoldBoxGame game)
     case GoldBoxGame::gateway_to_the_savage_frontier:
     case GoldBoxGame::champions_of_krynn:
     case GoldBoxGame::death_knights_of_krynn:
-    // The Buck Rogers games keep Curse's zones (docs/games/countdown.md).
+    // The Buck Rogers games keep Curse's zones (docs/PROJECT-REFERENCE.md).
     case GoldBoxGame::countdown_to_doomsday:
     case GoldBoxGame::matrix_cubed:
         return {0x4B00, 0x7C00, 0x7A00};
@@ -43,7 +43,7 @@ ZoneStarts zone_starts(GoldBoxGame game)
 }
 
 // The 256-color engine (Pools of Darkness, Treasures of the Savage Frontier)
-// keeps its script memory its own way (docs/games/darkness.md, "Script
+// keeps its script memory its own way (docs/PROJECT-REFERENCE.md, "Script
 // memory"): its cells 1h to 400h are the game's state, each named cell at its
 // own place, and 401h to 800h are the current character's record, byte for
 // byte. Each Pool of Radiance cell the engine names has its cell here.

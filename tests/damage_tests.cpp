@@ -302,7 +302,7 @@ void species_combat()
                   reduced = d_before - unit(*d, 1).hit_points;
         check(raw > 0 && raw < h_before && reduced == raw / 2,
               "A created Dwarf halves actual poison damage independently of class");
-        check(!unit(*d, 1).dead && unit(*d, 2).action == false,
+        check(!unit(*d, 1).dead && !unit(*d, 2).action,
               "Resistance preserves normal action expenditure and vitality");
         const auto messages = d->snapshot().log_messages();
         check(std::any_of(messages.begin(), messages.end(),

@@ -29,8 +29,8 @@ const fs::path overrides_path = "data/encounters/overrides.json";
 const fs::path chances_path = "data/encounters/chances.json";
 const fs::path companions_path = "data/companions/companions.json";
 const fs::path srd5_path = "src/OpenGold.Rules.Srd5/src/srd5.cpp";
-const fs::path saves_path = "docs/SAVES.md";
-const fs::path deviations_path = "docs/DEVIATIONS.md";
+const fs::path saves_path = "docs/CAMPAIGN-GUIDE.md";
+const fs::path deviations_path = "docs/PROJECT-REFERENCE.md";
 
 [[noreturn]] void refuse(const std::string &where, const std::string &problem)
 {
@@ -307,7 +307,7 @@ struct Edit
     std::string where, change, reason;
 };
 
-// What an edit changes: its status, and for docs/DEVIATIONS.md its subject,
+// What an edit changes: its status, and for docs/PROJECT-REFERENCE.md its subject,
 // what it did and the marker that finds its entry again.
 struct Applied
 {
@@ -679,7 +679,7 @@ Applied apply(Files &files, const Edit &edit, const std::string &date)
     return found->second(files, edit, date);
 }
 
-// --- The rules version and docs/DEVIATIONS.md ----------------------------------
+// --- The rules version and docs/PROJECT-REFERENCE.md ----------------------------------
 
 unsigned raise_rules_version(Files &files)
 {

@@ -1,5 +1,5 @@
 // Telling the Gold Box games apart and reading what Curse of the Azure Bonds
-// changed (docs/GAMES.md, docs/games/curse.md). The census of the real files
+// changed (docs/CAMPAIGN-GUIDE.md, docs/PROJECT-REFERENCE.md). The census of the real files
 // runs in tests/game_census.cmake.
 #include "opengold/campaign_party.h"
 #include "opengold/campaign_save.h"
@@ -33,6 +33,7 @@
 #include "opengold/magic_item_catalog.h"
 #include "opengold/path_text.h"
 #include "opengold/pool_radiance.h"
+#include "opengold/save_file.h"
 #include "opengold/sound_bank.h"
 #include "opengold/srd5.h"
 #include "original_creation_support.h"
@@ -40,6 +41,7 @@
 #include "test_support.h"
 #include "dark_queen_route.h"
 
+#include <array>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -463,7 +465,7 @@ void curse_selected_damage()
 
 // A camp cure changes the live party while the script retains its selected
 // record. The next LOAD CHARACTER must not undo a spell already consumed.
-void curse_camp_healing_survives_script_reads()
+void curse_camp_healing_survives_script_reads(bool use_scroll)
 {
     using namespace opengold;
     using namespace opengold::por;
@@ -472,6 +474,9 @@ void curse_camp_healing_survives_script_reads()
         original::character_rules(original::default_aging, game);
     original::Content content;
     content.game = game;
+    content.item_types.resize(2);
+    content.item_types[1].worn_location = 12;
+    content.item_types[1].class_restrictions = 0xFF;
     auto party = std::make_shared<CampaignParty>(original::rules_module(content), creation);
     CharacterCreator creator(creation, 42);
     creator.select(rules::CreationField::race, "human");
@@ -512,15 +517,31 @@ void curse_camp_healing_survives_script_reads()
     check(session.snapshot().phase == TourPhase::awaiting_continue &&
               session.snapshot().choices.size() == 1,
           "The character record is retained across a paused journey-style menu");
-    session.cast_outside_combat(id, id, "cast:cleric:cure_light_wounds");
+    if (use_scroll)
+    {
+        std::array<std::uint8_t, 63> raw{};
+        raw[46] = 1;
+        raw[60] = 3;
+        Equipment scroll;
+        scroll.stored = decode_items(raw)->front();
+        scroll.base = content.item_types[1];
+        party->take_item(id, scroll);
+        const auto inventory_id = party->member(id).character.inventory().items().back().id;
+        party->equip(id, inventory_id, rules::EquipmentOperation::equip);
+        check(session.read_scroll_outside_combat(id, inventory_id, id, "0:cast:cleric:cure_light_wounds") &&
+                  !party->member(id).character.inventory().find(inventory_id),
+              "The scroll heals and consumes its last entry");
+    }
+    else
+        session.cast_outside_combat(id, id, "cast:cleric:cure_light_wounds");
     const auto healed = party->member(id).vitals.hit_points;
-    check(healed > damaged && party->memorized_spells(id).empty(),
+    check(healed > damaged && party->memorized_spells(id).empty() == !use_scroll,
           "The actual cure heals and is consumed");
     check(session.choose(session.snapshot().continue_ticket, 0),
           "Resume the menu and read the character again");
     settle();
     check(session.snapshot().phase == TourPhase::completed &&
-              party->member(id).vitals.hit_points == healed && party->memorized_spells(id).empty(),
+              party->member(id).vitals.hit_points == healed && party->memorized_spells(id).empty() == !use_scroll,
           "Cast healing survives the next script character read");
 }
 
@@ -604,7 +625,7 @@ void the_loaders_read_curse()
 
 // Curse's opening, as the game plays it: its first script wakes the party in a
 // small room, shows picture 10, then leaves it on its first map, square (7,13)
-// facing east, with the view drawn (docs/GAMES.md, phase 3 step 1).
+// facing east, with the view drawn (docs/CAMPAIGN-GUIDE.md, phase 3 step 1).
 void curse_opening_reaches_the_first_map()
 {
     using opengold::por::TourPhase;
@@ -1051,7 +1072,7 @@ void shared_map_saves_reload(GoldBoxGame game)
     }
 }
 
-// Curse's step 2 (docs/GAMES.md): every square of the map the party stands on,
+// Curse's step 2 (docs/CAMPAIGN-GUIDE.md): every square of the map the party stands on,
 // each of its events run to its end, answering the first choice; prints what
 // the scripts still need. Run with --curse-walk.
 // True when every event it reached ran: no script needs a command or form
@@ -1124,7 +1145,7 @@ const std::vector<RouteBeat> &curse_route()
         // The guild's secret training hall, eight levels over (an award stops
         // short of the level after next), to levels 10 and 11: Dracandros's
         // guards, whom the original's AI left behind his courtyard's walls,
-        // all reach the party (docs/DEVIATIONS.md, the computer's way round
+        // all reach the party (docs/PROJECT-REFERENCE.md, the computer's way round
         // walls).
         {3, 14, 6, D::north, train_everyone(), false, false, false, std::nullopt, 60000, 7000},
         {3, 14, 6, D::north, train_everyone(), false, false, false, std::nullopt, 60000, 7000},
@@ -1618,7 +1639,7 @@ void rest_in_scribes_office(std::vector<RouteBeat> &beats)
 }
 
 // Secret's route plays to the game's end, the soul gem shattered (since
-// 2026-11-14; docs/GAMES.md, phase 4 step 4); were this false, it would stop
+// 2026-11-14; docs/CAMPAIGN-GUIDE.md, phase 4 step 4); were this false, it would stop
 // on this map.
 constexpr bool secret_route_ends_the_game = true;
 constexpr unsigned secret_route_stops_on_map = 98;
@@ -2441,6 +2462,38 @@ std::vector<RouteBeat> secret_earned_route(SecretProgress progress)
                 hasten_for_gem.waiting = true;
                 hasten_for_gem.cast_after = {"haste"};
                 beats.insert(gem, hasten_for_gem);
+                // The Dreadlord's legion arrayed across the corridor at 14,6
+                // must be fought through, before this party has trained for
+                // the crevasses. Its wizards' Hold Monster and Disintegrate
+                // (their native AI priorities) overwhelm an unprepared party,
+                // and the magic-user's own Quick turns spend its Haste on the
+                // way. A player camps short of the legion for Haste, Prayer
+                // and Bless and casts them before stepping into its corridor.
+                const auto legion = std::find_if(beats.begin() + first_ending_beat, beats.end(),
+                                                 [](const RouteBeat &beat)
+                                                 {
+                                                     return beat.map == 82 && beat.x == 14 &&
+                                                            beat.y == 6;
+                                                 });
+                check(legion != beats.end(), "The earned route meets the legion at 14,6");
+                RouteBeat legion_camp{82, 13, 6, D::east, {}};
+                legion_camp.arrive_only = true;
+                legion_camp.searching = false;
+                legion_camp.rest_first = true;
+                legion_camp.rest_for_spells = true;
+                // The second Haste is the magic-user's own in the fight.
+                legion_camp.memorize_first_of = {"haste", "haste", "prayer", "bless"};
+                std::vector<RouteBeat> legion_preparation{legion_camp};
+                for (const char *spell : {"haste", "prayer", "bless"})
+                {
+                    RouteBeat buff{82, 13, 6, D::east, {}};
+                    buff.waiting = true;
+                    buff.camp_broken = true;
+                    buff.searching = false;
+                    buff.cast_after = {spell};
+                    legion_preparation.push_back(std::move(buff));
+                }
+                beats.insert(legion, legion_preparation.begin(), legion_preparation.end());
                 for (auto at = first_ending_beat; at < beats.size(); ++at)
                 {
                     auto &beat = beats[at];
@@ -3388,7 +3441,9 @@ const std::vector<RouteBeat> &secret_route()
         sanctum_rest.rest_for_spells = true;
         sanctum_rest.ward_memorized = "globe_of_invulnerability";
         sanctum_rest.ward_members = {"magic_user 6"};
-        sanctum_rest.memorize_first_of = {"mass_invisibility", "mirror_image", "haste"};
+        // A second Haste: the magic-user's own Quick turns may spend one
+        // against the hydras before the Dreadlord's door.
+        sanctum_rest.memorize_first_of = {"mass_invisibility", "mirror_image", "haste", "haste"};
         sanctum_rest.keep_preparation = true;
         route.push_back(sanctum_rest);
         // The lightning across the door at 13,9 is an illusion a member
@@ -3571,7 +3626,7 @@ std::vector<std::string> train_darkness_party(int levels, std::vector<std::strin
 }
 
 // Pools of Darkness's route plays to the game's end, Gothmenes fallen and
-// Bane's crystal dust (since 2026-11-16; docs/GAMES.md, Pools of Darkness,
+// Bane's crystal dust (since 2026-11-16; docs/CAMPAIGN-GUIDE.md, Pools of Darkness,
 // step 5); were this false, it would stop on this map.
 constexpr bool darkness_route_ends_the_game = true;
 constexpr unsigned darkness_route_stops_on_map = 52;
@@ -6938,7 +6993,7 @@ std::vector<std::string> train_gateway_party()
 }
 
 // Gateway's route plays to the game's end once this is true; until then it
-// stops on this map (docs/GAMES.md, phase 5 step 5).
+// stops on this map (docs/CAMPAIGN-GUIDE.md, phase 5 step 5).
 constexpr bool gateway_route_ends_the_game = true;
 constexpr unsigned gateway_route_stops_on_map = 20;
 
@@ -7656,6 +7711,17 @@ std::vector<RouteBeat> gateway_earned_route()
              {"Chain Mail (unidentified magic)", "cleric 5"}});
     take_at(beats, {2, 10, 3}, 1, {{"+2 Long Sword", "paladin 1"}});
     take_at(beats, {9, 14, 1}, 1, {{"Bracers", "magic_user 6"}});
+    // The Kraken fortress's guards fight on its rough floor (#892): the step
+    // into them plays with other dice, as a player reloads where the ranger
+    // fell.
+    const auto kraken_guards = std::ranges::find_if(beats,
+                                                    [](const RouteBeat &beat)
+                                                    {
+                                                        return beat.map == 13 && beat.x == 4 &&
+                                                               beat.y == 9 &&
+                                                               beat.facing == D::west;
+                                                    });
+    kraken_guards->reloads = 1;
     for (auto &beat : beats)
     {
         beat.test_experience = 0;
@@ -7685,6 +7751,12 @@ std::vector<RouteBeat> gateway_earned_route()
             // first finds.
             beat.answers = {"YES",       "cleric 4", "cleric 5", "magic_user 6", "paladin 1",
                             "paladin 2", "ranger 3", "Krevish",  "Leave"};
+        }
+        else if (beat.map == 11 && beat.x == 13 && beat.y == 10)
+        {
+            // Training leaves too little for the sailor's 300 gold pieces.
+            // Turning away makes him offer 150 (ECL4:11 0x85EA, 0x8608).
+            beat.answers = {"NEVERWINTER", "LEAVE", "PAY"};
         }
         else if (beat.map == 11 && beat.x == 10 && beat.y == 3)
         {
@@ -7719,7 +7791,7 @@ std::vector<RouteBeat> gateway_earned_route()
 }
 
 // Treasures' route plays to the game's end once this is true; until then it
-// stops on this map (docs/GAMES.md, Treasures, step 6).
+// stops on this map (docs/CAMPAIGN-GUIDE.md, Treasures, step 6).
 constexpr bool treasure_route_ends_the_game = true;
 constexpr unsigned treasure_route_stops_on_map = 30;
 
@@ -9576,6 +9648,13 @@ std::vector<RouteBeat> treasure_earned_route()
         stairway->reload_event = true;
         stairway->reloads_until_won = 600;
     }
+    // The upstairs fights spend the clerics' cures, and a road fight that
+    // knocks the magic-user out then leaves him down the whole way: he earns
+    // none of the road's experience and misses the eighth level the hall
+    // trains, without which Redbeard's captors beat the party. The party
+    // rests for its spells in the upstairs room before taking the stairs.
+    downstairs.rest_first = true;
+    downstairs.rest_for_spells = true;
     std::vector<RouteBeat> second_training{downstairs};
     second_training.insert(second_training.end(), training_trip.begin(),
                            training_trip.begin() + static_cast<std::ptrdiff_t>(trip_to_the_hall));
@@ -9620,7 +9699,7 @@ const std::vector<RouteBeat> &route_for(GoldBoxGame game)
 
 // Secret of the Silver Blades starts with script 17 of disk 2: a vision of
 // the valley over picture 119, then NEW ECL 16 on disk 1: New Verdigris
-// (docs/games/secret.md).
+// (docs/PROJECT-REFERENCE.md).
 void secret_opening_reaches_the_first_map()
 {
     using opengold::por::TourPhase;
@@ -10239,7 +10318,8 @@ struct SecretTown
 // played its opening, or none without the game's files. `purse`, when given,
 // is the party's money from the start, as its scripts then read it.
 std::optional<SecretTown> party_in_game(GoldBoxGame game, const std::vector<std::string> &classes,
-                                        const std::optional<opengold::Purse> &purse = {})
+                                        const std::optional<opengold::Purse> &purse = {},
+                                        bool maximize_at_creation = false)
 {
     const auto folder = opengold::test::installed_game_folder(game);
     if (folder.empty())
@@ -10260,6 +10340,8 @@ std::optional<SecretTown> party_in_game(GoldBoxGame game, const std::vector<std:
         creator.name(klass + " " + std::to_string(town.members.size() + 1));
         opengold::test::walk_original_creation(creator, learned_first);
         town.members.push_back(town.party->add_pc(creator.create_character()));
+        if (maximize_at_creation)
+            opengold::test::modify_to_the_highest(*town.party, town.members.back());
     }
     if (purse)
     {
@@ -10422,7 +10504,8 @@ void secret_shops_ask_their_price_level()
 // which spends that one spell.
 void secret_spell_finds_without_casting()
 {
-    auto town = secret_party_in_town({"cleric"});
+    // The opening awards experience and closes the creation-screen Modify command.
+    auto town = party_in_game(GoldBoxGame::secret_of_the_silver_blades, {"cleric"}, {}, true);
     if (!town)
     {
         std::cout << "Secret's files are not here; its SPELL is not asked.\n";
@@ -10430,7 +10513,6 @@ void secret_spell_finds_without_casting()
     }
     auto &party = *town->party;
     const auto cleric = town->members.front();
-    opengold::test::modify_to_the_highest(party, cleric);
     for (int level = 0;
          level < 6 && party.member(cleric).character.sheet().original->cleric_slots[2] == 0;
          ++level)
@@ -12351,8 +12433,27 @@ void walk_earned_campaign(opengold::por::RolfTourSession &session, unsigned tx, 
         {
             return;
         }
+        const auto stood = session.snapshot().pose;
         check(session.explore(C::forward), "The earned party can attempt its next step");
         settle();
+        constexpr std::uint8_t wizard_locked_door = 3;
+        const auto after_step = session.snapshot();
+        if (session.game() == opengold::GoldBoxGame::champions_of_krynn &&
+            after_step.phase != opengold::por::TourPhase::defeated &&
+            after_step.script_id == script && after_step.pose == stood &&
+            session.map().at(stood.x, stood.y).doors[facing] == wizard_locked_door)
+        {
+            // A member too weak to force a wizard lock takes Bash away until
+            // the party steps again (explore.pas, BashDoor and
+            // MovePartyForward3D). Step back so the next approach may Bash.
+            for (unsigned turns = 0; turns < 2; ++turns)
+            {
+                check(session.explore(C::turn_right), "The earned party can turn back");
+                settle();
+            }
+            check(session.explore(C::forward), "The earned party can step back");
+            settle();
+        }
         if ((session.game() == opengold::GoldBoxGame::dark_queen_of_krynn ||
              session.game() == opengold::GoldBoxGame::treasures_of_the_savage_frontier ||
              (session.game() == opengold::GoldBoxGame::death_knights_of_krynn && script == 33 &&
@@ -13764,7 +13865,9 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
         report.area_steps = {C::southeast, C::southeast};
         beats.push_back(report);
         RouteBeat maya{64, 15, 7, D::west, {"YES", "COMMANDANT", "YES"}};
-        maya.area_steps = {C::look};
+        // The wilderness has no stationary Look (explore.pas offers only
+        // Move and Encamp), so step off the outpost and back to enter again.
+        maya.area_steps = {C::northwest, C::southeast};
         maya.reload_event = true;
         maya.cure_first = true;
         maya.expect_cell = script_cell(0x4C8B, 1);
@@ -14200,10 +14303,8 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
 using opengold::test::dark_queen_earned_route;
 using opengold::test::DarkQueenProgress;
 
-// The winning try of each fight of a route, kept in the file
-// OPENGOLD_FIGHT_RECORD names so that a later run plays only that try instead
-// of searching again. Fights are told apart by their order in the run. With no
-// file named, nothing is read or written.
+// Winning tries, indexed by fight order in the route. A new build starts with
+// the read-only seed and writes a local record only if a search changes it.
 class FightRecord
 {
   public:
@@ -14212,22 +14313,31 @@ class FightRecord
         std::uint64_t first_seed{};
         unsigned try_number{};
         int score{};
+        friend bool operator==(const Winner &, const Winner &) = default;
     };
 
-    FightRecord()
+    explicit FightRecord(bool enabled)
     {
         const char *path = std::getenv("OPENGOLD_FIGHT_RECORD");
-        if (!path)
+        if (!enabled || !path || !*path)
         {
             return;
         }
         path_ = path;
-        std::ifstream file(path_);
+        const char *seed = std::getenv("OPENGOLD_FIGHT_RECORD_SEED");
+        const auto input =
+            seed && *seed && !std::filesystem::exists(path_) ? std::filesystem::path(seed) : path_;
+        std::ifstream file(input);
         Winner winner;
         while (file >> winner.first_seed >> winner.try_number >> winner.score)
         {
             winners_.push_back(winner);
         }
+    }
+
+    [[nodiscard]] bool enabled() const
+    {
+        return !path_.empty();
     }
 
     // The winner kept for this fight, if its tries played these dice.
@@ -14240,54 +14350,74 @@ class FightRecord
         return winners_[fight];
     }
 
-    // Writes the whole record at once, so a run that stops early keeps what
-    // it has found.
+    // Save only changed winners. Replace the file atomically so a run stopped
+    // while saving cannot leave a truncated record for the next run.
     void keep(std::size_t fight, const Winner &winner)
     {
-        if (path_.empty())
+        if (!enabled() || (fight < winners_.size() && winners_[fight] == winner))
         {
             return;
         }
         winners_.resize(std::max(winners_.size(), fight + 1));
         winners_[fight] = winner;
-        if (const auto folder = std::filesystem::path(path_).parent_path(); !folder.empty())
-        {
-            std::filesystem::create_directories(folder);
-        }
-        std::ofstream file(path_);
+        std::ostringstream file;
         for (const auto &kept : winners_)
         {
             file << kept.first_seed << ' ' << kept.try_number << ' ' << kept.score << '\n';
         }
-        check(static_cast<bool>(file), "Write the fight record");
+        constexpr std::size_t fight_record_limit = 16 * 1024 * 1024;
+        opengold::write_save_file(path_, file.str(), fight_record_limit);
     }
 
   private:
-    std::string path_;
+    std::filesystem::path path_;
     std::vector<Winner> winners_;
 };
 
-bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CurseProgress::none,
-                 SecretProgress secret_progress = SecretProgress::none, bool earned_gateway = false,
-                 bool earned_treasure = false,
-                 ChampionsProgress champions_progress = ChampionsProgress::none,
-                 DeathKnightsProgress death_knights_progress = DeathKnightsProgress::none,
-                 DarkQueenProgress dark_queen_progress = DarkQueenProgress::none)
+struct CensusWalk
+{
+    bool route = false;
+    CurseProgress curse_progress = CurseProgress::none;
+    SecretProgress secret_progress = SecretProgress::none;
+    bool earned_gateway = false;
+    bool earned_treasure = false;
+    ChampionsProgress champions_progress = ChampionsProgress::none;
+    DeathKnightsProgress death_knights_progress = DeathKnightsProgress::none;
+    DarkQueenProgress dark_queen_progress = DarkQueenProgress::none;
+
+    [[nodiscard]] bool run(GoldBoxGame game) const;
+
+    // Six fighters survey maps. A route uses its game's cluebook party.
+    [[nodiscard]] std::array<std::string, 6> party_classes() const
+    {
+        if (!route)
+        {
+            return {"fighter", "fighter", "fighter", "fighter", "fighter", "fighter"};
+        }
+        if (champions_progress != ChampionsProgress::none)
+        {
+            return {"knight", "knight", "knight", "cleric", "cleric", "magic_user"};
+        }
+        return {"paladin", "paladin", "ranger", "cleric", "cleric", "magic_user"};
+    }
+};
+
+bool CensusWalk::run(GoldBoxGame game) const
 {
     const bool earned_dark_queen = dark_queen_progress != DarkQueenProgress::none;
-    const bool sewers = progress != CurseProgress::none;
+    const bool sewers = curse_progress != CurseProgress::none;
     const bool earned_secret = secret_progress != SecretProgress::none;
     const bool earned_champions = champions_progress != ChampionsProgress::none;
     const bool earned_death_knights = death_knights_progress != DeathKnightsProgress::none;
     const bool earned = sewers || earned_secret || earned_gateway || earned_treasure ||
                         earned_champions || earned_death_knights || earned_dark_queen;
-    const bool first_bond = progress >= CurseProgress::first_bond;
-    const bool hap = progress >= CurseProgress::hap;
-    const bool second_bond = progress >= CurseProgress::second_bond;
-    const bool third_bond = progress >= CurseProgress::third_bond;
-    const bool moander_recovery = progress >= CurseProgress::moander_recovery;
-    const bool fourth_bond = progress >= CurseProgress::fourth_bond;
-    const bool earned_ending = progress >= CurseProgress::ending;
+    const bool first_bond = curse_progress >= CurseProgress::first_bond;
+    const bool hap = curse_progress >= CurseProgress::hap;
+    const bool second_bond = curse_progress >= CurseProgress::second_bond;
+    const bool third_bond = curse_progress >= CurseProgress::third_bond;
+    const bool moander_recovery = curse_progress >= CurseProgress::moander_recovery;
+    const bool fourth_bond = curse_progress >= CurseProgress::fourth_bond;
+    const bool earned_ending = curse_progress >= CurseProgress::ending;
     using opengold::por::TourPhase;
     const auto folder = opengold::test::installed_game_folder(game);
     if (folder.empty())
@@ -14337,15 +14467,6 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
         }
         party->use_camp_action(caster, target, action);
     };
-    // The walk's party is six fighters; the route's the cluebook's: two
-    // paladins, a ranger, two clerics and a magic-user.
-    const std::array<std::string, 6> walk_classes{"fighter", "fighter", "fighter",
-                                                  "fighter", "fighter", "fighter"};
-    const std::array<std::string, 6> route_classes =
-        earned_champions ? std::array<std::string, 6>{"knight", "knight", "knight",
-                                                      "cleric", "cleric", "magic_user"}
-                         : std::array<std::string, 6>{"paladin", "paladin", "ranger",
-                                                      "cleric",  "cleric",  "magic_user"};
     // Spells the next beat casts outside combat (RouteBeat::cast_after),
     // which each caster takes first.
     std::vector<std::string> wanted_spells =
@@ -14463,7 +14584,7 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
         const int highest_level =
             !route                                                                               ? 5
             : game == GoldBoxGame::pools_of_darkness || game == GoldBoxGame::dark_queen_of_krynn ? 9
-            : game == GoldBoxGame::secret_of_the_silver_blades                                   ? 7
+            : game == GoldBoxGame::secret_of_the_silver_blades ? 7
                                                                : 5;
         const auto dead = [&]
         {
@@ -14985,7 +15106,7 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
             }
             return;
         }
-        const auto &classes = route ? route_classes : walk_classes;
+        const auto classes = party_classes();
         for (unsigned n = 0; n < 6; ++n)
         {
             const auto &klass = classes[n];
@@ -15104,7 +15225,7 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
     // to injure enemy spellcasters every round to prevent them from
     // casting"): the Black Circle's wizards and necromancers, the Legion's
     // wizards and the Banite priests.
-    const auto treasures_turn = [game, &party, earned_treasure, &tour = session](
+    const auto treasures_turn = [game, &party, earned_treasure = earned_treasure, &tour = session](
                                     const opengold::rules::CombatSession &session,
                                     const std::set<opengold::rules::EntityId> &interrupted)
         -> std::optional<opengold::rules::Command>
@@ -17535,7 +17656,7 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
     // which frees it with no save as the original Treasures' does, or Dispel
     // Magic, which ends a charm or a hold as the original's dispel does,
     // where a caster has it memorized. Dispel Magic goes where the party's
-    // own outlook and the default limits judge best (docs/ORIGINAL-RULES.md,
+    // own outlook and the default limits judge best (docs/CAMPAIGN-GUIDE.md,
     // Party area spells), so it strips no member's Haste or Globe for
     // nothing, and is cast only where some aim beside the bound would pass.
     const auto free_the_bound =
@@ -19391,7 +19512,20 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
     // Fights played so far (a camp counts the ones that interrupt it), and
     // those whose kept play lost a member or the fight.
     unsigned fights_fought = 0, fights_lost = 0, fights_defeated = 0;
-    FightRecord fight_record;
+    // Overrides that change which fights are visited or how they are played
+    // must leave ordinary replay records untouched. The all-tries log also
+    // needs the search so it can show each attempt.
+    static constexpr std::array diagnostic_options{
+        "OPENGOLD_FIGHT_TRIES",        "OPENGOLD_FIGHT_TACTIC",         "OPENGOLD_FIGHT_KEEP",
+        "OPENGOLD_FIGHT_SCORES",       "OPENGOLD_FIGHT_LOG_ALL",        "OPENGOLD_ROUTE_BEATS",
+        "OPENGOLD_ROUTE_RESUME",       "OPENGOLD_ROUTE_DIFFICULTY",     "OPENGOLD_ROUTE_WHOLE",
+        "OPENGOLD_ROUTE_BEAT_TACTICS", "OPENGOLD_ROUTE_PLAY_STAND_INS", "OPENGOLD_DQK_OPEN_DISPEL"};
+    const bool diagnostic = std::ranges::any_of(diagnostic_options,
+                                                [](const char *option)
+                                                {
+                                                    return std::getenv(option) != nullptr;
+                                                });
+    FightRecord fight_record(route && !single_attempt && !diagnostic);
     // Fights whose tries have been chosen, and those the record settled.
     std::size_t fights_chosen = 0, fights_replayed = 0;
     bool stop_after_four_patrols = false;
@@ -19802,9 +19936,8 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
         // search. One that no longer does is searched for afresh.
         const auto fight_number = fights_chosen++;
         const bool searching = route && !planning && !single_attempt;
-        const auto recorded = searching && !scoring && !std::getenv("OPENGOLD_FIGHT_KEEP")
-                                  ? fight_record.find(fight_number, first_seed)
-                                  : std::nullopt;
+        const auto recorded =
+            searching ? fight_record.find(fight_number, first_seed) : std::nullopt;
         std::optional<opengold::rules::Snapshot> replay;
         if (recorded)
         {
@@ -19880,7 +20013,7 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
             party->restore(before);
             result = play_try(best_try);
         }
-        if (searching)
+        if (searching && !replayed)
         {
             fight_record.keep(fight_number, {first_seed, best_try, score(result)});
         }
@@ -20104,6 +20237,30 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
         }
         return weapons;
     };
+    const auto is_readied = [&](opengold::MemberId id, std::uint64_t item)
+    {
+        return std::ranges::find(party->member(id).equipped, item) !=
+               party->member(id).equipped.end();
+    };
+    // An unreadied item the member carries of the offered item's type and at
+    // least its enchantment.
+    const auto carried_spare =
+        [&](opengold::MemberId id,
+            const opengold::por::ItemRecord &offered) -> std::optional<std::uint64_t>
+    {
+        const auto &holder = party->member(id);
+        for (const auto &item : holder.character.inventory().items())
+        {
+            const auto source = holder.item_sources.find(item.id);
+            if (item.original_type == offered.type && source != holder.item_sources.end() &&
+                source->second.stored.magic_bonus >= offered.magic_bonus &&
+                !is_readied(id, item.id))
+            {
+                return item.id;
+            }
+        }
+        return std::nullopt;
+    };
     // A shield readied over a two-handed weapon leaves the member's hands
     // without one: a player then draws the best one-handed melee weapon the
     // member carries, or, carrying none, takes up the old weapon again.
@@ -20200,6 +20357,15 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
                 {
                     continue;
                 }
+                // The game refuses an item its taker cannot carry; offer it to
+                // a member who can, as a player reads its weight first.
+                if ((earned_champions || earned_death_knights || earned_dark_queen) &&
+                    std::uint64_t{party->carried_weight(id)} +
+                            party->preview(id, pile[at]).weight_hundredths >
+                        std::uint64_t{party->carrying_capacity(id)} * 100u)
+                {
+                    continue;
+                }
                 int best = -1;
                 for (const auto &item : holder.character.inventory().items())
                 {
@@ -20240,6 +20406,30 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
             {
                 const auto id = members[*taker];
                 const auto label = pile[at].label();
+                if (found_defense && (earned_champions || earned_death_knights || earned_dark_queen))
+                {
+                    // A member who put away its shield for a two-handed weapon
+                    // readies that shield again rather than hoarding another
+                    // as good, which would fill its pack.
+                    const auto spare = carried_spare(id, offered);
+                    const auto held_weapons = readied_melee_weapons(id);
+                    if (spare)
+                    {
+                        ready_in_place(id, *spare);
+                    }
+                    if (spare && is_readied(id, *spare))
+                    {
+                        std::cout << "  " << party->member(id).character.sheet().name
+                                  << " readies its carried "
+                                  << party->member(id).character.inventory().find(*spare)->get().name
+                                  << " instead of taking " << label << "\n";
+                        if (!held_weapons.empty() && readied_melee_weapons(id).empty())
+                        {
+                            keep_a_weapon_in_hand(id, held_weapons.front());
+                        }
+                        return true;
+                    }
+                }
                 party->select(opengold::PartySlot{static_cast<unsigned>(*taker)});
                 if (session.take_treasure(session.snapshot().continue_ticket, at))
                 {
@@ -22592,7 +22782,7 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
         try
         {
             const auto earned_beats =
-                sewers                 ? curse_earned_route(progress)
+                sewers                 ? curse_earned_route(curse_progress)
                 : earned_secret        ? secret_earned_route(secret_progress)
                 : earned_gateway       ? gateway_earned_route()
                 : earned_treasure      ? treasure_earned_route()
@@ -23685,7 +23875,7 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
             std::cout << "  " << message << " (at " << places.front() << ")\n";
         }
         const auto &end = session.snapshot();
-        if (std::getenv("OPENGOLD_FIGHT_RECORD"))
+        if (fight_record.enabled())
         {
             std::cout << "Fight record: " << fights_replayed << " of " << fights_chosen
                       << " fights replayed.\n";
@@ -24664,25 +24854,25 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
         if (game == GoldBoxGame::secret_of_the_silver_blades && !secret_route_ends_the_game)
         {
             std::cout << "Secret's route stops on map " << end.area_id
-                      << ", short of the game's end (docs/GAMES.md, phase 4 step 4).\n";
+                      << ", short of the game's end (docs/CAMPAIGN-GUIDE.md, phase 4 step 4).\n";
             return played && end.area_id == secret_route_stops_on_map;
         }
         if (game == GoldBoxGame::pools_of_darkness && !darkness_route_ends_the_game)
         {
             std::cout << "Pools of Darkness's route stops on map " << end.area_id
-                      << ", short of the game's end (docs/GAMES.md, Pools of Darkness).\n";
+                      << ", short of the game's end (docs/CAMPAIGN-GUIDE.md, Pools of Darkness).\n";
             return played && end.area_id == darkness_route_stops_on_map;
         }
         if (game == GoldBoxGame::gateway_to_the_savage_frontier && !gateway_route_ends_the_game)
         {
             std::cout << "Gateway's route stops on map " << end.area_id
-                      << ", short of the game's end (docs/GAMES.md, phase 5 step 5).\n";
+                      << ", short of the game's end (docs/CAMPAIGN-GUIDE.md, phase 5 step 5).\n";
             return played && end.area_id == gateway_route_stops_on_map;
         }
         if (game == GoldBoxGame::treasures_of_the_savage_frontier && !treasure_route_ends_the_game)
         {
             std::cout << "Treasures' route stops on map " << end.area_id
-                      << ", short of the game's end (docs/GAMES.md, Treasures, step 6).\n";
+                      << ", short of the game's end (docs/CAMPAIGN-GUIDE.md, Treasures, step 6).\n";
             return played && end.area_id == treasure_route_stops_on_map;
         }
         // Pools of Darkness's script 75 goes on past the win to Elminster's
@@ -24725,6 +24915,11 @@ bool walk_census(GoldBoxGame game, bool route, CurseProgress progress = CursePro
         std::cout << "  ended " << count << "x in phase " << phase << "\n";
     }
     return needs.empty();
+}
+
+int walk_census(GoldBoxGame game, const CensusWalk &walk = {})
+{
+    return walk.run(game) ? 0 : 1;
 }
 
 // An item type's property bits, byte 14 of ITEMS, as Pool of Radiance's own
@@ -24823,854 +25018,646 @@ int main(int argc, char **argv)
         }
         if (argc == 2 && std::string_view(argv[1]) == "--curse-walk")
         {
-            return walk_census(GoldBoxGame::curse_of_the_azure_bonds, false) ? 0 : 1;
+            return walk_census(GoldBoxGame::curse_of_the_azure_bonds);
         }
         if (argc == 2 && std::string_view(argv[1]) == "--curse-route")
         {
-            return walk_census(GoldBoxGame::curse_of_the_azure_bonds, true) ? 0 : 1;
+            return walk_census(GoldBoxGame::curse_of_the_azure_bonds, {.route = true});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--curse-earned-ending")
         {
-            return walk_census(GoldBoxGame::curse_of_the_azure_bonds, true, CurseProgress::ending)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::curse_of_the_azure_bonds,
+                               {.route = true, .curse_progress = CurseProgress::ending});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--curse-fourth-bond")
         {
-            return walk_census(GoldBoxGame::curse_of_the_azure_bonds, true,
-                               CurseProgress::fourth_bond)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::curse_of_the_azure_bonds,
+                               {.route = true, .curse_progress = CurseProgress::fourth_bond});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--curse-moander-recovery")
         {
-            return walk_census(GoldBoxGame::curse_of_the_azure_bonds, true,
-                               CurseProgress::moander_recovery)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::curse_of_the_azure_bonds,
+                               {.route = true, .curse_progress = CurseProgress::moander_recovery});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--curse-third-bond")
         {
-            return walk_census(GoldBoxGame::curse_of_the_azure_bonds, true,
-                               CurseProgress::third_bond)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::curse_of_the_azure_bonds,
+                               {.route = true, .curse_progress = CurseProgress::third_bond});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--curse-second-bond")
         {
-            return walk_census(GoldBoxGame::curse_of_the_azure_bonds, true,
-                               CurseProgress::second_bond)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::curse_of_the_azure_bonds,
+                               {.route = true, .curse_progress = CurseProgress::second_bond});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--curse-hap")
         {
-            return walk_census(GoldBoxGame::curse_of_the_azure_bonds, true, CurseProgress::hap) ? 0
-                                                                                                : 1;
+            return walk_census(GoldBoxGame::curse_of_the_azure_bonds,
+                               {.route = true, .curse_progress = CurseProgress::hap});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--curse-first-bond")
         {
-            return walk_census(GoldBoxGame::curse_of_the_azure_bonds, true,
-                               CurseProgress::first_bond)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::curse_of_the_azure_bonds,
+                               {.route = true, .curse_progress = CurseProgress::first_bond});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--curse-sewers")
         {
-            return walk_census(GoldBoxGame::curse_of_the_azure_bonds, true, CurseProgress::sewers)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::curse_of_the_azure_bonds,
+                               {.route = true, .curse_progress = CurseProgress::sewers});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-opening")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::opening)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::opening});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-throtl")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::throtl)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::throtl});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-temple")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::temple)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::temple});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-altar")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::altar)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::altar});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-report")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::report)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::report});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-keep-report")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::keep_report)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::keep_report});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-jelek-report")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::jelek_report)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::jelek_report});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-tomb-entry")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::tomb_entry)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::tomb_entry});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-citadel-collision")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false,
-                               ChampionsProgress::citadel_collision)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::citadel_collision});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-ending")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::ending)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::ending});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-base-master")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::base_master)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::base_master});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-base-salve")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::base_salve)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::base_salve});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-kernen-gate")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::kernen_gate)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::kernen_gate});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-kernen-square")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::kernen_square)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::kernen_square});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-citadel-top")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::citadel_top)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::citadel_top});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-flying-citadel")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false,
-                               ChampionsProgress::flying_citadel)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::flying_citadel});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-dragonlance")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::dragonlance)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::dragonlance});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-lebaum")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::lebaum)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::lebaum});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-duerghast-entry")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false,
-                               ChampionsProgress::duerghast_entry)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::duerghast_entry});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-sanction-temple")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false,
-                               ChampionsProgress::sanction_temple)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::sanction_temple});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-sanction-entry")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false,
-                               ChampionsProgress::sanction_entry)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::sanction_entry});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-neraka")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::neraka)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::neraka});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-neraka-prison")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::neraka_prison)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::neraka_prison});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-neraka-entry")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::neraka_entry)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::neraka_entry});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-tomb-honor")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::tomb_honor)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::tomb_honor});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-tomb")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::tomb)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::tomb});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-tomb-fear")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::tomb_fear)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::tomb_fear});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-jelek-rose")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::jelek_rose)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::jelek_rose});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-jelek")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::jelek)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::jelek});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-keep")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::keep)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::keep});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-keep-sanctuary")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false,
-                               ChampionsProgress::keep_sanctuary)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::keep_sanctuary});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-keep-entry")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::keep_entry)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::champions_of_krynn,
+                {.route = true, .champions_progress = ChampionsProgress::keep_entry});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-gargath")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::gargath)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::gargath});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-earned-catacombs")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::catacombs)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn,
+                               {.route = true, .champions_progress = ChampionsProgress::catacombs});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--champions-walk")
         {
-            return walk_census(GoldBoxGame::champions_of_krynn, false) ? 0 : 1;
+            return walk_census(GoldBoxGame::champions_of_krynn);
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-walk")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, false) ? 0 : 1;
+            return walk_census(GoldBoxGame::death_knights_of_krynn);
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-ending")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::ending)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::ending});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dargaard-final")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dargaard_final)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dargaard_final});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dargaard-durfey")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dargaard_durfey)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dargaard_durfey});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dargaard-top")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dargaard_top)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dargaard_top});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dargaard-sturm")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dargaard_sturm)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dargaard_sturm});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dargaard-upper")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dargaard_upper)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dargaard_upper});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dargaard")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dargaard)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dargaard});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-rod")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::rod)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::rod});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-voice-wood")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::voice_wood)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::voice_wood});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dulcimer")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dulcimer)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dulcimer});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dulcimer-entry")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dulcimer_entry)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dulcimer_entry});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-kalaman-rescue")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::kalaman_rescue)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::kalaman_rescue});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-kalaman-ariela")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::kalaman_ariela)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::kalaman_ariela});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-sebas-abducted")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::sebas_abducted)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::sebas_abducted});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dragon-pit")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dragon_pit)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dragon_pit});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dragon-pit-wolf")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dragon_pit_wolf)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dragon_pit_wolf});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dragon-pit-entry")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dragon_pit_entry)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dragon_pit_entry});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-dragon-mission")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::dragon_mission)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::dragon_mission});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-crypt-complete")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::crypt_complete)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::crypt_complete});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-crypt-garren")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::crypt_garren)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::crypt_garren});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-crypt-dragon")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::crypt_dragon)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::crypt_dragon});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-crypt-entry")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::crypt_entry)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::crypt_entry});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-tower")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::tower)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::tower});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-sebas")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::sebas)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::sebas});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-vingaard-nightmare")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::vingaard_nightmare)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true,
+                 .death_knights_progress = DeathKnightsProgress::vingaard_nightmare});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-vingaard-dream")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::vingaard_dream)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::vingaard_dream});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-vingaard")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::vingaard)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::vingaard});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-kalaman-parley")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::kalaman_parley)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::kalaman_parley});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-kalaman-audience")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::kalaman_audience)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::kalaman_audience});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-kalaman")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::kalaman)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::kalaman});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-outpost")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::outpost)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::outpost});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-ending")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::ending)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::ending});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-oracle")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::oracle)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::oracle});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-tombs")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::tombs)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::tombs});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-kristophan")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::kristophan)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::dark_queen_of_krynn,
+                {.route = true, .dark_queen_progress = DarkQueenProgress::kristophan});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-fastillion")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::fastillion)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::dark_queen_of_krynn,
+                {.route = true, .dark_queen_progress = DarkQueenProgress::fastillion});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-luminari-deep")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::luminari_deep)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::dark_queen_of_krynn,
+                {.route = true, .dark_queen_progress = DarkQueenProgress::luminari_deep});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-luminari")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::luminari)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::luminari});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-hizden")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::hizden)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::hizden});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-ezra")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::ezra)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::ezra});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-taladas")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::taladas)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::taladas});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-eggs-returned")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::eggs_returned)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::dark_queen_of_krynn,
+                {.route = true, .dark_queen_progress = DarkQueenProgress::eggs_returned});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-eggs")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::eggs)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::eggs});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-air-guardians")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::air_guardians)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::dark_queen_of_krynn,
+                {.route = true, .dark_queen_progress = DarkQueenProgress::air_guardians});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-air-chamber")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::air_chamber)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::dark_queen_of_krynn,
+                {.route = true, .dark_queen_progress = DarkQueenProgress::air_chamber});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-captain")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::captain)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::captain});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-audience")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::audience)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::audience});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-hinge")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::hinge)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::hinge});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-safe-hall")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::safe_hall)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::dark_queen_of_krynn,
+                {.route = true, .dark_queen_progress = DarkQueenProgress::safe_hall});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-naulidis")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::naulidis)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::naulidis});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-sea-elves")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::sea_elves)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::dark_queen_of_krynn,
+                {.route = true, .dark_queen_progress = DarkQueenProgress::sea_elves});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-caves")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::caves)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::caves});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-caergoth")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::caergoth)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::caergoth});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-earned-opening")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::none, DarkQueenProgress::opening)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn,
+                               {.route = true, .dark_queen_progress = DarkQueenProgress::opening});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--death-knights-earned-opening")
         {
-            return walk_census(GoldBoxGame::death_knights_of_krynn, true, CurseProgress::none,
-                               SecretProgress::none, false, false, ChampionsProgress::none,
-                               DeathKnightsProgress::opening)
-                       ? 0
-                       : 1;
+            return walk_census(
+                GoldBoxGame::death_knights_of_krynn,
+                {.route = true, .death_knights_progress = DeathKnightsProgress::opening});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--secret-walk")
         {
-            return walk_census(GoldBoxGame::secret_of_the_silver_blades, false) ? 0 : 1;
+            return walk_census(GoldBoxGame::secret_of_the_silver_blades);
         }
         if (argc == 2 && std::string_view(argv[1]) == "--dark-queen-walk")
         {
-            return walk_census(GoldBoxGame::dark_queen_of_krynn, false) ? 0 : 1;
+            return walk_census(GoldBoxGame::dark_queen_of_krynn);
         }
         if (argc == 2 && std::string_view(argv[1]) == "--gateway-walk")
         {
-            return walk_census(GoldBoxGame::gateway_to_the_savage_frontier, false) ? 0 : 1;
+            return walk_census(GoldBoxGame::gateway_to_the_savage_frontier);
         }
         if (argc == 2 && std::string_view(argv[1]) == "--darkness-walk")
         {
-            return walk_census(GoldBoxGame::pools_of_darkness, false) ? 0 : 1;
+            return walk_census(GoldBoxGame::pools_of_darkness);
         }
         if (argc == 2 && std::string_view(argv[1]) == "--treasure-walk")
         {
-            return walk_census(GoldBoxGame::treasures_of_the_savage_frontier, false) ? 0 : 1;
+            return walk_census(GoldBoxGame::treasures_of_the_savage_frontier);
         }
         if (argc == 2 && std::string_view(argv[1]) == "--secret-earned-opening")
         {
-            return walk_census(GoldBoxGame::secret_of_the_silver_blades, true, CurseProgress::none,
-                               SecretProgress::opening)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::secret_of_the_silver_blades,
+                               {.route = true, .secret_progress = SecretProgress::opening});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--secret-earned-well")
         {
-            return walk_census(GoldBoxGame::secret_of_the_silver_blades, true, CurseProgress::none,
-                               SecretProgress::well)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::secret_of_the_silver_blades,
+                               {.route = true, .secret_progress = SecretProgress::well});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--secret-earned-eldamar")
         {
-            return walk_census(GoldBoxGame::secret_of_the_silver_blades, true, CurseProgress::none,
-                               SecretProgress::eldamar)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::secret_of_the_silver_blades,
+                               {.route = true, .secret_progress = SecretProgress::eldamar});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--secret-earned-headquarters")
         {
-            return walk_census(GoldBoxGame::secret_of_the_silver_blades, true, CurseProgress::none,
-                               SecretProgress::headquarters)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::secret_of_the_silver_blades,
+                               {.route = true, .secret_progress = SecretProgress::headquarters});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--secret-earned-first-staff")
         {
-            return walk_census(GoldBoxGame::secret_of_the_silver_blades, true, CurseProgress::none,
-                               SecretProgress::first_staff)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::secret_of_the_silver_blades,
+                               {.route = true, .secret_progress = SecretProgress::first_staff});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--secret-earned-staff")
         {
-            return walk_census(GoldBoxGame::secret_of_the_silver_blades, true, CurseProgress::none,
-                               SecretProgress::staff)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::secret_of_the_silver_blades,
+                               {.route = true, .secret_progress = SecretProgress::staff});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--secret-earned-ending")
         {
-            return walk_census(GoldBoxGame::secret_of_the_silver_blades, true, CurseProgress::none,
-                               SecretProgress::ending)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::secret_of_the_silver_blades,
+                               {.route = true, .secret_progress = SecretProgress::ending});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--secret-route")
         {
-            return walk_census(GoldBoxGame::secret_of_the_silver_blades, true) ? 0 : 1;
+            return walk_census(GoldBoxGame::secret_of_the_silver_blades, {.route = true});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--darkness-route")
         {
-            return walk_census(GoldBoxGame::pools_of_darkness, true) ? 0 : 1;
+            return walk_census(GoldBoxGame::pools_of_darkness, {.route = true});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--gateway-earned-ending")
         {
-            return walk_census(GoldBoxGame::gateway_to_the_savage_frontier, true,
-                               CurseProgress::none, SecretProgress::none, true)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::gateway_to_the_savage_frontier,
+                               {.route = true, .earned_gateway = true});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--gateway-route")
         {
-            return walk_census(GoldBoxGame::gateway_to_the_savage_frontier, true) ? 0 : 1;
+            return walk_census(GoldBoxGame::gateway_to_the_savage_frontier, {.route = true});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--treasure-earned-ending")
         {
-            return walk_census(GoldBoxGame::treasures_of_the_savage_frontier, true,
-                               CurseProgress::none, SecretProgress::none, false, true)
-                       ? 0
-                       : 1;
+            return walk_census(GoldBoxGame::treasures_of_the_savage_frontier,
+                               {.route = true, .earned_treasure = true});
         }
         if (argc == 2 && std::string_view(argv[1]) == "--treasure-route")
         {
-            return walk_census(GoldBoxGame::treasures_of_the_savage_frontier, true) ? 0 : 1;
+            return walk_census(GoldBoxGame::treasures_of_the_savage_frontier, {.route = true});
         }
         each_game_is_told_apart_by_its_files();
         curse_creatures_are_read_from_their_layout();
@@ -25679,7 +25666,8 @@ int main(int argc, char **argv)
         curse_script_memory_is_pool_of_radiance_moved();
         engine_routines_are_the_games();
         curse_selected_damage();
-        curse_camp_healing_survives_script_reads();
+        curse_camp_healing_survives_script_reads(false);
+        curse_camp_healing_survives_script_reads(true);
         the_loaders_read_curse();
         a_save_names_its_game();
         item_types_carry_their_properties();

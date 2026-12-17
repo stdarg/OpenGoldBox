@@ -12,7 +12,7 @@
 // The characters of the two Buck Rogers games, Countdown to Doomsday and
 // Matrix Cubed, under their original rules: careers and races, the seven
 // abilities, Hit Points, experience, saving throws, the 84 skills and their
-// checks, creation, training and Modify (docs/games/countdown.md and
+// checks, creation, training and Modify (docs/PROJECT-REFERENCE.md and
 // matrix-cubed.md, "Rules"). A character is the game's own record,
 // buck_rogers::Creature, so what these rules make saves as the original
 // saves it. Matrix Cubed shares Countdown's tables, which run on to its
@@ -271,7 +271,7 @@ struct PresetSkill
 // unmet (SkillAbilityScore), and a skill's value: its level and that score,
 // for a character who can act and has the skill (SkillValue). The original
 // kept the value in a signed byte in Countdown (a byte in Matrix Cubed), so a
-// value past 127 turned negative; here it does not (docs/games/countdown.md,
+// value past 127 turned negative; here it does not (docs/PROJECT-REFERENCE.md,
 // Bugs).
 [[nodiscard]] int skill_ability_score(const buck_rogers::Creature &character, Skill skill);
 [[nodiscard]] int skill_value(const buck_rogers::Creature &character, Skill skill);
@@ -302,7 +302,7 @@ struct SkillCheck
 // A check (charhlp.pas SelectSkillCharacter): each value in party order rolls
 // a d100, the best margin (the first of equals) is the roller, and the grade
 // is the roller's. The original graded by the last member's value instead
-// (docs/games/countdown.md, Bugs). One value is a single character's check.
+// (docs/PROJECT-REFERENCE.md, Bugs). One value is a single character's check.
 [[nodiscard]] SkillCheck check_skill(std::span<const int> values, int difficulty,
                                      RandomState &random);
 
@@ -310,7 +310,7 @@ struct SkillCheck
 // name skills two numbers below the ones its choices mean (74, 70 and 69 for
 // Fast Talk/Convince, Intimidate and Act); they are corrected where the
 // script and operand are the ones the game ships (the user, 2026-11-20;
-// docs/games/countdown.md, Bugs). Every other check asks what it names.
+// docs/PROJECT-REFERENCE.md, Bugs). Every other check asks what it names.
 [[nodiscard]] unsigned script_check_skill(GoldBoxGame game, std::string_view archive,
                                           unsigned script, std::uint16_t address,
                                           unsigned skill) noexcept;
@@ -432,7 +432,7 @@ bool unspecialize(buck_rogers::Creature &character, std::uint8_t item_type);
                                                               RandomState &random);
 // Rerolls the abilities and the free training's Hit Points. Matrix Cubed
 // lowered the saving throws again at each reroll; here they start over
-// (docs/games/matrix-cubed.md, Bugs).
+// (docs/PROJECT-REFERENCE.md, Bugs).
 void reroll_buck_rogers_character(buck_rogers::Creature &character, GoldBoxGame game,
                                   RandomState &random);
 // The body icon a new character starts with (SetDefaultIcon): a Desert
@@ -462,7 +462,7 @@ enum class TrainingRefusal
 // and every character spends SkillSpending::at_training. At Matrix Cubed's
 // level 20 the original read past its table and cut the experience to the
 // next career's first figure; here a character at the limit keeps it
-// (docs/games/matrix-cubed.md, Bugs).
+// (docs/PROJECT-REFERENCE.md, Bugs).
 void train_buck_rogers_character(buck_rogers::Creature &character, GoldBoxGame game,
                                  RandomState &random);
 
@@ -470,7 +470,7 @@ void train_buck_rogers_character(buck_rogers::Creature &character, GoldBoxGame g
 // Warrior's specialization at an even level, then the skill screen's
 // SkillSpending::at_training. The specialization must be chosen while a
 // slot is free; skill points may be left unspent and are lost, as the skill
-// screen allows (docs/CHARACTER-CREATION.md). Only this training's choices
+// screen allows (docs/PROJECT-REFERENCE.md). Only this training's choices
 // can be taken back.
 class BuckRogersTrainingChoices
 {

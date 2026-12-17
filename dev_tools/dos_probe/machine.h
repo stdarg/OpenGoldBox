@@ -41,6 +41,24 @@ class Machine final : public Bus
     // Called on every access to a watched linear address range.
     using Watch = std::function<void(std::uint32_t linear, std::uint8_t value, bool write)>;
 
+    // A group removes only its own callbacks when it goes out of scope.
+    class WatchGroup
+    {
+      public:
+        explicit WatchGroup(Machine &machine) : machine_(machine)
+        {
+        }
+
+        ~WatchGroup();
+        WatchGroup(const WatchGroup &) = delete;
+        WatchGroup &operator=(const WatchGroup &) = delete;
+
+        void watch(std::uint32_t first, std::uint32_t last, Watch callback);
+
+      private:
+        Machine &machine_;
+    };
+
     explicit Machine(Options options);
 
     // Loads an EXE from drive C (for example C:\POOLRAD\START.EXE) as DOS would.
@@ -152,6 +170,7 @@ class Machine final : public Bus
     {
         std::uint32_t first, last;
         Watch callback;
+        const WatchGroup *group; // Non-owning identity; null for an ordinary scenario watch.
     };
 
     struct Search

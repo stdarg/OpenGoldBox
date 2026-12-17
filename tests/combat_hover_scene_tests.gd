@@ -28,7 +28,7 @@ func _initialize() -> void:
 func hover_cell(canvas: Control, tile: float, cell: Vector2) -> void:
     var motion := InputEventMouseMotion.new()
     motion.position = canvas.get_global_transform_with_canvas() * ((cell + Vector2(0.5, 0.5)) * tile)
-    root.push_input(motion)
+    root.push_input(motion, true)
 
 # The demo's Criminal heroes hold Alert, so each may swap Initiative before the
 # first turn; the choice is modal, so hovering waits until it is kept.
@@ -91,7 +91,7 @@ func check() -> void:
         push_error("Empty square kept the monster tooltip")
         finish(1)
         return
-    combat.get_node("ZoomIn10").emit_signal("pressed")
+    combat.get_node("%ZoomIn10").emit_signal("pressed")
     for frame in range(4):
         await process_frame
     tile = canvas.custom_minimum_size.x / 12.0

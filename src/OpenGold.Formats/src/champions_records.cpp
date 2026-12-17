@@ -35,6 +35,7 @@ std::optional<por::CharacterRecord> decode_creature(std::span<const std::uint8_t
     c.saves = format::saving_throws(b, 208);
     c.base_movement = b[213];
     c.highest_level_raw = b[214];
+    c.level_at_class_change = b[215];
     c.drained_levels = b[216];
     c.drained_hit_points = b[217];
     c.undead_level = b[218];

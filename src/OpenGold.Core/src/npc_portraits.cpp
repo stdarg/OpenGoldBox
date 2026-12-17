@@ -63,7 +63,7 @@ std::string_view temple_priest_portrait(const por::TourSnapshot &state,
     return {};
 }
 
-// The complete NPC portrait (docs/PORTRAITS.md), relative to the installed
+// The complete NPC portrait (docs/PROJECT-REFERENCE.md), relative to the installed
 // portraits folder. Shopkeepers appear at their greeting and throughout
 // shopping, and priests while their temple speaks. Story portraits use script-specific speaker
 // cues, not the shared sprite ID: several characters use the same original sprite. Frame 0 is the

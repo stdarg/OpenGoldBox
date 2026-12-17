@@ -117,15 +117,14 @@ std::vector<StartingItem> dark_queen_starting_items(Race race, Profession profes
     for (std::size_t slot = 0; slot < 5; ++slot)
     {
         const auto number = static_cast<unsigned>(data::start_items.at(first + slot));
-        // Native arrows/quarrels are omitted; the forty darts remain physical
-        // thrown weapons. These are item definition IDs, not item types.
-        if (!number || number == 80 || number == 91)
+        if (!number)
         {
             continue;
         }
         const bool readied =
             number != 82 && number != 83 && number != 84 && number != 86 && number != 93;
-        items.push_back({number, number == 86 ? std::optional<int>{40} : std::nullopt, readied});
+        const bool forty = number == 80 || number == 86 || number == 91;
+        items.push_back({number, forty ? std::optional<int>{40} : std::nullopt, readied});
     }
     return items;
 }
@@ -153,9 +152,11 @@ std::span<const P> dark_queen_professions(Race race)
     return lists[krynn_race_index(race)];
 }
 
-bool dark_queen_alignment_allowed(P profession, Alignment alignment)
+bool dark_queen_alignment_allowed(Race race, P profession, Alignment alignment)
 {
-    const auto base = native_profession(profession) * 11;
+    // create.c: align_base selects the second 17-row class block for either dwarf race.
+    const bool dwarf = race == Race::hill_dwarf || race == Race::mountain_dwarf;
+    const auto base = (native_profession(profession) + (dwarf ? 17 : 0)) * 11;
     for (int at = 1; at <= data::class_aligns.at(base); ++at)
     {
         if (data::class_aligns.at(base + at) == static_cast<int>(alignment))
@@ -189,18 +190,14 @@ std::optional<int> dark_queen_experience_for_level(C slot, int level, KrynnOrder
                : data::xp_by_level[base + 17] + (level - 17) * data::high_level_xp_step[*row];
 }
 
-int dark_queen_starting_age(Race race, P profession, RandomState &random)
+StartingAgeDice dark_queen_starting_age_dice(Race race, P profession)
 {
     const auto id = native_profession(profession);
     const bool single = id <= 6;
     const auto row = single ? id : id == 14 ? 2U : id == 13 || id == 15 || id == 16 ? 5U : 0U;
     const auto at = (krynn_race_index(race) * 7 + row) * 3;
-    int age = data::start_ages[at] + (single ? 10 : 0);
-    for (int die = 0; die < data::start_ages[at + 1]; ++die)
-    {
-        age += single ? roll_die(random, data::start_ages[at + 2]) : data::start_ages[at + 2];
-    }
-    return age;
+    return {data::start_ages[at] + (single ? 10 : 0), data::start_ages[at + 1],
+            data::start_ages[at + 2], single};
 }
 
 KrynnSpellRows dark_queen_base_slots(const ClassLevels &levels, int wisdom, int intelligence,
@@ -402,37 +399,9 @@ int dark_queen_thac0(const ClassLevels &levels)
         40);
 }
 
-namespace
-{
-
-// The steps by which Constitution raises the number a character needs
-// against paralysis, poison and death (herostat.c, recalc_saves): a dwarf's
-// or kender's at 4, 7, 11, 14 and 18, and anyone's above 18.
-int constitution_save_raise(Race race, int constitution)
-{
-    const bool hardy_race =
-        race == Race::mountain_dwarf || race == Race::hill_dwarf || race == Race::kender;
-    int raise = 0;
-    if (hardy_race && constitution >= 4 && constitution <= 18)
-    {
-        raise += constitution <= 6    ? 1
-                 : constitution <= 10 ? 2
-                 : constitution <= 13 ? 3
-                 : constitution <= 17 ? 4
-                                      : 5;
-    }
-    if (constitution >= 19 && constitution <= 25)
-    {
-        raise += (constitution - 17) / 2;
-    }
-    return raise;
-}
-
-} // namespace
-
 // Each class's table, the best of them kept, in the original's class order;
 // after each class the save against paralysis, poison and death is raised
-// by Constitution (constitution_save_raise). The shipped code raises the
+// by Constitution (krynn_constitution_save_raise). The shipped code raises the
 // number needed, so it is a penalty, not the bonus the tabletop rules give.
 // An equipped item of special 6 raises it as for a dwarf too; no Dark
 // Queen item OpenGoldBox reads has that special.
@@ -441,7 +410,7 @@ std::array<int, 5> dark_queen_saving_throws(const ClassLevels &levels, Race race
     // Cleric, knight, fighter, paladin, ranger, mage, thief.
     static constexpr std::array native_order{C::cleric, C::monk,       C::fighter, C::paladin,
                                              C::ranger, C::magic_user, C::thief};
-    const int raise = constitution_save_raise(race, constitution);
+    const int raise = krynn_constitution_save_raise(race, constitution);
     std::array<int, 5> saves{20, 20, 20, 20, 20};
     for (const auto slot : native_order)
     {
@@ -464,7 +433,7 @@ void recalculate_dark_queen_numbers(rules::CharacterSheet::Original &numbers,
                                     const rules::AbilityArray<int> &scores)
 {
     constexpr auto game = GoldBoxGame::dark_queen_of_krynn;
-    death_knights_calendar(numbers, numbers.krynn_calendar_days);
+    krynn_calendar(numbers, numbers.krynn_calendar_days);
     const auto slots = dark_queen_base_slots(
         numbers.class_levels, scores[rules::Ability::wisdom], scores[rules::Ability::intelligence],
         {numbers.deity, numbers.robe_order, numbers.knight_order});

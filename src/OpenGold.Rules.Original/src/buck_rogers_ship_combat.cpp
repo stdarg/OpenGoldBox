@@ -301,6 +301,24 @@ const Ship &ShipCombat::ship(ShipSide side) const noexcept
     return state(side).ship;
 }
 
+std::optional<ShipSensorFigures> ShipCombat::sensor_figures(ShipSide side) const noexcept
+{
+    if (side == ShipSide::enemy &&
+        (!enemy_scanned_ || ship(ShipSide::party).system_status[index(ShipSystem::sensors)] <= 0))
+    {
+        return std::nullopt;
+    }
+    const auto &record = ship(side);
+    ShipSensorFigures figures{record.armor_class, record.crew, ship_speed(record, boosts(side)),
+                              record.reaction};
+    std::ranges::transform(record.weapons, figures.mounts.begin(),
+                           [](const auto &mount)
+                           {
+                               return ShipSensorFigures::Mount{mount.ammunition, mount.reloads};
+                           });
+    return figures;
+}
+
 int ShipCombat::boosts(ShipSide side) const noexcept
 {
     return state(side).boosts;
@@ -572,10 +590,13 @@ void ShipCombat::submit(const ShipOrder &order)
         // Sensor Operation at twice the skill (charhlp.pas SelectSkillCharacter,
         // difficulty 1).
         const bool success = percent(2 * member_skill(member, Skill::sensor_operation));
+        enemy_scanned_ =
+            success && ship(ShipSide::party).system_status[index(ShipSystem::sensors)] > 0;
         emit({.kind = ShipEventKind::sensors,
               .side = ShipSide::party,
               .member = member,
-              .success = success});
+              .success = success,
+              .scan = sensor_figures(ShipSide::enemy)});
         break;
     }
     case ShipAction::quit:
@@ -1600,7 +1621,7 @@ void ShipCombat::note_enemy_progress() noexcept
 
 // The team lies helpless and the enemy can neither finish its ship nor get
 // away: it breaks off, and the fight ends as when the enemy is lost from the
-// scanners. The original waits for ever (docs/games/countdown.md, Bugs).
+// scanners. The original waits for ever (docs/PROJECT-REFERENCE.md, Bugs).
 void ShipCombat::break_off()
 {
     emit({.kind = ShipEventKind::breaks_off, .side = ShipSide::enemy});

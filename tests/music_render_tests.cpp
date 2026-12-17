@@ -1,4 +1,4 @@
-// The later games' music played as the AdLib played it (docs/games/later-sound.md,
+// The later games' music played as the AdLib played it (docs/PROJECT-REFERENCE.md,
 // "Playing the music"): FmSynth's notes and envelopes, the driver's timing of a
 // song, and the real banks of each of Secret, Gateway, Pools of Darkness and
 // Treasures whose folder is found (installed_games.h). Everything renders to memory; nothing

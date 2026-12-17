@@ -44,7 +44,7 @@ func run_checks() -> void:
         TranslationServer.set_locale(locale)
         var f = FileAccess.open(slot, FileAccess.WRITE); f.store_buffer(FileAccess.get_file_as_bytes(fixture)); f.close()
         change_scene_to_file("res://scenes/character_creation.tscn"); await settle(); await press("Party"); await load_fixture_slot(SLOT)
-        var before: String = current_scene.get_node("PartyPanel/Sheet").text
+        var before: String = current_scene.get_node("PartyPanel/Sheet").get_parsed_text()
         var level: Window = current_scene.get_node("LevelUp")
 
         # Every skill less what this character already holds, each offered once.
@@ -57,7 +57,7 @@ func run_checks() -> void:
             labels[box.text] = true
             require(box.focus_mode == Control.FOCUS_ALL, "Each proficiency is keyboard accessible")
             require(box.name.begins_with("skill_"), "Only skills are offered")
-        require(not labels.has(current_scene.get_node("PartyPanel/Sheet").text), "Sanity")
+        require(not labels.has(current_scene.get_node("PartyPanel/Sheet").get_parsed_text()), "Sanity")
 
         # Count, limit and the confirm gate.
         require(level.get_node("Confirm").disabled, "No selection cannot be confirmed")
@@ -105,7 +105,7 @@ func run_checks() -> void:
             await toggle(fresh[i], true); chosen.append(fresh[i].name)
         await capture("skilled-" + klass + "-" + locale, level)
         await press("LevelUp/Cancel")
-        require(current_scene.get_node("PartyPanel/Sheet").text == before,
+        require(current_scene.get_node("PartyPanel/Sheet").get_parsed_text() == before,
             "Cancel preserves source records and wounds")
         require(current_scene.get_node("PartyPanel/Roster/Advance1").visible,
             "Cancel leaves the entitlement unspent")
@@ -113,7 +113,7 @@ func run_checks() -> void:
         # Closing the window commits nothing either.
         await press("PartyPanel/Roster/Advance1"); await choose_skilled()
         level.close_requested.emit(); await settle()
-        require(not level.visible and current_scene.get_node("PartyPanel/Sheet").text == before,
+        require(not level.visible and current_scene.get_node("PartyPanel/Sheet").get_parsed_text() == before,
             "Closing the dialog preserves character and advancement")
 
         # Keyboard confirmation through every page.
@@ -132,7 +132,7 @@ func run_checks() -> void:
             level.get_node("Confirm").grab_focus(); await key(level, KEY_ENTER)
         require(not level.visible and not current_scene.get_node("PartyPanel/Roster/Advance1").visible,
             "Keyboard commits one level-four entitlement")
-        require(current_scene.get_node("PartyPanel/Sheet").text != before, "The sheet records Skilled")
+        require(current_scene.get_node("PartyPanel/Sheet").get_parsed_text() != before, "The sheet records Skilled")
 
         await press("PartyPanel/Save"); current_scene.get_node("SaveSlots/Name").text = SLOT
         await press("SaveSlots/Action"); await press("SaveSlots/Action")

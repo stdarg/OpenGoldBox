@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <functional>
 #include <exception>
 
@@ -45,6 +46,8 @@ class RolfTourView : public godot::Control
         return !session_ || session_->can_leave();
     }
 
+    [[nodiscard]] bool can_open_crew_menu(bool trade_credits) const;
+    bool open_crew_menu(opengold::MemberId owner, bool trade_credits, bool from_sheet);
     void resume_party()
     {
         shown_revision_ = 0;
@@ -57,7 +60,7 @@ class RolfTourView : public godot::Control
         return dax();
     }
 
-    // A design's play as a save keeps it (docs/games/ua.md, Saving and loading
+    // A design's play as a save keeps it (docs/PROJECT-REFERENCE.md, Saving and loading
     // a game); nullopt for a DAX campaign.
     [[nodiscard]] std::optional<opengold::DesignSave> saved_design() const;
 
@@ -167,8 +170,9 @@ class RolfTourView : public godot::Control
     void advance_frame(double delta);
     void respond_to_input(const godot::Ref<godot::InputEvent> &event);
     // The adventure played: a DAX game's campaign or an Unlimited Adventures
-    // design (docs/games/ua.md, The seam).
+    // design (docs/PROJECT-REFERENCE.md, The seam).
     std::unique_ptr<opengold::ExplorationSession> session_;
+    opengold::MemberId return_to_crew_sheet_{};
 
     // The DAX campaign played; null without one or while a design plays,
     // whose screen leaves out what only a DAX campaign has.
@@ -272,6 +276,7 @@ class RolfTourView : public godot::Control
     };
 
     std::optional<GiveUpWarning> give_up_warned_;
+    std::optional<std::tuple<opengold::MemberId, std::uint64_t, opengold::MemberId>> trade_warned_;
     std::optional<opengold::PartyState> identify_check_retained_;
     std::uint64_t identify_check_sword_{};
     // The scroll whose spells the Cast menu offers (MAGIC-6); none while it
@@ -319,6 +324,7 @@ class RolfTourView : public godot::Control
     void left();
     void right();
     void forward();
+    void turn_around();
     [[nodiscard]] bool on_overland() const;
     // The Buck Rogers games' solar map (rolf_tour_solar_map.cpp): the map in
     // the 3D view's place; the body's picture, the rocket, the fuel and the
@@ -330,7 +336,7 @@ class RolfTourView : public godot::Control
     [[nodiscard]] bool flies_at_once() const;
     void fly_rocket(opengold::por::ExplorationCommand command);
     // A pad button's step, its ExplorationCommand as a number.
-    void fly_pad(std::int64_t command);
+    void step_pad(std::int64_t command);
     void toggle_rocket_move();
     void view_rocket();
     void change_settings();
@@ -343,7 +349,7 @@ class RolfTourView : public godot::Control
     solar_cell_at(godot::Vector2 point) const;
     // The side column, labels and buttons while the solar map shows, and
     // the normal screen's back once it does not.
-    void show_solar_map(const opengold::por::TourSnapshot &s);
+    void show_solar_map(const opengold::por::TourSnapshot &s, bool reading);
     // What TourVisuals draws for the solar map, added to `data`.
     void solar_visuals(godot::Dictionary &data);
     // Move mode is on (the original's, while Fly at once is off); the ship's
@@ -357,6 +363,7 @@ class RolfTourView : public godot::Control
     godot::Ref<godot::ImageTexture> solar_picture_;
     std::uint64_t solar_picture_revision_{};
     void look();
+    void view_quest_items();
     // The original's Search mode: each step searches, and takes longer.
     void toggle_search();
     void camp();
@@ -382,6 +389,7 @@ class RolfTourView : public godot::Control
     std::optional<godot::String>
     use_outside_combat(opengold::MemberId user, opengold::MemberId patient, const godot::String &id,
                        const godot::String &action_text, const godot::String &target_text);
+    void confirm_healthy_cure(std::int64_t user, std::int64_t patient, bool from_rest);
     void cast_menu();
     void refresh_cast();
     void cast_action_selected(std::int64_t index);
@@ -430,6 +438,9 @@ class RolfTourView : public godot::Control
     void refresh_inventory();
     void inventory_selected(std::int64_t index);
     void equip_item(bool equip);
+    void change_stack(bool halve);
+    void trade_item_to(std::int64_t slot);
+    [[nodiscard]] std::uint64_t selected_inventory_item() const;
     void identify_item();
     // The shop's Sell (sell) or Drop: the first press says what happens, the
     // second gives the selected item up.
@@ -443,6 +454,8 @@ class RolfTourView : public godot::Control
     void party_selected(std::int64_t index);
     // A double click also opens the member's sheet.
     void open_member_sheet(std::int64_t index);
+    // The party list's Make leader: the selected member leads the party.
+    void make_selected_leader();
     // A shop or a treasure is showing, which lays the screen out for its list.
     [[nodiscard]] bool shop_layout() const;
     void show_party_rows();

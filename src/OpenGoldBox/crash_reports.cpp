@@ -15,6 +15,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <memory>
 #else
 #include <cerrno>
 #include <csignal>
@@ -40,14 +41,13 @@ constexpr int reported_log_lines = 400;
 [[nodiscard]] bool process_is_alive(int32_t process_id)
 {
 #ifdef _WIN32
-    const auto process = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(process_id));
+    const std::unique_ptr<void, decltype(&CloseHandle)> process(
+        OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(process_id)), &CloseHandle);
     if (process == nullptr)
     {
         return false;
     }
-    const auto alive = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
-    CloseHandle(process);
-    return alive;
+    return WaitForSingleObject(process.get(), 0) == WAIT_TIMEOUT;
 #else
     return kill(process_id, 0) == 0 || errno == EPERM;
 #endif
@@ -213,9 +213,9 @@ void report_unfinished_sessions()
 {
     const auto own_process = OS::get_singleton()->get_process_id();
     const auto marks = DirAccess::get_files_at(sessions_folder);
-    for (int64_t index = 0; index < marks.size(); ++index)
+    for (const auto &filename : marks)
     {
-        const auto process_id = marks[index].get_basename();
+        const auto process_id = filename.get_basename();
         const auto marked_process = static_cast<int32_t>(process_id.to_int());
         // A second copy of the game may be running. A process id reused by this
         // session can only belong to an earlier, ended one.
@@ -223,7 +223,7 @@ void report_unfinished_sessions()
         {
             continue;
         }
-        const auto mark = String(sessions_folder).path_join(marks[index]);
+        const auto mark = String(sessions_folder).path_join(filename);
         write_report(process_id, FileAccess::get_file_as_string(mark));
         DirAccess::remove_absolute(mark);
     }

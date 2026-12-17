@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-// A Buck Rogers character as the campaign keeps it (docs/games/countdown.md,
+// A Buck Rogers character as the campaign keeps it (docs/PROJECT-REFERENCE.md,
 // "The team in the campaign"): the game's own record, whole, with its items
 // and the ITEMS rows they name (GroundRecord). Its creation draft holds the
 // record as it was made; a fight, a shop or training gives back the record

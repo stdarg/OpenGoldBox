@@ -27,10 +27,6 @@ constexpr EclAddress treasures_freezefire_slain{0x25C};
 // the honors.
 constexpr EclAddress champions_honored{0x4C3A};
 
-// The worth of a gem in experience: 5 in every game but The Dark Queen of
-// Krynn, where it is 2.
-constexpr unsigned gem_experience = 5, dark_queen_gem_experience = 2;
-
 // Pictures run to PIC6 in most games, to PIC7 in Death Knights and to PIC9 in
 // the Buck Rogers games.
 constexpr unsigned six_picture_disks = 6;
@@ -49,7 +45,6 @@ std::array<GameTraits, gold_box_games.size()> make_traits()
         .loader = CampaignLoader::pool_of_radiance,
         .title = {.steps{{{{1, 0, 0}}, 5, {}}, {{{2, 0, 0}}, 5, {}}}},
         .combat_icons = CombatIconFormat::ega,
-        .gem_experience = gem_experience,
         .picture_disks = six_picture_disks};
     {
         // Picture 4 starts the sound effect sndIntro (13).
@@ -61,7 +56,6 @@ std::array<GameTraits, gold_box_games.size()> make_traits()
                              {{{2, 0, 0}, {3, 6, 11}}, 10, {}},
                              {{{4, 0, 11}}, 10, title_sound}}},
             .combat_icons = CombatIconFormat::ega,
-            .gem_experience = gem_experience,
             .picture_disks = six_picture_disks};
     }
     row(GoldBoxGame::secret_of_the_silver_blades) = {
@@ -75,7 +69,6 @@ std::array<GameTraits, gold_box_games.size()> make_traits()
                          {{{3, 2, 5}}, 50, {}, ends_title},
                          {{{2, 0, 0}, {4, 5, 5}}, 60, {}, ends_title}}},
         .combat_icons = CombatIconFormat::ega,
-        .gem_experience = gem_experience,
         .picture_disks = six_picture_disks};
     row(GoldBoxGame::gateway_to_the_savage_frontier) = {
         .loader = CampaignLoader::later,
@@ -92,7 +85,6 @@ std::array<GameTraits, gold_box_games.size()> make_traits()
                   .clears_between = true,
                   .music_screen = 1},
         .combat_icons = CombatIconFormat::gateway,
-        .gem_experience = gem_experience,
         .picture_disks = six_picture_disks};
     row(GoldBoxGame::pools_of_darkness) = {
         .loader = CampaignLoader::later,
@@ -105,7 +97,7 @@ std::array<GameTraits, gold_box_games.size()> make_traits()
                   .clears_between = true,
                   .opens_with_film = true},
         .combat_icons = CombatIconFormat::vga,
-        .gem_experience = gem_experience,
+        .battle_coins = BattleCoins::highest_only,
         .picture_disks = six_picture_disks};
     row(GoldBoxGame::treasures_of_the_savage_frontier) = {
         .loader = CampaignLoader::later,
@@ -120,18 +112,17 @@ std::array<GameTraits, gold_box_games.size()> make_traits()
                          {{{6, 0, 0}}, 50, {}}},
                   .clears_between = true},
         .combat_icons = CombatIconFormat::vga,
-        .gem_experience = gem_experience,
+        .battle_coins = BattleCoins::highest_only,
         .picture_disks = six_picture_disks};
     // Unlimited Adventures cannot be played yet: no loader.
     row(GoldBoxGame::unlimited_adventures) = {.combat_icons = CombatIconFormat::ega,
-                                              .gem_experience = gem_experience,
                                               .picture_disks = six_picture_disks};
     row(GoldBoxGame::champions_of_krynn) = {.loader = CampaignLoader::later,
                                             .later_campaign = LaterCampaign{36, 1, 1, false},
                                             .won_cell = champions_honored,
                                             .title_music_piece = 1,
                                             .combat_icons = CombatIconFormat::ega,
-                                            .gem_experience = gem_experience,
+                                            .battle_coins = BattleCoins::champions,
                                             .picture_disks = six_picture_disks};
     row(GoldBoxGame::death_knights_of_krynn) = {
         .loader = CampaignLoader::later,
@@ -143,11 +134,11 @@ std::array<GameTraits, gold_box_games.size()> make_traits()
                          {{{2, 0, 0}, {4, 0, 11}}, 20, {}, ends_title}},
                   .clears_between = true},
         .combat_icons = CombatIconFormat::ega,
-        .gem_experience = gem_experience,
+        .battle_coins = BattleCoins::highest_only,
         .picture_disks = 7};
     row(GoldBoxGame::dark_queen_of_krynn) = {.loader = CampaignLoader::dark_queen,
                                              .combat_icons = CombatIconFormat::ega,
-                                             .gem_experience = dark_queen_gem_experience,
+                                             .battle_coins = BattleCoins::highest_only,
                                              .picture_disks = six_picture_disks};
     // Countdown plays its bank, MUSIC.DAX record 2, over its introduction
     // alone: no script starts music (intro.pas FinishIntroduction).
@@ -155,12 +146,10 @@ std::array<GameTraits, gold_box_games.size()> make_traits()
                                                .later_campaign = one_disk_campaign,
                                                .title_music_piece = 2,
                                                .combat_icons = CombatIconFormat::vga,
-                                               .gem_experience = gem_experience,
                                                .picture_disks = 9};
     row(GoldBoxGame::matrix_cubed) = {.loader = CampaignLoader::later,
                                       .later_campaign = one_disk_campaign,
                                       .combat_icons = CombatIconFormat::vga,
-                                      .gem_experience = gem_experience,
                                       .picture_disks = 9};
     return table;
 }

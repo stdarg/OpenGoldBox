@@ -75,6 +75,150 @@ std::vector<Command> Session::legal_commands() const
     return commands;
 }
 
+std::vector<Command> Session::reaction_prompt_commands() const
+{
+    std::vector<Command> commands;
+    const auto &question = reaction_prompt_->question;
+    const auto &who = actor(question.target);
+    const auto add = [&](std::string verb, std::string label)
+    {
+        commands.push_back(
+            {revision_, who.source.id, 0, std::move(verb), std::move(label), Cell{}});
+    };
+    if (question.asked == Asked::redirect)
+    {
+        add("redirect", "Redirect the attack (1 Focus)");
+    }
+    else if (question.asked == Asked::rebuke)
+    {
+        add("rebuke", "Cast Hellish Rebuke");
+    }
+    else if (question.asked == Asked::boon)
+    {
+        add("giant_boon", std::string(giant_boon_label(def(who).giant)));
+    }
+    else if (question.asked == Asked::endure)
+    {
+        add("stones_endurance", "Stone's Endurance");
+    }
+    else if (question.asked == Asked::thunder)
+    {
+        add("storms_thunder", "Storm's Thunder");
+    }
+    else if (question.asked == Asked::retaliate)
+    {
+        add("retaliate", "Retaliation attack");
+    }
+    else if (question.asked == Asked::counter)
+    {
+        add("counterspell", "Cast Counterspell");
+    }
+    else
+    {
+        if (can_shield(who) && !question.critical)
+        {
+            add("shield", question.asked == Asked::missile ? "Cast Shield against Magic Missile"
+                                                           : "Cast Shield against the hit");
+        }
+        if (question.asked == Asked::hit && can_deflect(who, question.deflectable))
+        {
+            add("deflect", "Deflect Attacks");
+        }
+        if (question.asked == Asked::hit && can_dodge(who))
+        {
+            add("uncanny_dodge", "Uncanny Dodge");
+        }
+        if (question.asked == Asked::hit && can_defend(who))
+        {
+            add("superior_defense", "Superior Hunter's Defense");
+        }
+    }
+    add("decline", "Decline reaction");
+    return commands;
+}
+
+std::vector<Command> Session::area_target_commands() const
+{
+    std::vector<Command> commands;
+    const auto &caster = actor(area_->caster);
+    const auto add = [&](std::string verb, std::string label, Cell destination = {})
+    {
+        commands.push_back(
+            {revision_, caster.source.id, 0, std::move(verb), std::move(label), destination});
+    };
+    const auto &spell = *detail::find_spell(area_->verb);
+    // Misty Step, Flaming Sphere and the summoned need an unoccupied
+    // space, as large as the creature put there (FOOT-1).
+    const bool open_square =
+        spell.rider == detail::Rider::misty_step || spell.rider == detail::Rider::flaming_sphere ||
+        spell.rider == detail::Rider::guardian_of_faith ||
+        spell.rider == detail::Rider::faithful_hound ||
+        spell.rider == detail::Rider::giant_insect || spell.rider == detail::Rider::summon_dragon;
+    const Footprint placed =
+        spell.rider == detail::Rider::giant_insect    ? summoned_footprint("giant-insect")
+        : spell.rider == detail::Rider::summon_dragon ? summoned_footprint("draconic-spirit")
+        : spell.rider == detail::Rider::misty_step || spell.rider == detail::Rider::dimension_door
+            ? footprint(caster)
+            : Footprint{};
+    // An area centered on a square needs a clear line to that square; a
+    // cone, line or cube spreads from the caster and is only pointed.
+    // Dimension Door needs only a free square, seen or not.
+    const bool door = spell.rider == detail::Rider::dimension_door;
+    const bool centered = !spell.cone && !spell.line && !spell.cube && !door;
+    const auto aimable = [&](Cell cell)
+    {
+        const bool free = room_for(&caster, placed, cell);
+        // Telekinesis moves its creature up to 30 feet.
+        const bool within = spell.rider != detail::Rider::telekinesis ||
+                            distance(actor(area_->companion), cell) <= 30;
+        return (!open_square || teleport_open(caster, cell, placed)) && (!door || free) && within &&
+               (!centered || line_of_sight(caster, cell));
+    };
+    // Call Lightning's later bolts strike under its cloud, wherever the
+    // caster has gone.
+    std::optional<Cell> origin;
+    if (area_->verb == "call_lightning_again")
+    {
+        for (const auto &zone : zones_)
+        {
+            if (zone.kind == ZoneKind::storm && zone.caster == caster.source.id)
+            {
+                origin = zone.cells.front();
+            }
+        }
+    }
+    // Nature's Sanctuary moves up to 60 feet from where it stands.
+    const bool trees_move = area_->verb == "move_sanctuary";
+    if (trees_move)
+    {
+        for (const auto &zone : zones_)
+        {
+            if (zone.kind == ZoneKind::sanctuary && zone.caster == caster.source.id)
+            {
+                origin = zone.cells[zone.cells.size() / 2];
+            }
+        }
+    }
+    for (int y = 0; y < board_.height; ++y)
+    {
+        for (int x = 0; x < board_.width; ++x)
+        {
+            // From the caster's nearest square, or the cloud's or trees'.
+            const int away = origin ? distance(*origin, Cell{x, y}) : distance(caster, Cell{x, y});
+            if (away <= (trees_move ? 60 : spell_range(caster, spell)) && aimable(Cell{x, y}))
+            {
+                add("area_move", std::string(spell.label), Cell{x, y});
+            }
+        }
+    }
+    if (spell.storm ? !area_->cubes.empty() : aimable(area_->center))
+    {
+        add("area_cast", "Cast spell");
+    }
+    add("spell_cancel", "Cancel");
+    return commands;
+}
+
 std::vector<Command> Session::offered_commands() const
 {
     std::vector<Command> commands;
@@ -90,138 +234,12 @@ std::vector<Command> Session::offered_commands() const
     };
     if (reaction_prompt_)
     {
-        const auto &question = reaction_prompt_->question;
-        const auto &who = actor(question.target);
-        if (question.asked == Asked::redirect)
-        {
-            add(who.source.id, "redirect", "Redirect the attack (1 Focus)");
-        }
-        else if (question.asked == Asked::rebuke)
-        {
-            add(who.source.id, "rebuke", "Cast Hellish Rebuke");
-        }
-        else if (question.asked == Asked::boon)
-        {
-            add(who.source.id, "giant_boon", std::string(giant_boon_label(def(who).giant)));
-        }
-        else if (question.asked == Asked::endure)
-        {
-            add(who.source.id, "stones_endurance", "Stone's Endurance");
-        }
-        else if (question.asked == Asked::thunder)
-        {
-            add(who.source.id, "storms_thunder", "Storm's Thunder");
-        }
-        else if (question.asked == Asked::retaliate)
-        {
-            add(who.source.id, "retaliate", "Retaliation attack");
-        }
-        else if (question.asked == Asked::counter)
-        {
-            add(who.source.id, "counterspell", "Cast Counterspell");
-        }
-        else
-        {
-            if (can_shield(who) && !question.critical)
-            {
-                add(who.source.id, "shield",
-                    question.asked == Asked::missile ? "Cast Shield against Magic Missile"
-                                                     : "Cast Shield against the hit");
-            }
-            if (question.asked == Asked::hit && can_deflect(who, question.deflectable))
-            {
-                add(who.source.id, "deflect", "Deflect Attacks");
-            }
-            if (question.asked == Asked::hit && can_dodge(who))
-            {
-                add(who.source.id, "uncanny_dodge", "Uncanny Dodge");
-            }
-            if (question.asked == Asked::hit && can_defend(who))
-            {
-                add(who.source.id, "superior_defense", "Superior Hunter's Defense");
-            }
-        }
-        add(who.source.id, "decline", "Decline reaction");
-        return commands;
+        return reaction_prompt_commands();
     }
     // While aiming an area spell, only moving the preview, casting or cancelling.
     if (area_)
     {
-        const auto &caster = actor(area_->caster);
-        const auto &spell = *detail::find_spell(area_->verb);
-        // Misty Step, Flaming Sphere and the summoned need an unoccupied
-        // space, as large as the creature put there (FOOT-1).
-        const bool open_square = spell.rider == detail::Rider::misty_step ||
-                                 spell.rider == detail::Rider::flaming_sphere ||
-                                 spell.rider == detail::Rider::guardian_of_faith ||
-                                 spell.rider == detail::Rider::faithful_hound ||
-                                 spell.rider == detail::Rider::giant_insect ||
-                                 spell.rider == detail::Rider::summon_dragon;
-        const Footprint placed =
-            spell.rider == detail::Rider::giant_insect    ? summoned_footprint("giant-insect")
-            : spell.rider == detail::Rider::summon_dragon ? summoned_footprint("draconic-spirit")
-            : spell.rider == detail::Rider::misty_step ||
-                    spell.rider == detail::Rider::dimension_door
-                ? footprint(caster)
-                : Footprint{};
-        // An area centered on a square needs a clear line to that square; a
-        // cone, line or cube spreads from the caster and is only pointed.
-        // Dimension Door needs only a free square, seen or not.
-        const bool door = spell.rider == detail::Rider::dimension_door;
-        const bool centered = !spell.cone && !spell.line && !spell.cube && !door;
-        const auto aimable = [&](Cell cell)
-        {
-            const bool free = room_for(&caster, placed, cell);
-            // Telekinesis moves its creature up to 30 feet.
-            const bool within = spell.rider != detail::Rider::telekinesis ||
-                                distance(actor(area_->companion), cell) <= 30;
-            return (!open_square || teleport_open(caster, cell, placed)) && (!door || free) &&
-                   within && (!centered || line_of_sight(caster, cell));
-        };
-        // Call Lightning's later bolts strike under its cloud, wherever the
-        // caster has gone.
-        std::optional<Cell> origin;
-        if (area_->verb == "call_lightning_again")
-        {
-            for (const auto &zone : zones_)
-            {
-                if (zone.kind == ZoneKind::storm && zone.caster == caster.source.id)
-                {
-                    origin = zone.cells.front();
-                }
-            }
-        }
-        // Nature's Sanctuary moves up to 60 feet from where it stands.
-        const bool trees_move = area_->verb == "move_sanctuary";
-        if (trees_move)
-        {
-            for (const auto &zone : zones_)
-            {
-                if (zone.kind == ZoneKind::sanctuary && zone.caster == caster.source.id)
-                {
-                    origin = zone.cells[zone.cells.size() / 2];
-                }
-            }
-        }
-        for (int y = 0; y < board_.height; ++y)
-        {
-            for (int x = 0; x < board_.width; ++x)
-            {
-                // From the caster's nearest square, or the cloud's or trees'.
-                const int away =
-                    origin ? distance(*origin, Cell{x, y}) : distance(caster, Cell{x, y});
-                if (away <= (trees_move ? 60 : spell_range(caster, spell)) && aimable(Cell{x, y}))
-                {
-                    add(caster.source.id, "area_move", std::string(spell.label), 0, Cell{x, y});
-                }
-            }
-        }
-        if (spell.storm ? !area_->cubes.empty() : aimable(area_->center))
-        {
-            add(caster.source.id, "area_cast", "Cast spell");
-        }
-        add(caster.source.id, "spell_cancel", "Cancel");
-        return commands;
+        return area_target_commands();
     }
     // While choosing a spell's creatures, only the choice itself is open:
     // any living creature in range toggles, then cast or cancel.

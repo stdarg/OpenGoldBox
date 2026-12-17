@@ -24,6 +24,10 @@ constexpr int cure_light_wounds = 3, cure_serious_wounds = 158, cure_critical_wo
               magic_user_remove_curse = 189, neutralize_poison = 167, enlarge = 12, reduce = 13,
               strength_spell = 35, slow_poison = 26, resurrection = 305, druid_cure_disease = 306,
               druid_neutralize_poison = 307, restoration = 302, stone_to_flesh = 313;
+// The native cure shared by prepared spells cast in camp or battle.
+[[nodiscard]] int roll_wound_cure(int number, GoldBoxGame game, int caster_deity,
+                                  RandomState &random);
+
 // The spells a member may cast in camp: the cures, Curse's Raise Dead and
 // Neutralize Poison, Secret's Heal and Barkskin, which its table casts as
 // Heal, Slow Poison, the Strength spells, whose effects last into the next
@@ -62,6 +66,7 @@ constexpr int laid_on_hands = 340;
 // week's cures are counted in the strength of a week-long effect.
 constexpr std::string_view cure_disease_action = "paladin:cure_disease";
 constexpr int cured_this_week = 341, week_minutes = 7 * 24 * 60;
+void renew_ua_cure_allowance(std::vector<Effect> &effects, int paladin_level);
 
 // The conditions, by the fight's numbers (lasting_condition).
 constexpr int blind = 33, bestow_curse = 36, poisoned = 55, slow_poison_hit = 15,
@@ -78,21 +83,18 @@ constexpr int revived_from_poison = 600;
 constexpr int protection_from_fire = 309, mind_blank = 322;
 constexpr std::string_view hot_fire_shield = "cast:magic_user:fire_shield:hot",
                            cold_fire_shield = "cast:magic_user:fire_shield:cold";
-constexpr std::array<int, 29> camp_effect_spells{1,   6,   7,   8,   16,  17,  18,  19,  24, 29,
-                                                 30,  32,  42,  45,  48,  50,  52,  53,  54, 169,
-                                                 188, 309, 312, 316, 318, 319, 322, 501, 505};
+constexpr std::array<int, 36> camp_effect_spells{
+    1,  6,  7,  8,  14, 16, 17, 18,  19,  22,  24,  28,  29,  30,  32,  36,  41,  42,
+    45, 46, 48, 50, 52, 53, 54, 169, 180, 188, 309, 312, 316, 318, 319, 322, 501, 505};
 constexpr int party_target = 4;
 
 // Pool of Radiance's camp casts spells the later games' lists leave out
 // (magic.pas, CastSpell, which refuses only a spell of no camp target):
-// Friends and Find Traps, whose effects the campaign keeps
-// (camp_spell_outcome), Spiritual Hammer, whose hammer the caster gains, and
-// Dispel Magic on a member; and from a scroll its Restoration.
+// Find Traps, whose effect the campaign keeps
+// (camp_spell_outcome), Spiritual Hammer, whose hammer the caster gains,
+// and Restoration read from a scroll.
 constexpr int friends_spell = 14, find_traps_spell = 22, spiritual_hammer_spell = 28,
               cleric_dispel_magic = 41, magic_user_dispel_magic = 46, pool_restoration = 56;
-constexpr std::array<int, 5> pool_camp_spells{friends_spell, find_traps_spell,
-                                              spiritual_hammer_spell, cleric_dispel_magic,
-                                              magic_user_dispel_magic};
 // A spell read from a scroll is cast at the sixth level (charhlp.pas,
 // GetCasterLevel, for an item in use).
 constexpr int scroll_caster_level = 6;
@@ -108,8 +110,6 @@ constexpr int scroll_caster_level = 6;
                            std::span<const int> codes);
 void waste_away(const rules::CharacterSheet &sheet, rules::VitalState &state,
                 std::vector<Effect> &conditions, int hours, int ten_minutes);
-void change_conditions(const rules::CharacterSheet &sheet, rules::VitalState &state,
-                       const std::function<void(std::vector<Effect> &)> &change);
 bool cure(const rules::CharacterSheet &sheet, rules::VitalState &state, std::span<const int> codes);
 void stand_unpoisoned(const rules::CharacterSheet &sheet, rules::VitalState &state);
 [[nodiscard]] int camp_caster_level(const rules::CharacterSheet &caster, const Spell &known);

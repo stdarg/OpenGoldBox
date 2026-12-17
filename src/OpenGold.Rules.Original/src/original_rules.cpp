@@ -1,4 +1,5 @@
 #include "opengold/original_rules.h"
+#include "opengold/original_class_facts.h"
 #include "opengold/buck_rogers_rules.h"
 #include "opengold/original.h"
 #include "opengold/original_spells.h"
@@ -268,7 +269,7 @@ constexpr std::array<SaveRow, 3> thief_saves{
 // Secret of the Silver Blades' saving throws for each class and level 1 to
 // 18 (its saveTbl): Curse's rows carried on. Its paladins' are a fighter's
 // less 2 but for the same three faults as Curse's, fixed here as there
-// (docs/ORIGINAL-RULES.md, Bugs). Druids save as clerics, its absent monks as
+// (docs/CAMPAIGN-GUIDE.md, Bugs). Druids save as clerics, its absent monks as
 // thieves.
 constexpr std::array<std::array<SaveRow, 18>, class_slot_count> secret_saves = []
 {
@@ -319,7 +320,7 @@ constexpr std::array<std::array<SaveRow, 18>, class_slot_count> secret_saves = [
 
 // Pools of Darkness's saving throws at levels 19 to 21 (its saveTbl); to 18
 // they are Secret's. Its cleric and thief rows at 19 repeat level 18's, a
-// level early; they are given level 20's here (docs/ORIGINAL-RULES.md, Bugs).
+// level early; they are given level 20's here (docs/CAMPAIGN-GUIDE.md, Bugs).
 constexpr std::array<std::array<SaveRow, 3>, class_slot_count> darkness_high_saves{{
     {{{2, 5, 6, 8, 7}, {2, 5, 6, 8, 7}, {2, 5, 6, 8, 7}}},
     {{{4, 7, 8, 10, 9}, {4, 7, 8, 10, 9}, {4, 7, 8, 10, 9}}},
@@ -412,7 +413,7 @@ constexpr std::array<int, class_slot_count> curse_fixed_hit_points{2, 0, 3, 3, 2
 // Gateway to the Savage Frontier keeps Curse's tables, number for number.
 // Unlimited Adventures' experience for levels 2 to 11 (its chartab.c), by
 // class slot: Curse's numbers, carried on to level 11 for every class, and
-// past 11 a fixed amount a level up to 40 (docs/ORIGINAL-RULES.md, Unlimited
+// past 11 a fixed amount a level up to 40 (docs/CAMPAIGN-GUIDE.md, Unlimited
 // Adventures). The kit has no druids or monks.
 constexpr std::array<std::array<int, 10>, class_slot_count> kit_experience_table{
     {{1501, 3001, 6001, 13001, 27501, 55001, 110001, 225001, 450001, 675001},
@@ -442,7 +443,7 @@ constexpr int kit_highest_level = 40;
 }
 
 // Unlimited Adventures' THAC0 and saving throws are Pools of Darkness's, as
-// its kit is built on the same engine (docs/games/ua.md, A party under the
+// its kit is built on the same engine (docs/PROJECT-REFERENCE.md, A party under the
 // kit's rules).
 [[nodiscard]] constexpr bool darkness_tables(GoldBoxGame game) noexcept
 {
@@ -572,7 +573,7 @@ constexpr std::array<SkillRow, 7> thief_race_adjustments{{{0, 10, 15, 0, 0, 0, -
                                                           {}}};
 // Dexterity 9 to 19's adjustments to the first five skills. The original has
 // -19 for Pick Pockets at 10 and -5 for Open Locks at 16, out of step with
-// their neighbors; the user approved -10 and +5 (docs/DEVIATIONS.md).
+// their neighbors; the user approved -10 and +5 (docs/PROJECT-REFERENCE.md).
 constexpr std::array<std::array<int, 5>, 11> thief_dexterity_adjustments{{{-15, -10, -10, -20, -10},
                                                                           {-10, -5, -10, -15, -5},
                                                                           {-5, 0, -5, -10, 0},
@@ -701,6 +702,14 @@ constexpr std::array<std::array<int, 5>, 11> thief_dexterity_adjustments{{{-15, 
                : curse_fixed_hit_points[index(slot)];
 }
 
+// UA's hp_adjust assigns the fixed amount to the running dice total. An
+// earlier class's Constitution bonus is counted separately and survives.
+[[nodiscard]] int with_fixed_hit_points(int total, C slot, GoldBoxGame game, bool legacy_ua = false)
+{
+    const auto fixed = fixed_hp_amount(slot, game);
+    return game == GoldBoxGame::unlimited_adventures && !legacy_ua ? fixed : total + fixed;
+}
+
 [[nodiscard]] int starting_reach_for(C slot, int experience, GoldBoxGame game, KrynnOrders orders)
 {
     int level = 1;
@@ -728,16 +737,142 @@ constexpr std::array<std::array<int, 5>, 11> thief_dexterity_adjustments{{{-15, 
     return (total + bonus) / class_count;
 }
 
-[[nodiscard]] int starting_gold(Profession profession, RandomState &random)
+} // namespace
+
+FirstLevelHitDice first_level_hit_dice(ClassSlot slot, GoldBoxGame game, KrynnOrders orders)
+{
+    // Secret's first-level cleric rolls two dice, as a ranger does.
+    const bool extra_cleric_die = game == GoldBoxGame::secret_of_the_silver_blades ||
+                                  ((game == GoldBoxGame::champions_of_krynn ||
+                                    game == GoldBoxGame::death_knights_of_krynn) &&
+                                   orders.deity <= 4);
+    const auto dice = krynn_game(game) && slot == C::monk      ? Dice{2, 10}
+                      : extra_cleric_die && slot == C::cleric ? Dice{2, 8}
+                                                              : hit_dice[index(slot)];
+    // Curse and every later game keep the better of two rolls (ovr018,
+    // createPlayer); Pool of Radiance at least two thirds of a die.
+    const bool better = game != GoldBoxGame::pool_of_radiance;
+    return {{dice.count, dice.sides}, better, better ? 0 : dice.sides * 2 / 3};
+}
+
+TrainingHitDice training_hit_dice(ClassSlot slot, GoldBoxGame game)
+{
+    if (game == GoldBoxGame::pool_of_radiance)
+    {
+        return {{hit_dice[index(slot)].count, hit_dice[index(slot)].sides}, false, 0, 0};
+    }
+    const int sides = krynn_game(game) && slot == C::monk ? 10 : hit_dice[index(slot)].sides;
+    return {{1, sides}, true, fixed_hp_level(slot, game), fixed_hp_amount(slot, game)};
+}
+
+StartingMoney starting_money(Profession profession, GoldBoxGame game)
+{
+    StartingMoney money;
+    money.platinum = starting_platinum(game);
+    const auto classes = classes_of(profession);
+    if (game == GoldBoxGame::champions_of_krynn)
+    {
+        for (const auto slot : classes)
+        {
+            const auto dice = slot == C::monk ? Dice{1, 4} : starting_gold_dice[index(slot)];
+            money.dice.push_back({dice.count, dice.sides});
+        }
+        money.bonus_percent = 20;
+        // Its creation keeps them with the platinum (character_rules.cpp).
+        money.dice_are_platinum = true;
+    }
+    else if (game == GoldBoxGame::secret_of_the_silver_blades)
+    {
+        // In Secret only a thief brings gold.
+        if (std::ranges::find(classes, C::thief) != classes.end())
+        {
+            money.dice.push_back({2, 6});
+        }
+    }
+    else if (game == GoldBoxGame::pool_of_radiance)
+    {
+        for (const auto slot : classes)
+        {
+            money.dice.push_back(
+                {starting_gold_dice[index(slot)].count, starting_gold_dice[index(slot)].sides});
+        }
+        money.multiplier = 10;
+        money.averaged = true;
+    }
+    return money;
+}
+
+int roll_starting_money(const StartingMoney &money, std::size_t class_count, RandomState &random)
 {
     int total = 0;
-    for (const auto slot : classes_of(profession))
+    for (const auto dice : money.dice)
     {
-        total += roll_dice(random, starting_gold_dice[index(slot)]);
+        total += roll_dice(random, {dice.count, dice.sides});
     }
-    return total * 10 / static_cast<int>(classes_of(profession).size());
+    total = total * money.multiplier / (money.averaged ? static_cast<int>(class_count) : 1);
+    return total + total * money.bonus_percent / 100;
 }
-} // namespace
+
+int melee_attack_rate(const ClassLevels &l, GoldBoxGame game)
+{
+    // A fighter above level 6 strikes three times in two rounds (chargen.pas,
+    // ClassCal). In Secret a fighter or paladin strikes four times above
+    // level 12, a ranger above 14 (classcal.pas, RecalcClassStats).
+    const auto fighter = level_in(l, ClassSlot::fighter);
+    // Curse and Gateway give a paladin above level 6 and a ranger above 7
+    // the same (their RecalcClassStats).
+    int attacks = fighter > 6 ? 3 : 2;
+    if (game != GoldBoxGame::pool_of_radiance)
+    {
+        const bool warrior = std::max({fighter, level_in(l, ClassSlot::paladin),
+                                       krynn_game(game) ? level_in(l, ClassSlot::monk) : 0}) > 6;
+        attacks = warrior || level_in(l, ClassSlot::ranger) > 7 ? 3 : 2;
+    }
+    // Pools of Darkness's are Secret's.
+    if (game == GoldBoxGame::secret_of_the_silver_blades || vga_engine(game))
+    {
+        const auto warrior = std::max(fighter, level_in(l, ClassSlot::paladin));
+        const auto ranger = level_in(l, ClassSlot::ranger);
+        attacks = std::max({2, warrior > 6 ? 3 : 2, warrior > 12 ? 4 : 2, ranger > 7 ? 3 : 2,
+                            ranger > 14 ? 4 : 2});
+    }
+    if (game == GoldBoxGame::death_knights_of_krynn || game == GoldBoxGame::dark_queen_of_krynn)
+    {
+        const auto warrior =
+            std::max({fighter, level_in(l, ClassSlot::paladin), level_in(l, ClassSlot::monk)});
+        attacks = std::max(
+            warrior > 12  ? 4
+            : warrior > 6 ? 3
+                          : 2,
+            game == GoldBoxGame::dark_queen_of_krynn && level_in(l, ClassSlot::ranger) > 14 ? 4
+            : level_in(l, ClassSlot::ranger) > 7                                            ? 3
+                                                                                            : 2);
+    }
+    return attacks;
+}
+
+std::optional<int> class_level_cap(ClassSlot slot, GoldBoxGame game)
+{
+    return game_level_cap(game, index(slot));
+}
+
+int highest_level(Race race, ClassSlot slot, const AbilityArray<int> &scores, GoldBoxGame game)
+{
+    int level = 1;
+    while (experience_for_level(slot, level + 1, game))
+    {
+        ++level;
+    }
+    if (const auto cap = game_level_cap(game, index(slot)))
+    {
+        level = std::min(level, *cap);
+    }
+    if (const auto limit = racial_level_limit(race, slot, scores, game))
+    {
+        level = std::min(level, *limit);
+    }
+    return level;
+}
 
 std::string_view class_slot_id(ClassSlot slot) noexcept
 {
@@ -790,17 +925,43 @@ bool prime_scores_reach(Profession profession, const rules::CharacterSheet &shee
     return std::ranges::all_of(rules::all_abilities,
                                [&](Ability ability)
                                {
-                                   return minimums[ability] < 9 || sheet.scores[ability] >= least;
+                                   return minimums[ability] < 9 || sheet.base[ability] >= least;
                                });
 }
 } // namespace
 
+bool ranger_party_full(const rules::CharacterSheet &candidate,
+                       std::span<const rules::CharacterSheet *const> active)
+{
+    const auto ranger = [](const rules::CharacterSheet &sheet)
+    {
+        return sheet.original &&
+               sheet.original->class_levels[static_cast<std::size_t>(ClassSlot::ranger)] > 0;
+    };
+    if (!ranger(candidate))
+    {
+        return false;
+    }
+    const auto game = game_of(candidate.identity);
+    if (game == GoldBoxGame::pool_of_radiance || is_buck_rogers(game))
+    {
+        return false;
+    }
+    return std::ranges::count_if(active,
+                                 [&](const auto *sheet)
+                                 {
+                                     return sheet && ranger(*sheet);
+                                 }) >= 3;
+}
+
+bool humans_change_class(GoldBoxGame game) noexcept
+{
+    return game != GoldBoxGame::pool_of_radiance && !krynn_game(game) && !is_buck_rogers(game);
+}
+
 bool changes_class(const rules::CharacterSheet &sheet)
 {
-    const auto game = game_of(sheet.identity);
-    if (!sheet.original ||
-        (game != GoldBoxGame::curse_of_the_azure_bonds &&
-         game != GoldBoxGame::gateway_to_the_savage_frontier) ||
+    if (!sheet.original || !humans_change_class(game_of(sheet.identity)) ||
         static_cast<Race>(sheet.original->race) != Race::human)
     {
         return false;
@@ -811,6 +972,28 @@ bool changes_class(const rules::CharacterSheet &sheet)
                                {
                                    return level == 0;
                                });
+}
+
+bool changes_class(const rules::CharacterSheet &sheet, const rules::VitalState &state)
+{
+    if (!changes_class(sheet))
+    {
+        return false;
+    }
+    // Only these three ChangeClass handlers reject a non-OK status. Secret's
+    // selector and its change handler both accept an unconscious human.
+    const auto game = game_of(sheet.identity);
+    const bool checks_status = game == GoldBoxGame::pools_of_darkness ||
+                               game == GoldBoxGame::treasures_of_the_savage_frontier ||
+                               game == GoldBoxGame::unlimited_adventures;
+    return !checks_status || (!state.dead && state.hit_points > 0);
+}
+
+std::string_view class_slot_label(ClassSlot slot) noexcept
+{
+    static constexpr std::array<std::string_view, class_slot_count> labels{
+        "Cleric", "Druid", "Fighter", "Paladin", "Ranger", "Magic-User", "Thief", "Monk"};
+    return labels[static_cast<std::size_t>(slot)];
 }
 
 std::vector<ClassSlot> class_change_options(const rules::CharacterSheet &sheet)
@@ -881,7 +1064,7 @@ std::span<const Profession> realms_professions_for(Race race, GoldBoxGame game)
         return curse ? std::span<const Profession>(curse_half_elf_professions)
                      : std::span<const Profession>(half_elf_professions);
     case Race::half_orc:
-        // Unlimited Adventures has no half-orcs (docs/games/ua.md).
+        // Unlimited Adventures has no half-orcs (docs/PROJECT-REFERENCE.md).
         if (game == GoldBoxGame::unlimited_adventures)
         {
             return {};
@@ -924,21 +1107,43 @@ std::span<const Alignment> alignments_for(Profession profession)
     }
 }
 
-AbilityLimits ability_limits(Race race, Gender gender)
+namespace
+{
+// The originals stopped each race's exceptional Strength at its own number (a
+// dwarf's and a half-orc's 18/99, a half-elf's 18/90, an elf's 18/75, a
+// gnome's 18/50). OpenGoldBox follows AD&D instead: every race reaches 18/00
+// but the halfling and, in the Krynn games, the kender, which keep the
+// limits the originals gave them (docs/CAMPAIGN-GUIDE.md).
+[[nodiscard]] AbilityLimits with_full_exceptional_strength(Race race, AbilityLimits limits)
+{
+    constexpr int full_exceptional_strength = 100;
+    const bool realms_race = index(race) < race_limits.size();
+    if ((realms_race && race != Race::halfling) || (champions_race(race) && race != Race::kender))
+    {
+        limits.exceptional_strength_maximum = full_exceptional_strength;
+    }
+    return limits;
+}
+} // namespace
+
+// The originals gave a female a lower Strength limit than a male. OpenGoldBox
+// does not: every gender has the limits the originals gave a male.
+AbilityLimits ability_limits(Race race, Gender)
 {
     if (champions_race(race))
     {
-        return champions_ability_limits(race, gender);
+        return with_full_exceptional_strength(race, champions_ability_limits(race, Gender::male));
     }
     const auto &limits = race_limits[index(race)];
-    const auto g = index(gender);
-    return {in_original_order(limits.strength_minimum[g], limits.intelligence_minimum,
-                              limits.wisdom_minimum, limits.dexterity_minimum,
-                              limits.constitution_minimum, limits.charisma_minimum),
-            in_original_order(limits.strength_maximum[g], limits.intelligence_maximum,
-                              limits.wisdom_maximum, limits.dexterity_maximum,
-                              limits.constitution_maximum, limits.charisma_maximum),
-            limits.exceptional_maximum[g]};
+    const auto g = index(Gender::male);
+    return with_full_exceptional_strength(
+        race, {in_original_order(limits.strength_minimum[g], limits.intelligence_minimum,
+                                 limits.wisdom_minimum, limits.dexterity_minimum,
+                                 limits.constitution_minimum, limits.charisma_minimum),
+               in_original_order(limits.strength_maximum[g], limits.intelligence_maximum,
+                                 limits.wisdom_maximum, limits.dexterity_maximum,
+                                 limits.constitution_maximum, limits.charisma_maximum),
+               limits.exceptional_maximum[g]});
 }
 
 AbilityArray<int> racial_adjustments(Race race)
@@ -1004,9 +1209,10 @@ AbilityArray<int> realms_class_minimums(Profession profession, GoldBoxGame game)
 }
 } // namespace
 
-AbilityLimits ability_limits(Race race, Gender gender, GoldBoxGame game)
+AbilityLimits ability_limits(Race race, Gender, GoldBoxGame game)
 {
-    return rule_set(game).ability_limits(race, gender, game);
+    return with_full_exceptional_strength(race,
+                                          rule_set(game).ability_limits(race, Gender::male, game));
 }
 
 AbilityArray<int> class_minimums(Profession profession, GoldBoxGame game)
@@ -1044,6 +1250,38 @@ std::optional<Aging> aging_named(std::string_view name) noexcept
         return std::nullopt;
     }
     return static_cast<Aging>(found - aging_names.begin());
+}
+
+Gender gender_from_id(std::string_view id) noexcept
+{
+    if (id == "female")
+    {
+        return Gender::female;
+    }
+    return id == "nonbinary" ? Gender::nonbinary : Gender::male;
+}
+
+Gender gender_from_label(std::string_view label) noexcept
+{
+    if (label == "Female")
+    {
+        return Gender::female;
+    }
+    return label == "Nonbinary" ? Gender::nonbinary : Gender::male;
+}
+
+std::string_view possessive_pronoun(Gender gender) noexcept
+{
+    switch (gender)
+    {
+    case Gender::female:
+        return "HER";
+    case Gender::nonbinary:
+        return "THEIR";
+    case Gender::male:
+        break;
+    }
+    return "HIS";
 }
 
 AbilityArray<int> age_changes(Aging aging, Race race, int age)
@@ -1089,52 +1327,24 @@ RolledCharacter roll_character(Race race, Profession profession, GoldBoxGame gam
     const auto classes = classes_of(profession);
     // Curse's characters start with platinum (starting_platinum) instead; in
     // Secret only a thief brings gold, 2d6, and in Pools of Darkness no one.
-    if (game == GoldBoxGame::death_knights_of_krynn || game == GoldBoxGame::dark_queen_of_krynn)
-    {
-        rolled.gold = 0;
-    }
-    else if (game == GoldBoxGame::champions_of_krynn)
-    {
-        int money = 0;
-        for (const auto slot : classes)
-        {
-            money +=
-                roll_dice(random, slot == C::monk ? Dice{1, 4} : starting_gold_dice[index(slot)]);
-        }
-        rolled.gold = money + money * 20 / 100;
-    }
-    else if (vga_engine(game))
-    {
-        rolled.gold = 0;
-    }
-    else if (game == GoldBoxGame::secret_of_the_silver_blades)
-    {
-        rolled.gold =
-            std::ranges::find(classes, C::thief) != classes.end() ? roll_dice(random, {2, 6}) : 0;
-    }
-    else
-    {
-        rolled.gold = curse ? 0 : starting_gold(profession, random);
-    }
+    rolled.gold = roll_starting_money(starting_money(profession, game), classes.size(), random);
     for (std::size_t n = 0; n < classes.size(); ++n)
     {
-        // Secret's first-level cleric rolls two dice, as a ranger does.
-        const auto dice =
-            krynn_game(game) && classes[n] == C::monk                          ? Dice{2, 10}
-            : krynn_game(game) && classes[n] == C::cleric && orders.deity <= 4 ? Dice{2, 8}
-            : game == GoldBoxGame::secret_of_the_silver_blades && classes[n] == C::cleric
-                ? Dice{2, 8}
-                : hit_dice[index(classes[n])];
-        rolled.first_level_hit_dice[n] =
-            (curse || game == GoldBoxGame::death_knights_of_krynn ||
-             game == GoldBoxGame::dark_queen_of_krynn)
-                ? better_of_two(dice, random)
-                : std::max(roll_dice(random, dice), dice.sides * 2 / 3);
+        const auto first = first_level_hit_dice(classes[n], game, orders);
+        const Dice dice{first.dice.count, first.dice.sides};
+        rolled.first_level_hit_dice[n] = first.better_of_two
+                                             ? better_of_two(dice, random)
+                                             : std::max(roll_dice(random, dice), first.least);
     }
     for (const auto slot : classes)
     {
         for (int level = 2; level <= starting_reach_for(slot, experience, game, orders); ++level)
         {
+            if (game == GoldBoxGame::unlimited_adventures && level >= fixed_hp_level(slot, game))
+            {
+                rolled.training_hit_dice.push_back(0); // No die is rolled for a fixed gain.
+                continue;
+            }
             rolled.training_hit_dice.push_back(better_of_two(
                 {1, krynn_game(game) && slot == C::monk ? 10 : hit_dice[index(slot)].sides},
                 random));
@@ -1179,7 +1389,7 @@ int starting_experience(Profession profession, GoldBoxGame game)
         return classes == 3 ? 66667 : 200000 / classes;
     case GoldBoxGame::unlimited_adventures:
         // The kit's game record starts a new character with 40,001
-        // experience, shared among its classes (docs/games/ua.md).
+        // experience, shared among its classes (docs/PROJECT-REFERENCE.md).
         return 40001 / classes;
     case GoldBoxGame::pools_of_darkness:
         // Its creation gives each count its own amount (CreateCharacterMenu).
@@ -1351,7 +1561,7 @@ namespace
 // The magic-user spells Secret's creation teaches at levels 6 to 9 (its
 // TrainingMenu, newCharTraining), by canonical numbers. Its level 6 set also
 // names Cure Light Wounds, a cleric's spell no magic-user can cast; it is
-// left out (docs/ORIGINAL-RULES.md, Bugs).
+// left out (docs/CAMPAIGN-GUIDE.md, Bugs).
 [[nodiscard]] std::vector<int> secret_starting_spells(int magic_user_level)
 {
     switch (magic_user_level)
@@ -1437,6 +1647,11 @@ StartingTraining starting_training(Race race, Profession profession,
                                    const AbilityArray<int> &scores, const RolledCharacter &rolled,
                                    GoldBoxGame game, int experience, KrynnOrders orders)
 {
+    // Old UA creation saved a positive die even for fixed gains. Replay those
+    // gains as originally awarded so the existing character keeps its HP.
+    const bool legacy_ua =
+        game == GoldBoxGame::unlimited_adventures &&
+        std::ranges::find(rolled.training_hit_dice, 0) == rolled.training_hit_dice.end();
     StartingTraining trained;
     trained.levels = first_levels(profession);
     const auto classes = classes_of(profession);
@@ -1486,12 +1701,15 @@ StartingTraining starting_training(Race race, Profession profession,
             const int level = ++level_in(trained.levels, slot);
             const auto n =
                 static_cast<std::size_t>(std::ranges::find(classes, slot) - classes.begin());
-            // Past its Hit Dice a class adds a fixed amount, as training does
-            // (roll_training_hit_dice); the die rolled for the level goes unused.
-            rolled_dice += level >= fixed_hp_level(slot, game)
-                               ? fixed_hp_amount(slot, game)
-                               : rolled.training_hit_dice.at(first_die[n] +
-                                                             static_cast<std::size_t>(level - 2));
+            if (level >= fixed_hp_level(slot, game))
+            {
+                rolled_dice = with_fixed_hit_points(rolled_dice, slot, game, legacy_ua);
+            }
+            else
+            {
+                rolled_dice +=
+                    rolled.training_hit_dice.at(first_die[n] + static_cast<std::size_t>(level - 2));
+            }
             if (slot == C::magic_user && !vga_engine(game) &&
                 game != GoldBoxGame::death_knights_of_krynn &&
                 game != GoldBoxGame::dark_queen_of_krynn)
@@ -1505,8 +1723,9 @@ StartingTraining starting_training(Race race, Profession profession,
                 }
             }
         }
-        trained.hit_points += training_hit_points(
-            profession, rolled_dice, scores[Ability::constitution], game, trained.levels, ready);
+        trained.hit_points +=
+            training_hit_points(profession, rolled_dice, scores[Ability::constitution], game,
+                                trained.levels, ready, legacy_ua);
         trained.rolled_hit_points += training_rolled_hit_points(profession, rolled_dice);
     }
 }
@@ -1540,7 +1759,7 @@ int exceptional_strength(Race race, Gender gender, Profession profession,
                          const RolledCharacter &rolled, int strength, GoldBoxGame game)
 {
     // Most games rolled it for fighters alone; OpenGoldBox gives it to every
-    // paladin and ranger too, as AD&D does (docs/DEVIATIONS.md).
+    // paladin and ranger too, as AD&D does (docs/PROJECT-REFERENCE.md).
     const bool warrior = has_class(profession, C::fighter) || has_class(profession, C::paladin) ||
                          has_class(profession, C::ranger) ||
                          (krynn_game(game) && profession == P::knight);
@@ -1571,7 +1790,12 @@ int first_level_hit_points(Profession profession, const RolledCharacter &rolled,
             const auto one_profession = slot == C::monk ? P::knight : static_cast<P>(slot);
             int bonus_for_class =
                 constitution_hit_point_bonus(one_profession, constitution, game, true);
-            if (slot == C::cleric && orders.deity > 4)
+            if (slot == C::cleric && rolled.legacy_dark_queen_creation && orders.deity <= 4)
+            {
+                bonus_for_class *= 2;
+            }
+            else if (slot == C::cleric && game != GoldBoxGame::dark_queen_of_krynn &&
+                     orders.deity > 4)
             {
                 bonus_for_class /= 2;
             }
@@ -1599,12 +1823,12 @@ int first_level_rolled_hit_points(Profession profession, const RolledCharacter &
 
 namespace
 {
-// Champions' and Death Knights' ages are their races' (champions_starting_age).
-int realms_starting_age(Race race, Profession profession, RandomState &random, GoldBoxGame game)
+// Champions' and Death Knights' ages are their races' (champions_starting_age_dice).
+StartingAgeDice realms_starting_age_dice(Race race, Profession profession, GoldBoxGame game)
 {
     if (champions_race(race))
     {
-        return champions_starting_age(race, profession, random);
+        return champions_starting_age_dice(race, profession);
     }
     const auto &ages = starting_ages[index(race)];
     const auto classes = classes_of(profession);
@@ -1617,15 +1841,14 @@ int realms_starting_age(Race race, Profession profession, RandomState &random, G
         const bool darkness = game == GoldBoxGame::pools_of_darkness;
         // Gateway's table gives a half-elf ranger its own row, and Pools of
         // Darkness's one of 22 years and no dice; Curse's has none, and
-        // starts one aged 0 (docs/ORIGINAL-RULES.md, Bugs): a warrior's row
+        // starts one aged 0 (docs/CAMPAIGN-GUIDE.md, Bugs): a warrior's row
         // stands in.
         constexpr AgeDice gateway_half_elf_ranger{26, 3, 8};
         if (game == GoldBoxGame::gateway_to_the_savage_frontier && race == Race::half_elf &&
             classes.front() == C::ranger)
         {
-            return gateway_half_elf_ranger.base +
-                   roll_dice(random,
-                             {gateway_half_elf_ranger.count, gateway_half_elf_ranger.sides});
+            return {gateway_half_elf_ranger.base, gateway_half_elf_ranger.count,
+                    gateway_half_elf_ranger.sides, true};
         }
         const auto &row = ages[index(classes.front())];
         const auto dice = row.base > 0 ? row
@@ -1634,7 +1857,7 @@ int realms_starting_age(Race race, Profession profession, RandomState &random, G
         // Pools of Darkness makes a single class ten years older (its
         // CreateCharacterMenu).
         const int older = darkness ? 10 : 0;
-        return dice.base + roll_dice(random, {dice.count, dice.sides}) + older;
+        return {dice.base + older, dice.count, dice.sides, true};
     }
     // A multi-class character is as old as one of its classes allows at most:
     // its cleric's, else its magic-user's, else its fighter's.
@@ -1642,29 +1865,40 @@ int realms_starting_age(Race race, Profession profession, RandomState &random, G
                         : has_class(profession, C::magic_user) ? C::magic_user
                                                                : C::fighter;
     const auto dice = ages[index(oldest)];
-    return dice.base + dice.count * dice.sides;
+    return {dice.base, dice.count, dice.sides, false};
 }
 } // namespace
 
-int starting_age(Race race, Profession profession, RandomState &random, GoldBoxGame game)
+StartingAgeDice starting_age_dice(Race race, Profession profession, GoldBoxGame game)
 {
-    return rule_set(game).starting_age(race, profession, random, game);
+    return rule_set(game).starting_age_dice(race, profession, game);
 }
 
-int constitution_hit_point_bonus(Profession profession, int constitution, GoldBoxGame game,
-                                 bool first_level)
+int starting_age(Race race, Profession profession, RandomState &random, GoldBoxGame game)
 {
-    const int score = std::clamp(constitution, 3, 25);
+    const auto dice = starting_age_dice(race, profession, game);
+    int age = dice.base;
+    for (int die = 0; die < dice.count; ++die)
+    {
+        age += dice.rolled ? roll_die(random, dice.sides) : dice.sides;
+    }
+    return age;
+}
+
+namespace
+{
+// One class's share of Constitution's Hit Points at a level past the first:
+// every class's ordinary bonus, and the extra a fighter (paladin, ranger)
+// takes from 17 up. Pool of Radiance gives the extra only to a fighter alone;
+// Curse to a lone fighter, paladin or ranger; Secret and the games after it
+// to each such class of a multi-class character too.
+int class_constitution_bonus(Profession profession, ClassSlot slot, int score, GoldBoxGame game)
+{
     const int per_class = score == 3 ? -2 : score <= 6 ? -1 : score <= 14 ? 0 : score == 15 ? 1 : 2;
-    const auto classes = classes_of(profession);
     if (game == GoldBoxGame::pool_of_radiance)
     {
-        int bonus = per_class * static_cast<int>(classes.size());
-        if (profession == P::fighter)
-        {
-            bonus += (score > 16 ? 1 : 0) + (score > 17 ? 1 : 0);
-        }
-        return bonus;
+        return per_class +
+               (profession == P::fighter ? (score > 16 ? 1 : 0) + (score > 17 ? 1 : 0) : 0);
     }
     const int warrior_extra = score < 17    ? 0
                               : score == 17 ? 1
@@ -1672,29 +1906,41 @@ int constitution_hit_point_bonus(Profession profession, int constitution, GoldBo
                               : score <= 20 ? 3
                               : score <= 23 ? 4
                                             : 5;
-    const auto warrior = [game](ClassSlot slot)
-    {
-        return slot == C::fighter || slot == C::paladin || slot == C::ranger ||
-               (slot == C::monk && krynn_game(game));
-    };
+    const bool warrior = slot == C::fighter || slot == C::paladin || slot == C::ranger ||
+                         (slot == C::monk && krynn_game(game));
+    const bool takes_extra =
+        warrior && (secret_hit_points(game) || classes_of(profession).size() == 1);
+    return per_class + (takes_extra ? warrior_extra : 0);
+}
+} // namespace
+
+int constitution_hit_point_bonus(Profession profession, int constitution, GoldBoxGame game,
+                                 bool first_level)
+{
+    const int score = std::clamp(constitution, 3, 25);
     int bonus = 0;
-    for (const auto slot : classes)
+    for (const auto slot : classes_of(profession))
     {
+        const int share = class_constitution_bonus(profession, slot, score, game);
+        if (game == GoldBoxGame::pool_of_radiance)
+        {
+            bonus += share;
+            continue;
+        }
         if (secret_hit_points(game))
         {
             // Each class's own bonus, once for each of the level's dice: a
             // ranger's first level rolls two, and in Secret a cleric's.
             const bool two_dice =
                 slot == C::ranger || (slot == C::monk && krynn_game(game)) ||
-                (slot == C::cleric &&
-                 (game == GoldBoxGame::secret_of_the_silver_blades || krynn_game(game)));
-            const int dice = first_level && two_dice ? 2 : 1;
-            bonus += (per_class + (warrior(slot) ? warrior_extra : 0)) * dice;
+                (slot == C::cleric && (game == GoldBoxGame::secret_of_the_silver_blades ||
+                                       game == GoldBoxGame::champions_of_krynn ||
+                                       game == GoldBoxGame::death_knights_of_krynn));
+            bonus += share * (first_level && two_dice ? 2 : 1);
             continue;
         }
-        // Curse's extra goes to a single fighter, paladin or ranger; its
-        // first-level ranger's two dice double the bonus so far.
-        bonus += per_class + (classes.size() == 1 && warrior(slot) ? warrior_extra : 0);
+        // Curse's first-level ranger's two dice double the bonus so far.
+        bonus += share;
         if (first_level && slot == C::ranger)
         {
             bonus *= 2;
@@ -1703,8 +1949,20 @@ int constitution_hit_point_bonus(Profession profession, int constitution, GoldBo
     return bonus;
 }
 
+std::vector<int> constitution_hit_point_adjustments(Profession profession, int constitution,
+                                                    GoldBoxGame game)
+{
+    const int score = std::clamp(constitution, 3, 25);
+    std::vector<int> shares;
+    for (const auto slot : classes_of(profession))
+    {
+        shares.push_back(class_constitution_bonus(profession, slot, score, game));
+    }
+    return shares;
+}
+
 // Above 18 each step comes two points sooner than in the original, so an elf's
-// natural 19 is worth more than 18 (docs/DEVIATIONS.md, the original rules).
+// natural 19 is worth more than 18 (docs/PROJECT-REFERENCE.md, the original rules).
 int dexterity_armor_class_bonus(int dexterity) noexcept
 {
     if (dexterity <= 3)
@@ -1747,6 +2005,12 @@ int dexterity_missile_bonus(int dexterity) noexcept
     return dexterity <= 21 ? 4 : 5;
 }
 
+std::array<int, 8> thief_race_adjustments_of(Race race)
+{
+    return champions_race(race) ? champions_thief_adjustments(race)
+                                : thief_race_adjustments[index(race)];
+}
+
 namespace
 {
 // One thief skill's chance at a level, with an item's bonus (classcal.pas,
@@ -1761,8 +2025,7 @@ int thief_skill(Race race, int thief_level, int dexterity, GoldBoxGame game, std
     {
         base[7] += 5;
     }
-    const auto racial = champions_race(race) ? champions_thief_adjustments(race)
-                                             : thief_race_adjustments[index(race)];
+    const auto racial = thief_race_adjustments_of(race);
     const auto &nimble =
         thief_dexterity_adjustments[static_cast<std::size_t>(std::clamp(dexterity, 9, 19) - 9)];
     // A racial penalty larger than the chance leaves none at all, as in the
@@ -2077,10 +2340,10 @@ int roll_training_hit_dice(const ClassLevels &trained_levels, std::span<const Cl
             continue;
         }
         // Curse (and Secret, whose code is the same) adds the fixed amount to the other classes'
-        // dice; its own code put it in place of them (docs/ORIGINAL-RULES.md, Bugs).
+        // dice; its own code put it in place of them (docs/CAMPAIGN-GUIDE.md, Bugs).
         if (level_in(trained_levels, slot) >= fixed_hp_level(slot, game))
         {
-            total += fixed_hp_amount(slot, game);
+            total = with_fixed_hit_points(total, slot, game);
             continue;
         }
         total += better_of_two(
@@ -2090,10 +2353,18 @@ int roll_training_hit_dice(const ClassLevels &trained_levels, std::span<const Cl
 }
 
 int training_hit_points(Profession profession, int rolled, int constitution, GoldBoxGame game,
-                        const ClassLevels &trained_levels, std::span<const ClassSlot> trained)
+                        const ClassLevels &trained_levels, std::span<const ClassSlot> trained,
+                        bool legacy_ua)
 {
     const int classes = static_cast<int>(classes_of(profession).size());
-    if (secret_hit_points(game))
+    const bool ua_fixed =
+        game == GoldBoxGame::unlimited_adventures && !legacy_ua &&
+        std::ranges::any_of(trained,
+                            [&](ClassSlot slot)
+                            {
+                                return level_in(trained_levels, slot) >= fixed_hp_level(slot, game);
+                            });
+    if (secret_hit_points(game) || ua_fixed)
     {
         // Only the classes that trained add their bonus, and none past its
         // Hit Dice (Secret's RollFirstLevelHp, the later games'
@@ -2211,6 +2482,15 @@ int experience_share(Profession profession, const AbilityArray<int> &scores, int
     }
 }
 
+bool experience_bonus_ability(Profession profession, Ability ability, GoldBoxGame game)
+{
+    constexpr int award = 1000;
+    AbilityArray<int> scores{18, 18, 18, 18, 18, 18};
+    const int best = experience_share(profession, scores, award, game);
+    scores[ability] = 3;
+    return best > experience_share(profession, scores, award, game);
+}
+
 namespace
 {
 std::optional<int> champions_racial_level_limit(Race race, ClassSlot slot,
@@ -2325,7 +2605,8 @@ SpellSlots realms_spell_slots(ClassSlot slot, int level, int wisdom, int intelli
     {
         return {};
     }
-    const bool darkness = vga_engine(game);
+    // UA chartab.c has the same cleric and mage rows through level 29.
+    const bool darkness = darkness_tables(game);
     const bool secret = game == GoldBoxGame::secret_of_the_silver_blades || darkness;
     const auto &table = slot == C::cleric ? cleric_slots : magic_user_slots;
     const auto &darkness_table =
@@ -2436,7 +2717,7 @@ CasterSlots realms_caster_slots(const ClassLevels &levels, int wisdom, int intel
         spell_slots(C::magic_user, level_in(levels, C::magic_user), wisdom, intelligence, game);
     // Their tables end with the game's levels: Curse's at 12, Secret's at 15,
     // Pools of Darkness's where the gains end.
-    const int top = vga_engine(game)                                   ? paladin_last_gain
+    const int top = darkness_tables(game)                              ? paladin_last_gain
                     : game == GoldBoxGame::secret_of_the_silver_blades ? 15
                                                                        : 12;
     for (int level = 9; level <= std::min({level_in(levels, C::paladin), top, paladin_last_gain});
@@ -2466,6 +2747,57 @@ CasterSlots realms_caster_slots(const ClassLevels &levels, int wisdom, int intel
 CasterSlots caster_slots(const ClassLevels &levels, int wisdom, int intelligence, GoldBoxGame game)
 {
     return rule_set(game).caster_slots(levels, wisdom, intelligence, game);
+}
+
+std::optional<int> experience_for_level(ClassSlot slot, int level, GoldBoxGame game,
+                                        KrynnOrders orders)
+{
+    switch (game)
+    {
+    case GoldBoxGame::champions_of_krynn:
+        return champions_experience_for_level(slot, level, orders);
+    case GoldBoxGame::death_knights_of_krynn:
+        return death_knights_experience_for_level(slot, level, orders);
+    case GoldBoxGame::dark_queen_of_krynn:
+        return dark_queen_experience_for_level(slot, level, orders);
+    default:
+        return experience_for_level(slot, level, game);
+    }
+}
+
+CasterSlots caster_slots(const ClassLevels &levels, int wisdom, int intelligence, GoldBoxGame game,
+                         KrynnOrders orders)
+{
+    switch (game)
+    {
+    case GoldBoxGame::champions_of_krynn:
+    {
+        CasterSlots slots;
+        slots.cleric =
+            champions_spell_slots(C::cleric, level_in(levels, C::cleric), wisdom, orders);
+        const auto knight =
+            champions_spell_slots(C::monk, level_in(levels, C::monk), wisdom, orders);
+        for (std::size_t at = 0; at < knight.size(); ++at)
+        {
+            slots.cleric[at] += knight[at];
+        }
+        slots.magic_user =
+            champions_spell_slots(C::magic_user, level_in(levels, C::magic_user), wisdom, orders);
+        return slots;
+    }
+    case GoldBoxGame::death_knights_of_krynn:
+    {
+        const auto slots = death_knights_base_slots(levels, wisdom, orders);
+        return {slots[0], slots[1], slots[3]};
+    }
+    case GoldBoxGame::dark_queen_of_krynn:
+    {
+        const auto slots = dark_queen_base_slots(levels, wisdom, intelligence, orders);
+        return {slots[0], slots[1], slots[3]};
+    }
+    default:
+        return caster_slots(levels, wisdom, intelligence, game);
+    }
 }
 
 int strength_scale(int strength, int exceptional_strength) noexcept
@@ -2531,12 +2863,26 @@ std::pair<int, int> enlarged_strength(int caster_level, GoldBoxGame game) noexce
     return {std::min(level + 12, 22), 0};
 }
 
+namespace
+{
+// The owner's rule for the Strength spell, in every title: any fighter type
+// (fighter, paladin, ranger or Krynn knight, alone or in a multi-class) rolls
+// the d8 and goes on into exceptional Strength. The originals differ by title
+// (some roll the d8 for a fighter alone, Krynn's own knight is left out in the
+// engine before this), see #884.
+[[nodiscard]] bool strength_spell_warrior(const ClassLevels &levels, GoldBoxGame game) noexcept
+{
+    const bool krynn = game == GoldBoxGame::champions_of_krynn ||
+                       game == GoldBoxGame::death_knights_of_krynn ||
+                       game == GoldBoxGame::dark_queen_of_krynn;
+    return level_in(levels, C::fighter) > 0 || level_in(levels, C::paladin) > 0 ||
+           level_in(levels, C::ranger) > 0 || (krynn && level_in(levels, C::monk) > 0);
+}
+} // namespace
+
 int strength_spell_die(const ClassLevels &levels, GoldBoxGame game) noexcept
 {
-    const bool warrior = level_in(levels, C::fighter) > 0 ||
-                         (game != GoldBoxGame::pool_of_radiance &&
-                          (level_in(levels, C::paladin) > 0 || level_in(levels, C::ranger) > 0));
-    if (warrior)
+    if (strength_spell_warrior(levels, game))
     {
         return 8;
     }
@@ -2551,10 +2897,7 @@ std::pair<int, int> strengthened(int strength, int exceptional_strength, const C
     {
         return {raised, 0};
     }
-    const bool warrior = level_in(levels, C::fighter) > 0 ||
-                         (game != GoldBoxGame::pool_of_radiance &&
-                          (level_in(levels, C::paladin) > 0 || level_in(levels, C::ranger) > 0));
-    if (!warrior)
+    if (!strength_spell_warrior(levels, game))
     {
         return {18, 0};
     }
@@ -2734,7 +3077,7 @@ constexpr GameRuleSet realms_rule_set{
     .ability_limits = realms_ability_limits,
     .class_minimums = realms_class_minimums,
     .starting_items = realms_starting_items,
-    .starting_age = realms_starting_age,
+    .starting_age_dice = realms_starting_age_dice,
     .thac0 = realms_thac0,
     .saving_throws = realms_saving_throws,
     .experience_for_level = realms_experience_for_level,
@@ -2831,9 +3174,9 @@ constexpr GameRuleSet dark_queen_rule_set = []
     {
         return dark_queen_class_minimums(profession);
     };
-    rules.starting_age = [](Race race, Profession profession, RandomState &random, GoldBoxGame)
+    rules.starting_age_dice = [](Race race, Profession profession, GoldBoxGame)
     {
-        return dark_queen_starting_age(race, profession, random);
+        return dark_queen_starting_age_dice(race, profession);
     };
     rules.thac0 = [](const ClassLevels &levels, GoldBoxGame)
     {

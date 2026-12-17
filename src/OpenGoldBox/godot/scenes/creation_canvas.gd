@@ -7,6 +7,15 @@ var _show_dice := false
 var _show_icons := false
 var _large_icons := false
 var _race_portrait: Texture2D
+# What the drawing is placed by. The stacked large-text page moves and scrolls
+# these, so the drawing is redone whenever one moves.
+const PLACES := ["PageBounds", "PageTitle", "Status", "RacePortraitBounds", "ReadyBounds",
+    "ActionBounds", "Dice0", "Dice1", "Dice2", "Dice3", "Dice4", "Dice5"]
+
+
+func _ready() -> void:
+    for place in PLACES:
+        (get_parent().get_node(place) as Control).item_rect_changed.connect(queue_redraw)
 
 
 # `race_portrait` is a sample portrait of the race chosen on the first page,
@@ -20,6 +29,11 @@ func set_images(ready: Texture2D, action: Texture2D,
     _show_icons = show_icons
     _large_icons = large_icons
     _race_portrait = race_portrait
+    # The stacked page places only visible controls, so each art bounds is
+    # shown while there is art to draw in it.
+    (get_parent().get_node("RacePortraitBounds") as Control).visible = race_portrait != null
+    for bounds in ["ReadyBounds", "ActionBounds"]:
+        (get_parent().get_node(bounds) as Control).visible = show_icons
     queue_redraw()
 
 
@@ -30,6 +44,20 @@ func _notification(what: int) -> void:
 
 func _bounds(name: String) -> Rect2:
     return (get_parent().get_node(name) as Control).get_rect()
+
+
+# The page's panel encloses its title and content. On the stacked large-text
+# page those are the rows from the title down to the status line, which
+# scroll, so the panel is drawn around them instead of at its wide place.
+func _page() -> Rect2:
+    if not get_parent().get_node("LargeTextForm").handles_layout():
+        return _bounds("PageBounds")
+    const PADDING := 8.0
+    const ROW_GAP := 12.0 # large_text_form.gd's gap between rows
+    var title := _bounds("PageTitle")
+    var bottom := _bounds("Status").position.y - ROW_GAP + PADDING
+    return Rect2(title.position - Vector2(PADDING, PADDING),
+        Vector2(title.size.x + 2 * PADDING, bottom - title.position.y + PADDING))
 
 
 func _color(name: String) -> Color:
@@ -46,7 +74,7 @@ func _fitted(texture: Texture2D, bounds: Rect2) -> Rect2:
 
 func _draw() -> void:
     draw_rect(Rect2(Vector2.ZERO, size), _color("background"))
-    var page := _bounds("PageBounds")
+    var page := _page()
     draw_rect(page, _color("panel"))
     draw_rect(page, _color("creation_panel_border"), false)
     if _show_dice:

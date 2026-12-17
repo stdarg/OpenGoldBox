@@ -347,6 +347,9 @@ unsigned member_movement(const CampaignParty &party, MemberId id)
 {
     const auto &m = party.member(id);
     const auto &sheet = m.character.sheet();
+    if (pool_original(sheet) && !m.vitals.dead &&
+        m.vitals.description == original::animated_description)
+        return 6;
     const bool original_figure =
         sheet.original || original::game_of(sheet.identity) == GoldBoxGame::death_knights_of_krynn;
     return m.vitals.dead || m.vitals.hit_points == 0
@@ -441,7 +444,7 @@ std::optional<std::array<unsigned, 4>> secret_check_party(const CampaignParty &p
         }
         const unsigned value =
             field == charisma_field
-                ? static_cast<unsigned>(sheet.scores[rules::Ability::charisma])
+                ? static_cast<unsigned>(party.reaction_charisma(id))
                 : static_cast<unsigned>(sheet.original ? sheet.original->class_levels.at(
                                                              static_cast<std::size_t>(*level_class))
                                                        : 0);
@@ -585,14 +588,22 @@ EclHostReply party_character_reply(const CampaignParty &party, PartySlot slot)
         // control_morale, NPC_Base 0x80); the Temple of Bane looks for it
         // before Dirten takes his leave (ECL1:24 0xAC5D).
         fields[0xB8] = m.npc_source.empty() ? 0 : 0x80;
+        if (pool_original(sheet) && m.vitals.description == original::animated_description)
+        {
+            const auto profile = original::Combatant::decode(m.vitals.resources);
+            if (profile)
+                fields[0xB8] = static_cast<std::uint16_t>(profile->morale);
+            fields[0x10C] = 0x80; // Pool SpecialReadZ1: an allied computer-controlled member.
+        }
         fields[0x100] = m.vitals.dead ? 0 : 1;
         fields[0x119] = static_cast<std::uint16_t>(m.vitals.hit_points);
-        // Every member shows the party's money: the party owns it all.
-        const auto coins = script_coins(party.state().wealth, party.coin_rates());
+        const auto coins = party.uses_personal_wealth()
+                               ? m.personal_wealth
+                               : script_coins(party.state().wealth, party.coin_rates());
         for (unsigned n = 0; n < 7; ++n)
         {
             fields[ecl_coin_addresses[n].location - ecl_character_record.location] =
-                static_cast<std::uint16_t>(coins[n]);
+                static_cast<std::uint16_t>(std::min(coins[n], script_coin_limit));
         }
     }
     for (unsigned n = 0; n < fields.size(); ++n)

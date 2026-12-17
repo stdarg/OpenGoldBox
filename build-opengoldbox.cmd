@@ -12,6 +12,9 @@ if not exist "%CMAKE_EXE%" (
 )
 call "%VSDEV_CMD%" -arch=x64
 if not "%errorlevel%"=="0" exit /b %errorlevel%
+rem A renamed or moved checkout leaves a build folder CMake refuses to reuse.
+"%CMAKE_EXE%" "-DBUILD_DIR=%~dp0build/game" -P "%~dp0cmake/remove_moved_build_dir.cmake"
+if not "%errorlevel%"=="0" exit /b %errorlevel%
 if exist "%~dp0build\_deps\godot-cpp-src\CMakeLists.txt" (
     "%CMAKE_EXE%" -S "%~dp0." -B "%~dp0build/game" -G Ninja -Werror=dev -Werror=deprecated -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOPENGOLD_BUILD_GAME=ON "-DFETCHCONTENT_SOURCE_DIR_GODOT_CPP=%~dp0build/_deps/godot-cpp-src" %*
 ) else (

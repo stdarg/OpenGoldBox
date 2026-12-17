@@ -44,7 +44,7 @@ func remove_troll_art() -> void:
 # New close-up art plays in place of the original's, at its size, and the
 # 3D view art setting brings back the original's at once, and the new again.
 func check_close_up_art() -> void:
-    var art: OptionButton = current_scene.get_node("GameMenu/Options/Interface/WallArt")
+    var art: OptionButton = current_scene.get_node("GameMenu/Options/Interface/Page/Choices/WallArt")
     require(town().tour_visuals()["picture"].get_width() == 352, "The trolls' close-up plays its new art")
     art.select(1); art.item_selected.emit(1); await settle(1)
     require(town().tour_visuals()["picture"].get_width() == 88, "Original 3D view art brings back the original close-up at once")
@@ -150,7 +150,7 @@ func lose_the_fight() -> void:
         if combat.get_node("StatusStack/Turn").text.contains(tr("Party incapacitated / defeat")):
             Engine.time_scale = 1.0
             return
-        for name in ["Decline", "End"]:
+        for name in ["%Decline", "%End"]:
             var b: Button = combat.get_node(name)
             if b.is_visible_in_tree() and not b.disabled:
                 b.pressed.emit(); break
@@ -159,7 +159,7 @@ func lose_the_fight() -> void:
 # The 3D view art setting (#274): the Slums' walls switch to the original art
 # at once when the in-game menu sets Original, and back.
 func check_wall_art() -> void:
-    var art: OptionButton = current_scene.get_node("GameMenu/Options/Interface/WallArt")
+    var art: OptionButton = current_scene.get_node("GameMenu/Options/Interface/Page/Choices/WallArt")
     var fresh: PackedByteArray = town().tour_visuals()["wall_image"].get_data()
     art.select(1); art.item_selected.emit(1); await settle()
     var old: PackedByteArray = town().tour_visuals()["wall_image"].get_data()
@@ -171,7 +171,7 @@ func check_wall_art() -> void:
 # their original icons at once when the in-game menu sets Original, and back.
 func check_combat_art() -> void:
     var combat: Node = current_scene.get_node("CampaignCombat")
-    var art: OptionButton = current_scene.get_node("GameMenu/Options/Interface/CombatArt")
+    var art: OptionButton = current_scene.get_node("GameMenu/Options/Interface/Page/Choices/CombatArt")
     require(not combat.enemy_sprite_widths().is_empty() and combat.enemy_sprite_widths().all(func(w): return w == 128), "The trolls stand in their new art: " + str(combat.enemy_sprite_widths()))
     art.select(1); art.item_selected.emit(1); await settle()
     require(combat.enemy_sprite_widths().all(func(w): return w > 0 and w < 128), "Original combat art shows the trolls' original icons at once: " + str(combat.enemy_sprite_widths()))
@@ -206,7 +206,7 @@ func run_checks() -> void:
     require(in_combat(), "The fight opens by itself after the close-up")
     await check_combat_art()
     await lose_the_fight()
-    var log: String = current_scene.get_node("CampaignCombat/LogStack/Log").get_parsed_text()
+    var log: String = current_scene.get_node("CampaignCombat/%Log").get_parsed_text()
     require(not log.contains(tr("A: next action | Space: use | Z: spell slot | Enter: end turn")), "A finished fight shows no key hints")
     require(not log.begins_with("Slums encounter"), "A finished campaign fight shows no developer label")
     restore_files()

@@ -12,6 +12,7 @@
 #include "godot_text.h"
 #include "guarded_handlers.h"
 #include "localization.h"
+#include "party_room_text.h"
 #include "save_slots.h"
 #include "opengold/campaign_save.h"
 #include "opengold/campaign_session.h"
@@ -24,6 +25,7 @@
 #include <godot_cpp/classes/label.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <algorithm>
+#include <cctype>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -94,12 +96,16 @@ EarlierSave saved_party(const settings::Settings &settings, const std::filesyste
 
 // The original games whose saved characters a campaign's party screen
 // offers: Curse's Add Character, From Where: Curse or Pool (its
-// AddCharacterMenu; Hillsfar's are not read, docs/DEVIATIONS.md).
+// AddCharacterMenu; Hillsfar's are not read, docs/PROJECT-REFERENCE.md).
 std::vector<GoldBoxGame> original_games_of(GoldBoxGame campaign)
 {
     if (campaign == GoldBoxGame::curse_of_the_azure_bonds)
     {
         return {GoldBoxGame::pool_of_radiance, GoldBoxGame::curse_of_the_azure_bonds};
+    }
+    if (const auto predecessor = earlier_game_of(campaign))
+    {
+        return {*predecessor};
     }
     return {};
 }
@@ -160,7 +166,7 @@ EarlierGameTexts texts_of(GoldBoxGame earlier)
             N_("Add character from Curse of the Azure Bonds"),
             N_("Choose a Curse of the Azure Bonds save, then a character to bring into the party."),
             N_("No Curse of the Azure Bonds game saved under the original rules was found."),
-            N_("Brings its levels, experience, spells and items, and its share of all the party's money.")};
+            N_("Brings its levels, experience and spells. Equipment and money stay in Curse.")};
     case GoldBoxGame::secret_of_the_silver_blades:
         return {
             N_("Add character from Secret of the Silver Blades"),
@@ -244,6 +250,10 @@ void EarlierGameDialog::connect_controls()
         .connect("item_selected", presentation::guarded(this, &EarlierGameDialog::select_member));
     required_node<Button>(*this, "Margin/Rows/Buttons/Add")
         .connect("pressed", presentation::guarded(this, &EarlierGameDialog::add));
+    required_node<Button>(*this, "Margin/Rows/Buttons/Load")
+        .connect("pressed", presentation::guarded(this, &EarlierGameDialog::load_party));
+    required_node<Window>(*this, "Replace")
+        .connect("confirmed", presentation::guarded(this, &EarlierGameDialog::replace_party));
     required_node<Button>(*this, "Margin/Rows/Buttons/Close")
         .connect("pressed", presentation::guarded(this, &EarlierGameDialog::close));
     connect("close_requested", presentation::guarded(this, &EarlierGameDialog::close));
@@ -313,12 +323,37 @@ void EarlierGameDialog::open()
         saves.add_item(file == winning_party ? i18n::text(N_("Winning party (banked at the win)"))
                                              : gs(campaign_save_name(file)));
     }
-    original_games_ = original_games_of(original::game_of(campaign_().identity()));
+    const auto campaign_game = original::game_of(campaign_().identity());
+    original_games_ = original_games_of(campaign_game);
+    original_parties_.clear();
+    whole_original_party_ = false;
+    auto &load = required_node<Button>(*this, "Margin/Rows/Buttons/Load");
+    load.hide();
+    load.set_disabled(true);
     for (const auto game : original_games_)
     {
+        if (campaign_game != GoldBoxGame::curse_of_the_azure_bonds)
+        {
+            saves.add_item(i18n::text(N_("Removed DOS characters")));
+            continue;
+        }
         saves.add_item(i18n::text(game == GoldBoxGame::pool_of_radiance
                                       ? N_("Saved in the original Pool of Radiance")
                                       : N_("Saved in the original Curse of the Azure Bonds")));
+    }
+    if (campaign_game != GoldBoxGame::curse_of_the_azure_bonds &&
+        campaign_game != GoldBoxGame::secret_of_the_silver_blades &&
+        GameFolderQuestions::folder_chosen(application_settings(*this), earlier))
+    {
+        const auto folder = game_folder_of(application_settings(*this), earlier);
+        original_parties_ = original_party_files(original_save_folder(folder), earlier);
+        for (const auto &file : original_parties_)
+        {
+            const char slot = static_cast<char>(
+                std::toupper(static_cast<unsigned char>(path_text(file.stem()).back())));
+            saves.add_item(i18n::format(N_("DOS saved party {letter}"),
+                                        {{"letter", gs(std::string(1, slot))}}));
+        }
     }
     required_node<ItemList>(*this, "Margin/Rows/Lists/MemberColumn/Members").clear();
     required_node<Button>(*this, "Margin/Rows/Buttons/Add").set_disabled(true);
@@ -329,7 +364,8 @@ void EarlierGameDialog::open()
 
 void EarlierGameDialog::select_save(std::int64_t index)
 {
-    if (index < 0 || static_cast<std::size_t>(index) >= saves_.size() + original_games_.size())
+    if (index < 0 || static_cast<std::size_t>(index) >=
+                         saves_.size() + original_games_.size() + original_parties_.size())
     {
         return;
     }
@@ -371,6 +407,11 @@ void EarlierGameDialog::ask_folder(GoldBoxGame game, std::int64_t save_index)
             presentation::run_guarded(*this,
                                       [&]
                                       {
+                                          // The directory picker may have revealed DOS party slots.
+                                          open();
+                                          required_node<ItemList>(
+                                              *this, "Margin/Rows/Lists/SaveColumn/Saves")
+                                              .select(static_cast<int>(save_index));
                                           select_save(save_index);
                                       });
         },
@@ -389,7 +430,18 @@ void EarlierGameDialog::list_members(std::int64_t index)
     brought_.clear();
     original_characters_.clear();
     chosen_original_.reset();
+    whole_original_party_ = false;
+    auto &load = required_node<Button>(*this, "Margin/Rows/Buttons/Load");
+    load.hide();
+    load.set_disabled(true);
     required_node<Button>(*this, "Margin/Rows/Buttons/Add").set_disabled(true);
+    if (static_cast<std::size_t>(index) >= saves_.size() + original_games_.size())
+    {
+        list_original_members(earlier_game(),
+                              original_parties_.at(static_cast<std::size_t>(index) - saves_.size() -
+                                                   original_games_.size()));
+        return;
+    }
     if (static_cast<std::size_t>(index) >= saves_.size())
     {
         list_original_members(original_games_.at(static_cast<std::size_t>(index) - saves_.size()));
@@ -435,40 +487,85 @@ void EarlierGameDialog::list_members(std::int64_t index)
 // Curse's Add Character looks for every game's characters in its own save
 // folder, where the player copied them; OpenGoldBox also looks in the game's
 // own.
-void EarlierGameDialog::list_original_members(GoldBoxGame game)
+void EarlierGameDialog::list_original_members(GoldBoxGame game,
+                                              const std::filesystem::path &party_file)
 {
     const auto &settings = application_settings(*this);
     const auto campaign_game = original::game_of(campaign_().identity());
     const auto game_folder = game_folder_of(settings, game);
     std::vector<std::filesystem::path> save_folders{original_save_folder(game_folder)};
-    if (game != campaign_game)
-    {
-        save_folders.push_back(original_save_folder(game_folder_of(settings, campaign_game)));
-    }
-    for (const auto &folder : save_folders)
-    {
-        for (auto &saved : read_original_saved_characters(folder, game_folder, game))
-        {
-            original_characters_.push_back(std::move(saved));
-        }
-    }
     chosen_original_ = game;
     source_wealth_ = {};
-    champions_bank_lots_ = 0;
+    champions_bank_lots_.reset();
+    whole_original_party_ = !party_file.empty();
+    if (whole_original_party_)
+    {
+        auto saved = read_original_party(party_file, game_folder, game);
+        original_characters_ = std::move(saved.members);
+        champions_bank_lots_ = saved.champions_bank_lots;
+    }
+    else if (campaign_game == GoldBoxGame::curse_of_the_azure_bonds)
+    {
+        if (game != campaign_game)
+        {
+            save_folders.push_back(original_save_folder(game_folder_of(settings, campaign_game)));
+        }
+        for (const auto &folder : save_folders)
+        {
+            for (auto &saved : read_original_saved_characters(folder, game_folder, game))
+            {
+                original_characters_.push_back(std::move(saved));
+            }
+        }
+    }
+    else
+    {
+        original_characters_ = read_removed_characters(save_folders.front(), game_folder, game);
+    }
     auto &members = required_node<ItemList>(*this, "Margin/Rows/Lists/MemberColumn/Members");
-    for (const auto &saved : original_characters_)
+    auto candidates = std::move(original_characters_);
+    original_characters_.clear();
+    const bool exclude_active = !whole_original_party_ &&
+                                campaign_game != GoldBoxGame::curse_of_the_azure_bonds &&
+                                campaign_game != GoldBoxGame::dark_queen_of_krynn;
+    const auto &party = campaign_();
+    for (auto &saved : candidates)
     {
         auto member = original_member(settings, saved, game);
+        // The Pascal ScanSaveFiles checks the active party by name. Dark Queen
+        // compares addresses instead, so a previously added name appears again.
+        if (exclude_active &&
+            std::ranges::any_of(party.state().slots,
+                                [&](MemberId id)
+                                {
+                                    return id && party.member(id).character.sheet().name ==
+                                                     member.character.sheet().name;
+                                }))
+        {
+            continue;
+        }
         const auto row = member_row(member);
         members.add_item(
-            saved.saved_game
+            saved.saved_game && !whole_original_party_
                 ? i18n::format(N_("{member}, saved game {letter}"),
                                {{"member", row}, {"letter", gs(std::string(1, *saved.saved_game))}})
                 : row);
         members_.push_back(std::move(member));
+        original_characters_.push_back(std::move(saved));
     }
     player_characters_ = members_.size();
     brought_.assign(members_.size(), false);
+    if (whole_original_party_)
+    {
+        auto &load = required_node<Button>(*this, "Margin/Rows/Buttons/Load");
+        load.show();
+        load.set_disabled(members_.empty());
+        required_node<Label>(*this, "Margin/Rows/Status")
+            .set_text(i18n::text(members_.empty()
+                                     ? N_("This DOS save has no eligible party members.")
+                                     : N_("Load this roster into the new game.")));
+        return;
+    }
     required_node<Label>(*this, "Margin/Rows/Status")
         .set_text(members_.empty()
                       ? i18n::format(
@@ -489,63 +586,110 @@ void EarlierGameDialog::select_member(std::int64_t index)
 
 void EarlierGameDialog::show_member_state()
 {
-    // A player character takes one of the six PC positions, an NPC one of the
-    // two NPC positions.
-    const auto &slots = campaign_().state().slots;
+    if (whole_original_party_)
+    {
+        return;
+    }
+    const auto &party = campaign_();
     const bool npc = chosen_is_npc();
-    const auto first = slots.begin() + (npc ? 6 : 0);
-    const bool full = std::none_of(first, first + (npc ? 2 : 6),
-                                   [](auto id)
-                                   {
-                                       return !id;
-                                   });
+    const bool full = npc ? !party.has_room_for_npc() : !party.has_room_for_player_character();
     const bool brought = brought_.at(member_index_);
     required_node<Button>(*this, "Margin/Rows/Buttons/Add").set_disabled(brought || full);
     const bool own_game = chosen_original_ == original::game_of(campaign_().identity());
     const auto *const arrival =
-        npc ? N_("Joins in an NPC position with its levels, experience and items; it brings no money.")
+        npc        ? N_("Joins as an NPC with its levels and experience. Its money stays behind.")
         : own_game ? N_("Joins as it was saved: its levels, experience, spells, items and money.")
                    : texts_of(earlier_game()).arrival;
     required_node<Label>(*this, "Margin/Rows/Status")
         .set_text(i18n::text(brought ? N_("Brought into the party.")
-                             : full  ? (npc ? N_("Both NPC positions are occupied.")
-                                            : N_("All six PC positions are occupied."))
+                             : full  ? i18n::party_full_reason(party)
                                      : arrival));
 }
 
 void EarlierGameDialog::add()
 {
-    if (member_index_ >= members_.size() || brought_.at(member_index_))
+    if (whole_original_party_ || member_index_ >= members_.size() || brought_.at(member_index_))
     {
         return;
     }
-    bring_in(members_[member_index_]);
+    bring_in(campaign_(), member_index_);
     brought_[member_index_] = true;
     member_added_();
     show_member_state();
 }
 
-void EarlierGameDialog::bring_in(const PartyMember &member)
+void EarlierGameDialog::bring_in(CampaignParty &party, std::size_t index)
 {
+    const auto &member = members_.at(index);
     // A character the original of the campaign's own game saved joins as it
     // was saved, as the original adds it.
     if (chosen_original_ == original::game_of(campaign_().identity()))
     {
-        (void)add_original_saved_character(campaign_(), original_characters_.at(member_index_));
+        (void)add_original_saved_character(party, original_characters_.at(index));
         return;
     }
     const auto earlier = earlier_game();
+    auto purse = source_wealth_;
+    auto place = index, count = player_characters_;
+    if (chosen_original_ &&
+        original::game_of(party.identity()) != GoldBoxGame::curse_of_the_azure_bonds)
+    {
+        // In a DOS save the purse already belongs to this individual.
+        const auto &money = original_characters_.at(index).creature.stored.wealth;
+        std::ranges::copy(money, purse.begin());
+        place = 0;
+        count = 1;
+    }
     (void)bring_into_sequel(
-        campaign_(), member,
+        party, member,
         {.earlier = earlier,
-         .earlier_folder = game_folder_of(application_settings(*this), earlier),
          .sequel_folder =
              game_folder_of(application_settings(*this), original::game_of(campaign_().identity())),
-         .source_wealth = source_wealth_,
-         .player_character = member_index_,
-         .player_characters = player_characters_,
+         .source_wealth = purse,
+         .player_character = place,
+         .player_characters = count,
          .gateway_money_kept = settings::gateway_money_kept(),
-         .champions_bank_lots = champions_bank_lots_});
+         .champions_bank_lots = champions_bank_lots_,
+         .roster = whole_original_party_ ? CampaignParty::TransferRoster::saved_party
+                                         : CampaignParty::TransferRoster::individual});
+}
+
+void EarlierGameDialog::load_party()
+{
+    if (!whole_original_party_ || members_.empty())
+    {
+        return;
+    }
+    if (!campaign_().state().roster.empty())
+    {
+        auto &confirmation = required_node<Window>(*this, "Replace");
+        confirmation.set("dialog_text",
+                         i18n::text(N_("Replace the assembled party with this DOS party?")));
+        confirmation.popup_centered();
+        return;
+    }
+    replace_party();
+}
+
+void EarlierGameDialog::replace_party()
+{
+    if (!whole_original_party_ || members_.empty())
+    {
+        return;
+    }
+    auto &destination = campaign_();
+    const auto game = original::game_of(destination.identity());
+    const RulesFiles files{presentation::path_from_godot(game_rules_file()),
+                           game_folder_of(application_settings(*this), game), game};
+    auto replacement = new_campaign_party(game_rules_of(destination), files);
+    for (std::size_t index = 0; index < members_.size(); ++index)
+    {
+        bring_in(*replacement, index);
+    }
+    // Commit only after every eligible member and its records have converted.
+    destination.restore(replacement->state());
+    member_added_();
+    close();
 }
 
 void EarlierGameDialog::close()

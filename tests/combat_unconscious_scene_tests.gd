@@ -33,7 +33,7 @@ func check() -> void:
         var combat := current_scene
         if combat == null:
             continue
-        if combat.get_node("LogStack/Log").text.contains(" falls unconscious."):
+        if combat.get_node("%Log").text.contains(" falls unconscious."):
             # The combat view can stop requesting frames after this event; force
             # the capture instead of waiting forever for frame_post_draw.
             RenderingServer.force_draw(false)
@@ -50,7 +50,7 @@ func check() -> void:
             quit(0)
             return
         # A Goliath's Reaction boon asks when an enemy hits it; it is declined.
-        var decline: Button = combat.get_node("Decline")
+        var decline: Button = combat.get_node("%Decline")
         if decline.visible and not decline.disabled:
             decline.pressed.emit()
             continue

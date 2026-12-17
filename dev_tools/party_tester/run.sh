@@ -14,6 +14,8 @@ if [[ ! -x "$godot_bin" ]]; then
     exit 1
 fi
 
+# A renamed or moved checkout leaves a build folder CMake refuses to reuse.
+cmake -DBUILD_DIR="$build_dir" -P "$repo_dir/cmake/remove_moved_build_dir.cmake"
 cmake -S "$tool_dir" -B "$build_dir" -G Ninja -Werror=dev -Werror=deprecated \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build "$build_dir" --target opengold_party_tester -j6
@@ -48,7 +50,7 @@ fi
 # The new art, as a player who downloaded it and chose its folder.
 export OPENGOLD_NEW_ART_DIR="${OPENGOLD_NEW_ART_DIR:-$repo_dir/new-art-pack}"
 # A folder named here is looked in first, as OPENGOLD_GAME_DIR names one; the
-# tool finds Pool of Radiance's files there or as the game does (docs/TECH.md,
+# tool finds Pool of Radiance's files there or as the game does (docs/PROJECT-REFERENCE.md,
 # "Finding the games' folders").
 if [[ -n ${1:-} ]]; then
     export OPENGOLD_GAME_DIR="$1"

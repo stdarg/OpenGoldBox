@@ -9,6 +9,7 @@
 #include "host_services.h"
 #include "dark_queen_campaign.h"
 #include "opengold/original_rules.h"
+#include "opengold/original_combat.h"
 #include "opengold/diagnostic_log.h"
 #include "opengold/creature_art.h"
 #include "opengold/encounter_budget.h"
@@ -34,6 +35,50 @@ opengold::Surprise script_surprise(std::uint16_t bits)
         throw EclError("Unsupported encounter surprise " + std::to_string(bits));
     }
     return static_cast<opengold::Surprise>(bits);
+}
+
+bool postcombat_pays_experience(const TourHost &tour)
+{
+    // AwardExperience's separate script flag, independent of whether a duel
+    // was fought. The EGA word and Death Knights byte share the same VM address.
+    switch (tour.game())
+    {
+    case GoldBoxGame::secret_of_the_silver_blades:
+    case GoldBoxGame::champions_of_krynn:
+    case GoldBoxGame::death_knights_of_krynn:
+        return tour.script_machine().variable(EclAddress{0x4CF5}) == 0;
+    case GoldBoxGame::pools_of_darkness:
+    case GoldBoxGame::treasures_of_the_savage_frontier:
+    case GoldBoxGame::dark_queen_of_krynn:
+        return tour.script_machine().variable(EclAddress{0x1F}) == 0;
+    default:
+        return true;
+    }
+}
+
+// Treasures fights out of doors while its overland is shown (cell 40h, its
+// gameState overMap), as its LoadCombatTileSet decides. It also does so
+// outside any location (cell 22h), but GameInit sets that cell and no script
+// of the game changes it.
+bool treasures_outdoors(const TourHost &tour)
+{
+    constexpr EclAddress overland_shown{0x40};
+    return tour.game() == GoldBoxGame::treasures_of_the_savage_frontier &&
+           tour.town_resources().treasures_wilderness &&
+           tour.script_machine().variable(overland_shown) != 0;
+}
+
+// Treasures' field out of doors: its BuildWildernessArena always takes the
+// class of terrain 15, and lays a river only when cell 33h (arenaRiver) is set.
+DungeonBattlefield treasures_battlefield(const TourHost &tour,
+                                         const std::function<int(int, int)> &roll)
+{
+    constexpr EclAddress arena_river{0x33};
+    constexpr std::size_t arena_terrain = 15;
+    const auto &wilderness = *tour.town_resources().treasures_wilderness;
+    return wide_river_wilderness_battlefield(
+        wilderness.combat_tiles, wilderness.terrain_classes.at(arena_terrain),
+        tour.script_machine().variable(arena_river) != 0, roll);
 }
 
 using Coins = std::array<unsigned, 7>;
@@ -235,53 +280,100 @@ unsigned EncounterHost::record_experience(const TourHost &tour, unsigned record)
     return stored.base_xp_award + unsigned{stored.xp_per_hit_point} * stored.rolled_hit_points;
 }
 
-unsigned EncounterHost::treasure_experience(const TourHost &tour, const PendingLoot &loot) const
+unsigned EncounterHost::treasure_experience(const TourHost &tour, const PendingLoot &loot,
+                                            const PendingLoot *additional) const
 {
     if (!tour.plays_original_records())
     {
         return 0;
     }
-    // The original's worth of the monsters' coins, gems and jewelry, and 400
-    // for each plus of a magic item (postcbt.pas, DetermineLootExp).
-    const auto &w = loot.wealth;
-    unsigned experience = w[0] / 200 + w[1] / 20 + w[2] / 2 + w[3] +
-                          w[4] * traits(tour.game()).gem_experience + w[5] * 250 + w[6] * 2200;
-    for (const auto &item : loot.items)
+    // The two sources fill the same money pool before each denomination is rounded.
+    std::array<std::uint64_t, 7> wealth{};
+    std::uint64_t experience = 0;
+    for (const auto *part : {&loot, additional})
     {
-        if (item.stored.magic_bonus > 0)
+        if (!part)
         {
-            experience += static_cast<unsigned>(item.stored.magic_bonus) * 400;
+            continue;
+        }
+        for (std::size_t coin = 0; coin < wealth.size(); ++coin)
+        {
+            wealth[coin] += part->wealth[coin];
+        }
+        for (const auto &item : part->items)
+        {
+            if (item.stored.magic_bonus > 0)
+            {
+                experience += static_cast<unsigned>(item.stored.magic_bonus) * 400;
+            }
         }
     }
-    return experience;
+    experience += wealth[5] * 250 + wealth[6] * 2200;
+    switch (traits(tour.game()).battle_coins)
+    {
+    case BattleCoins::forgotten_realms:
+        experience += wealth[0] / 200 + wealth[1] / 20 + wealth[2] / 2 + wealth[3] + wealth[4] * 5;
+        break;
+    case BattleCoins::champions:
+        experience += wealth[0] / 100 + wealth[1] / 20 + wealth[2] / 10 + wealth[3] + wealth[4] * 2;
+        break;
+    case BattleCoins::highest_only:
+        experience += wealth[4] * 2;
+        break;
+    }
+    if (experience > std::numeric_limits<unsigned>::max())
+    {
+        throw EclError("Experience overflow");
+    }
+    return static_cast<unsigned>(experience);
 }
 
-unsigned EncounterHost::experience_share(const TourHost &tour, unsigned total) const
+void EncounterHost::award_experience(TourHost &tour, unsigned total, const std::string &reward,
+                                     const rules::Snapshot *battle, MemberId champion) const
 {
+    const auto &party = *tour.campaign();
     if (!tour.plays_original_records())
     {
-        return total;
+        tour.campaign()->award_experience(total, reward, champion);
+        return;
     }
-    // The original divides a fight's experience among the party's members
-    // (postcbt.pas, DetermineLootExp); the rules then share each member's
-    // among its classes.
-    const auto members =
-        std::ranges::count_if(tour.campaign()->state().slots,
-                              [&tour](MemberId id)
-                              {
-                                  if (!id)
-                                  {
-                                      return false;
-                                  }
-                                  if (tour.game() != GoldBoxGame::dark_queen_of_krynn)
-                                  {
-                                      return true;
-                                  }
-                                  const auto &member = tour.campaign()->member(id);
-                                  return tour.campaign()->rule_module().receives_experience(
-                                      member.character.sheet(), member.vitals);
-                              });
-    return members ? total / static_cast<unsigned>(members) : total;
+    if (!postcombat_pays_experience(tour))
+    {
+        return;
+    }
+    const auto game = tour.game();
+    const bool checks_enabled = realms_game(game) || krynn_game(game);
+    std::vector<MemberId> recipients;
+    for (const auto id : party.state().slots)
+    {
+        if (!id || (champion && id != champion))
+        {
+            continue;
+        }
+        const auto &member = party.member(id);
+        if (checks_enabled)
+        {
+            if (!original::enabled_for_battle_experience(member.vitals, game))
+            {
+                continue;
+            }
+            if (battle)
+            {
+                const auto unit =
+                    std::ranges::find(battle->combatants, id, &rules::CombatantView::id);
+                if (unit != battle->combatants.end() && unit->fled)
+                {
+                    continue;
+                }
+            }
+        }
+        recipients.push_back(id);
+    }
+    if (!recipients.empty())
+    {
+        tour.campaign()->award_experience(total / static_cast<unsigned>(recipients.size()), reward,
+                                          recipients);
+    }
 }
 
 namespace
@@ -415,6 +507,33 @@ unsigned escaped_hostiles(const rules::Snapshot &result)
             const bool ran = unit.fled && unit.status != "waiting" && !left_behind;
             return unit.side == rules::Side::opposition && (ran || unit.surrendered);
         }));
+}
+
+// The rough floor of a dungeon fight in the running script, Gateway's not
+// underwater (cell 4CF7h, as its BuildDungeonArena reads it).
+RoughFloor dungeon_rough_floor(TourHost &tour, std::function<int(int, int)> roll)
+{
+    constexpr EclAddress gateway_underwater{0x4CF7};
+    const bool underwater = tour.game() == GoldBoxGame::gateway_to_the_savage_frontier &&
+                            tour.script_machine().variable(gateway_underwater) != 0;
+    return rough_floor(tour.game(), tour.current_script(), underwater, std::move(roll));
+}
+
+// The tiles of an indoor fight: the area's, save in Treasures, whose scripts
+// name their DUNGCOM record in cell 52h (game state 51h, its combatWallSet)
+// and change it as they run; 0 there leaves the area's first wall set. The
+// shipped scripts name only records DUNGCOM holds.
+const std::vector<Image> &indoor_terrain_art(TourHost &tour)
+{
+    constexpr EclAddress treasures_combat_tile_set{0x52};
+    if (tour.game() != GoldBoxGame::treasures_of_the_savage_frontier)
+    {
+        return tour.area_resources().terrain_art;
+    }
+
+    const auto &tile_sets = tour.town_resources().dungeon_tile_sets;
+    const auto named = tile_sets.find(tour.script_machine().variable(treasures_combat_tile_set));
+    return named == tile_sets.end() ? tour.area_resources().terrain_art : named->second;
 }
 } // namespace
 
@@ -646,11 +765,11 @@ bool EncounterHost::resolve_combat(TourHost &tour, const rules::Snapshot &result
                     experience += record_experience(tour, staged_records_.at(unit.id - 1000));
                 }
             }
-            const bool flight_pays =
-                tour.game() != GoldBoxGame::pool_of_radiance || !tour.plays_original_records();
+            const bool flight_pays = !tour.plays_original_records() ||
+                                     (!realms_game(tour.game()) && !krynn_game(tour.game()));
             if (experience && pays_experience && flight_pays)
             {
-                tour.campaign()->award_experience(experience_share(tour, experience), reward);
+                award_experience(tour, experience, reward, &result);
             }
         }
         else if (duel_lost || native_lost)
@@ -668,10 +787,11 @@ bool EncounterHost::resolve_combat(TourHost &tour, const rules::Snapshot &result
             // and nothing else (postcbt.pas DetermineLootExp).
             if (pays_experience)
             {
-                tour.campaign()->award_experience(
-                    100 * static_cast<unsigned>(
-                              tour.campaign()->member(champion).character.sheet().level),
-                    reward, champion);
+                award_experience(tour,
+                                 100 *
+                                     static_cast<unsigned>(
+                                         tour.campaign()->member(champion).character.sheet().level),
+                                 reward, &result, champion);
             }
         }
         else
@@ -694,9 +814,10 @@ bool EncounterHost::resolve_combat(TourHost &tour, const rules::Snapshot &result
             for (const auto &unit : result.combatants)
             {
                 if (unit.side == rules::Side::opposition && enemies.contains(unit.id) &&
-                    !unit.fled && !unit.item_uses_left.empty())
+                    !unit.fled && (unit.equipment_destroyed || !unit.item_uses_left.empty()))
                 {
-                    SpentGear gear{staged_records_.at(unit.id - 1000), {}};
+                    SpentGear gear{
+                        staged_records_.at(unit.id - 1000), {}, unit.equipment_destroyed};
                     for (const auto &[item, left] : unit.item_uses_left)
                     {
                         gear.uses_left.emplace_back(item - 1, left);
@@ -704,14 +825,15 @@ bool EncounterHost::resolve_combat(TourHost &tour, const rules::Snapshot &result
                     spent.push_back(std::move(gear));
                 }
             }
-            // Pool divides and applies prime-score bonuses once to the whole
-            // post-combat award, including treasure supplied by the script.
+            // The ECL TREASURE pool contributes to the same victory award.
             const bool combine_script_experience =
-                tour.game() == GoldBoxGame::pool_of_radiance && tour.plays_original_records();
+                (realms_game(tour.game()) || krynn_game(tour.game())) &&
+                tour.plays_original_records();
+            const auto &staged = tour.treasure_service().staged();
+            const PendingLoot *script_loot =
+                combine_script_experience && staged ? &*staged : nullptr;
             const bool has_monster_loot = !paying.empty();
-            unsigned experience = combine_script_experience && tour.treasure_service().staged()
-                                      ? treasure_experience(tour, *tour.treasure_service().staged())
-                                      : 0;
+            unsigned experience = combine_script_experience ? turncoat_loot.experience : 0;
             // Monsters that all got away leave no monster loot to pay.
             std::optional<PendingLoot> loot;
             if (!paying.empty())
@@ -728,7 +850,11 @@ bool EncounterHost::resolve_combat(TourHost &tour, const rules::Snapshot &result
                     loot_area, std::move(paying), reward + ":loot",
                     tour.script_machine().variable(tour.game_cell(EclAddress{0x6DE3})) != 1,
                     std::move(spent));
-                experience += treasure_experience(tour, *loot);
+                experience += treasure_experience(tour, *loot, script_loot);
+            }
+            else if (script_loot)
+            {
+                experience += treasure_experience(tour, *script_loot);
             }
             // The NPCs take their shares after the experience is counted.
             take_npc_shares(tour, loot);
@@ -739,8 +865,7 @@ bool EncounterHost::resolve_combat(TourHost &tour, const rules::Snapshot &result
             }
             if (pays_experience && (has_monster_loot || experience))
             {
-                tour.campaign()->award_experience(
-                    champion ? experience : experience_share(tour, experience), reward, champion);
+                award_experience(tour, experience, reward, &result, champion);
             }
             // Treasure the script added to the fight is won with it.
             if (tour.treasure_service().staged())
@@ -749,7 +874,7 @@ bool EncounterHost::resolve_combat(TourHost &tour, const rules::Snapshot &result
             }
             // A beaten turncoat's gear is the party's, and its record's
             // experience too.
-            if (pays_experience && turncoat_loot.experience)
+            if (!combine_script_experience && pays_experience && turncoat_loot.experience)
             {
                 tour.campaign()->award_experience(turncoat_loot.experience, reward + ":turncoats");
             }
@@ -1081,6 +1206,10 @@ void EncounterHost::fit_staged_encounter(TourHost &tour)
 
 bool EncounterHost::choose_encounter(TourHost &tour, std::size_t choice)
 {
+    if (buck_aftermath_)
+    {
+        return choose_buck_ground_care(tour, choice);
+    }
     if (!encounter_menu_ || choice > 3)
     {
         return false;
@@ -1362,6 +1491,33 @@ void EncounterHost::open_menu(TourHost &tour, const EclRequest &request)
     show_encounter_menu(tour);
 }
 
+namespace
+{
+// Death Knights' script byte that lays a river across its wilderness fields
+// (zone0's combat decoration): its wilderness controller clears it, and sets
+// it on the coast, before each random encounter.
+constexpr EclAddress death_knights_combat_decoration{0x4BF3};
+
+// The field out of doors of Gateway and the two Krynn games that share its
+// terrain tables, each grown by its own BuildWildernessArena.
+DungeonBattlefield gateway_kin_wilderness(const TourHost &tour, unsigned ground_class,
+                                          const std::function<int(int, int)> &roll)
+{
+    const auto &tiles = tour.town_resources().gateway_wilderness->combat_tiles;
+    switch (tour.game())
+    {
+    case GoldBoxGame::champions_of_krynn:
+        return champions_wilderness_battlefield(tiles, ground_class, roll);
+    case GoldBoxGame::death_knights_of_krynn:
+        return wide_river_wilderness_battlefield(
+            tiles, ground_class,
+            tour.script_machine().variable(death_knights_combat_decoration) != 0, roll);
+    default:
+        return gateway_wilderness_battlefield(tiles, ground_class, roll);
+    }
+}
+} // namespace
+
 bool EncounterHost::fight(TourHost &tour, const EclRequest &request)
 {
     if (mirror_duel_ && tour.campaign())
@@ -1428,6 +1584,7 @@ bool EncounterHost::fight(TourHost &tour, const EclRequest &request)
             const std::size_t ground = tour.script_machine().variable(gateway_ground) & 0xFFu;
             return ground < classes.size() ? classes[ground] : 0U;
         };
+        const bool treasures_wild = treasures_outdoors(tour);
         std::vector<Image> native_terrain;
         auto field = [&]
         {
@@ -1463,21 +1620,21 @@ bool EncounterHost::fight(TourHost &tour, const EclRequest &request)
                    : curse_outdoors   ? wilderness_battlefield(
                                             tour.town_resources().curse_wilderness->combat_tiles,
                                             curse_place_flags(), roll)
-                   : gateway_outdoors ? gateway_wilderness_battlefield(
-                                            tour.town_resources().gateway_wilderness->combat_tiles,
-                                            gateway_ground_class(), roll)
-                                      : dungeon_battlefield(tour.loaded_map(), p.x, p.y);
+                   : gateway_outdoors ? gateway_kin_wilderness(tour, gateway_ground_class(), roll)
+                   : treasures_wild   ? treasures_battlefield(tour, roll)
+                                      : dungeon_battlefield(tour.loaded_map(), p.x, p.y,
+                                                            dungeon_rough_floor(tour, roll));
         }();
-        encounter_ =
-            opengold::CampaignEncounter{std::move(field),
-                                        std::move(staged_enemies_),
-                                        std::move(staged_art_),
-                                        tour.overland() || curse_outdoors || gateway_outdoors
-                                            ? tour.town_resources().wilderness_art
-                                            : tour.area_resources().terrain_art,
-                                        tour.overland() ? wilderness_facing : p.facing,
-                                        script_surprise(tour.script_machine().variable(
-                                            tour.game_cell(ecl_encounter_surprise)))};
+        encounter_ = opengold::CampaignEncounter{
+            std::move(field),
+            std::move(staged_enemies_),
+            std::move(staged_art_),
+            tour.overland() || curse_outdoors || gateway_outdoors || treasures_wild
+                ? tour.town_resources().wilderness_art
+                : indoor_terrain_art(tour),
+            tour.overland() ? wilderness_facing : p.facing,
+            script_surprise(
+                tour.script_machine().variable(tour.game_cell(ecl_encounter_surprise)))};
         if (tour.town_resources().dark_queen)
         {
             encounter_->terrain_art = std::move(native_terrain);
@@ -1494,10 +1651,55 @@ bool EncounterHost::fight(TourHost &tour, const EclRequest &request)
         encounter_->party_resting = tour.party_resting();
         const auto hour = clock_minute_of_day(tour.campaign()->state().time_minutes) / 60;
         encounter_->daylight = hour >= 6 && hour < 18;
-        encounter_->outdoors = tour.overland() || curse_outdoors || gateway_outdoors;
+        encounter_->outdoors =
+            tour.overland() || curse_outdoors || gateway_outdoors || treasures_wild;
         if (tour.town_resources().dark_queen)
         {
             encounter_->outdoors = tour.script_machine().variable(EclAddress{0x22}) == 0;
+        }
+        // Pools' CharFightsAlone and Dark Queen's wander_load append status-9
+        // monsters after ordinary placement. Their realms and roster caps differ.
+        const bool pools = tour.game() == GoldBoxGame::pools_of_darkness;
+        const bool queen = tour.game() == GoldBoxGame::dark_queen_of_krynn;
+        if (tour.plays_original_records() && (pools || queen))
+        {
+            static constexpr std::array<unsigned, 5> pools_ids{59, 6, 2, 8, 59};
+            static constexpr std::array<unsigned, 7> queen_ids{20, 20, 42, 17, 61, 21, 7};
+            const auto ids =
+                pools ? std::span<const unsigned>(pools_ids) : std::span<const unsigned>(queen_ids);
+            const unsigned realm =
+                tour.script_machine().variable(pools ? EclAddress{0x39} : EclAddress{0x3A});
+            const auto &area = tour.area_resources();
+            if (realm < ids.size() && area.encounter_creatures.contains(ids[realm]))
+            {
+                const auto id = ids[realm];
+                const auto *exported = exported_creature(tour, area, id);
+                const unsigned limit = pools ? 63U : 50U;
+                const auto occupied = encounter_->enemies.size() + encounter_->allies.size();
+                const auto copies =
+                    std::clamp<std::size_t>(limit - std::min<std::size_t>(limit, occupied), 1, 10);
+                const auto side = (queen ? realm != 5 : fights_for_party(area, id))
+                                      ? rules::Side::party
+                                      : rules::Side::opposition;
+                std::optional<std::array<VgaColor, 256>> palette;
+                if (area.dark_queen)
+                    palette =
+                        ua::combat_palette(area.dark_queen->files, tour.dark_queen_combat_set(),
+                                           !encounter_->outdoors);
+                auto template_creature = stage_area_creature(
+                    area, id, id, exported, 1000, creature_name(area, id, exported), side,
+                    tour.played_difficulty(), true, tour.game(), palette);
+                for (std::size_t n = 0; n < copies; ++n)
+                {
+                    auto reserve = template_creature;
+                    reserve.fighter.id = reserve.art.entity =
+                        static_cast<rules::EntityId>(1000 + staged_records_.size());
+                    encounter_->summoning_reserves.push_back(std::move(reserve.fighter));
+                    encounter_->art.push_back(std::move(reserve.art));
+                    staged_records_.push_back(id);
+                    encounter_records_.push_back(id);
+                }
+            }
         }
         // Gateway's combat mode 1 (cell 4D01h), which its maze through
         // Ascore sets (ECL6:27 0x843A).
@@ -1528,6 +1730,14 @@ bool EncounterHost::fight(TourHost &tour, const EclRequest &request)
         // Treasures' romance, once a script has paired a member and an
         // NPC (romance.pas, TagRelationshipPair, as each fight starts).
         encounter_->romance = tour.treasures_romance();
+        if (tour.game() == GoldBoxGame::champions_of_krynn ||
+            tour.game() == GoldBoxGame::death_knights_of_krynn)
+        {
+            encounter_->turning_tries = static_cast<int>(staged_undead_loads_);
+            if (tour.game() == GoldBoxGame::death_knights_of_krynn)
+                encounter_->turning_penalty =
+                    static_cast<int>(tour.script_machine().variable(EclAddress{0x4CFF}) & 0xFF);
+        }
         // Pools of Darkness's turning: a try for each LOAD MONSTER of
         // undead, and the penalty its scripts set in cell Fh
         // (turnUndeadPenalty), as CombatTurnUndead reads them.
@@ -1764,6 +1974,7 @@ void EncounterHost::end_meeting(TourSnapshot &snapshot)
 
 void EncounterHost::reset()
 {
+    buck_aftermath_.reset();
     staged_enemies_.clear();
     staged_art_.clear();
     staged_records_.clear();
@@ -1780,6 +1991,7 @@ void EncounterHost::reset()
 
 void EncounterHost::forget_for_load()
 {
+    buck_aftermath_.reset();
     combat_request_ = 0;
     staged_enemies_.clear();
     staged_art_.clear();

@@ -180,7 +180,14 @@ std::optional<RestResult> CampaignParty::rest_for(RestKind kind,
     auto next = state_;
     // Eligibility was captured before the rest's time passed, so a member who
     // recovers from zero HP meanwhile gains no rest benefits.
-    elapse(next, std::chrono::minutes{minutes});
+    if (kind == RestKind::long_rest && rules_->rests_any_length())
+    {
+        elapse_rest(next, members, 0, minutes);
+    }
+    else
+    {
+        elapse(next, std::chrono::minutes{minutes});
+    }
     RestResult result{kind, minutes, {}};
     if (kind == RestKind::short_rest)
     {
@@ -304,17 +311,7 @@ rules::SpellChoices CampaignParty::rest_to_memorize(MemberId id, const rules::Sp
     if (needed > rested)
     {
         const auto more = needed - rested;
-        elapse(next, std::chrono::minutes{more});
-        const auto days =
-            static_cast<unsigned>((rested + more) / day_minutes - rested / day_minutes);
-        for (const auto member_id : next.slots)
-        {
-            if (member_id)
-            {
-                auto &healing = member_in(next, member_id);
-                rules_->recover_days(healing.vitals, healing.character.sheet(), days);
-            }
-        }
+        elapse_rest(next, next.slots, rested, more);
         next.spell_rest->rested_minutes += more;
         next.spell_rest->completed_minutes = next.time_minutes;
         next.spell_rest->completed_subminute_milliseconds = next.subminute_milliseconds;
@@ -345,6 +342,31 @@ rules::SpellChoices CampaignParty::rest_to_memorize(MemberId id, const rules::Sp
     }
     state_ = std::move(next);
     return memorized;
+}
+
+// Both DOS rest loops advance the effect clock before the day's healing tick.
+void CampaignParty::elapse_rest(PartyState &state, std::span<const MemberId> members,
+                                std::uint64_t rested, std::uint64_t remaining) const
+{
+    while (remaining > 0)
+    {
+        const auto until_healing = day_minutes - rested % day_minutes;
+        const auto step = std::min(remaining, until_healing);
+        elapse(state, std::chrono::minutes{step});
+        rested += step;
+        remaining -= step;
+        if (step == until_healing)
+        {
+            for (const auto id : members)
+            {
+                if (id)
+                {
+                    auto &member = member_in(state, id);
+                    rules_->recover_days(member.vitals, member.character.sheet(), 1);
+                }
+            }
+        }
+    }
 }
 
 void CampaignParty::short_rest_benefits(PartyState &state,
@@ -389,12 +411,7 @@ void CampaignParty::long_rest_benefits(PartyState &state, const std::vector<Memb
         // caster's spells come back only as it memorizes them (choose_spells),
         // its scribing done with them, their preparation shared.
         const bool any_length = rules_->rests_any_length();
-        if (any_length)
-        {
-            rules_->recover_days(member.vitals, member.character.sheet(),
-                                 static_cast<unsigned>(result.duration_minutes / day_minutes));
-        }
-        else
+        if (!any_length)
         {
             rules_->recover(member.vitals, member.character.sheet());
         }

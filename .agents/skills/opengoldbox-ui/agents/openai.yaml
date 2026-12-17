@@ -1,0 +1,4 @@
+interface:
+  display_name: "OpenGoldBox UI"
+  short_description: "Design, build, and review Godot UI for OpenGoldBox"
+  default_prompt: "Use $opengoldbox-ui to review the actions, decisions and information on this screen and identify any usability problems."

@@ -144,8 +144,7 @@ bool Session::obscured(const Actor &viewer, Cell cell) const
                     zone.kind == ZoneKind::cloud || zone.kind == ZoneKind::embers ||
                     zone.kind == ZoneKind::thorns ||
                     (zone.kind == ZoneKind::darkness && !def(viewer).devils_sight &&
-                     !detail::has_effect(viewer.effects, detail::EffectKind::true_seeing) &&
-                     !(def(viewer).witch_sight && distance(viewer, cell) <= 30))) &&
+                     !has_truesight(viewer, def(viewer), cell))) &&
                    std::find(zone.cells.begin(), zone.cells.end(), cell) != zone.cells.end();
         });
 }
