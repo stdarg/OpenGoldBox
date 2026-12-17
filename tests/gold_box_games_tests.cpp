@@ -14535,8 +14535,56 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
 using opengold::test::dark_queen_earned_route;
 using opengold::test::DarkQueenProgress;
 
+// A fingerprint of how a fight played out: its outcome, its round, and where
+// every combatant stands with what hit points and status. Two tries that score
+// the same can leave the party differently, and a route goes on from what the
+// fight left. The words of the combat log are no part of it, so a change of
+// text does not outdate a record. The bytes are fixed (FNV-1a), so a record
+// means the same on every platform.
+[[nodiscard]] std::uint64_t fight_fingerprint(const opengold::rules::Snapshot &played)
+{
+    std::uint64_t hash = 14695981039346656037ULL;
+    const auto mix = [&hash](std::uint64_t value)
+    {
+        for (int byte = 0; byte < 8; ++byte)
+        {
+            hash = (hash ^ ((value >> (8 * byte)) & 0xFF)) * 1099511628211ULL;
+        }
+    };
+    const auto mix_text = [&](const std::string &text)
+    {
+        mix(text.size());
+
+        for (const unsigned char letter : text)
+        {
+            hash = (hash ^ letter) * 1099511628211ULL;
+        }
+    };
+    mix(static_cast<std::uint64_t>(played.outcome));
+    mix(played.round);
+    mix(played.combatants.size());
+
+    for (const auto &unit : played.combatants)
+    {
+        mix(unit.id);
+        mix_text(unit.name);
+        mix(static_cast<std::uint64_t>(unit.hit_points));
+        mix(static_cast<std::uint64_t>(unit.max_hit_points));
+        mix(static_cast<std::uint64_t>(unit.cell.x));
+        mix(static_cast<std::uint64_t>(unit.cell.y));
+        mix((unit.conscious ? 1U : 0U) | (unit.dead ? 2U : 0U));
+        mix_text(unit.status);
+        mix(unit.status_effects.size());
+        mix(unit.items_gained.size());
+    }
+
+    return hash;
+}
+
 // Winning tries, indexed by fight order in the route. Use the read-only seed
-// when it is newer than the build's record, and save only changed winners.
+// when it is newer than the build's record, and save only changed winners. A
+// line holds a fight's first dice seed, its winning try, the try's score, and
+// the fingerprint of its play.
 class FightRecord
 {
   public:
@@ -14545,6 +14593,9 @@ class FightRecord
         std::uint64_t first_seed{};
         unsigned try_number{};
         int score{};
+        // Zero for a record made before fingerprints: its replay is accepted on its
+        // score, and the record is written again with the play's fingerprint.
+        std::uint64_t fingerprint{};
         friend bool operator==(const Winner &, const Winner &) = default;
     };
 
@@ -14565,10 +14616,18 @@ class FightRecord
             input = seed;
         }
         std::ifstream file(input);
-        Winner winner;
-        while (file >> winner.first_seed >> winner.try_number >> winner.score)
+        std::string line;
+
+        while (std::getline(file, line))
         {
-            winners_.push_back(winner);
+            std::istringstream fields(line);
+            Winner winner;
+
+            if (fields >> winner.first_seed >> winner.try_number >> winner.score)
+            {
+                fields >> winner.fingerprint;
+                winners_.push_back(winner);
+            }
         }
     }
 
@@ -14600,7 +14659,8 @@ class FightRecord
         std::ostringstream file;
         for (const auto &kept : winners_)
         {
-            file << kept.first_seed << ' ' << kept.try_number << ' ' << kept.score << '\n';
+            file << kept.first_seed << ' ' << kept.try_number << ' ' << kept.score << ' '
+                 << kept.fingerprint << '\n';
         }
         constexpr std::size_t fight_record_limit = 16 * 1024 * 1024;
         opengold::write_save_file(path_, file.str(), fight_record_limit);
@@ -20201,12 +20261,17 @@ bool CensusWalk::run(GoldBoxGame game) const
         const bool searching = route && !planning && !single_attempt;
         const auto recorded =
             searching ? fight_record.find(fight_number, first_seed) : std::nullopt;
+        const bool made_before_fingerprints = recorded && recorded->fingerprint == 0;
         std::optional<opengold::rules::Snapshot> replay;
         if (recorded)
         {
             party->restore(before);
             replay = play_try(recorded->try_number);
-            if (score(*replay) != recorded->score)
+
+            // A record made before fingerprints has none to compare: a replay that
+            // still scores as recorded is kept, and written with its fingerprint below.
+            if (score(*replay) != recorded->score ||
+                (!made_before_fingerprints && fight_fingerprint(*replay) != recorded->fingerprint))
             {
                 std::cout << "  the fight record is out of date; searching again\n";
                 replay.reset();
@@ -20278,9 +20343,10 @@ bool CensusWalk::run(GoldBoxGame game) const
             party->restore(before);
             result = play_try(best_try);
         }
-        if (searching && !replayed)
+        if (searching && (!replayed || made_before_fingerprints))
         {
-            fight_record.keep(fight_number, {first_seed, best_try, score(result)});
+            fight_record.keep(fight_number,
+                              {first_seed, best_try, score(result), fight_fingerprint(result)});
         }
         // OPENGOLD_FIGHT_LOG prints the kept play's log, to see why a fight goes
         // as it does (the play's, where the test then wins it).
