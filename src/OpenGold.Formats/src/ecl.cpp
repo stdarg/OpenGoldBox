@@ -542,12 +542,13 @@ EclWalk walk_reachable(const EclProgram &program)
 
             const auto i = program.instruction(pc);
 
-            for (const auto &[start, end] : spans)
+            // The spans kept never overlap, so of those starting before this
+            // instruction ends, only the last can reach into it.
+            const auto after = spans.lower_bound(i.next);
+
+            if (after != spans.begin() && pc < std::prev(after)->second)
             {
-                if (pc < end && i.next > start)
-                {
-                    throw EclError("Overlapping instructions");
-                }
+                throw EclError("Overlapping instructions");
             }
 
             spans[pc] = i.next;

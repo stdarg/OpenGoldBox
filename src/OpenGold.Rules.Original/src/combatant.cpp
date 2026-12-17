@@ -78,8 +78,12 @@ int effect_flags(const Effect &effect)
 
 std::vector<int> numbers_of(const Combatant &c)
 {
-    std::vector<int> numbers{c.thac0,      c.armor_class,    c.rear_armor_class,
-                             c.hit_points, c.max_hit_points, c.movement};
+    std::vector<int> numbers;
+    // Room for the fixed numbers and the lists most combatants carry, so that
+    // growing the vector is rare.
+    numbers.reserve(256);
+    numbers.insert(numbers.end(), {c.thac0, c.armor_class, c.rear_armor_class, c.hit_points,
+                                   c.max_hit_points, c.movement});
     for (const auto &attack : c.attacks)
     {
         numbers.insert(numbers.end(),
@@ -169,6 +173,9 @@ std::vector<int> numbers_of(const Combatant &c)
 
 std::string Combatant::encode() const
 {
+    // Every combat snapshot encodes every combatant, so no number gets a
+    // string of its own.
+    const auto numbers = numbers_of(*this);
     const bool imported = std::ranges::any_of(effects,
                                               [](const Effect &e)
                                               {
@@ -177,9 +184,15 @@ std::string Combatant::encode() const
     std::string text(native_progression
                          ? (imported ? imported_progression_format : native_profile_format)
                          : (imported ? imported_profile_format : profile_format));
-    for (const auto number : numbers_of(*this))
+    // A space and the widest int ("-2147483648").
+    constexpr std::size_t widest_number = 12;
+    text.reserve(text.size() + numbers.size() * 4);
+    std::array<char, widest_number> digits{' '};
+    for (const auto number : numbers)
     {
-        text += ' ' + std::to_string(number);
+        const auto end =
+            std::to_chars(digits.data() + 1, digits.data() + digits.size(), number).ptr;
+        text.append(digits.data(), end);
     }
     return text;
 }

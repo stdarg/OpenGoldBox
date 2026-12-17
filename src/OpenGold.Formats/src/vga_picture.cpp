@@ -3,6 +3,7 @@
 #include "little_endian.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace opengold
 {
@@ -272,16 +273,29 @@ Image vga_rgba(const VgaImage &image, const VgaColorTable &colors,
     result.width = image.width;
     result.height = image.height;
     result.rgba.resize(image.pixels.size() * 4);
-    for (std::size_t pixel = 0; pixel < image.pixels.size(); ++pixel)
+
+    // Widening each color once, not once for every pixel that shows it: loading
+    // a game converts millions of pixels.
+    std::array<std::array<std::uint8_t, 4>, std::tuple_size_v<VgaColorTable>> widened;
+
+    for (std::size_t index = 0; index < widened.size(); ++index)
     {
-        const auto index = image.pixels[pixel];
-        auto *rgba = result.rgba.data() + pixel * 4;
         for (std::size_t channel = 0; channel < 3; ++channel)
         {
-            rgba[channel] = format::widen_vga_level(colors[index][channel]);
+            widened[index][channel] = format::widen_vga_level(colors[index][channel]);
         }
-        rgba[3] = see_through && index == *see_through ? 0 : 255;
+
+        widened[index][3] = see_through && index == *see_through ? 0 : 255;
     }
+
+    auto *rgba = result.rgba.data();
+
+    for (const auto index : image.pixels)
+    {
+        std::memcpy(rgba, widened[index].data(), widened[index].size());
+        rgba += widened[index].size();
+    }
+
     return result;
 }
 

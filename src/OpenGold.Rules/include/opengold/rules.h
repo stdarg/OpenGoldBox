@@ -647,9 +647,25 @@ struct Battlefield
     // Blasts can change a cell's native ID, movement cost, cover and picture.
     std::vector<std::uint8_t> buck_terrain;
     std::uint8_t buck_first_tile{};
-    [[nodiscard]] bool contains(Cell p) const noexcept;
+
+    // Both are inline because the movement searches call them for every step
+    // they weigh.
+    [[nodiscard]] bool contains(Cell p) const noexcept
+    {
+        return p.x >= 0 && p.y >= 0 && p.x < width && p.y < height;
+    }
+
     // Outside the board, or past a short terrain list, is an obstacle.
-    [[nodiscard]] Terrain at(Cell p) const noexcept;
+    [[nodiscard]] Terrain at(Cell p) const noexcept
+    {
+        if (!contains(p))
+        {
+            return Terrain::obstacle;
+        }
+        const auto index = static_cast<std::size_t>(p.y) * static_cast<std::size_t>(width) +
+                           static_cast<std::size_t>(p.x);
+        return index < terrain.size() ? terrain[index] : Terrain::obstacle;
+    }
 };
 
 // Endpoints are cell centers. Touching either wall at a diagonal corner blocks
@@ -2042,6 +2058,7 @@ class RestRules
         (void)ability;
         return std::nullopt;
     }
+
     // The current Hit Point maximum, which a lasting effect such as Aid raises
     // above the sheet's.
     [[nodiscard]] virtual int hit_point_maximum(const CharacterSheet &,
@@ -2156,6 +2173,7 @@ class CampMagicRules
         (void)action;
         return {};
     }
+
     // The spell's level when the member can copy it into a spellbook (MAGIC-6):
     // a Wizard spell of a level the Wizard can prepare, not yet in its book.
     [[nodiscard]] virtual std::optional<unsigned>

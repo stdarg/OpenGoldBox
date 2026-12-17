@@ -4715,6 +4715,24 @@ files, unset both and give ctest an empty home:
 `env -u OPENGOLD_GAME_DIR -u OPENGOLD_GOLDBOX_DIR HOME="$(mktemp -d)" ctest ...`. Game builds
 also include the [Godot integration checks](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/src/OpenGoldBox/README.md#tests).
 
+#### Fight records
+
+Story route tests can search many combat attempts for the best outcome. CTest
+replays the winning tries from `tests/fight-records/` until a search produces
+a changed record. Updates are written atomically into the current build's
+`fight-records/` directory. The committed files contain seeds, attempt
+numbers and scores. To update a committed seed, review the build's record
+and copy it into `tests/fight-records/` explicitly.
+
+A replay whose score changes triggers a search for that fight. A rules
+change can leave the recorded score intact even when another attempt
+would now do better. To search a whole route from scratch, run its test
+executable with `OPENGOLD_FIGHT_RECORD` pointing to a fresh writable path
+and leave `OPENGOLD_FIGHT_RECORD_SEED` unset. To return a CTest route to the
+committed seed, remove its build-local record. Diagnostic overrides such as
+`OPENGOLD_FIGHT_TRIES`, `OPENGOLD_FIGHT_TACTIC` and `OPENGOLD_FIGHT_KEEP`
+bypass record reads and writes.
+
 
 <a id="docs-testing-sanitizer-fuzzing"></a>
 ### Sanitizer fuzzing

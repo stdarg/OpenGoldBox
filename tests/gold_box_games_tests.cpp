@@ -33,6 +33,7 @@
 #include "opengold/magic_item_catalog.h"
 #include "opengold/path_text.h"
 #include "opengold/pool_radiance.h"
+#include "opengold/save_file.h"
 #include "opengold/sound_bank.h"
 #include "opengold/srd5.h"
 #include "original_creation_support.h"
@@ -40,6 +41,7 @@
 #include "test_support.h"
 #include "dark_queen_route.h"
 
+#include <array>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -1849,7 +1851,7 @@ std::vector<RouteBeat> secret_earned_route(SecretProgress progress)
         prepare_beat.cure_first = true;
         prepare_beat.cure_to_full = true;
         prepare_beat.memorize_first_of = {"magic_missile", "fireball", "hold_monster", "bless",
-                                     "prayer"};
+                                          "prayer"};
         prepare_beat.cast_after = {"bless"};
         beats.push_back(prepare_beat);
         RouteBeat prayer_beat{33, 1, 1, D::north, {}};
@@ -13599,7 +13601,7 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
         prepare_beat.cure_to_full = true;
         prepare_beat.ward_memorized = "cure_light_wounds";
         prepare_beat.memorize_first_of = {"stinking_cloud", "hold_person", "cure_light_wounds",
-                                     "magic_missile"};
+                                          "magic_missile"};
         beats.push_back(prepare_beat);
         RouteBeat approach{48, 4, 1, D::north, {"ATTACK"}};
         approach.arrive_only = true;
@@ -13733,7 +13735,7 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
         prepare_beat.keep_preparation = true;
         prepare_beat.ward_memorized = "cure_light_wounds";
         prepare_beat.memorize_first_of = {"dispel_magic", "stinking_cloud", "hold_person",
-                                     "cure_light_wounds", "magic_missile"};
+                                          "cure_light_wounds", "magic_missile"};
         beats.push_back(prepare_beat);
         RouteBeat office{50, 12, 7, D::north, {}};
         office.reload_event = true;
@@ -13952,7 +13954,7 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
         prepare_beat.keep_preparation = true;
         prepare_beat.ward_memorized = "cure_light_wounds";
         prepare_beat.memorize_first_of = {"dispel_magic", "fireball",          "stinking_cloud",
-                                     "hold_person",  "cure_light_wounds", "magic_missile"};
+                                          "hold_person",  "cure_light_wounds", "magic_missile"};
         beats.push_back(prepare_beat);
         RouteBeat dark_elf{80, 14, 11, D::north, {"ATTACK"}};
         dark_elf.reload_event = true;
@@ -14006,7 +14008,7 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
         prepare_beat.keep_preparation = true;
         prepare_beat.ward_memorized = "resist_fire";
         prepare_beat.memorize_first_of = {"dispel_magic", "fireball", "cure_light_wounds",
-                                     "stinking_cloud", "magic_missile"};
+                                          "stinking_cloud", "magic_missile"};
         beats.push_back(prepare_beat);
         RouteBeat revered{81, 2, 10, D::west, {}};
         revered.reload_event = true;
@@ -14032,7 +14034,7 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
         prepare_beat.keep_preparation = true;
         prepare_beat.ward_memorized = "resist_fire";
         prepare_beat.memorize_first_of = {"dispel_magic", "fireball", "cure_light_wounds",
-                                     "stinking_cloud", "magic_missile"};
+                                          "stinking_cloud", "magic_missile"};
         beats.push_back(prepare_beat);
     }
     if (progress >= ChampionsProgress::lebaum)
@@ -14157,7 +14159,7 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
         prepare_beat.keep_preparation = true;
         prepare_beat.ward_memorized = "resist_fire";
         prepare_beat.memorize_first_of = {"dispel_magic", "fireball", "cure_light_wounds",
-                                     "stinking_cloud", "magic_missile"};
+                                          "stinking_cloud", "magic_missile"};
         beats.push_back(prepare_beat);
         const auto visit = [&](unsigned x, unsigned y, std::vector<std::string> answers)
         {
@@ -14206,7 +14208,7 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
         prepare_beat.keep_preparation = true;
         prepare_beat.ward_memorized = "resist_fire";
         prepare_beat.memorize_first_of = {"ice_storm",         "dispel_magic",   "fireball",
-                                     "cure_light_wounds", "stinking_cloud", "magic_missile"};
+                                          "cure_light_wounds", "stinking_cloud", "magic_missile"};
         beats.push_back(prepare_beat);
         RouteBeat key_beat{97, 10, 5, D::north, {"NO"}};
         key_beat.reload_event = true;
@@ -14242,7 +14244,7 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
         prepare_beat.keep_preparation = true;
         prepare_beat.ward_memorized = "resist_fire";
         prepare_beat.memorize_first_of = {"ice_storm",         "dispel_magic",   "fireball",
-                                     "cure_light_wounds", "stinking_cloud", "magic_missile"};
+                                          "cure_light_wounds", "stinking_cloud", "magic_missile"};
         beats.push_back(prepare_beat);
         RouteBeat guardian{97, 4, 3, D::south, {"NO"}};
         guardian.reload_event = true;
@@ -14300,6 +14302,77 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
 
 using opengold::test::dark_queen_earned_route;
 using opengold::test::DarkQueenProgress;
+
+// Winning tries, indexed by fight order in the route. A new build starts with
+// the read-only seed and writes a local record only if a search changes it.
+class FightRecord
+{
+  public:
+    struct Winner
+    {
+        std::uint64_t first_seed{};
+        unsigned try_number{};
+        int score{};
+        friend bool operator==(const Winner &, const Winner &) = default;
+    };
+
+    explicit FightRecord(bool enabled)
+    {
+        const char *path = std::getenv("OPENGOLD_FIGHT_RECORD");
+        if (!enabled || !path || !*path)
+        {
+            return;
+        }
+        path_ = path;
+        const char *seed = std::getenv("OPENGOLD_FIGHT_RECORD_SEED");
+        const auto input =
+            seed && *seed && !std::filesystem::exists(path_) ? std::filesystem::path(seed) : path_;
+        std::ifstream file(input);
+        Winner winner;
+        while (file >> winner.first_seed >> winner.try_number >> winner.score)
+        {
+            winners_.push_back(winner);
+        }
+    }
+
+    [[nodiscard]] bool enabled() const
+    {
+        return !path_.empty();
+    }
+
+    // The winner kept for this fight, if its tries played these dice.
+    [[nodiscard]] std::optional<Winner> find(std::size_t fight, std::uint64_t first_seed) const
+    {
+        if (fight >= winners_.size() || winners_[fight].first_seed != first_seed)
+        {
+            return std::nullopt;
+        }
+        return winners_[fight];
+    }
+
+    // Save only changed winners. Replace the file atomically so a run stopped
+    // while saving cannot leave a truncated record for the next run.
+    void keep(std::size_t fight, const Winner &winner)
+    {
+        if (!enabled() || (fight < winners_.size() && winners_[fight] == winner))
+        {
+            return;
+        }
+        winners_.resize(std::max(winners_.size(), fight + 1));
+        winners_[fight] = winner;
+        std::ostringstream file;
+        for (const auto &kept : winners_)
+        {
+            file << kept.first_seed << ' ' << kept.try_number << ' ' << kept.score << '\n';
+        }
+        constexpr std::size_t fight_record_limit = 16 * 1024 * 1024;
+        opengold::write_save_file(path_, file.str(), fight_record_limit);
+    }
+
+  private:
+    std::filesystem::path path_;
+    std::vector<Winner> winners_;
+};
 
 struct CensusWalk
 {
@@ -18823,13 +18896,16 @@ bool CensusWalk::run(GoldBoxGame game) const
         // than the smaller encounters before its real combat outcome.
         const int command_limit =
             earned_treasure && session.snapshot().area_id == 30 ? 12'000 : 3'000;
-        for (int command = 0;
-             !running && command < command_limit &&
-             combat.combat().snapshot().outcome == opengold::rules::Outcome::ongoing;
-             ++command)
+        for (int command = 0; !running && command < command_limit; ++command)
         {
             const auto &battle = combat.combat();
+            // One snapshot a command, to see whether the fight has ended too: taking one
+            // is a large part of what a command costs.
             const auto state = battle.snapshot();
+            if (state.outcome != opengold::rules::Outcome::ongoing)
+            {
+                break;
+            }
             if (native_font)
             {
                 if (state.round != tracked_round)
@@ -19436,6 +19512,22 @@ bool CensusWalk::run(GoldBoxGame game) const
     // Fights played so far (a camp counts the ones that interrupt it), and
     // those whose kept play lost a member or the fight.
     unsigned fights_fought = 0, fights_lost = 0, fights_defeated = 0;
+    // Overrides that change which fights are visited or how they are played
+    // must leave ordinary replay records untouched. The all-tries log also
+    // needs the search so it can show each attempt.
+    static constexpr std::array diagnostic_options{
+        "OPENGOLD_FIGHT_TRIES",        "OPENGOLD_FIGHT_TACTIC",         "OPENGOLD_FIGHT_KEEP",
+        "OPENGOLD_FIGHT_SCORES",       "OPENGOLD_FIGHT_LOG_ALL",        "OPENGOLD_ROUTE_BEATS",
+        "OPENGOLD_ROUTE_RESUME",       "OPENGOLD_ROUTE_DIFFICULTY",     "OPENGOLD_ROUTE_WHOLE",
+        "OPENGOLD_ROUTE_BEAT_TACTICS", "OPENGOLD_ROUTE_PLAY_STAND_INS", "OPENGOLD_DQK_OPEN_DISPEL"};
+    const bool diagnostic = std::ranges::any_of(diagnostic_options,
+                                                [](const char *option)
+                                                {
+                                                    return std::getenv(option) != nullptr;
+                                                });
+    FightRecord fight_record(route && !single_attempt && !diagnostic);
+    // Fights whose tries have been chosen, and those the record settled.
+    std::size_t fights_chosen = 0, fights_replayed = 0;
     bool stop_after_four_patrols = false;
     bool rejected_boss_win = false;
     // The maze exits the beat being played has yet to take (RouteBeat::maze_exits).
@@ -19840,10 +19932,32 @@ bool CensusWalk::run(GoldBoxGame game) const
                 }
             }
         };
-        unsigned last = 0, best_try = 0;
-        auto result = planning ? opengold::rules::Snapshot{} : play_try(0);
+        // A recorded winner that still scores as it did is kept without a
+        // search. One that no longer does is searched for afresh.
+        const auto fight_number = fights_chosen++;
+        const bool searching = route && !planning && !single_attempt;
+        const auto recorded =
+            searching ? fight_record.find(fight_number, first_seed) : std::nullopt;
+        std::optional<opengold::rules::Snapshot> replay;
+        if (recorded)
+        {
+            party->restore(before);
+            replay = play_try(recorded->try_number);
+            if (score(*replay) != recorded->score)
+            {
+                std::cout << "  the fight record is out of date; searching again\n";
+                replay.reset();
+                party->restore(before);
+            }
+        }
+        const bool replayed = replay.has_value();
+        fights_replayed += replayed ? 1 : 0;
+        unsigned last = replayed ? recorded->try_number : 0, best_try = last;
+        auto result = replayed   ? std::move(*replay)
+                      : planning ? opengold::rules::Snapshot{}
+                                 : play_try(0);
         auto best = planning ? 1 : score(result);
-        print_score(0, result);
+        print_score(best_try, result);
         // OPENGOLD_FIGHT_TRIES=N plays N tries instead of 120, to measure a
         // tactic's chances over more dice (a planning aid). A beat that
         // reloads until won (RouteBeat::reloads_until_won) plays on past them, up to its
@@ -19875,7 +19989,7 @@ bool CensusWalk::run(GoldBoxGame game) const
                                          earned_death_knights || earned_dark_queen
                                      ? one_member_lost
                                      : two_members_lost;
-        while (route && !planning && !single_attempt && (best > 0 || scoring) &&
+        while (!replayed && searching && (best > 0 || scoring) &&
                (++last < try_count ||
                 (best >= lost_fight && last < try_count + reloads_until_won) ||
                 (best >= costly_score && best < lost_fight && last < try_count + costly_reloads)))
@@ -19898,6 +20012,10 @@ bool CensusWalk::run(GoldBoxGame game) const
         {
             party->restore(before);
             result = play_try(best_try);
+        }
+        if (searching && !replayed)
+        {
+            fight_record.keep(fight_number, {first_seed, best_try, score(result)});
         }
         // OPENGOLD_FIGHT_LOG prints the kept play's log, to see why a fight goes
         // as it does (the play's, where the test then wins it).
@@ -23757,6 +23875,11 @@ bool CensusWalk::run(GoldBoxGame game) const
             std::cout << "  " << message << " (at " << places.front() << ")\n";
         }
         const auto &end = session.snapshot();
+        if (fight_record.enabled())
+        {
+            std::cout << "Fight record: " << fights_replayed << " of " << fights_chosen
+                      << " fights replayed.\n";
+        }
         std::cout << "Route ends on map " << end.area_id << " (script " << end.script_id << ") at "
                   << end.pose.x << "," << end.pose.y << ", phase " << static_cast<int>(end.phase)
                   << "\n";

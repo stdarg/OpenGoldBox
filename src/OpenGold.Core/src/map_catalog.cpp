@@ -41,10 +41,15 @@ MapCatalog MapCatalog::load(const std::filesystem::path &directory)
         MapCatalog catalog;
         for (const auto &[name, path] : archives)
         {
-            auto bytes =
-                detail::read_archive_bytes<MapError>(path, "Map archive too large: " + name,
+            const auto decoded =
+                detail::archive_loader().dax(path,
+                                             [&name](const std::filesystem::path &file)
+                                             {
+                                                 return detail::read_archive_bytes<MapError>(
+                                                     file, "Map archive too large: " + name,
                                                      "Cannot open " + name, "Cannot read " + name);
-            auto dax = decode_dax_archive(bytes);
+                                             });
+            const auto &dax = *decoded;
             if (!dax)
             {
                 throw MapError("Invalid DAX archive " + name);
