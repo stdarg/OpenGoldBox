@@ -63,7 +63,28 @@ func complete_initiate() -> void:
 				entry.set_pressed(true)
 				await settle()
 
+# Godot asks the operating system for a font each time it shapes a character its
+# own font lacks, such as an arrow. The default font or its bundled fallback must
+# hold every character of the scenes and catalogs.
+func check_glyphs(folder: String) -> void:
+	for directory in DirAccess.get_directories_at(folder):
+		check_glyphs(folder.path_join(directory))
+	for file in DirAccess.get_files_at(folder):
+		if file.get_extension() in ["tscn", "po"]:
+			require_glyphs(FileAccess.get_file_as_string(folder.path_join(file)), file)
+
+func require_glyphs(text: String, source: String) -> void:
+	var seen := {}
+	for character in text:
+		if character.unicode_at(0) > 127 and not seen.has(character):
+			seen[character] = true
+			require(ThemeDB.fallback_font.has_char(character.unicode_at(0)), "No bundled glyph for %s in %s" % [character, source])
+
 func run_checks() -> void:
+	check_glyphs("res://scenes")
+	check_glyphs("res://locale")
+	# Written only in the C++ views.
+	require_glyphs("★◆", "the C++ views")
 	TranslationServer.set_locale("es")
 	require(TranslationServer.translate("Next") == "Siguiente", "Spanish catalog not loaded")
 	var weapon_names := {"Greatclub": "Gran garrote", "Sickle": "Hoz", "Greataxe": "Gran hacha", "Lance": "Lanza de caballería", "Maul": "Maza a dos manos", "Rapier": "Estoque", "Whip": "Látigo", "Blowgun": "Cerbatana", "Hand Crossbow": "Ballesta de mano", "Heavy Crossbow": "Ballesta pesada", "Musket": "Mosquete", "Pistol": "Pistola"}

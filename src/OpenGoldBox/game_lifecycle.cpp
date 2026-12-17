@@ -9,17 +9,44 @@
 #include "opengold/diagnostic_log.h"
 #include <godot_cpp/classes/base_button.hpp>
 #include <godot_cpp/classes/button.hpp>
+#include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/item_list.hpp>
 #include <godot_cpp/classes/line_edit.hpp>
 #include <godot_cpp/classes/option_button.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/theme_db.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
 using namespace godot;
 using presentation::required_node;
+
+namespace
+{
+// Godot's own font lacks the arrows, triangles, diamond, circle, and star the
+// interface draws, and the narrow no-break space the French text sets before
+// its punctuation. Without a fallback that has them, Godot asks the operating
+// system for a font each time it shapes one. The bundled font holds only those
+// characters, so every other one is drawn as before. It is a subset of DejaVu
+// Sans Bold (see fonts/LICENSE.DejaVu.txt):
+//   python3 -m fontTools.subset DejaVuSans-Bold.ttf --name-IDs=* --output-file=ui_symbols.ttf
+//       --unicodes=U+2190-2193,U+2196-2199,U+25B6,U+25C0,U+25C6,U+25CB,U+2605,U+202F
+void add_symbol_font()
+{
+    constexpr const char *path = "res://fonts/ui_symbols.ttf";
+    const Ref<Font> symbols = ResourceLoader::get_singleton()->load(path);
+    if (symbols.is_null())
+    {
+        throw std::runtime_error(std::string("Missing font: ") + path);
+    }
+    const auto font = ThemeDB::get_singleton()->get_fallback_font();
+    auto fallbacks = font->get_fallbacks().duplicate();
+    fallbacks.push_back(symbols);
+    font->set_fallbacks(fallbacks);
+}
+} // namespace
 
 void GameLifecycle::_bind_methods()
 {
@@ -63,6 +90,7 @@ void GameLifecycle::start_lifecycle()
         crash_reports::crash_for_check();
     }
     i18n::initialize(settings_);
+    add_symbol_font();
     set_process_mode(PROCESS_MODE_ALWAYS);
     auto *tree = get_tree(); // borrowed; SceneTree owns this autoload
     tree->set_auto_accept_quit(false);

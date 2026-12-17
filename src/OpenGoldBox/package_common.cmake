@@ -15,6 +15,7 @@ function(write_third_party_notices output extra_notices)
     file(REMOVE "${engine_file}")
     file(READ "${GODOT_CPP_LICENSE}" godot_cpp_license)
     file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../data/rules/srd-5.2.1/FRENCH-TERMINOLOGY.txt" french_terminology)
+    file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/godot/fonts/LICENSE.DejaVu.txt" font_license)
     file(WRITE "${output}"
         "OpenGoldBox includes the following third-party software.\n\n"
         "The Gold Box games are not included. OpenGoldBox reads the game files from a\n"
@@ -43,6 +44,9 @@ function(write_third_party_notices output extra_notices)
         "godot-cpp (C++ bindings for GDExtension)\n\n"
         "${godot_cpp_license}\n"
         "French game terminology\n\n${french_terminology}\n"
+        "================================================================================\n"
+        "DejaVu fonts\n\n"
+        "${font_license}\n"
         "${extra_notices}")
 endfunction()
 
