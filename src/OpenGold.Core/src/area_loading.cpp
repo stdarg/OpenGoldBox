@@ -664,7 +664,8 @@ std::shared_ptr<const WallArtSet> vga_wall_set(const AreaFiles &files, unsigned 
                   set,
                   disk,
                   {records("8X8D" + number + ".DAX"), records("WALLDEF" + number + ".DAX"),
-                   records("BACK" + number + ".DAX"), records("SKYGRND.DAX")}};
+                   records("BACK" + number + ".DAX"),
+                   is_buck_rogers(files.game()) ? Records{} : records("SKYGRND.DAX")}};
 
     return converted.get(key,
                          [&]

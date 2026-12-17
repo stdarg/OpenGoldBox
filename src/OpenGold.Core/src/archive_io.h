@@ -52,7 +52,7 @@ std::vector<std::uint8_t> read_archive_bytes(const std::filesystem::path &path,
     std::vector<std::uint8_t> bytes(size);
     input.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(size));
     if (input.gcount() != static_cast<std::streamsize>(size) ||
-        input.peek() != std::ifstream::traits_type::eof())
+        input.peek() != std::ifstream::traits_type::eof() || input.bad())
     {
         throw Error(std::move(cannot_read));
     }

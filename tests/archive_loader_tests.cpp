@@ -1,13 +1,17 @@
 #include "archive_loader.h"
+#include "memo.h"
 #include "test_support.h"
 
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string_view>
 
+using opengold::DaxDecodeResult;
 using opengold::por::detail::ArchiveLoader;
+using opengold::por::detail::Memo;
 using opengold::test::check;
 
 namespace
@@ -68,6 +72,34 @@ void folders_are_listed_again_when_they_change(const std::filesystem::path &fold
           "A changed folder is listed again, and the old list stays as it was");
 }
 
+void converted_art_releases_least_recently_used_entries()
+{
+    using Records = std::shared_ptr<const DaxDecodeResult>;
+    Memo<Records, int> converted(2);
+    int conversions = 0;
+    const auto convert = [&conversions]
+    {
+        return ++conversions;
+    };
+    const auto current = std::make_shared<const DaxDecodeResult>();
+    const auto held = converted.get(current, convert);
+    std::weak_ptr<const DaxDecodeResult> superseded;
+    std::weak_ptr<const int> old_art;
+    {
+        auto old = std::make_shared<const DaxDecodeResult>();
+        superseded = old;
+        old_art = converted.get(old, convert);
+    }
+    check(!superseded.expired() && !old_art.expired(), "The cache owns the old archive and art");
+    check(converted.get(current, convert) == held, "Reuse recently requested art");
+    (void)converted.get(std::make_shared<const DaxDecodeResult>(), convert);
+    check(superseded.expired() && old_art.expired(), "Eviction releases the old archive and art");
+    check(converted.get(current, convert) == held, "Keep the recently used entry");
+    (void)converted.get(std::make_shared<const DaxDecodeResult>(), convert);
+    (void)converted.get(std::make_shared<const DaxDecodeResult>(), convert);
+    check(*held == 1 && conversions == 5, "A caller can keep using an evicted result");
+}
+
 } // namespace
 
 int main()
@@ -82,6 +114,7 @@ int main()
         std::filesystem::create_directories(folder);
         archives_are_read_again_only_when_they_change(folder);
         folders_are_listed_again_when_they_change(folder);
+        converted_art_releases_least_recently_used_entries();
         std::filesystem::remove_all(folder);
     }
     catch (const std::exception &error)
