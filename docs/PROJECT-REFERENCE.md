@@ -4926,18 +4926,26 @@ also include the [Godot integration checks](PROJECT-REFERENCE.md#docs-testing-th
 Story route tests can search many combat attempts for the best outcome. CTest
 starts with the winning tries in `tests/fight-records/` when the build has no
 record or its record predates the committed one. Updates are written atomically
-into the current build's `fight-records/` directory. The committed files contain
-seeds, attempt numbers and scores. To update a committed seed, review the build's
-record and copy it into `tests/fight-records/` explicitly.
+into the current build's `fight-records/` directory. The committed files
+contain, for each fight, its first dice seed, the winning attempt, its score,
+and a fingerprint of how the fight played out (the outcome, the round, and
+where each combatant stands with what hit points and status). To update a
+committed seed, review the build's record and copy it into
+`tests/fight-records/` explicitly.
 
-A replay whose score changes triggers a search for that fight. A rules
-change can leave the recorded score intact even when another attempt
-would now do better. To search a whole route from scratch, run its test
+A replay whose score or fingerprint changes triggers a search for that fight,
+because two attempts can score the same and leave the party differently. A
+record made before fingerprints is searched again and written with them. A
+rules change can leave both intact even when another attempt would now do
+better. To search a whole route from scratch, run its test
 executable with `OPENGOLD_FIGHT_RECORD` pointing to a fresh writable path
 and leave `OPENGOLD_FIGHT_RECORD_SEED` unset. To return a CTest route to the
 committed seed, remove its build-local record. Diagnostic overrides such as
 `OPENGOLD_FIGHT_TRIES`, `OPENGOLD_FIGHT_TACTIC` and `OPENGOLD_FIGHT_KEEP`
-bypass record reads and writes.
+bypass record reads and writes. `opengold_fight_record` runs a short route
+through a fresh search, a replay, a record with a stale score, one whose
+fingerprint no longer matches, one made before fingerprints, and forced
+attempts that must leave the record as it was.
 
 
 <a id="docs-testing-sanitizer-fuzzing"></a>

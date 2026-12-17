@@ -1396,6 +1396,16 @@ if(OPENGOLD_BUILD_TESTS)
             "OPENGOLD_FIGHT_RECORD=${PROJECT_BINARY_DIR}/fight-records/${story_test}.fights"
             "OPENGOLD_FIGHT_RECORD_SEED=${PROJECT_SOURCE_DIR}/tests/fight-records/${story_test}.fights")
     endforeach()
+    # The record's rules, on a short route: a fresh search, a replay, a stale
+    # score, a play that differs, a record from before fingerprints, and
+    # diagnostic runs that must leave the record as it was.
+    add_test(NAME opengold_fight_record
+        COMMAND ${CMAKE_COMMAND} -DTEST_EXE=$<TARGET_FILE:opengold_gold_box_games_tests>
+            -DROUTE=--secret-earned-opening
+            -DWORK=${PROJECT_BINARY_DIR}/fight-record-check
+            -P ${PROJECT_SOURCE_DIR}/tests/fight_record_check.cmake)
+    set_tests_properties(opengold_fight_record PROPERTIES TIMEOUT 1800
+        SKIP_REGULAR_EXPRESSION "files are not here")
 endif()
 
 add_executable(opengold_creatures tools/creatures.cpp)
