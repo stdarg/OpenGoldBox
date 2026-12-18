@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   demo-timing:
-    runs-on: ubuntu-24.04
+    runs-on: macos-15
     timeout-minutes: 20
     defaults:
       run:
@@ -36,30 +36,25 @@ jobs:
           persist-credentials: false
       - name: Install build tools and Godot
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y ccache clang-18 ninja-build
-          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          brew install ccache ninja
+          archive="Godot_v${GODOT_VERSION}-stable_macos.universal"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive.zip" \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/$archive.zip"
           unzip -q "$RUNNER_TEMP/$archive.zip" -d "$RUNNER_TEMP"
-          install -D -m 755 "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/godot-bin/godot"
-          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/Godot.app/Contents/MacOS" >> "$GITHUB_PATH"
       - uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/godot-timing-ccache
-          key: godot-timing-ubuntu-24.04-clang18-${{ runner.arch }}-${{ github.sha }}
-          restore-keys: godot-timing-ubuntu-24.04-clang18-${{ runner.arch }}-
+          key: godot-timing-macos-15-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: godot-timing-macos-15-${{ runner.arch }}-
       - name: Build the Godot demo extension
         env:
           CCACHE_DIR: ${{ runner.temp }}/godot-timing-ccache
           CCACHE_MAXSIZE: 512M
-          CXX: clang++-18
         run: |
-          # libstdc++ uses a fold expression to deduce the size of the spell table.
-          cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DCMAKE_CXX_FLAGS=-fbracket-depth=1024 \
+          cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DOPENGOLD_BUILD_GAME=OFF -DOPENGOLD_BUILD_GODOT=ON -DOPENGOLD_BUILD_TESTS=ON
-          cmake --build "$BUILD_DIR" --parallel "$(nproc)" --target opengold_godot
+          cmake --build "$BUILD_DIR" --parallel "$(getconf _NPROCESSORS_ONLN)" --target opengold_godot
       - name: Prepare the demo project
         run: |
           prepare=(ctest --test-dir "$BUILD_DIR" --no-tests=error --output-on-failure

@@ -1096,9 +1096,9 @@ GitHub, or with `gh run watch`.
 
 The [Godot timing workflow](../.github/workflows/godot-timing.yml) runs on
 relevant pull requests and pushes to `main`. It builds the demo extension on
-Linux, prepares the project, then repeats the sprite cadence, body review,
+macOS, prepares the project, then repeats the sprite cadence, body review,
 and equipment demo checks ten times each with one busy worker per logical CPU.
-The repetition step has a three-minute limit and never selects campaign tests.
+The repetition step has a three-minute limit.
 Run it on demand with `gh workflow run godot-timing.yml --ref main`.
 
 <a id="docs-build-making-a-release-with-it"></a>
