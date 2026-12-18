@@ -14303,8 +14303,8 @@ std::vector<RouteBeat> champions_earned_route(ChampionsProgress progress)
 using opengold::test::dark_queen_earned_route;
 using opengold::test::DarkQueenProgress;
 
-// Winning tries, indexed by fight order in the route. A new build starts with
-// the read-only seed and writes a local record only if a search changes it.
+// Winning tries, indexed by fight order in the route. Use the read-only seed
+// when it is newer than the build's record, and save only changed winners.
 class FightRecord
 {
   public:
@@ -14324,9 +14324,14 @@ class FightRecord
             return;
         }
         path_ = path;
-        const char *seed = std::getenv("OPENGOLD_FIGHT_RECORD_SEED");
-        const auto input =
-            seed && *seed && !std::filesystem::exists(path_) ? std::filesystem::path(seed) : path_;
+        auto input = path_;
+        if (const char *seed = std::getenv("OPENGOLD_FIGHT_RECORD_SEED");
+            seed && *seed && std::filesystem::is_regular_file(seed) &&
+            (!std::filesystem::exists(path_) ||
+             std::filesystem::last_write_time(seed) > std::filesystem::last_write_time(path_)))
+        {
+            input = seed;
+        }
         std::ifstream file(input);
         Winner winner;
         while (file >> winner.first_seed >> winner.try_number >> winner.score)

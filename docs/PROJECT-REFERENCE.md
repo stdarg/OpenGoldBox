@@ -4718,11 +4718,11 @@ also include the [Godot integration checks](https://github.com/stdarg/OpenGoldBo
 #### Fight records
 
 Story route tests can search many combat attempts for the best outcome. CTest
-replays the winning tries from `tests/fight-records/` until a search produces
-a changed record. Updates are written atomically into the current build's
-`fight-records/` directory. The committed files contain seeds, attempt
-numbers and scores. To update a committed seed, review the build's record
-and copy it into `tests/fight-records/` explicitly.
+starts with the winning tries in `tests/fight-records/` when the build has no
+record or its record predates the committed one. Updates are written atomically
+into the current build's `fight-records/` directory. The committed files contain
+seeds, attempt numbers and scores. To update a committed seed, review the build's
+record and copy it into `tests/fight-records/` explicitly.
 
 A replay whose score changes triggers a search for that fight. A rules
 change can leave the recorded score intact even when another attempt
