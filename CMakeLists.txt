@@ -1073,7 +1073,11 @@ if(OPENGOLD_BUILD_TESTS)
     target_compile_definitions(opengold_class_example_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     add_test(NAME opengold_class_example_tests COMMAND opengold_class_example_tests)
     add_executable(opengold_original_class_facts_tests tests/original_class_facts_tests.cpp)
-    target_link_libraries(opengold_original_class_facts_tests PRIVATE opengold_rules_original)
+    # class_facts.cpp (original_systems) calls the combat session (rules_original).
+    # The systems library comes first so the linker still wants that symbol when it
+    # reads the rules module.
+    target_link_libraries(opengold_original_class_facts_tests PRIVATE
+        opengold_original_systems opengold_rules_original)
     add_test(NAME opengold_original_class_facts_tests COMMAND opengold_original_class_facts_tests)
     add_executable(opengold_barbarian_levels_tests tests/barbarian_levels_tests.cpp)
     target_link_libraries(opengold_barbarian_levels_tests PRIVATE opengold_core opengold_rules_srd5)
