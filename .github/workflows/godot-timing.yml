@@ -37,7 +37,7 @@ jobs:
       - name: Install build tools and Godot
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y ccache ninja-build
+          sudo apt-get install -y ccache g++-14 ninja-build
           archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive.zip" \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/$archive.zip"
@@ -53,8 +53,9 @@ jobs:
         env:
           CCACHE_DIR: ${{ runner.temp }}/godot-timing-ccache
           CCACHE_MAXSIZE: 512M
+          CXX: g++-14
         run: |
-          cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DOPENGOLD_BUILD_GAME=OFF -DOPENGOLD_BUILD_GODOT=ON -DOPENGOLD_BUILD_TESTS=ON
           cmake --build "$BUILD_DIR" --parallel "$(nproc)" --target opengold_godot
       - name: Prepare the demo project
