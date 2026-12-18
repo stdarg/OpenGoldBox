@@ -55,7 +55,9 @@ jobs:
           CCACHE_MAXSIZE: 512M
           CXX: clang++-18
         run: |
+          # libstdc++ uses a fold expression to deduce the size of the spell table.
           cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_FLAGS=-fbracket-depth=1024 \
             -DOPENGOLD_BUILD_GAME=OFF -DOPENGOLD_BUILD_GODOT=ON -DOPENGOLD_BUILD_TESTS=ON
           cmake --build "$BUILD_DIR" --parallel "$(nproc)" --target opengold_godot
       - name: Prepare the demo project
