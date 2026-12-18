@@ -405,7 +405,8 @@ void recalculate_combat_strength(Combatant &numbers, GoldBoxGame game);
 // record's own, the others as they are now. Girdles of giant strength (85h,
 // by their effect byte) and gauntlets of ogre power (83h, not in Curse or
 // Gateway) give their Strength where it is better, in every game after Pool
-// of Radiance; Gauntlets of Dexterity (82h), ioun stones (88h, 1 to the score
+// of Radiance, whose gauntlets' handler 131 gives 18/00 where that beats the
+// current Strength; Gauntlets of Dexterity (82h), ioun stones (88h, 1 to the score
 // their effect byte names, below 18) and Gauntlets of Fumbling (8Ah) change
 // Dexterity in Curse, Gateway and Treasures; and Curse's and Gateway's
 // ioun stones raise any score, a Girdle of the Dwarves (86h) gives 1

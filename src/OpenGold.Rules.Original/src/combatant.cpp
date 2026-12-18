@@ -1655,7 +1655,7 @@ namespace
 // its ToggleItemEffect calls it): Curse and Gateway every score; Treasures
 // Strength and Dexterity; the others, and Unlimited Adventures (the kit's
 // fxcore.c, fx_stat_recalc), Strength alone; Pool of Radiance none, its
-// special byte naming a handler of its own.
+// special byte naming a handler of its own (with_pool_items).
 enum class ItemScores
 {
     none,
@@ -1778,6 +1778,28 @@ int ioun_bonus(int code, int effect, Score score, int own) noexcept
 {
     return code == power::ioun_stone && effect == static_cast<int>(score) && own < 18 ? 1 : 0;
 }
+
+// Pool of Radiance's special byte names an effect handler, not a power
+// (viewchar.pas, ToggleReadyItem). Only Gauntlets of Ogre Power's, 131
+// (effhndlr.pas, EffGauntlets), changes a score: Strength 18/00 where that
+// beats the current Strength (fxengine.pas, AdjustForNewStrength), which
+// putting them away restores.
+por::AbilityScores with_pool_items(por::AbilityScores scores, std::span<const CarriedItem> carried)
+{
+    constexpr int gauntlets_handler = 131;
+    const bool gauntlets_readied = std::ranges::any_of(
+        carried,
+        [](const CarriedItem &c)
+        {
+            return c.item.readied() && c.item.effect_codes[2] == gauntlets_handler;
+        });
+    if (gauntlets_readied && stronger_than(18, 100, scores.strength, scores.exceptional_strength))
+    {
+        scores.strength = 18;
+        scores.exceptional_strength = 100;
+    }
+    return scores;
+}
 } // namespace
 
 por::AbilityScores abilities_with_items(const por::CharacterRecord &record,
@@ -1786,6 +1808,10 @@ por::AbilityScores abilities_with_items(const por::CharacterRecord &record,
     const auto game = record.game;
     const auto &own = record.abilities;
     auto scores = record.current_abilities;
+    if (game == GoldBoxGame::pool_of_radiance)
+    {
+        return with_pool_items(scores, carried);
+    }
     const ItemScores kind = item_scores(game);
     if (kind == ItemScores::none)
     {

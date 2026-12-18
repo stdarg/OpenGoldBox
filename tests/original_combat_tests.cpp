@@ -11209,6 +11209,43 @@ void strength_items_give_their_strength()
           "Curse's and Gateway's 83h gives no Strength");
 }
 
+// Pool of Radiance's Gauntlets of Ogre Power (handler 131, effhndlr.pas
+// EffGauntlets) make Strength 18/00 while readied where that beats the
+// current Strength, and give it back when put away; another handler, the
+// Cloak of Displacement's 133, changes no score.
+void pool_gauntlets_give_strength_18_00()
+{
+    const auto strength_with =
+        [](int strength, int exceptional, std::array<std::uint8_t, 3> bytes, bool readied)
+    {
+        auto record = kobold_record();
+        record.game = GoldBoxGame::pool_of_radiance;
+        record.abilities.strength = static_cast<std::uint8_t>(strength);
+        record.abilities.exceptional_strength = static_cast<std::uint8_t>(exceptional);
+        record.current_abilities.strength = static_cast<std::uint8_t>(strength);
+        record.current_abilities.exceptional_strength = static_cast<std::uint8_t>(exceptional);
+        por::ItemRecord item;
+        item.readied_raw = readied ? 1 : 0;
+        item.effect_codes = bytes;
+        por::ItemTemplate place;
+        place.worn_location = 9;
+        const std::vector<original::CarriedItem> gear{{item, place}};
+        const auto c = original::combatant_from_record(record, gear);
+        return std::pair{c.strength, c.exceptional_strength};
+    };
+    static constexpr std::array<std::uint8_t, 3> gauntlets{0, 38, 0x83}, cloak{0, 89, 0x85};
+    check(strength_with(12, 0, gauntlets, true) == std::pair{18, 100},
+          "Pool's readied gauntlets give Strength 18/00");
+    check(strength_with(12, 0, gauntlets, false) == std::pair{12, 0},
+          "Pool's gauntlets put away give nothing");
+    check(strength_with(18, 50, gauntlets, true) == std::pair{18, 100},
+          "Pool's gauntlets raise 18/50 to 18/00");
+    check(strength_with(19, 0, gauntlets, true) == std::pair{19, 0},
+          "Pool's gauntlets leave a Strength above 18/00");
+    check(strength_with(12, 0, cloak, true) == std::pair{12, 0},
+          "Pool's Cloak of Displacement changes no score");
+}
+
 // The original rules' difficulty changes the monsters only (Difficulty,
 // 2026-11-15): their to-hit, Hit Points and Armor Class, Normal nothing; a game
 // that scales Hit Points by its own levels keeps that scaling.
@@ -13312,6 +13349,7 @@ int main()
         a_blessed_bolt_slays_the_rakshasa();
         readied_items_give_their_effects();
         strength_items_give_their_strength();
+        pool_gauntlets_give_strength_18_00();
         later_games_effects_take_their_own_numbers();
         gateway_effects_play_their_own();
         gateway_effects_keep_pool_numbers();

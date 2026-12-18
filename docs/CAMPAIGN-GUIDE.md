@@ -2726,7 +2726,8 @@ gear.
      in a fight and from its start, and one put away mid-fight takes it with
      it. In *Pool of Radiance* the special byte (62) names a handler, and
      those that grant are 128 to 130, 133, 134, 136, 138 and 139 (the Ring
-     of Fire Resistance's 61, the Cloak of Displacement's 89); from *Curse*
+     of Fire Resistance's 61, the Cloak of Displacement's 89), and 131, the
+     Gauntlets of Ogre Power's, gives a power instead (below); from *Curse*
      on the byte's 0x80 alone does, the effect read by the fight's numbers
      (rings of invisibility, cloaks of displacement, *Secret*'s luckstone and
      giant-bane sword). A record that holds the effect already, as a
@@ -2756,7 +2757,11 @@ gear.
      (`abilities_with_items`): a girdle of giant strength (85h) the Strength
      its effect byte gives (0 for 18/00, 18 more than the byte above, up to
      24 in *Curse*'s table) and gauntlets of ogre power (83h, from *Secret*
-     on) 18/00, where better than its own; in *Curse* and *Gateway* (and
+     on) 18/00, where better than its own. *Pool of Radiance*'s gauntlets,
+     handler 131 (`EffGauntlets`), give 18/00 where that beats the current
+     Strength, and putting them away gives the old Strength back (2026-12-18);
+     *Curse* and *Gateway* have no such power, and their treasure never makes
+     the gauntlets. In *Curse* and *Gateway* (and
      *Treasures* for Dexterity) Gauntlets of Dexterity (82h) 4 Dexterity up
      to 6, 2 up to 13 and 1 above, an ioun stone (88h) 1 to the score its
      effect byte names below 18, Gauntlets of Fumbling (8Ah) 2 less
