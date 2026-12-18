@@ -37,7 +37,7 @@ jobs:
       - name: Install build tools and Godot
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y ccache g++-14 ninja-build
+          sudo apt-get install -y ccache clang-18 ninja-build
           archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive.zip" \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/$archive.zip"
@@ -47,13 +47,13 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/godot-timing-ccache
-          key: godot-timing-ubuntu-24.04-${{ runner.arch }}-${{ github.sha }}
-          restore-keys: godot-timing-ubuntu-24.04-${{ runner.arch }}-
+          key: godot-timing-ubuntu-24.04-clang18-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: godot-timing-ubuntu-24.04-clang18-${{ runner.arch }}-
       - name: Build the Godot demo extension
         env:
           CCACHE_DIR: ${{ runner.temp }}/godot-timing-ccache
           CCACHE_MAXSIZE: 512M
-          CXX: g++-14
+          CXX: clang++-18
         run: |
           cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DOPENGOLD_BUILD_GAME=OFF -DOPENGOLD_BUILD_GODOT=ON -DOPENGOLD_BUILD_TESTS=ON
