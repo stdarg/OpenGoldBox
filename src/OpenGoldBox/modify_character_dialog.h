@@ -11,12 +11,12 @@
 #include <vector>
 
 // The original games' Modify Character (docs/CAMPAIGN-GUIDE.md): a new
-// character's six scores and Hit Points, each row lowered or raised a step
-// within the limits its rules set, from Curse on its name, and in Treasures
-// a magic-user's spell book chosen again. Up and Down choose a row, Left and
-// Right lower or raise it, Enter keeps the changes and Escape leaves them;
-// the mouse uses the rows' buttons. The controls come from the creation
-// scene, in containers.
+// character's six scores (seven in the Buck Rogers games, with Tech) and Hit
+// Points, each row lowered or raised a step within the limits its rules set,
+// from Curse on its name, and in Treasures a magic-user's spell book chosen
+// again. Up and Down choose a row, Left and Right lower or raise it, Enter
+// keeps the changes and Escape leaves them; the mouse uses the rows'
+// buttons. The controls come from the creation scene, in containers.
 class ModifyCharacterDialog : public godot::Window
 {
     GDCLASS(ModifyCharacterDialog, godot::Window)
@@ -42,8 +42,7 @@ class ModifyCharacterDialog : public godot::Window
     // Shows a failed handler's error; called by presentation::run_guarded.
     void report_failure(const std::exception &failure);
 
-    // The row the keyboard changes: 0 to 5 the scores in the order of
-    // rules::Ability, 6 the Hit Points.
+    // The row the keyboard changes: a rules::ModifyRow's number.
     [[nodiscard]] int selected_row() const noexcept
     {
         return row_;
@@ -58,6 +57,8 @@ class ModifyCharacterDialog : public godot::Window
     void connect_controls();
     void window_input(const godot::Ref<godot::InputEvent> &event);
     void select_row(std::int64_t row);
+    // The shown row above or below the selected one, wrapping round.
+    [[nodiscard]] int next_row(bool up) const;
     void step(std::int64_t row, bool raise);
     void name_changed(const godot::String &name);
     void spell_toggled(bool selected, const godot::String &group, const godot::String &option);
@@ -67,9 +68,15 @@ class ModifyCharacterDialog : public godot::Window
     // The spell choices to make again (Treasures' magic-user's), rebuilt
     // when the dialog opens.
     void fill_spells();
+    // The height the window may take in its host.
+    [[nodiscard]] int room() const;
+    // The window's height for its fields, without the spell book.
+    void fit_fields();
     // Why Keep waits, or nothing when it does not.
     [[nodiscard]] godot::String keep_refusal() const;
     Request request_;
+    // The rows the draft's rules show (rules::CharacterRules::modify_rows).
+    std::vector<opengold::rules::ModifyRow> rows_;
     int row_{};
 };
 #endif

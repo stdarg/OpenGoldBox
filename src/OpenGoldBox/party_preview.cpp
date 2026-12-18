@@ -471,7 +471,7 @@ void CharacterCreationView::show_modify()
         }
     }
     required_node<ModifyCharacterDialog>(*this, "ModifyModal")
-        .open({rules, member.character.creation_data(), rules->modify_renames(), std::move(taken),
+        .open({rules, campaign_->modify_draft(id), rules->modify_renames(), std::move(taken),
                [this, id](rules::CharacterDraft draft)
                {
                    campaign_->modify(id, std::move(draft));

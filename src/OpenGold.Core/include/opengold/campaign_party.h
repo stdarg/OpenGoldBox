@@ -364,10 +364,15 @@ class CampaignParty
     // let its scores and Hit Points be changed (a player character, before
     // its first experience as its game counts it).
     [[nodiscard]] bool modifiable(MemberId id) const;
-    // The member made again from `draft`, its creation draft with Modify's
-    // changes (rules::CharacterRules::modified), at its new full Hit Points.
-    // Throws, changing nothing, unless the member is modifiable and the draft
-    // keeps its race, gender, class and alignment.
+    // The draft Modify starts from: the member's creation draft, holding a
+    // Buck Rogers member's record as it is now (game_record), with whatever
+    // it has bought or been given since it was made.
+    [[nodiscard]] rules::CharacterDraft modify_draft(MemberId id) const;
+    // The member made again from `draft`, modify_draft() with Modify's
+    // changes (rules::CharacterRules::modified) and name, at its new full Hit
+    // Points; a Buck Rogers member keeps the Hit Points its changed record
+    // has. Throws, changing nothing, unless the member is modifiable and the
+    // draft keeps its race, gender, class and alignment.
     void modify(MemberId id, rules::CharacterDraft draft);
 
     // Developer tools only (dev_tools/party_tester): player characters may

@@ -227,7 +227,8 @@ enum class AbilityGeneration
 };
 
 // A row of the original games' Modify Character screen: an ability score, in
-// the order of Ability, or the Hit Points.
+// the order of Ability, the Buck Rogers games' seventh, Tech, or the Hit
+// Points. No save holds a row.
 enum class ModifyRow : unsigned
 {
     strength,
@@ -236,6 +237,7 @@ enum class ModifyRow : unsigned
     intelligence,
     wisdom,
     charisma,
+    tech,
     hit_points
 };
 
@@ -305,6 +307,16 @@ class CharacterRules
         (void)row;
         (void)step;
         throw std::logic_error("These rules have no Modify Character");
+    }
+
+    // The rows Modify Character shows for the draft, in the screen's order:
+    // the six abilities and the Hit Points, unless the rules have more.
+    [[nodiscard]] virtual std::vector<ModifyRow> modify_rows(const CharacterDraft &draft) const
+    {
+        (void)draft;
+        return {ModifyRow::strength,     ModifyRow::dexterity, ModifyRow::constitution,
+                ModifyRow::intelligence, ModifyRow::wisdom,    ModifyRow::charisma,
+                ModifyRow::hit_points};
     }
 
     // Whether Modify Character also changes the name, as it does from Curse on.

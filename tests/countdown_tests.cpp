@@ -2040,6 +2040,139 @@ void buck_booty_and_shop_transactions(GoldBoxGame game)
           "A save and reload retain the actual pickup and final credit balance");
 }
 
+// Modify Character on the party menu (chargen.pas ModifyCharacterMenu),
+// through the party and its rules as the party screen's dialog uses them.
+void the_party_menu_modifies_a_new_character()
+{
+    using opengold::rules::CharacterDraft;
+    using opengold::rules::ModifyRow;
+    using opengold::rules::ModifyStep;
+    og::Content content;
+    content.game = countdown;
+    std::shared_ptr<const opengold::rules::CharacterRules> creation =
+        og::character_rules(og::default_aging, countdown);
+    opengold::CampaignParty party(og::rules_module(content), creation);
+    opengold::RandomState random{31};
+    auto made = og::new_buck_rogers_character(Race::tinker, og::Gender::male, Profession::engineer,
+                                              countdown, random);
+    made.name = "Gizmo";
+    const og::GroundRecord record{made, {ground_item(7, 37)}, ground_types()};
+    const auto id = party.add_pc(opengold::Character(*creation, og::buck_rogers_draft(record), {}));
+    // A shop since it was made: Modify keeps what the record has now.
+    auto shopped = record;
+    shopped.creature.credits = 250;
+    party.keep_game_record(id, og::encode_ground_record(shopped));
+    const auto kept_before = party.game_record(id);
+    check(party.modifiable(id), "A character at its starting experience may be modified");
+
+    const auto creature_of = [](const CharacterDraft &draft)
+    {
+        return og::buck_rogers_record_of(draft.rules_data).value().creature;
+    };
+    const auto to_limit = [&](CharacterDraft draft, ModifyRow row, ModifyStep step)
+    {
+        for (int n = 0; n < 40; ++n)
+        {
+            draft = creation->modified(draft, row, step);
+        }
+        return draft;
+    };
+    auto draft = party.modify_draft(id);
+    check(creation->modify_rows(draft) ==
+              std::vector<ModifyRow>{ModifyRow::strength, ModifyRow::dexterity,
+                                     ModifyRow::constitution, ModifyRow::intelligence,
+                                     ModifyRow::wisdom, ModifyRow::charisma, ModifyRow::tech,
+                                     ModifyRow::hit_points},
+          "Seven abilities, Tech after Charisma, then the Hit Points");
+    check(creation->modify_renames(), "Modify changes the name too");
+    check(creature_of(draft).credits == 250, "Modify starts from the record as it is now");
+    for (std::size_t n = 0; n < og::buck_rogers_ability_count; ++n)
+    {
+        const auto ability = static_cast<BuckRogersAbility>(n);
+        const auto row = static_cast<ModifyRow>(n);
+        const auto range =
+            og::buck_rogers_modify_range(Race::tinker, Profession::engineer, ability);
+        draft = to_limit(draft, row, ModifyStep::raise);
+        check(score(creature_of(draft), ability) == range.highest &&
+                  creature_of(draft).current_abilities[n] == range.highest,
+              "Each score rises to its race's and career's highest, its current score with it");
+        check(creation->modified(draft, row, ModifyStep::raise).rules_data == draft.rules_data,
+              "A step past the highest changes nothing");
+        draft = to_limit(draft, row, ModifyStep::lower);
+        check(score(creature_of(draft), ability) == range.lowest,
+              "Each score falls to its race's adjustment + 3 or its career's minimum");
+    }
+
+    draft = to_limit(draft, ModifyRow::constitution, ModifyStep::raise);
+    draft = to_limit(draft, ModifyRow::hit_points, ModifyStep::raise);
+    auto creature = creature_of(draft);
+    check(creature.hit_point_maximum == og::buck_rogers_hit_point_maximum(creature) &&
+              creature.hit_points == creature.hit_point_maximum,
+          "The Hit Points rise to HpMaximum, the character at full health");
+    draft = to_limit(draft, ModifyRow::constitution, ModifyStep::lower);
+    creature = creature_of(draft);
+    check(creature.hit_point_maximum == og::buck_rogers_hit_point_maximum(creature) &&
+              creature.hit_points == creature.hit_point_maximum,
+          "A Constitution step keeps the Hit Points within its new limits");
+    draft = to_limit(draft, ModifyRow::hit_points, ModifyStep::lower);
+    creature = creature_of(draft);
+    check(creature.hit_point_maximum == og::buck_rogers_hit_point_minimum(creature),
+          "The Hit Points fall no lower than HpMinimum");
+    check(party.game_record(id) == kept_before, "Nothing is kept until Keep");
+
+    draft = creation->modified(draft, ModifyRow::tech, ModifyStep::raise);
+    draft.name = "Sprocket";
+    party.modify(id, draft);
+    const auto kept = og::buck_rogers_record_of(party.game_record(id)).value();
+    const auto &member = party.member(id);
+    check(kept.creature.name == "Sprocket" && member.character.sheet().name == "Sprocket",
+          "Keep renames the character and its record");
+    check(kept.creature.abilities == creature_of(draft).abilities &&
+              kept.creature.current_abilities == kept.creature.abilities &&
+              kept.creature.hit_point_maximum == creature_of(draft).hit_point_maximum,
+          "Keep keeps the scores and Hit Points");
+    check(kept.creature.credits == 250 && kept.items.size() == 1 && kept.items[0].quantity == 37,
+          "Keep leaves the credits and the gear");
+    check(member.vitals.hit_points == kept.creature.hit_points &&
+              member.character.creation_data().rules_data == party.game_record(id),
+          "The member's Hit Points and creation draft follow the record");
+
+    const auto save = opengold::encode_campaign(party, nullptr, "modify-fixture", countdown);
+    const auto loaded =
+        opengold::decode_campaign(save, *creation, party.rule_module(), "modify-fixture",
+                                  static_cast<const opengold::por::RolfTourSession *>(nullptr));
+    opengold::CampaignParty restored(og::rules_module(content), creation);
+    restored.restore(loaded.party);
+    check(restored.game_record(id) == party.game_record(id) &&
+              restored.member(id).character.sheet().name == "Sprocket" &&
+              restored.member(id).vitals.hit_points == member.vitals.hit_points,
+          "The changes survive a save and a load");
+
+    auto trained = kept;
+    trained.creature.experience += 1;
+    party.keep_game_record(id, og::encode_ground_record(trained));
+    check(!party.modifiable(id), "Experience earned ends Modify");
+    opengold::test::rejects(
+        [&]
+        {
+            party.modify(id, party.modify_draft(id));
+        },
+        "A character with earned experience can't be modified");
+
+    auto npc_made = og::new_buck_rogers_character(Race::terran, og::Gender::female,
+                                                  Profession::warrior, countdown, random);
+    npc_made.name = "Wilma";
+    const og::GroundRecord npc_record{npc_made, {}, ground_types()};
+    const auto npc = party.recruit(
+        "npc:wilma", opengold::Character(*creation, og::buck_rogers_draft(npc_record), {}));
+    check(!party.modifiable(npc), "An NPC is never modified");
+
+    const auto pool_rows =
+        og::character_rules(og::default_aging, GoldBoxGame::pool_of_radiance)->modify_rows({});
+    check(pool_rows.size() == 7 && std::ranges::find(pool_rows, ModifyRow::tech) == pool_rows.end(),
+          "A D&D character has no Tech row");
+}
+
 void the_campaign_clock_preserves_the_current_native_record()
 {
     // An isolated persistence regression, not an earned-campaign fixture.
@@ -3855,6 +3988,7 @@ int main()
         buck_scripts_walk_the_occupied_party(GoldBoxGame::matrix_cubed);
         buck_booty_and_shop_transactions(countdown);
         buck_booty_and_shop_transactions(GoldBoxGame::matrix_cubed);
+        the_party_menu_modifies_a_new_character();
         the_campaign_clock_preserves_the_current_native_record();
         trained_native_hit_points_survive_campaign_validation();
         campaign_rest_uses_the_native_record_and_status();

@@ -1174,6 +1174,17 @@ bool CampaignParty::modifiable(MemberId id) const
            character_rules()->modifiable(m.character.creation_data(), m.experience);
 }
 
+rules::CharacterDraft CampaignParty::modify_draft(MemberId id) const
+{
+    const auto &m = member(id);
+    auto draft = m.character.creation_data();
+    if (original::holds_buck_rogers_record(m.vitals.resources))
+    {
+        draft.rules_data = m.vitals.resources;
+    }
+    return draft;
+}
+
 void CampaignParty::modify(MemberId id, rules::CharacterDraft draft)
 {
     editable();
@@ -1188,8 +1199,18 @@ void CampaignParty::modify(MemberId id, rules::CharacterDraft draft)
     {
         throw std::invalid_argument("Modify changes only the scores, Hit Points and name");
     }
-    auto changed = m.character.recreated(*character_rules(), *rules_, std::move(draft));
-    m.vitals.hit_points = changed.sheet().hit_points;
+    // A Buck Rogers record carries the name too.
+    auto named = character_rules()->renamed(draft, draft.name);
+    auto changed = m.character.recreated(*character_rules(), *rules_, std::move(named));
+    const auto &changed_data = changed.creation_data().rules_data;
+    if (const auto record = original::buck_rogers_record_of(changed_data))
+    {
+        apply_record(m, changed_data, *record);
+    }
+    else
+    {
+        m.vitals.hit_points = changed.sheet().hit_points;
+    }
     m.character = std::move(changed);
 }
 

@@ -673,6 +673,37 @@ constexpr std::string_view read_magic_id = "magic_user:read_magic";
     return taught;
 }
 
+// One step of a Buck Rogers character's Modify Character, in its record.
+// The current scores follow a changed score at once, which Keep does in the
+// original (keep_buck_rogers_modify): the screen shows the current scores,
+// and an edit left with Exit is never kept. A step at a limit changes nothing.
+[[nodiscard]] CharacterDraft modified_buck_rogers(const CharacterDraft &draft, GroundRecord record,
+                                                  rules::ModifyRow row, rules::ModifyStep step)
+{
+    auto &creature = record.creature;
+    const auto abilities_before = creature.abilities;
+    const auto hit_points_before = creature.hit_point_maximum;
+    if (row == rules::ModifyRow::hit_points)
+    {
+        modify_buck_rogers_hit_points(creature, step);
+    }
+    else
+    {
+        static_assert(static_cast<unsigned>(rules::ModifyRow::tech) ==
+                          static_cast<unsigned>(BuckRogersAbility::tech),
+                      "ModifyRow lists the abilities in BuckRogersAbility's order");
+        modify_buck_rogers_ability(creature, static_cast<BuckRogersAbility>(row), step);
+    }
+    if (creature.abilities == abilities_before && creature.hit_point_maximum == hit_points_before)
+    {
+        return draft;
+    }
+    keep_buck_rogers_modify(creature);
+    auto changed = draft;
+    changed.rules_data = buck_rogers_draft(record).rules_data;
+    return changed;
+}
+
 class OriginalCharacterRules final : public rules::CharacterRules
 {
   public:
@@ -889,13 +920,15 @@ class OriginalCharacterRules final : public rules::CharacterRules
 
     // Modify Character: a character its game's creation made, or one brought
     // from the game before, while its experience is what its game's creation
-    // gives (modify_allowed); an NPC's record never.
+    // gives (modify_allowed, buck_rogers_modifiable); an NPC's record never.
     [[nodiscard]] bool modifiable(const CharacterDraft &draft, unsigned experience) const override
     {
-        // A Buck Rogers character's Modify is its creation screen's
-        // (buck_rogers_rules.h), not this one's.
-        if (!draft.rolled || draft.rules_data.starts_with(record_prefix) ||
-            holds_buck_rogers_record(draft.rules_data))
+        if (auto record = buck_rogers_record_of(draft.rules_data))
+        {
+            record->creature.experience = experience;
+            return buck_rogers_modifiable(record->creature, game_);
+        }
+        if (!draft.rolled || draft.rules_data.starts_with(record_prefix))
         {
             return false;
         }
@@ -909,9 +942,17 @@ class OriginalCharacterRules final : public rules::CharacterRules
     [[nodiscard]] CharacterDraft modified(const CharacterDraft &draft, rules::ModifyRow row,
                                           rules::ModifyStep step) const override
     {
+        if (auto record = buck_rogers_record_of(draft.rules_data))
+        {
+            return modified_buck_rogers(draft, std::move(*record), row, step);
+        }
         if (draft.rules_data.starts_with(record_prefix))
         {
             throw std::invalid_argument("An NPC cannot be modified");
+        }
+        if (row == rules::ModifyRow::tech)
+        {
+            throw std::invalid_argument("Only a Buck Rogers character has Tech");
         }
         const auto sheet = evaluate(draft, rules::NameRequirement::optional);
         const auto &numbers = *sheet.original;
@@ -925,8 +966,22 @@ class OriginalCharacterRules final : public rules::CharacterRules
         return changed;
     }
 
-    // Pool of Radiance's Modify changes only the numbers; from Curse on it
-    // changes the name too.
+    // A Buck Rogers character has a seventh ability, Tech, after Charisma
+    // (chargen.pas ModifyCharacterMenu).
+    [[nodiscard]] std::vector<rules::ModifyRow>
+    modify_rows(const CharacterDraft &draft) const override
+    {
+        auto rows = CharacterRules::modify_rows(draft);
+        if (holds_buck_rogers_record(draft.rules_data))
+        {
+            rows.insert(std::ranges::find(rows, rules::ModifyRow::hit_points),
+                        rules::ModifyRow::tech);
+        }
+        return rows;
+    }
+
+    // Pool of Radiance's Modify changes only the numbers; from Curse on, and
+    // in the Buck Rogers games, it changes the name too.
     [[nodiscard]] bool modify_renames() const override
     {
         return game_ != GoldBoxGame::pool_of_radiance;

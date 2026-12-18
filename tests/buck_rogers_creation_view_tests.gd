@@ -16,6 +16,10 @@ extends SceneTree
 # Matrix Cubed (--game=buck-rogers-matrix-cubed): an Engineer at level 7
 # with its preset skills, a point moved from Notice to Jury Rig.
 #
+# In both, the new member is then modified on the party screen
+# (chargen.pas ModifyCharacterMenu): its seven abilities, Tech after Charisma,
+# and Hit Points in the window, Escape leaving it as it was, Keep renaming it.
+#
 # --shots=DIR saves each page in a windowed run; --size=WxH sets another
 # window size and --text-size=PERCENT another text size. At every size the
 # specialization and skill lists show their rows (issue #817).
@@ -133,6 +137,69 @@ func asks_on_screen(question: Window) -> void:
 		require(inside.encloses(control.get_global_rect()), "UnspentSkills/" + path + " leaves the question: " + str(control.get_global_rect()))
 	var text: Label = question.get_node("Rows/Text")
 	require(text.size.x >= 400, "The question's text is %d wide" % text.size.x)
+
+const MODIFY_FIELDS := "ModifyModal/Margin/Rows/Body/Fields/"
+const MODIFY_GRID := MODIFY_FIELDS + "Grid/"
+
+func key_to(window: Window, code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	window.window_input.emit(event)
+	await settle()
+
+# Modify Character on the party screen for the member just made.
+func modify_member(new_name: String) -> void:
+	var modify: Button = node("PartyPanel/ActionRow1/Modify")
+	require(modify.is_visible_in_tree() and not modify.disabled, "Modify is on for a new character")
+	await press("PartyPanel/ActionRow1/Modify")
+	var dialog: Window = node("ModifyModal")
+	require(dialog.visible, "Modify opens its window")
+	await shot("08a-modify-open")
+	# The window inside the screen, its fields scrolling inside it when large
+	# text needs more room, Keep and Exit always in view.
+	require(root.get_visible_rect().encloses(Rect2(Vector2(dialog.position), Vector2(dialog.size))),
+		"The Modify window fits the screen")
+	var inside := Rect2(Vector2.ZERO, Vector2(dialog.size))
+	var body: ScrollContainer = node("ModifyModal/Margin/Rows/Body")
+	for control in [body, node("ModifyModal/Margin/Rows/Buttons/Keep"), node("ModifyModal/Margin/Rows/Buttons/Exit")]:
+		require(inside.encloses((control as Control).get_global_rect()), str(control.name) + " leaves the Modify window")
+	for row in range(8):
+		require((node(MODIFY_GRID + "Row%d" % row) as Control).visible, "Modify shows row %d" % row)
+	require((node(MODIFY_GRID + "Row6") as Button).text.ends_with(TranslationServer.translate("Tech")) and
+		(node(MODIFY_GRID + "Row7") as Button).text.ends_with(TranslationServer.translate("Hit Points")),
+		"Tech follows Charisma, then the Hit Points")
+	# Up from Strength wraps to the Hit Points, scrolled into view.
+	await key_to(dialog, KEY_UP)
+	var hit_points: Button = node(MODIFY_GRID + "Row7")
+	require(hit_points.text.begins_with("> ") and body.get_global_rect().grow(1).encloses(hit_points.get_global_rect()),
+		"Up from Strength chooses the Hit Points, in view")
+	# Down from Charisma chooses Tech.
+	await press(MODIFY_GRID + "Row5")
+	await key_to(dialog, KEY_DOWN)
+	require((node(MODIFY_GRID + "Row6") as Button).text.begins_with("> "), "Down from Charisma chooses Tech")
+	var tech := text_of(MODIFY_GRID + "Value6")
+	var step := "Raise6" if not (node(MODIFY_GRID + "Raise6") as Button).disabled else "Lower6"
+	await press(MODIFY_GRID + step)
+	require(text_of(MODIFY_GRID + "Value6") != tech, "A step changes Tech")
+	await shot("08b-modify-tech")
+	await key_to(dialog, KEY_ESCAPE)
+	require(not dialog.visible, "Escape closes the window")
+	await press("PartyPanel/ActionRow1/Modify")
+	require(text_of(MODIFY_GRID + "Value6") == tech, "Escape left Tech as it was")
+	await press(MODIFY_GRID + step)
+	var stepped := text_of(MODIFY_GRID + "Value6")
+	var field: LineEdit = node(MODIFY_FIELDS + "NameRow/Name")
+	field.text = new_name
+	field.text_changed.emit(new_name)
+	await settle()
+	await press("ModifyModal/Margin/Rows/Buttons/Keep")
+	require(not dialog.visible, "Keep closes the window")
+	require((node("PartyPanel/Roster") as ItemList).get_item_text(0).contains(new_name), "Keep renames the member")
+	await press("PartyPanel/ActionRow1/Modify")
+	require(text_of(MODIFY_GRID + "Value6") == stepped, "Keep kept Tech")
+	await press("ModifyModal/Margin/Rows/Buttons/Exit")
+	require(not dialog.visible, "Exit closes the window")
 
 func game_files_here() -> bool:
 	var here := StartupView.game_folder(folder)
@@ -270,6 +337,7 @@ func countdown() -> void:
 	await press("AddParty")
 	require((node("PartyPanel/Roster") as ItemList).item_count == 1, "The character joins the party")
 	await shot("07-party")
+	await modify_member("Mira Vale")
 	print("Buck Rogers creation passed: Countdown.")
 
 func matrix_cubed() -> void:
@@ -296,6 +364,7 @@ func matrix_cubed() -> void:
 	var sheet: String = node("Description").get_parsed_text()
 	require(sheet.contains("Level 7") and sheet.contains(TranslationServer.translate("Jury Rig")), "The sheet shows the level and the skills:\n" + sheet)
 	await press("AddParty")
+	await modify_member("Castle")
 	print("Buck Rogers creation passed: Matrix Cubed.")
 
 func run_checks() -> void:

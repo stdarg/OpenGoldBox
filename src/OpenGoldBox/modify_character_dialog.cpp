@@ -1,5 +1,6 @@
 #include "modify_character_dialog.h"
 #include "character_text.h"
+#include "opengold/buck_rogers_characters.h"
 #include "godot_nodes.h"
 #include "godot_text.h"
 #include "guarded_handlers.h"
@@ -9,6 +10,7 @@
 #include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/label.hpp>
 #include <godot_cpp/classes/line_edit.hpp>
+#include <godot_cpp/classes/scroll_container.hpp>
 #include <godot_cpp/classes/v_box_container.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <algorithm>
@@ -23,25 +25,53 @@ using presentation::required_node;
 
 namespace
 {
-constexpr int row_count = 7;
-constexpr int hit_point_row = 6;
+// The scene's rows, one for each rules::ModifyRow, by its number.
+constexpr int row_count = 8;
 constexpr const char *spell_list = "Margin/Rows/Spells/List";
+// The hint, name and rows, which scroll when large text needs more room than
+// the window has.
+constexpr const char *fields_body = "Margin/Rows/Body";
+constexpr const char *name_field = "Margin/Rows/Body/Fields/NameRow/Name";
 
 String row_path(const char *part, int row)
 {
-    return gs(std::string("Margin/Rows/Grid/") + part + std::to_string(row));
+    return gs(std::string("Margin/Rows/Body/Fields/Grid/") + part + std::to_string(row));
 }
 
-String row_name(int row)
+String row_name(rules::ModifyRow row)
 {
-    return row == hit_point_row ? i18n::text(N_("Hit Points"))
-                                : i18n::text(i18n::ability_names.at(static_cast<std::size_t>(row)));
+    switch (row)
+    {
+    case rules::ModifyRow::tech:
+        return i18n::text(N_("Tech"));
+    case rules::ModifyRow::hit_points:
+        return i18n::text(N_("Hit Points"));
+    default:
+        return i18n::text(i18n::ability_names.at(static_cast<std::size_t>(row)));
+    }
 }
 
-String row_value(const rules::CharacterSheet &sheet, int row)
+// The sheet has the six abilities only; a Buck Rogers draft's record holds
+// its Tech.
+String tech_value(const rules::CharacterDraft &draft)
 {
-    return row == hit_point_row ? String::num_int64(sheet.hit_points)
-                                : i18n::original_score(sheet, rules::all_abilities.at(row));
+    const auto record = original::buck_rogers_record_of(draft.rules_data).value();
+    return String::num_int64(record.creature.current_abilities.at(
+        static_cast<std::size_t>(original::BuckRogersAbility::tech)));
+}
+
+String row_value(const rules::CharacterDraft &draft, const rules::CharacterSheet &sheet,
+                 rules::ModifyRow row)
+{
+    switch (row)
+    {
+    case rules::ModifyRow::tech:
+        return tech_value(draft);
+    case rules::ModifyRow::hit_points:
+        return String::num_int64(sheet.hit_points);
+    default:
+        return i18n::original_score(sheet, rules::all_abilities.at(static_cast<std::size_t>(row)));
+    }
 }
 
 // The spell list's nodes, by the group's and option's places: their ids
@@ -87,8 +117,10 @@ void ModifyCharacterDialog::connect_controls()
             .connect("pressed",
                      presentation::guarded(this, &ModifyCharacterDialog::step).bind(row, true));
     }
-    required_node<LineEdit>(*this, "Margin/Rows/NameRow/Name")
+    required_node<LineEdit>(*this, name_field)
         .connect("text_changed", presentation::guarded(this, &ModifyCharacterDialog::name_changed));
+    required_node<Control>(*this, "Margin/Rows/Body/Fields")
+        .connect("resized", presentation::guarded(this, &ModifyCharacterDialog::fit_fields));
     required_node<Button>(*this, "Margin/Rows/Buttons/Keep")
         .connect("pressed", presentation::guarded(this, &ModifyCharacterDialog::keep));
     required_node<Button>(*this, "Margin/Rows/Buttons/Exit")
@@ -109,27 +141,61 @@ void ModifyCharacterDialog::open(Request request)
         throw std::logic_error("Modify Character needs its rules and what follows Keep");
     }
     request_ = std::move(request);
-    row_ = 0;
-    auto &name = required_node<LineEdit>(*this, "Margin/Rows/NameRow/Name");
+    rows_ = request_.rules->modify_rows(request_.draft);
+    for (int row = 0; row < row_count; ++row)
+    {
+        const bool shown =
+            std::ranges::find(rows_, static_cast<rules::ModifyRow>(row)) != rows_.end();
+        for (const char *part : {"Row", "Lower", "Value", "Raise"})
+        {
+            required_node<Control>(*this, row_path(part, row)).set_visible(shown);
+        }
+    }
+    row_ = static_cast<int>(rows_.front());
+    auto &name = required_node<LineEdit>(*this, name_field);
     name.set_text(gs(request_.draft.name));
-    required_node<Control>(*this, "Margin/Rows/NameRow").set_visible(request_.renames);
+    required_node<Control>(*this, "Margin/Rows/Body/Fields/NameRow").set_visible(request_.renames);
     required_node<Label>(*this, "Margin/Rows/Status").set_text(String());
     fill_spells();
     refresh();
     const bool spells = required_node<Control>(*this, "Margin/Rows/Spells").is_visible();
-    // The spell book's lists take the room left; without them the status line
-    // sits above the buttons.
-    required_node<Label>(*this, "Margin/Rows/Status")
-        .set_v_size_flags(spells ? Control::SIZE_FILL
-                                 : Control::SIZE_EXPAND | Control::SIZE_SHRINK_END);
-    // The spell book's lists scroll; the window keeps within the screen's
-    // smallest window (1120 x 800).
-    const auto *host = Object::cast_to<Control>(get_parent());
-    // Room for the title bar too.
-    const int room = host ? static_cast<int>(host->get_size().y) - 80 : 720;
-    set_size(Vector2i(760, std::min(spells ? 900 : 610, room)));
+    // The spell book's lists take the room left and scroll; without them the
+    // fields take it, and the status line sits above the buttons.
+    auto &body = required_node<ScrollContainer>(*this, fields_body);
+    body.set_vertical_scroll_mode(spells ? ScrollContainer::SCROLL_MODE_DISABLED
+                                         : ScrollContainer::SCROLL_MODE_AUTO);
+    body.set_v_size_flags(spells ? Control::SIZE_FILL : Control::SIZE_EXPAND_FILL);
+    set_size(Vector2i(760, std::min(spells ? 900 : 610, room())));
     popup_centered();
     required_node<Button>(*this, row_path("Raise", row_)).grab_focus();
+    fit_fields();
+}
+
+int ModifyCharacterDialog::room() const
+{
+    // The window keeps within the screen's smallest window (1120 x 800), with
+    // room for its title bar.
+    const auto *host = Object::cast_to<Control>(get_parent());
+    return host ? static_cast<int>(host->get_size().y) - 80 : 720;
+}
+
+void ModifyCharacterDialog::fit_fields()
+{
+    // The fields' height is known once they are laid out at the window's
+    // width, where the hint wraps; they call this when resized. Without the
+    // spell book the window grows to show them all (a Buck Rogers
+    // character's Tech too, or large text), up to the room it has, past which
+    // they scroll.
+    if (!is_visible() || required_node<Control>(*this, "Margin/Rows/Spells").is_visible())
+    {
+        return;
+    }
+    const auto &margin = required_node<Control>(*this, "Margin");
+    const auto &fields = required_node<Control>(*this, "Margin/Rows/Body/Fields");
+    const int wanted = static_cast<int>(margin.get_combined_minimum_size().y +
+                                        fields.get_combined_minimum_size().y);
+    set_size(Vector2i(760, std::min(std::max(wanted, 610), room())));
+    move_to_center();
 }
 
 void ModifyCharacterDialog::fill_spells()
@@ -169,16 +235,17 @@ void ModifyCharacterDialog::refresh()
     const auto sheet = rules.evaluate(draft, rules::NameRequirement::optional);
     required_node<Label>(*this, "Margin/Rows/Title")
         .set_text(i18n::format("Modify {name}", {{"name", gs(sheet.name)}}));
-    for (int row = 0; row < row_count; ++row)
+    for (const auto modify_row : rows_)
     {
-        const auto modify_row = static_cast<rules::ModifyRow>(row);
+        const auto row = static_cast<int>(modify_row);
         const auto moves = [&](rules::ModifyStep direction)
         {
             return rules.modified(draft, modify_row, direction).rules_data != draft.rules_data;
         };
         required_node<Button>(*this, row_path("Row", row))
-            .set_text((row == row_ ? String("> ") : String()) + row_name(row));
-        required_node<Label>(*this, row_path("Value", row)).set_text(row_value(sheet, row));
+            .set_text((row == row_ ? String("> ") : String()) + row_name(modify_row));
+        required_node<Label>(*this, row_path("Value", row))
+            .set_text(row_value(draft, sheet, modify_row));
         required_node<Button>(*this, row_path("Lower", row))
             .set_disabled(!moves(rules::ModifyStep::lower));
         required_node<Button>(*this, row_path("Raise", row))
@@ -240,6 +307,14 @@ void ModifyCharacterDialog::select_row(std::int64_t row)
     refresh();
 }
 
+int ModifyCharacterDialog::next_row(bool up) const
+{
+    const auto at = std::ranges::find(rows_, static_cast<rules::ModifyRow>(row_)) - rows_.begin();
+    const auto count = static_cast<std::ptrdiff_t>(rows_.size());
+    return static_cast<int>(
+        rows_.at(static_cast<std::size_t>((at + (up ? count - 1 : 1)) % count)));
+}
+
 void ModifyCharacterDialog::step(std::int64_t row, bool raise)
 {
     row_ = static_cast<int>(std::clamp<std::int64_t>(row, 0, row_count - 1));
@@ -291,12 +366,12 @@ void ModifyCharacterDialog::window_input(const Ref<InputEvent> &event)
     {
         return;
     }
-    const bool naming = required_node<LineEdit>(*this, "Margin/Rows/NameRow/Name").has_focus();
+    const bool naming = required_node<LineEdit>(*this, name_field).has_focus();
     switch (key->get_keycode())
     {
     case Key::KEY_UP:
     case Key::KEY_DOWN:
-        select_row((row_ + (key->get_keycode() == Key::KEY_UP ? row_count - 1 : 1)) % row_count);
+        select_row(next_row(key->get_keycode() == Key::KEY_UP));
         // Off the name, so Left and Right change the row again.
         required_node<Button>(*this, row_path("Row", row_)).grab_focus();
         break;

@@ -6,11 +6,13 @@
 // script commands and records both games share; the whole census of the real
 // files also runs in tests/game_census.cmake.
 #include "opengold/ail_files.h"
+#include "opengold/buck_rogers_characters.h"
 #include "opengold/buck_rogers_combat.h"
 #include "opengold/buck_rogers_records.h"
 #include "opengold/buck_rogers_rules.h"
 #include "opengold/buck_rogers_scripts.h"
 #include "opengold/campaign_encounter.h"
+#include "opengold/campaign_party.h"
 #include "opengold/difficulty.h"
 #include "opengold/formats.h"
 #include "opengold/game_census.h"
@@ -224,6 +226,47 @@ void training_at_the_limit_keeps_experience()
               og::training_refusal(character, GoldBoxGame::countdown_to_doomsday) ==
                   og::TrainingRefusal::at_level_limit,
           "A Countdown character at level 8 trains on in Matrix Cubed");
+}
+
+// Modify Character on the party menu (chargen.pas ModifyCharacterMenu): in
+// Matrix Cubed only a character with its career's level 7 experience.
+void the_party_menu_modifies_a_new_character()
+{
+    using opengold::rules::ModifyRow;
+    using opengold::rules::ModifyStep;
+    og::Content content;
+    content.game = matrix;
+    std::shared_ptr<const opengold::rules::CharacterRules> creation =
+        og::character_rules(og::default_aging, matrix);
+    opengold::CampaignParty party(og::rules_module(content), creation);
+    opengold::RandomState random{77};
+    auto made = og::new_buck_rogers_character(Race::terran, og::Gender::female,
+                                              Profession::engineer, matrix, random);
+    made.name = "Rook";
+    const og::GroundRecord record{made, {}, {}};
+    const auto id = party.add_pc(opengold::Character(*creation, og::buck_rogers_draft(record), {}));
+    check(party.modifiable(id), "A new level 7 character may be modified");
+
+    constexpr auto tech = static_cast<std::size_t>(og::BuckRogersAbility::tech);
+    const auto range = og::buck_rogers_modify_range(Race::terran, Profession::engineer,
+                                                    og::BuckRogersAbility::tech);
+    auto draft = party.modify_draft(id);
+    for (int n = 0; n < 40; ++n)
+    {
+        draft = creation->modified(draft, ModifyRow::tech, ModifyStep::raise);
+    }
+
+    draft.name = "Castle";
+    party.modify(id, draft);
+    const auto kept = og::buck_rogers_record_of(party.game_record(id)).value().creature;
+    check(kept.abilities[tech] == range.highest && kept.current_abilities[tech] == range.highest &&
+              kept.name == "Castle" && kept.level == 7,
+          "Keep raises Tech to its highest and renames the character");
+
+    auto trained = og::buck_rogers_record_of(party.game_record(id)).value();
+    trained.creature.experience += 1;
+    party.keep_game_record(id, og::encode_ground_record(trained));
+    check(!party.modifiable(id), "Experience earned ends Modify");
 }
 
 void new_characters_start_with_preset_skills()
@@ -570,6 +613,7 @@ int main()
         creation_makes_every_pair();
         a_reroll_starts_the_saves_over();
         training_at_the_limit_keeps_experience();
+        the_party_menu_modifies_a_new_character();
         new_characters_start_with_preset_skills();
         treat_light_wounds_takes_critical_back_too();
         the_hail_checks_the_skills_it_names();

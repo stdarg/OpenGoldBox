@@ -1818,30 +1818,41 @@ layout_mode = 2
 theme_type_variation = &"LabelText23"
 auto_translate_mode = 2
 
-[node name="Hint" type="Label" parent="ModifyModal/Margin/Rows"]
+[node name="Body" type="ScrollContainer" parent="ModifyModal/Margin/Rows"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Fields" type="VBoxContainer" parent="ModifyModal/Margin/Rows/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"VBoxContainerGap8"
+
+[node name="Hint" type="Label" parent="ModifyModal/Margin/Rows/Body/Fields"]
 layout_mode = 2
 autowrap_mode = 3
 text = "Up and Down choose a row; Left and Right, or its buttons, lower or raise it. Enter keeps the changes; Escape leaves them."
 
-[node name="NameRow" type="HBoxContainer" parent="ModifyModal/Margin/Rows"]
+[node name="NameRow" type="HBoxContainer" parent="ModifyModal/Margin/Rows/Body/Fields"]
 layout_mode = 2
 theme_type_variation = &"HBoxContainerGap10"
 
-[node name="NameLabel" type="Label" parent="ModifyModal/Margin/Rows/NameRow"]
+[node name="NameLabel" type="Label" parent="ModifyModal/Margin/Rows/Body/Fields/NameRow"]
 custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 text = "Name"
 
-[node name="Name" type="LineEdit" parent="ModifyModal/Margin/Rows/NameRow"]
+[node name="Name" type="LineEdit" parent="ModifyModal/Margin/Rows/Body/Fields/NameRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 max_length = 15
 auto_translate_mode = 2
 
-[node name="Grid" type="GridContainer" parent="ModifyModal/Margin/Rows"]
+[node name="Grid" type="GridContainer" parent="ModifyModal/Margin/Rows/Body/Fields"]
 layout_mode = 2
 columns = 4
-[node name="Row0" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Row0" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(220, 40)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -1850,25 +1861,25 @@ alignment = 0
 auto_translate_mode = 2
 text = "Strength"
 
-[node name="Lower0" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Lower0" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Lower"
 text = "−"
 
-[node name="Value0" type="Label" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Value0" type="Label" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(110, 40)
 layout_mode = 2
 auto_translate_mode = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Raise0" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Raise0" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Raise"
 text = "+"
-[node name="Row1" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Row1" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(220, 40)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -1877,25 +1888,25 @@ alignment = 0
 auto_translate_mode = 2
 text = "Dexterity"
 
-[node name="Lower1" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Lower1" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Lower"
 text = "−"
 
-[node name="Value1" type="Label" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Value1" type="Label" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(110, 40)
 layout_mode = 2
 auto_translate_mode = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Raise1" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Raise1" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Raise"
 text = "+"
-[node name="Row2" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Row2" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(220, 40)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -1904,25 +1915,25 @@ alignment = 0
 auto_translate_mode = 2
 text = "Constitution"
 
-[node name="Lower2" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Lower2" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Lower"
 text = "−"
 
-[node name="Value2" type="Label" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Value2" type="Label" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(110, 40)
 layout_mode = 2
 auto_translate_mode = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Raise2" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Raise2" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Raise"
 text = "+"
-[node name="Row3" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Row3" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(220, 40)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -1931,25 +1942,25 @@ alignment = 0
 auto_translate_mode = 2
 text = "Intelligence"
 
-[node name="Lower3" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Lower3" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Lower"
 text = "−"
 
-[node name="Value3" type="Label" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Value3" type="Label" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(110, 40)
 layout_mode = 2
 auto_translate_mode = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Raise3" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Raise3" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Raise"
 text = "+"
-[node name="Row4" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Row4" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(220, 40)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -1958,25 +1969,25 @@ alignment = 0
 auto_translate_mode = 2
 text = "Wisdom"
 
-[node name="Lower4" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Lower4" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Lower"
 text = "−"
 
-[node name="Value4" type="Label" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Value4" type="Label" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(110, 40)
 layout_mode = 2
 auto_translate_mode = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Raise4" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Raise4" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Raise"
 text = "+"
-[node name="Row5" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Row5" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(220, 40)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -1985,25 +1996,52 @@ alignment = 0
 auto_translate_mode = 2
 text = "Charisma"
 
-[node name="Lower5" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Lower5" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Lower"
 text = "−"
 
-[node name="Value5" type="Label" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Value5" type="Label" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(110, 40)
 layout_mode = 2
 auto_translate_mode = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Raise5" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Raise5" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Raise"
 text = "+"
-[node name="Row6" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Row6" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
+custom_minimum_size = Vector2(220, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+flat = true
+alignment = 0
+auto_translate_mode = 2
+text = "Tech"
+
+[node name="Lower6" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
+custom_minimum_size = Vector2(56, 40)
+layout_mode = 2
+tooltip_text = "Lower"
+text = "−"
+
+[node name="Value6" type="Label" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
+custom_minimum_size = Vector2(110, 40)
+layout_mode = 2
+auto_translate_mode = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Raise6" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
+custom_minimum_size = Vector2(56, 40)
+layout_mode = 2
+tooltip_text = "Raise"
+text = "+"
+[node name="Row7" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(220, 40)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -2012,20 +2050,20 @@ alignment = 0
 auto_translate_mode = 2
 text = "Hit Points"
 
-[node name="Lower6" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Lower7" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Lower"
 text = "−"
 
-[node name="Value6" type="Label" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Value7" type="Label" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(110, 40)
 layout_mode = 2
 auto_translate_mode = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Raise6" type="Button" parent="ModifyModal/Margin/Rows/Grid"]
+[node name="Raise7" type="Button" parent="ModifyModal/Margin/Rows/Body/Fields/Grid"]
 custom_minimum_size = Vector2(56, 40)
 layout_mode = 2
 tooltip_text = "Raise"
@@ -2044,7 +2082,6 @@ theme_type_variation = &"VBoxContainerGap8"
 [node name="Status" type="Label" parent="ModifyModal/Margin/Rows"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-size_flags_vertical = 10
 autowrap_mode = 3
 auto_translate_mode = 2
 

@@ -1879,7 +1879,7 @@ under the Original rules ([Modify Character](#docs-original-rules-legacy-modify-
 
 | Key | Does |
 | --- | --- |
-| Up / Down | Choose the score or Hit Points row to change. |
+| Up / Down | Choose the score or Hit Points row to change (in the Buck Rogers games seven scores, Tech after Charisma). |
 | Left / Right | Lower or raise the chosen row a step (held, it repeats). While the name is being typed they move in it. |
 | Enter | Keep the changes. |
 | Esc | Exit, leaving the character as it was. |
@@ -2242,6 +2242,44 @@ Today the party screen shows **Modify character** only for Buck Rogers
 members under the Original rules. The D&D games have no Modify, on the party
 screen or in creation: a D&D character adjusts its scores only while it is
 created, on the Attributes step ([Adjusting D&D attributes](#docs-original-rules-modify-character)).
+
+**Buck Rogers' Modify** works as the original's (each game's `chargen.pas`,
+`ModifyCharacterMenu`):
+
+- **Until.** The button is on for the member chosen in the roster while its
+  experience is its career's starting experience, a level 2 character's in
+  *Countdown to Doomsday* and a level 7 character's in *Matrix Cubed*; with
+  any other the original says "*name* can't be modified", and the button is
+  off. An NPC is never modified.
+- **What changes.** The seven scores (Strength, Dexterity, Constitution,
+  Intelligence, Wisdom, Charisma and Tech), the name (up to 15 letters, at
+  least one) and the maximum Hit Points. Modify starts from the character as
+  it is now, with what it has bought, and leaves its credits, gear, skills
+  and specializations alone.
+- **Scores,** a point a step, between the race's adjustment + 3 and + 18,
+  and never below the career's minimum.
+- **Hit Points,** a point a step, between HpMinimum and HpMaximum for the
+  character's level, career and Constitution (`chargen.pas`, `HpMinimum`,
+  `HpMaximum`). A change of Constitution brings them within its new limits,
+  either way. A change of either sets the current Hit Points to the new
+  maximum.
+- **Keep and Exit.** Keep keeps the changes, the current scores with them,
+  in the character's record; Exit leaves the character as it was (the
+  original's Exit also restored its Hit Points to full, which OpenGoldBox's
+  does not). The changes survive a save and a load.
+- **The screen** is the former D&D editor's window described below, with
+  the name and a row for Tech after Charisma; its rows scroll when large
+  text needs more room than the window has.
+
+The rules are `OpenGold.Rules.Original`'s `buck_rogers_modifiable`,
+`buck_rogers_modify_range`, `modify_buck_rogers_ability`,
+`modify_buck_rogers_hit_points` and `keep_buck_rogers_modify`
+(`buck_rogers_rules.cpp`), behind the same `rules::CharacterRules` calls and
+`modify_rows`; `CampaignParty::modify_draft` gives the dialog the record as
+it is now. Tests: `tests/countdown_tests.cpp` and
+`tests/matrix_cubed_tests.cpp` (`the_party_menu_modifies_a_new_character`)
+and, on the real screen, `tests/buck_rogers_creation_view_tests.gd`.
+
 The rest of this section is history: it records the former D&D editor.
 
 Every Forgotten Realms game lets the player change a new character's rolled
