@@ -1,4 +1,5 @@
 #include "modify_character_dialog.h"
+#include "application_settings.h"
 #include "character_text.h"
 #include "opengold/buck_rogers_characters.h"
 #include "godot_nodes.h"
@@ -7,6 +8,7 @@
 #include "localization.h"
 #include <godot_cpp/classes/button.hpp>
 #include <godot_cpp/classes/check_box.hpp>
+#include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/label.hpp>
 #include <godot_cpp/classes/line_edit.hpp>
@@ -14,6 +16,7 @@
 #include <godot_cpp/classes/v_box_container.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -121,6 +124,10 @@ void ModifyCharacterDialog::connect_controls()
         .connect("text_changed", presentation::guarded(this, &ModifyCharacterDialog::name_changed));
     required_node<Control>(*this, "Margin/Rows/Body/Fields")
         .connect("resized", presentation::guarded(this, &ModifyCharacterDialog::fit_fields));
+    // Deferred, once the fields inside have their places.
+    required_node<Control>(*this, fields_body)
+        .connect("resized", presentation::guarded(this, &ModifyCharacterDialog::show_fields_top),
+                 CONNECT_DEFERRED);
     required_node<Button>(*this, "Margin/Rows/Buttons/Keep")
         .connect("pressed", presentation::guarded(this, &ModifyCharacterDialog::keep));
     required_node<Button>(*this, "Margin/Rows/Buttons/Exit")
@@ -165,18 +172,39 @@ void ModifyCharacterDialog::open(Request request)
     body.set_vertical_scroll_mode(spells ? ScrollContainer::SCROLL_MODE_DISABLED
                                          : ScrollContainer::SCROLL_MODE_AUTO);
     body.set_v_size_flags(spells ? Control::SIZE_FILL : Control::SIZE_EXPAND_FILL);
-    set_size(Vector2i(760, std::min(spells ? 900 : 610, room())));
-    popup_centered();
+    popup(placed(Vector2i(width(), spells ? 900 : 610)));
     required_node<Button>(*this, row_path("Raise", row_)).grab_focus();
     fit_fields();
+    show_fields_top();
 }
 
-int ModifyCharacterDialog::room() const
+Rect2i ModifyCharacterDialog::room() const
 {
-    // The window keeps within the screen's smallest window (1120 x 800), with
-    // room for its title bar.
+    constexpr int edge = 16;
     const auto *host = Object::cast_to<Control>(get_parent());
-    return host ? static_cast<int>(host->get_size().y) - 80 : 720;
+    const Rect2i host_area = host ? Rect2i(host->get_global_rect()) : Rect2i(0, 0, 1120, 800);
+    // The title bar is above the window's area. Its text grows with the text
+    // size past the bar's own height, centred on it, and stays on screen too.
+    const int bar = get_theme_constant("title_height");
+    const int title_text = static_cast<int>(
+        get_theme_font("title_font")->get_height(get_theme_font_size("title_font_size")));
+    const int above = std::max(bar, (bar + title_text + 1) / 2) + edge;
+    return {host_area.position + Vector2i(edge, above),
+            host_area.size - Vector2i(2 * edge, above + edge)};
+}
+
+int ModifyCharacterDialog::width() const
+{
+    // As wide at a larger text size as at 100%, for its words; at most the
+    // room there is.
+    return std::min(760 * settings::text_size_percent() / 100, room().size.x);
+}
+
+Rect2i ModifyCharacterDialog::placed(Vector2i size) const
+{
+    const auto area = room();
+    size = Vector2i(std::min(size.x, area.size.x), std::min(size.y, area.size.y));
+    return {area.position + (area.size - size) / 2, size};
 }
 
 void ModifyCharacterDialog::fit_fields()
@@ -194,8 +222,29 @@ void ModifyCharacterDialog::fit_fields()
     const auto &fields = required_node<Control>(*this, "Margin/Rows/Body/Fields");
     const int wanted = static_cast<int>(margin.get_combined_minimum_size().y +
                                         fields.get_combined_minimum_size().y);
-    set_size(Vector2i(760, std::min(std::max(wanted, 610), room())));
-    move_to_center();
+    const auto area = placed(Vector2i(width(), std::max(wanted, 610)));
+    set_position(area.position);
+    set_size(area.size);
+    // The hint wraps anew at another width, moving the rows.
+    presentation::guarded(this, &ModifyCharacterDialog::show_fields_top).call_deferred();
+}
+
+void ModifyCharacterDialog::show_fields_top()
+{
+    // The fields from their top, the hint whole, unless the focused control
+    // lies below what the window shows; Up and Down then keep it in view
+    // (the container follows the focus).
+    auto &body = required_node<ScrollContainer>(*this, fields_body);
+    const auto &fields = required_node<Control>(*this, "Margin/Rows/Body/Fields");
+    auto *focused = gui_get_focus_owner();
+    int scroll = 0;
+    if (focused && fields.is_ancestor_of(focused))
+    {
+        const float bottom =
+            focused->get_global_rect().get_end().y - fields.get_global_position().y;
+        scroll = std::max(0, static_cast<int>(std::ceil(bottom - body.get_size().y)));
+    }
+    body.set_v_scroll(scroll);
 }
 
 void ModifyCharacterDialog::fill_spells()

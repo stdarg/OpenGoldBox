@@ -3459,7 +3459,7 @@ msgstr "Choisir la formation de la nouvelle classe."
 msgid "Choose the required training options. Back preserves your selections."
 msgstr "Choisissez les options de formation requises. Retour conserve vos choix."
 
-#: src/OpenGoldBox/modify_character_dialog.cpp:298
+#: src/OpenGoldBox/modify_character_dialog.cpp:347
 msgid "Choose the spell book's spells to keep the changes."
 msgstr "Choisissez les sorts du livre de sorts pour conserver les modifications."
 
@@ -5551,7 +5551,7 @@ msgstr "Saisissez le nom du personnage"
 msgid "Enter a name before finishing your character."
 msgstr "Saisissez un nom avant de terminer votre personnage."
 
-#: src/OpenGoldBox/modify_character_dialog.cpp:286
+#: src/OpenGoldBox/modify_character_dialog.cpp:335
 msgid "Enter a name for your character."
 msgstr "Entrez un nom pour votre personnage."
 
@@ -7403,7 +7403,7 @@ msgstr "Le maximum de PV est réduit de {value} jusqu’à ce qu’une Restaurat
 msgid "Hit Point maximum lowered by {value} until a Long Rest."
 msgstr "Le maximum de PV est réduit de {value} jusqu’au prochain repos long."
 
-#: src/OpenGoldBox/creation_class_page.cpp:1555 src/OpenGoldBox/godot/scenes/character_creation.tscn:2051 src/OpenGoldBox/modify_character_dialog.cpp:48
+#: src/OpenGoldBox/creation_class_page.cpp:1555 src/OpenGoldBox/godot/scenes/character_creation.tscn:2051 src/OpenGoldBox/modify_character_dialog.cpp:51
 msgid "Hit Points"
 msgstr "Points de vie"
 
@@ -9716,7 +9716,7 @@ msgstr "Modifier"
 msgid "Modify character"
 msgstr "Modifier le personnage"
 
-#: src/OpenGoldBox/modify_character_dialog.cpp:237
+#: src/OpenGoldBox/modify_character_dialog.cpp:286
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Modify {name}"
 msgstr "Modifier {name}"
@@ -14891,7 +14891,7 @@ msgstr "Bleu-vert : groupe | Orange : ennemis\nPierre : obstacle | Brun : terrai
 msgid "Teal: party | Orange: enemies\nWheel: scroll | Shift+wheel: sideways\nMiddle-drag: pan | Scrollbars: navigate"
 msgstr "Bleu-vert : groupe | Orange : ennemis\nMolette : défiler | Maj + molette : défiler latéralement\nGlisser avec le bouton du milieu : déplacer la vue | Barres de défilement : naviguer"
 
-#: src/OpenGoldBox/buck_rogers_creation_pages.cpp:50 src/OpenGoldBox/character_sheet_text.cpp:218 src/OpenGoldBox/godot/scenes/character_creation.tscn:2024 src/OpenGoldBox/modify_character_dialog.cpp:46
+#: src/OpenGoldBox/buck_rogers_creation_pages.cpp:50 src/OpenGoldBox/character_sheet_text.cpp:218 src/OpenGoldBox/godot/scenes/character_creation.tscn:2024 src/OpenGoldBox/modify_character_dialog.cpp:49
 msgid "Tech"
 msgstr "Technologie"
 
@@ -15806,7 +15806,7 @@ msgstr "Uniformes de l’armée de Thenol"
 msgid "Thenol Palace Uniforms"
 msgstr "Uniformes du palais de Thenol"
 
-#: src/OpenGoldBox/modify_character_dialog.cpp:290
+#: src/OpenGoldBox/modify_character_dialog.cpp:339
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "There is already a {name} in the party."
 msgstr "Un personnage du groupe porte déjà le nom de {name}."

@@ -158,14 +158,27 @@ func modify_member(new_name: String) -> void:
 	await shot("08a-modify-open")
 	# The window inside the screen, its fields scrolling inside it when large
 	# text needs more room, Keep and Exit always in view.
-	require(root.get_visible_rect().encloses(Rect2(Vector2(dialog.position), Vector2(dialog.size))),
-		"The Modify window fits the screen")
+	# The title bar sits above the window's area; its text, centred on the
+	# bar, may be taller than it.
+	var bar := dialog.get_theme_constant("title_height")
+	var title_text := dialog.get_theme_font("title_font").get_height(dialog.get_theme_font_size("title_font_size"))
+	var above := maxf(bar, (bar + title_text) / 2.0)
+	var whole := Rect2(Vector2(dialog.position) - Vector2(0, above), Vector2(dialog.size) + Vector2(0, above))
+	require(root.get_visible_rect().encloses(whole), "The Modify window and its title fit the screen: " + str(whole))
+	require(dialog.size.x >= mini(760 * text_size / 100, int(root.get_visible_rect().size.x) - 32),
+		"The Modify window widens with the text: %d" % dialog.size.x)
 	var inside := Rect2(Vector2.ZERO, Vector2(dialog.size))
 	var body: ScrollContainer = node("ModifyModal/Margin/Rows/Body")
 	for control in [body, node("ModifyModal/Margin/Rows/Buttons/Keep"), node("ModifyModal/Margin/Rows/Buttons/Exit")]:
 		require(inside.encloses((control as Control).get_global_rect()), str(control.name) + " leaves the Modify window")
 	for row in range(8):
 		require((node(MODIFY_GRID + "Row%d" % row) as Control).visible, "Modify shows row %d" % row)
+	var hint: Control = node(MODIFY_FIELDS + "Hint")
+	require(body.get_global_rect().grow(1).encloses(hint.get_global_rect()) and body.scroll_vertical == 0,
+		"The window opens at the top of its fields, the hint whole")
+	var focused := dialog.gui_get_focus_owner()
+	require(focused != null and body.get_global_rect().grow(1).encloses(focused.get_global_rect()),
+		"The focused control is in view")
 	require((node(MODIFY_GRID + "Row6") as Button).text.ends_with(TranslationServer.translate("Tech")) and
 		(node(MODIFY_GRID + "Row7") as Button).text.ends_with(TranslationServer.translate("Hit Points")),
 		"Tech follows Charisma, then the Hit Points")

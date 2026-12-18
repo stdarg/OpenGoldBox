@@ -3459,7 +3459,7 @@ msgstr "Choose the new class's training"
 msgid "Choose the required training options. Back preserves your selections."
 msgstr "Choose the required training options. Back preserves your selections."
 
-#: src/OpenGoldBox/modify_character_dialog.cpp:298
+#: src/OpenGoldBox/modify_character_dialog.cpp:347
 msgid "Choose the spell book's spells to keep the changes."
 msgstr "Choose the spell book's spells to keep the changes."
 
@@ -5551,7 +5551,7 @@ msgstr "Enter a character name"
 msgid "Enter a name before finishing your character."
 msgstr "Enter a name before finishing your character."
 
-#: src/OpenGoldBox/modify_character_dialog.cpp:286
+#: src/OpenGoldBox/modify_character_dialog.cpp:335
 msgid "Enter a name for your character."
 msgstr "Enter a name for your character."
 
@@ -7403,7 +7403,7 @@ msgstr "Hit Point maximum lowered by {value} until Greater Restoration."
 msgid "Hit Point maximum lowered by {value} until a Long Rest."
 msgstr "Hit Point maximum lowered by {value} until a Long Rest."
 
-#: src/OpenGoldBox/creation_class_page.cpp:1555 src/OpenGoldBox/godot/scenes/character_creation.tscn:2051 src/OpenGoldBox/modify_character_dialog.cpp:48
+#: src/OpenGoldBox/creation_class_page.cpp:1555 src/OpenGoldBox/godot/scenes/character_creation.tscn:2051 src/OpenGoldBox/modify_character_dialog.cpp:51
 msgid "Hit Points"
 msgstr "Hit Points"
 
@@ -9716,7 +9716,7 @@ msgstr "Modify"
 msgid "Modify character"
 msgstr "Modify character"
 
-#: src/OpenGoldBox/modify_character_dialog.cpp:237
+#: src/OpenGoldBox/modify_character_dialog.cpp:286
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Modify {name}"
 msgstr "Modify {name}"
@@ -14891,7 +14891,7 @@ msgstr "Teal: party | Orange: enemies\nStone: obstacle | Brown: difficult terrai
 msgid "Teal: party | Orange: enemies\nWheel: scroll | Shift+wheel: sideways\nMiddle-drag: pan | Scrollbars: navigate"
 msgstr "Teal: party | Orange: enemies\nWheel: scroll | Shift+wheel: sideways\nMiddle-drag: pan | Scrollbars: navigate"
 
-#: src/OpenGoldBox/buck_rogers_creation_pages.cpp:50 src/OpenGoldBox/character_sheet_text.cpp:218 src/OpenGoldBox/godot/scenes/character_creation.tscn:2024 src/OpenGoldBox/modify_character_dialog.cpp:46
+#: src/OpenGoldBox/buck_rogers_creation_pages.cpp:50 src/OpenGoldBox/character_sheet_text.cpp:218 src/OpenGoldBox/godot/scenes/character_creation.tscn:2024 src/OpenGoldBox/modify_character_dialog.cpp:49
 msgid "Tech"
 msgstr "Tech"
 
@@ -15806,7 +15806,7 @@ msgstr "Thenol Army Uniforms"
 msgid "Thenol Palace Uniforms"
 msgstr "Thenol Palace Uniforms"
 
-#: src/OpenGoldBox/modify_character_dialog.cpp:290
+#: src/OpenGoldBox/modify_character_dialog.cpp:339
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "There is already a {name} in the party."
 msgstr "There is already a {name} in the party."

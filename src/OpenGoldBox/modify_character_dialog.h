@@ -68,10 +68,16 @@ class ModifyCharacterDialog : public godot::Window
     // The spell choices to make again (Treasures' magic-user's), rebuilt
     // when the dialog opens.
     void fill_spells();
-    // The height the window may take in its host.
-    [[nodiscard]] int room() const;
+    // Where the window may be in its host, its title bar on screen too.
+    [[nodiscard]] godot::Rect2i room() const;
+    // The window's width: wider with larger text, within the room.
+    [[nodiscard]] int width() const;
+    // A window of this size, cut to the room and centred in it.
+    [[nodiscard]] godot::Rect2i placed(godot::Vector2i size) const;
     // The window's height for its fields, without the spell book.
     void fit_fields();
+    // Scrolls the fields to their top, or to the focused control below it.
+    void show_fields_top();
     // Why Keep waits, or nothing when it does not.
     [[nodiscard]] godot::String keep_refusal() const;
     Request request_;
