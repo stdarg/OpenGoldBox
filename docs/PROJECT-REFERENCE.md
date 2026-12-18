@@ -474,7 +474,9 @@ Change these files only when maintaining or explicitly working on a demo.
 - `demos/src/OpenGold.Godot/`: C++ GDExtension for the research tools (sprite, equipment
   and sound-board demos).
 - `demos/build-rolf.cmd`: builds the demo extension and runs the native tests.
-- `demos/review-*.cmd`: launch character/party, combat, Rolf/town, art, map, and sound demos.
+- `demos/review-*.cmd`: launch the character/party, combat, Rolf/town, art, map, sound,
+  equipment sprite, combat sprite scale and combat body demos
+  ([the launchers](PROJECT-REFERENCE.md#docs-build-launch-a-demo)).
   The character, combat and Rolf launchers open the game's own scenes in
   `src/OpenGoldBox/godot`; build the game first with `build-opengoldbox.cmd`.
 
@@ -622,8 +624,10 @@ PowerShell or VS Code terminal. With another installation, run the equivalent
 `cmake` commands below from a Visual Studio Developer PowerShell.
 
 The Godot builds also need Git and Python 3.8+ (the first configure fetches and
-generates [godot-cpp](https://github.com/godotengine/godot-cpp)), and Godot 4.5+
-on `PATH`. On Windows the `python` on `PATH` may be a Microsoft Store stub; install
+generates [godot-cpp](https://github.com/godotengine/godot-cpp)), and Godot 4.7.2
+([What to install](PROJECT-REFERENCE.md#docs-install-what-to-install)) on `PATH`; on macOS
+CMake also finds it in `/Applications/Godot.app` or `/Applications/Godot_mono.app`.
+On Windows the `python` on `PATH` may be a Microsoft Store stub; install
 a real interpreter with `winget install --id Python.Python.3.12 -e`, or pass
 `-DPython3_EXECUTABLE=C:/path/to/python.exe` when configuring.
 
@@ -647,9 +651,13 @@ $env:OPENGOLD_GAME_DIR = 'C:\Games\POOLRAD'
 <a id="docs-build-native-core-and-tests"></a>
 ### Native core and tests
 
-The native build compiles the formats, core, rules interface and SRD module as
-C++20, plus the native test suite and the `opengold_maps` exporter. It needs
-neither Godot nor Python.
+The native build compiles the formats, core, rules interface, the Original rules
+(`opengold_original_systems` and `opengold_rules_original`, the default rules)
+and the SRD module as C++20, plus the native test suite, the `opengold_maps`
+exporter and the other native tools (`opengold_creatures`,
+`opengold_import_edits`, `opengold_census`, `opengold_scripts`,
+`opengold_magic_items`, `opengold_campaign_sim`, `opengold_encounter_balance`).
+It needs neither Godot nor Python.
 
 Windows:
 
@@ -664,7 +672,8 @@ macOS and Linux:
 ```
 
 `build.cmd` configures the `default` preset (RelWithDebInfo, Ninja), builds,
-then runs the tests in parallel, and stops at the first failure. `build.sh`
+then runs every test in parallel; only a failed configuration or build stops it
+before the tests. `build.sh`
 builds the preset it is given, or the platform's game preset with none, and
 runs tests only when asked:
 
@@ -677,6 +686,13 @@ runs tests only when asked:
 | `--package` | macOS: also write [the disk image players download](PROJECT-REFERENCE.md#docs-build-the-package-for-players-1). |
 | `default`, `debug`, `macos-universal`, `linux` | Build that preset instead of the platform default. |
 | `linux-release` | The Linux package for players, built against glibc 2.28. Run it through `tools/linux_release_build.sh`, which builds it in its container (see [the package for players](PROJECT-REFERENCE.md#docs-build-the-package-for-players-2)). |
+
+`build.sh` runs the `cmake` named by the `CMAKE` environment variable, if set,
+and builds with as many jobs as `JOBS` says, or one per processor; the macOS CI job runs
+`JOBS=3 ./build.sh --package`. Before a push to main, run the game's suite with
+`tools/prepush_tests.py`, which leaves out the tests labelled `playthrough` when
+a change cannot affect them
+([the full suite](PROJECT-REFERENCE.md#docs-testing-the-full-suite-including-godot-and-localization)).
 
 Both scripts always build the checkout they live in, whatever the current
 directory, and never run tests after a failed build. The equivalent manual
@@ -783,7 +799,9 @@ The executables and DLLs import only each other, the bundled Visual C++ runtime
 and libraries that ship with Windows 10 and later, so the package needs no
 Redistributable installed. Windows 10 is the oldest version it expects.
 
-`opengold_windows_package_smoke`, a ctest check that needs `OPENGOLD_GAME_DIR`,
+`opengold_windows_package_smoke`, a ctest check that copies the Pool of Radiance
+folder the game finder locates (`OPENGOLD_GAME_DIR`, `OPENGOLD_GOLDBOX_DIR` or
+[the usual places](PROJECT-REFERENCE.md#docs-tech-finding-the-games-folders)) and skips when it finds none,
 installs the package under `Program Files Prüfung 冒険` and a copy of the
 original files under `Pool of Radiance Daten ü 冒険`, makes both read-only, and
 runs the packaged game with a fresh profile, a `PATH` of only the Windows
@@ -879,7 +897,9 @@ certificate. macOS therefore refuses to open a downloaded copy at first. The
 player opens it once, sees the refusal, then chooses **Open Anyway** in System
 Settings > Privacy & Security.
 
-`opengold_macos_package_smoke`, a ctest check that needs `OPENGOLD_GAME_DIR`,
+`opengold_macos_package_smoke`, a ctest check that copies the Pool of Radiance
+folder the game finder locates (`OPENGOLD_GAME_DIR`, `OPENGOLD_GOLDBOX_DIR` or
+[the usual places](PROJECT-REFERENCE.md#docs-tech-finding-the-games-folders)) and skips when it finds none,
 installs the app under `Programme Prüfung 冒険` and a copy of the original files
 under `Pool of Radiance Daten ü 冒険`, makes both read-only, and runs the app with
 a fresh home folder, a `PATH` of only the system's tools and no `OPENGOLD_*`
@@ -984,7 +1004,9 @@ GCC 14 warns about a few things GCC 16 does not; the build turns its warnings
 into errors as everywhere, except `maybe-uninitialized`, which GCC before 15
 reports falsely for `std::optional` and which GCC 16 still checks.
 
-`opengold_linux_package_smoke`, a ctest check that needs `OPENGOLD_GAME_DIR`,
+`opengold_linux_package_smoke`, a ctest check that copies the Pool of Radiance
+folder the game finder locates (`OPENGOLD_GAME_DIR`, `OPENGOLD_GOLDBOX_DIR` or
+[the usual places](PROJECT-REFERENCE.md#docs-tech-finding-the-games-folders)) and skips when it finds none,
 runs the same steps as the macOS check: the package and a copy of the original
 files under non-ASCII folder names, both read-only, a fresh home folder, a `PATH`
 of only the system's tools and no `OPENGOLD_*` or `XDG_*` overrides. It also
@@ -1133,10 +1155,10 @@ Windows:
 .\demos\build-rolf.cmd
 ```
 
-This configures `build/godot` (RelWithDebInfo, `OPENGOLD_BUILD_GODOT=ON`) on first use,
-builds it, runs its tests, and writes the extension to `demos/godot/bin/`. Later
-runs reuse the existing configuration; pass CMake options (for example
-`-DPython3_EXECUTABLE=...`) to force a reconfigure. Close any running demo
+This configures `build/godot` (RelWithDebInfo, `OPENGOLD_BUILD_GODOT=ON`) on every
+run, so configuration warnings stay fatal, builds it, runs its tests, and writes
+the extension to `demos/godot/bin/`. Any arguments are passed to CMake when it
+configures (for example `-DPython3_EXECUTABLE=...`). Close any running demo
 before rebuilding, or Windows will not let the DLL be replaced.
 
 The equivalent commands in a developer environment are:
@@ -1201,8 +1223,12 @@ comparison scene by default.
 - **Godot tests registered?** The Godot checks are added only when the tree was
   configured with a Godot option *and* CMake found Godot. Missing checks look
   like a clean run; confirm with `ctest -N` in the build tree.
-- **Localization:** `python tools/localization.py --check` is a separate gate
-  that no build runs. See [Translation and language support](PROJECT-REFERENCE.md#docs-localization).
+- **Localization:** `python tools/localization.py --check` runs as the ctest
+  `opengold_localization_check` in the game build's tests; the native `default`
+  preset does not run it. See [Translation and language support](PROJECT-REFERENCE.md#docs-localization).
+- **Before a push:** `tools/prepush_tests.py` runs the game's suite and leaves
+  out the `playthrough` tests when a change cannot affect them; see
+  [the full suite](PROJECT-REFERENCE.md#docs-testing-the-full-suite-including-godot-and-localization).
 - **Tests needing original data** find each game's folder by its files
   ([Technical architecture](PROJECT-REFERENCE.md#docs-tech-finding-the-games-folders)) and skip a game not found. See
   [Native coverage and fuzz testing](PROJECT-REFERENCE.md#docs-testing) and the game README.
@@ -1393,7 +1419,7 @@ On each commit that stages C++ files it:
    it would commit those too, so instead it shows the formatting and stops; run
    the command it names, stage the result and commit again.
 3. Runs clang-tidy on each staged file and stops on a missing brace. It uses
-   the first of `build`, `build-game`, `build/debug`, `build/macos-universal`
+   the first of `build`, `build/game`, `build/debug`, `build/macos-universal`
    and `build/linux` that has a `compile_commands.json`. Without clang-tidy or such a build, and
    for a header that only compiles inside the file including it, it says the
    braces were not checked and lets the commit through.
@@ -1721,6 +1747,10 @@ by [C++ coding style](PROJECT-REFERENCE.md#docs-coding_style), and the architect
 - **`return std::move(local);`** It blocks copy elision and is never faster.
   Write `return local;`. (F.48)
 - **Returning `const T` by value.** It prevents moving from the result. (F.49)
+- **A test with its own `check()` or `rejects()`.** Every test takes them from
+  `tests/test_support.h`, so a better failure message or a counter there
+  reaches every test. `tools/static_tables.py` (the ctest
+  `opengold_static_tables`) fails on a test file that defines either.
 
 <a id="docs-cpp_antipatterns-types-and-expressions"></a>
 ### Types and expressions
@@ -1762,6 +1792,15 @@ by [C++ coding style](PROJECT-REFERENCE.md#docs-coding_style), and the architect
 - **Mutable global state.** Non-`const` globals and function-local statics
   create hidden coupling and order-of-initialization bugs. Pass the state
   explicitly. (I.2, I.22)
+- **A function-local `constexpr` table that is not `static`.** MSVC gives a
+  lambda its own copy of a plain `constexpr` local array, so
+  `find(table, x) != table.end()` inside the lambda compares iterators into two
+  different arrays and gets the wrong answer. Clang and GCC share one array, so
+  the bug shows only on Windows. Declare the table `static constexpr`, which
+  gives it one address on every compiler; a `constexpr` function cannot hold a
+  `static` local and is exempt. `tools/static_tables.py` (the ctest
+  `opengold_static_tables`) lists each such table, and `--fix` adds the
+  `static`.
 
 <a id="docs-cpp_antipatterns-error-handling"></a>
 ### Error handling
@@ -1905,7 +1944,7 @@ themselves.
 | --- | --- |
 | macOS | Everything: native core and tests, the game, the demos, every dev tool. |
 | Windows | Native core and tests, the game, the demos, most dev tools (see [the dev tools](PROJECT-REFERENCE.md#docs-install-developer-tools)). |
-| Linux (Bazzite, Ubuntu) | Native core and tests, the game and its package (x86_64), and the dev tools whose extensions list Linux. |
+| Linux (Bazzite, Ubuntu) | Native core and tests, the game and its package (x86_64), and most dev tools (see [the dev tools](PROJECT-REFERENCE.md#docs-install-developer-tools)). |
 
 The macOS tools and versions match the development Mac, which runs the .NET
 Godot build. The Windows hook check has not been run yet. The Linux steps were
@@ -2153,7 +2192,7 @@ git config core.hooksPath tools/git-hooks
   re-stages them, then runs `clang-tidy` on each staged C++ file and refuses a
   missing brace. It needs `clang-format` and `git-clang-format` from LLVM 23 on
   `PATH`, and stops the commit without them. Braces are checked only when
-  `clang-tidy` is on `PATH` and one of `build`, `build-game`, `build/debug`,
+  `clang-tidy` is on `PATH` and one of `build`, `build/game`, `build/debug`,
   `build/macos-universal` or `build/linux` holds a `compile_commands.json` (any configure with
   Ninja writes one); otherwise it says so and lets the commit through.
 - `commit-msg` refuses a `Co-Authored-By` line naming Claude or Anthropic.
@@ -2238,9 +2277,9 @@ set GODOT_BIN=C:/bin/godot.exe
 | Replacement Art Creator | yes | Git Bash | yes |
 | Combat Sprite Catalog | yes | Git Bash | extension lists Linux, launch not documented |
 | Shop & Temple Manager | yes | Git Bash | extension lists Linux, launch not documented |
-| Party tester | yes | Git Bash | no: extension lists no Linux library |
-| Combat tester | yes | Git Bash | no: extension lists no Linux library |
-| Creature Stats Editor | yes | Git Bash | no: extension lists no Linux library |
+| Party tester | yes | Git Bash | yes, with `GODOT_BIN` set |
+| Combat tester | yes | Git Bash | yes, with `GODOT_BIN` set |
+| Creature Stats Editor | yes | Git Bash | yes, with `GODOT_BIN` set |
 | Creature edits importer | yes | yes | yes: part of the game build |
 | AI lab | yes | Git Bash | not documented |
 | DOS probe | yes | not documented | not documented |
@@ -2445,11 +2484,11 @@ to exit.
 | `src/OpenGold.Rules/include/opengold/message.h` | Engine-independent message template and argument values |
 | `tools/localization.py` | Standard-library Python extraction, catalog merge and validation |
 
-From **cmd.exe**, after the normal build has provisioned Python:
+From **cmd.exe**, with Python on `PATH`:
 
 ```bat
-build\_deps\python\python.exe tools\localization.py
-build\_deps\python\python.exe tools\localization.py --check
+python tools\localization.py
+python tools\localization.py --check
 build-opengoldbox.cmd
 ```
 
@@ -2754,6 +2793,12 @@ and world-state changes, then explicitly starts slot 4. It must not resume the
 old script after a transition. Program resolution must use the current resource
 bank; a numeric script ID alone is insufficient.
 
+The table lists Pool of Radiance's 26 host commands. Later engines keep or
+renumber them and add their own, such as Curse of the Azure Bonds' DUMP,
+FIND SPECIAL and DESTROY ITEMS, Secret of the Silver Blades' AWARD
+EXPERIENCE, and the later engines' YES NO and ACTION MENU; each game's table
+is in `src/OpenGold.Formats/src/ecl.cpp` (`curse_opcodes`, `secret_opcodes`,
+`darkness_opcodes`, `buck_rogers_opcodes` and others).
 All 26 commands below have request/continuation support. The game's campaign
 host now implements them for the supported areas; [ECL command coverage](PROJECT-REFERENCE.md#docs-ecl-coverage)
 records, per command and service variant, what is implemented, what a
@@ -2778,12 +2823,12 @@ refused.
 | 27 | TREASURE | Accumulate the requested money/items for the appropriate encounter/service. |
 | 28 | ROB | Apply money and inventory losses to the selected targets. |
 | 29 | ENCOUNTER MENU | Run encounter choices and monster responses; write the resolution code. |
-| 2D | CALL | Interpret recognized services 2C90, 8000, 8001, BA03, C018 and C01E; never invoke a native pointer. |
+| 2D | CALL | Interpret the engine routines the game's CALL names; never invoke a native pointer. Pool of Radiance's are 2C90, 8000, 8001, BA03, C018 and C01E; each game has its own `EclEngineRoutines` (`ecl_engine_routines` in `ecl.cpp`). |
 | 2E | DAMAGE | Resolve attacks, saving throws, HP changes and resulting party status. |
 | 31 | SPRITE OFF | Remove the encounter sprite presentation. |
 | 32 | FIND ITEM | Search actual party inventory and return the comparison flags. |
 | 36 | ADD NPC | Recruit the requested NPC with the correct live state and allegiance. |
-| 37 | LOAD PIECES | Load the selected wall artwork; retain all three operands pending the [operand investigation](PROJECT-REFERENCE.md#docs-scripts-reverse-engineering-load-pieces-0x37). |
+| 37 | LOAD PIECES | Load the three wall-set slots' artwork; see [the operand contract](PROJECT-REFERENCE.md#docs-scripts-reverse-engineering-load-pieces-0x37). |
 | 38 | PROGRAM | 0 opens a training hall's services and 9 the inn's paid rest; 8, the victory after Tyranthraxus (`ECL5:7`), wins the game ([Valjevo Castle](PROJECT-REFERENCE.md#docs-audits-valjevo-castle)). |
 | 39 | WHO | Present character selection and change the selected character. |
 | 3A | DELAY | Provide presentation pacing without blocking the game update loop. |
@@ -2803,11 +2848,30 @@ campaign host it still faults.
 <a id="docs-scripts-reverse-engineering-load-pieces-0x37"></a>
 ### Reverse-engineering LOAD PIECES (0x37)
 
-Recorded September 6, 2026. The working hypothesis is that the three operands
-select **three ordered wall-art sets**, whose wall types are used by the map's
-directional wall IDs. Geometry tells us where walls go; it does not by itself
-identify the artwork assigned to each wall type. The precise operand contract
-still needs verification against Pool of Radiance PC 1.3.
+The investigation is done. LOAD PIECES is implemented in
+`src/OpenGold.Core/src/area_loading.cpp` (`load_pieces_banks` in
+`area_loading.h`; commit `a4a56b464`, November 2026). The contract:
+
+- The three operands fill **three ordered wall-set slots** in encoded order.
+  Each slot holds five wall appearances, which the map's directional wall IDs
+  use.
+- An operand names a `WALLDEF` bank. A bank of one 780-byte block fills one
+  slot, with its tiles in the `8X8D` record of the same ID. A bank of several
+  blocks fills that many slots from its own, block n's tiles in record
+  `id * 10 + n`, n counting from 1 (the original's LoadWallSet; Valhingen
+  Graveyard's `LOAD PIECES 21,22,20`).
+- The view draws every slot from one space of symbols: blank, the shared 45
+  tiles (`8X8D1.DAX` record 203), then each slot's 70.
+- 255 loads nothing: that slot's five appearances stay blank. 127 in the
+  second or third slot is treated as 255 (Secret of the Silver Blades' EclLoadFiles).
+  `127,127,127`, which the wilderness's sites run before NEW ECL, changes
+  nothing.
+- Death Knights of Krynn loads each slot's bank on its own, from the record of
+  the same ID, and leaves a slot of 127 or 255 blank.
+
+The rest of this section is the historical plan, recorded September 6, 2026.
+Its working hypothesis was that the three operands select three ordered
+wall-art sets.
 
 <a id="docs-scripts-evidence-and-its-limits"></a>
 #### Evidence and its limits
@@ -2896,24 +2960,28 @@ an original-event comparison. Keep original game data out of the repository.
 Preloading art is compatible with this design: the command can select already
 loaded sets if that preserves the original state changes and rendering behavior.
 
-Until then, retain all three operands and explicit host requirements. This
-investigation need not block top-down geometry or movement work, but faithful
-first-person wall rendering needs the verified selection behavior.
+The selection is now implemented; the contract is at the start of this
+section.
 
 
 <a id="docs-scripts-components-and-ownership"></a>
 ### Components and ownership
 
-| Proposed type | Responsibility |
-| --- | --- |
-| `ScriptId` | Canonical archive filename plus record ID; never assume record IDs identify scripts across banks. |
-| `EclCatalog` | Load immutable program records from an installation and retain source hashes and diagnostics. |
-| `EclProgram` | Own original record bytes, entry table, typed instruction data, and address-to-offset translation. |
-| `OpcodeSpec` | Pool-specific operand grammar, control-flow behavior, and execution support status for each opcode. |
-| `EclMachine` | Instruction position, return stack, comparisons, script memory, pending request, and bounded execution. |
-| `PorScriptMemory` | Checked reads/writes of virtual addresses; explicit bindings to party, map, and engine fields. |
-| `PorScriptHost` | Apply typed gameplay requests through world, encounter, resource, and party services. |
-| `ScriptScheduler` | Deliver triggers, advance the active machine, and resume it after a matching result. |
+This table is the original design, kept as a historical record. `ScriptId`,
+`EclCatalog`, `EclProgram` and `EclMachine` exist (`opengold/ecl_machine.h`).
+The other proposed types were never written; the last column names the code
+that does that work now.
+
+| Proposed type | Responsibility | Now |
+| --- | --- | --- |
+| `ScriptId` | Canonical archive filename plus record ID; never assume record IDs identify scripts across banks. | `ScriptId` |
+| `EclCatalog` | Load immutable program records from an installation and retain source hashes and diagnostics. | `EclCatalog` |
+| `EclProgram` | Own original record bytes, entry table, typed instruction data, and address-to-offset translation. | `EclProgram` |
+| `OpcodeSpec` | Pool-specific operand grammar, control-flow behavior, and execution support status for each opcode. | `EclOpcode`, one table per game (`ecl.h`, `ecl.cpp`) |
+| `EclMachine` | Instruction position, return stack, comparisons, script memory, pending request, and bounded execution. | `EclMachine` |
+| `PorScriptMemory` | Checked reads/writes of virtual addresses; explicit bindings to party, map, and engine fields. | `EclMachine`'s variable bindings, which `RolfTourSession` sets |
+| `PorScriptHost` | Apply typed gameplay requests through world, encounter, resource, and party services. | `RolfTourSession` (`rolf_tour.h`) and its script hosts `EncounterHost`, `VgaHost`, `BuckRogersHost` and `DoorHost`, which reach it through `TourHost` ([`OpenGold.Core`](#docs-tech-opengoldcore)) |
+| `ScriptScheduler` | Deliver triggers, advance the active machine, and resume it after a matching result. | `RolfTourSession` |
 
 Programs are immutable and genuinely shared by catalogs, active machines, and
 debugger views through `std::shared_ptr<const EclProgram>`. A campaign session owns
@@ -2930,10 +2998,10 @@ invocation requires evidence that the original behavior needs it.
 ```mermaid
 flowchart LR
     DAX[Original ECL archives] --> Catalog[EclCatalog / EclProgram]
-    GEO[Map and party state] --> Scheduler[ScriptScheduler]
+    GEO[Map and party state] --> Scheduler[RolfTourSession]
     Catalog --> VM[EclMachine]
     Scheduler --> VM
-    VM -->|Typed request| Host[PoR script host]
+    VM -->|Typed request| Host[Script hosts]
     Host --> World[World and combat services]
     Host -->|Presentation request| UI[Godot]
     UI -->|Choice or acknowledgement| Scheduler
@@ -3073,8 +3141,10 @@ Godot node references inside the VM.
 `SAVE` and `SAVE TABLE` instruction names must not be confused with saving a game:
 their actual variable/table write semantics belong in the opcode specification.
 
-Use a future GDExtension session wrapper to expose advance/resume and immutable
-presentation snapshots to Godot. Keep the command-line interpreter harness for
+The game's GDExtension view `RolfTourView` (`src/OpenGoldBox/rolf_tour_view.h`)
+owns the session (an `ExplorationSession` holding the `RolfTourSession`),
+advances and resumes it, and draws its read-only
+snapshots (`tour_snapshot.h`). Keep the command-line interpreter harness for
 tests and research. The map demo's one-shot JSON subprocess is suitable for
 inspection, but should not become the per-instruction gameplay transport.
 
@@ -3098,7 +3168,7 @@ the resulting requests. The precise order, blocked-move behavior, repeat checks,
 and whether an entry runs every exploration update remain adapter policies to
 verify. A completed script does not automatically consume or clear a map event.
 
-`TriggerContext` carries map ID, old/new position, facing, trigger kind, raw cell
+The proposed `TriggerContext` (never written as a type) carries map ID, old/new position, facing, trigger kind, raw cell
 byte, low-seven-bit event ID, and relevant state revision. Bit 7 has evidence for
 an indoor flag; never use it as event-enabled or event-completed state. Event zero
 does not justify skipping all area logic. See [Maps, wall artwork, and movement](PROJECT-REFERENCE.md#docs-maps).
@@ -3205,6 +3275,12 @@ new orchestration tools or change global/project model settings for this policy.
 
 Keep one implementation owner. Start sequentially; parallel agents and new tasks
 still require explicit authorization. This policy does not grant that permission.
+Several sessions do work on the repository at once, each in its own worktree.
+They coordinate through the session board, `tools/session_board.py`: `claim`
+a task and the areas it touches before starting, `update` the claim when the
+work spreads, `release` it once the work is pushed, keep uncommitted outputs
+with `files`, and talk to other sessions with `send` and `inbox`. See
+[Coordinating with other sessions](../AGENTS.md#coordinating-with-other-sessions).
 For an authorized handoff/delegation, send a compact packet containing:
 
 - Exact outcome, issue IDs, acceptance criteria and exclusions.
@@ -3273,9 +3349,9 @@ architecture document or completion ledger. See [TECH](PROJECT-REFERENCE.md#docs
 | Spell table and weapon/armor rules | `src/OpenGold.Rules.Srd5/src/spell_table.h`, `weapons.h`, `armor.h` | `opengold_spell_component_tests`, `opengold_weapon_catalog_tests`, `opengold_armor_catalog_tests` |
 | Thrown weapons | SRD `Session::throw_weapon` | `opengold_thrown_weapon_tests`, `opengold_godot_thrown`; [packet](FEATS-GUIDE.md#thrown-weapons) |
 | Campaign handoff, resources and saves | `src/OpenGold.Core/src/campaign_party.cpp`, `campaign_rest.cpp`, `campaign_save.cpp`, `combat_demo.cpp` | `opengold_campaign_rest_tests`, `opengold_rest_resource_tests`, `opengold_save_tests` |
-| Creator and training controls | `src/OpenGoldBox/character_creation_view.cpp`, `training_control.h`, `cantrip_control.h` | Asset-backed `tests/*cantrip_view_tests.gd`; [training](FEATS-GUIDE.md#docs-training) |
+| Creator and training controls | `src/OpenGoldBox/character_creation_view.cpp` (the wizard and party panel); its pages `creation_race_page.cpp`, `creation_class_page.cpp`, `creation_alignment_page.cpp`, `creation_attributes.cpp`; the Character sheet step `creation_sheet.cpp` and `creation_sheet_model.cpp`; `training_control.h`, `cantrip_control.h` | `opengold_creation_sheet_tests`, `tests/srd_creation_view_tests.gd`, asset-backed `tests/*cantrip_view_tests.gd`; [training](FEATS-GUIDE.md#docs-training) |
 | Combat UI and decisions | `src/OpenGoldBox/combat_view.cpp` | `tests/*view_tests.gd`; registered targets in `src/OpenGoldBox/CMakeLists.txt` |
-| Advancement and sheets | `src/OpenGoldBox/level_up_view.cpp`, `character_sheet_view.cpp` | Feature-specific player-path checks and advancement checks |
+| Advancement and sheets | `src/OpenGoldBox/level_up_view.cpp`; the original rules' sheet `character_sheet_model.cpp` and `character_sheet_data.cpp`, drawn by `godot/scenes/character_sheet.gd` | `opengold_character_sheet_tests`, `tests/pool_sheet_view_tests.gd`, `tests/party_sheet_view_tests.gd`; feature-specific player-path checks and advancement checks |
 | Demo research tools | `demos/src/OpenGold.Godot/` (sprite, equipment and sound-board demos only; the character, combat and Rolf views are the game's) | Build `opengold_godot` with `OPENGOLD_BUILD_GODOT=ON` in its own build directory |
 | Localization | `src/OpenGoldBox/godot/locale/dynamic_sources.json`, `en.po`, `es.po`, `fr.po`; `tools/localization.py` | `python3 tools/localization.py --check` |
 | Test registration and save checks | Root `CMakeLists.txt`, `src/OpenGoldBox/CMakeLists.txt`, `docs/PROJECT-REFERENCE.md` | Current-writer round-trips, supported-version migration, exact continuation and unsupported-version rejection; see [saves](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration) |
@@ -3287,9 +3363,15 @@ and commands. C++20/RAII throughout; no new stack or general rules framework.
 <a id="docs-srd-repo-map-local-build-environment"></a>
 ### Local build environment
 
-- Windows, macOS and Linux are supported; main build `build` (the `default`
-  preset), demo build `build/godot` (Windows) or `build/sprite-demo` (macOS).
-- Godot `/Applications/Godot_mono.app/Contents/MacOS/Godot`.
+- Windows, macOS and Linux are supported. The `default` preset (`build`)
+  builds the native core and its tests only. The game and its Godot tests
+  build in `build/macos-universal` (macOS) or `build/linux` (Linux), the
+  presets `./build.sh` picks, and in `build/game` on Windows
+  (`build-opengoldbox.cmd`). Demo build `build/godot` (Windows) or
+  `build/sprite-demo` (macOS).
+- Godot is found on `PATH` as `godot_console`, `godot` or `Godot`, or in the
+  standard macOS application bundles (`find_program` in
+  `src/OpenGoldBox/CMakeLists.txt`).
 - Main project `src/OpenGoldBox/godot`; original assets in `OPENGOLD_GAME_DIR`.
 - Prepare `opengoldbox_test_project` after final native/scene/localization edits.
   Only then use `--fixture-exclude-setup godot_project` for affected Godot tests.
@@ -3302,10 +3384,33 @@ and commands. C++20/RAII throughout; no new stack or general rules framework.
 
 Use [workflow](PROJECT-REFERENCE.md#docs-srd-workflow) for commands/check selection and
 [coverage](RECOVERY-GUIDE.md#docs-srd-coverage) for delivery evidence. Discover target names with
-`ctest --test-dir build -N` or targeted CMake searches; do not assume a
+`ctest --test-dir <build directory> -N` or targeted CMake searches; do not assume a
 previous build contains newly added targets.
 
 [Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/docs/SRD-REPO-MAP.md).
+
+<a id="docs-tools"></a>
+### Developer tools
+
+The native tools build in every build directory (`build/opengold_maps`, or
+`build/macos-universal/…`). `GAME_DIR` is an original game's folder. Run the
+scripts from the repository root.
+
+| Tool | Purpose | How to run |
+| --- | --- | --- |
+| `tools/screenshot.py` | Asks a running game for PNG screenshots and prints their paths. The game watches its screenshots folder, normally `OpenGold/screenshots` in the user-data folder; `OPENGOLD_SCREENSHOT_DIR` (an absolute path) moves it. `tests/screenshot_tool_tests.py` (`opengold_screenshot_tool_tests`) checks it without Godot. | `python3 tools/screenshot.py [--directory DIR] [--timeout SECONDS]`; pass `--directory` when the game was started with `OPENGOLD_SCREENSHOT_DIR`. |
+| `tools/static_tables.py` | Finds function-local `constexpr` tables that are not `static` (MSVC gives a lambda its own copy), and test files that define their own `check()` or `rejects()`. CTest runs it as `opengold_static_tables`. | `python3 tools/static_tables.py [--fix] PATH...` |
+| `tools/research_ecl_art.gd` | Research: decodes Pool of Radiance's ECL scripts to `user-data/ecl-art-research.json`, and writes static evidence of the art they use to `user-data/art-script-evidence.json` and `unresolved-art-evidence.md`. | `godot --headless --path demos/godot --script ../../tools/research_ecl_art.gd`, with the demos' extension built. |
+| `tools/research_monster_art.gd` | Research: lists Pool of Radiance's monsters and their same-ID `CPIC` art candidates, writing reports to `user-data/`. Matching IDs are not proof of the game's choice. | `godot --headless --path demos/godot --script ../../tools/research_monster_art.gd`, with the demos' extension built. |
+| `dev_tools/rsync_fallback.sh` | Defines an `rsync` that copies with `cp` where none is installed (Git for Windows), for the options the launchers use. | Sourced by `dev_tools/combat_tester/run.sh` and `dev_tools/party_tester/run.sh`. |
+| `opengold_encounter_balance` (`tools/encounter_balance.cpp`) | Replays the Slums' roaming encounters through the campaign combat path to compare creature conversions and encounter challenge settings. | `opengold_encounter_balance GAME_DIR [SEEDS [CONTENT_PACK]]` (40 seeds and the SRD content pack by default) |
+| `opengold_scripts` (`tools/scripts.cpp`) | Lists, disassembles and runs a game's ECL scripts. | `opengold_scripts --list GAME_DIR`, `--inspect GAME_DIR ARCHIVE RECORD`, `--run GAME_DIR ARCHIVE RECORD ENTRY [ADDRESS=VALUE ...]` or `--demo` |
+| `opengold_maps` | Exports a game's maps for the map inspector; other modes print battlefields and fight formations. | [Maps, wall artwork, and movement](PROJECT-REFERENCE.md#docs-maps); [launching a demo](PROJECT-REFERENCE.md#docs-build-launch-a-demo) |
+| `opengold_census` | Counts what the decoders read of each game's files, and finds the games' folders. | [Finding the games' folders](PROJECT-REFERENCE.md#docs-tech-finding-the-games-folders) |
+| `opengold_import_edits` | Imports the Creature Stats Editor's edits into the game's data. | [Creature edits importer](PROJECT-REFERENCE.md#docs-install-creature-edits-importer) |
+| `opengold_creatures` | Prints a game's creatures, or one by its exact name, or their equipment rows (`--equipment`). | [Deriving the rows](RECOVERY-GUIDE.md#docs-creature-equipment-deriving-the-rows) |
+| `opengold_magic_items` | Prints every magic item in the item lists. | [Regenerating the list](FEATS-GUIDE.md#docs-magic_items-regenerating-the-list) |
+| `opengold_campaign_sim` | Estimates how often a party gets through the Slums and then Kuto's Well. | [Campaign-arc simulator](../dev_tools/ai_lab/README.md#docs-campaign-sim) |
 
 <a id="docs-srd-workflow"></a>
 ## SRD implementation workflow
@@ -3319,7 +3424,9 @@ level/multiclass milestones intact. Efficiency changes execution, not acceptance
 ### One delivery batch cycle
 
 1. Read the short handoff, check branch/worktree state, then inspect the active
-   issues and relevant comments. Use the repository map to locate code. Read
+   issues and relevant comments. Claim the batch on the session board
+   (`tools/session_board.py claim`; [Coordinating with other sessions](../AGENTS.md#coordinating-with-other-sessions))
+   and check for overlapping claims. Use the repository map to locate code. Read
    TECH and relevant requirements once per context; re-read only changed or
    uncertain sections. Full backlog snapshots are for planning/reconciliation,
    not every implementation turn.
@@ -3352,9 +3459,9 @@ level/multiclass milestones intact. Efficiency changes execution, not acceptance
    risk, not routinely. Build before testing; record the tested revision/tree and
    commands. Save full logs locally and return concise results/failure excerpts.
 7. Review every acceptance row, architecture, scope and diff. Record delivery
-   once in SRD-COVERAGE with links to durable tests/feature evidence; feature docs
+   once in [SRD coverage](RECOVERY-GUIDE.md#docs-srd-coverage) with links to durable tests/feature evidence; feature docs
    explain behavior, issue updates link to it, and handoff retains only next state.
-   Commit/push owned work, then close only issues whose full acceptance is proven.
+   Commit/push owned work and release the session-board claim, then close only issues whose full acceptance is proven.
    Administrative consolidation is not functional completion.
 8. At the review checkpoint report elapsed effort, delivered original requirements,
    player paths, blockers and new scope. Do not silently reset an unsuccessful
@@ -3443,11 +3550,16 @@ closures, WIP, added scope and build/test time with the batch's baseline.
 <a id="docs-srd-workflow-verification-selection"></a>
 ### Verification selection
 
-These examples use the `default` CMake preset, whose build directory is `build`
-on every platform. Run `build.cmd` (Windows) or `./build.sh default --test` (macOS, Linux) for
+Run `build.cmd` (Windows) or `./build.sh default --test` (macOS, Linux) for
 the native suite; the targeted commands below are for development loops.
+Native tests exist in every build directory. The game's tests
+(`opengoldbox_test_project`, `opengold_godot_*`) exist only in a game build:
+`build/macos-universal` on macOS, `build/linux` on Linux (both from
+`./build.sh`) and `build/game` on Windows (`build-opengoldbox.cmd`). The
+examples below use `$BUILD` for that directory; the `default` preset's `build`
+serves for native tests only.
 Build changed test targets before running them; `ctest` alone can run stale binaries.
-Discover names with `ctest --test-dir build -N` when needed.
+Discover names with `ctest --test-dir $BUILD -N` when needed.
 
 | Change | Minimum relevant evidence |
 | --- | --- |
@@ -3455,20 +3567,21 @@ Discover names with `ctest --test-dir build -N` when needed.
 | Local rule or grant | Feature test plus affected grant/access/advancement tests. |
 | Combat budgets, effects or movement | Feature plus rules/grid/effects tests as affected; shared changes also get native regression suite. |
 | Serialization or campaign handoff | Feature, save and campaign continuation tests; supported-version migration, unsupported-version rejection and native regression suite. |
-| Controls or presentation | Affected Godot runtime tests and neighboring shared input/layout checks; rendered checks for affected supported languages (English, Spanish and French) at 1120×800 and 1920×1080. |
+| Controls or presentation | Affected Godot runtime tests and neighboring shared input/layout checks; rendered checks for affected supported languages (English, Spanish and French) at 1120×800, 1600×1000 and 1920×1080, with 100% and 200% text ([UI style guide](UI-STYLE-GUIDE.md#13-review-at-playing-size)). |
 
 Example focused build and test (replace names for the selected issue):
 
 ```bash
-cmake --build build --target opengold_action_surge_tests -j6
-ctest --test-dir build --output-on-failure -R '^opengold_action_surge_tests$'
+BUILD=build/macos-universal   # build/linux on Linux, build/game on Windows
+cmake --build $BUILD --target opengold_action_surge_tests -j6
+ctest --test-dir $BUILD --output-on-failure -R '^opengold_action_surge_tests$'
 ```
 
 For game changes, prepare once after the last native/scene/localization changes:
 
 ```bash
-cmake --build build --target opengoldbox_test_project -j6
-ctest --test-dir build --output-on-failure -R '^opengold_godot_surge$' --fixture-exclude-setup godot_project
+cmake --build $BUILD --target opengoldbox_test_project -j6
+ctest --test-dir $BUILD --output-on-failure -R '^opengold_godot_surge$' --fixture-exclude-setup godot_project
 ```
 
 Fixture exclusion is valid only after successful preparation of the current
@@ -3481,7 +3594,7 @@ Use `python3 tools/localization.py --check` after message changes.
 For shared rules/persistence changes, build the affected native targets and run:
 
 ```bash
-ctest --test-dir build --output-on-failure -E '^opengold_godot_' -j6
+ctest --test-dir $BUILD --output-on-failure -E '^opengold_godot_' -j6
 ```
 
 See [testing](PROJECT-REFERENCE.md#docs-testing) for new-machine setup, sanitizers and fuzzing; use those
@@ -3580,7 +3693,12 @@ Shared implementation boundaries:
   a rest replaces, reading scrolls) are `RestResourceRules`, which a module
   hands out through `RulesModule::rest_resources()`: the SRD module returns
   itself, the original rules null, and Core tests the pointer instead of
-  catching an exception.
+  catching an exception. In the same way, `RulesModule::sheet_display()`
+  hands out `SheetDisplayRules` (`opengold/sheet_display.h`, #862): read-only
+  answers a character sheet shows, such as how the Armor Class and THAC0 add
+  up, each weapon's attack, the saving throws, movement, each class's next
+  level, thief skills and memorized spells. The original rules return it;
+  the SRD module returns null.
 - The SRD module shares one deterministic dice implementation across character
   creation, combat, and temple healing, preserving saved random sequences.
 - The SRD module's private `MovementGrid` centralizes movement-step legality and
@@ -3619,11 +3737,12 @@ original campaign conversions and prices. The [armor catalog](FEATS-GUIDE.md#doc
 uses shared category definitions for equipment, AC and starting-class training;
 equipped ability checks combine these penalties with character skill/tool grants.
 Core only collects equipped IDs and delegates the query to the rules module. The campaign
-save (`OPENGOLD-CAMPAIGN 63`, one save version for every game) stores the clock, encounter scopes, rules-owned effect state and
+save (`OPENGOLD-CAMPAIGN 64`, one save version for every game) stores the clock, encounter scopes, rules-owned effect state and
 acquired feature/feat grants with source IDs, acquisition levels and choices.
 It also stores training selections and source grants, completed Short Rest
 spending tickets and individual eligibility records.
-The current writer uses version 63; readers migrate versions 59–62 and load 63.
+The current writer uses version 64 (`save_version.h`); readers migrate
+versions 59–63 and load 64 (`readable_version` in `campaign_save.cpp`).
 Unsupported versions are rejected; see the
 [save version](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration). Core owns campaign clock advancement
 and transactional commits; the rules module owns rest qualification, timing,
@@ -3701,14 +3820,21 @@ src/
   OpenGold.Formats/
   OpenGoldBox/                    the game: GDExtension and Godot project
 demos/src/OpenGold.Godot/         the reference demos' GDExtension
-tools/                            native command-line tools
-dev_tools/                        standalone Godot tools
+data/                             OpenGoldBox's own game data: encounters, monsters, shops,
+                                  companions, default parties, art tables, SRD rules content
+art/                              OpenGoldBox's own logo, lettering, icon and heads
+cmake/                            CMake helper scripts
+docs/                             the guides; save-schema/ holds the save layouts
+tools/                            native command-line tools and Python/GDScript helper scripts
+dev_tools/                        developer tools: Godot tools, the native dos_probe,
+                                  shared/ C++ code and rsync_fallback.sh
 tests/                            native and Godot checks
 ```
 
-The Pool of Radiance adapter described below as `OpenGold.Game.PoolOfRadiance`
-has no module of its own yet: its code lives in `OpenGold.Core` under the
-`opengold::por` namespace. The presentation layer described as
+The per-game adapter described below as `OpenGold.Game.PoolOfRadiance` has
+no module of its own: the code for every game lives in `OpenGold.Core`, much
+of it under the `opengold::por` namespace, a name kept from when Pool of
+Radiance was the only game. The presentation layer described as
 `OpenGold.Godot` is the game's `src/OpenGoldBox`.
 
 <a id="docs-tech-opengoldformats"></a>
@@ -3814,14 +3940,18 @@ themselves.
 <a id="docs-tech-opengoldgamepoolofradiance"></a>
 #### `OpenGold.Game.PoolOfRadiance`
 
-Responsible for Pool of Radiance-specific configuration and adapters:
+The original plan's module for Pool of Radiance-specific configuration and
+adapters:
 
 - campaign bootstrap
 - title-specific content wiring
 - title-specific compatibility workarounds
 - mappings between decoded data and engine concepts
 
-This allows future support for additional Gold Box games without contaminating the generic engine.
+It was never split out. `OpenGold.Core` now plays every Gold Box game: a game
+is a `GoldBoxGame` (`opengold/gold_box_game.h`), `identify_game`
+(`game_census.h`) tells which one a folder holds, and per-game differences are
+chosen by that value, such as each game's script commands in `ecl.cpp`.
 
 <a id="docs-tech-opengoldgodot"></a>
 #### `OpenGold.Godot`
@@ -3846,13 +3976,13 @@ This project should consume the engine rather than define it.
 The intended runtime flow is:
 
 ```text
-User selects Pool of Radiance installation
+User selects a Gold Box game's installation
         ↓
-OpenGoldBox validates required files
+OpenGoldBox identifies the game and validates required files
         ↓
 OpenGold.Formats decodes DAX/ECL/maps/items/graphics
         ↓
-OpenGold.Game.PoolOfRadiance maps title data into engine inputs
+OpenGold.Core maps that game's data into engine inputs
         ↓
 OpenGold.Core simulates gameplay
         ↓
@@ -3872,7 +4002,9 @@ The project should follow a clean-room-compatible discipline even if one develop
 - document findings as specifications, not code translations
 - implement from specification, not from copied routines
 
-Record new findings in the existing guides, keeping the six-guide structure.
+Record new findings in the existing guides in `docs/` (the campaign, feats,
+recovery and spellcasting guides, this reference, the SRD content reference,
+the UI style guide and the Easter eggs list); do not add new guides.
 Use [ECL decoding and execution](#docs-scripts) for script behavior,
 [the campaign guide](CAMPAIGN-GUIDE.md) for game behavior, and the source-record
 links in this guide for earlier format investigations. Current readers live in
@@ -4022,6 +4154,9 @@ The UI should be drawn natively in Godot rather than by scaling the original tex
 <a id="docs-tech-filter-pipeline"></a>
 #### Filter Pipeline
 
+Not implemented: this is a plan for later. The source has no filter service,
+xBR or Scale2x code.
+
 The chat strongly favored `xBR`-style enhancement as the first upscale path. The preferred architecture is:
 
 ```text
@@ -4047,7 +4182,23 @@ Important constraints:
 <a id="docs-tech-texture-cache"></a>
 #### Texture Cache
 
-Derived textures may be cached locally to avoid repeated processing:
+The game keeps no art cache on disk. Two caches in memory, both in
+`src/OpenGold.Core/src/`, keep it from reading and converting the same files
+again:
+
+- `ArchiveLoader` (`archive_loader.h`) keeps every DAX archive it decodes and
+  every folder listing it reads for the life of the process, shared and
+  read-only. It reads a file or folder again when its size or time of change
+  differs, and keeps nothing changed within the last second. It is safe to use
+  from several threads.
+- `Memo` (`memo.h`) keeps converted art, such as pictures, animations and wall
+  sets in `area_loading.cpp`, keyed by the archives it was made from, so a
+  changed archive makes a new key. Each memo holds at most 128 results and
+  drops the least recently used (commit `c854bc1c5`); a caller still holding a
+  dropped result can keep using it.
+
+A disk cache of filtered textures was planned for the filter pipeline above,
+but is not implemented:
 
 ```text
 user-data/
@@ -4057,7 +4208,7 @@ user-data/
       nearest/
 ```
 
-This cache is a local optimization, not a distributed asset pack.
+Such a cache would be a local optimization, not a distributed asset pack.
 
 
 <a id="docs-tech-10-scripting-and-event-execution"></a>
@@ -4091,11 +4242,22 @@ This is preferable to rewriting campaign progression as hand-authored C/C++ scen
 <a id="docs-tech-11-rules-and-compatibility"></a>
 ### 11. Rules and Compatibility
 
-The approved baseline (2026-09-06) is **SRD 5.2.1**, using standard turns and
-spell slots. Open5E is a content source, not a rules engine. A versioned offline
-snapshot and curated profiles avoid a runtime API dependency. The SRD module
-replaces the earlier plan to reconstruct original AD&D attack calculations,
-initiative, spell memorization and class restrictions.
+The game has two rule sets, and a new game's first question picks one.
+`OpenGold.Rules.Original` plays each game by its own original rules (AD&D
+attack calculations, initiative, spell memorization, class restrictions, and
+the Buck Rogers games' skills). It is the default for a new game
+(`new_game_rules` in `src/OpenGoldBox/game_rules.h`). Unlimited Adventures,
+both Buck Rogers games and The Dark Queen of Krynn offer only the original
+rules: the SRD does not supply their native monsters and character records
+(`StartupView` in `startup_view.cpp`). See [the original rules](CAMPAIGN-GUIDE.md#docs-original-rules).
+
+**SRD 5.2.1** (`OpenGold.Rules.Srd5`, approved 2026-09-06) is the optional
+alternative for the other games, using standard turns and spell slots. Open5E
+is a content source, not a rules engine. A versioned offline snapshot and
+curated profiles avoid a runtime API dependency. The 2026-09-06 decision made
+the SRD the only baseline and dropped the plan to reconstruct original AD&D
+rules; that is historical, since the original rules module was later built
+alongside it.
 
 Campaign adapters preserve original encounter identities/counts and script-visible
 results. They explicitly select converted combat definitions without rewriting
@@ -4149,7 +4311,8 @@ continuation, and rejected-command atomicity.
 Game builds also register headless Godot checks with CTest. Their fixture builds
 the extension, copies the pinned rules, and imports the game project without an
 export or original game data. Each script must exit successfully and print its
-completion marker within a timeout. See the [game test commands](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/src/OpenGoldBox/README.md#tests).
+completion marker within a timeout. See the [game test commands](PROJECT-REFERENCE.md#docs-testing-running-the-suite-use-buildcmd)
+and [the full suite](PROJECT-REFERENCE.md#docs-testing-the-full-suite-including-godot-and-localization).
 
 Runtime screenshots belong to the Godot presentation boundary. The native
 `ScreenshotService` autoload captures completed renderer frames and owns no
@@ -4217,6 +4380,17 @@ The setting ranges from 100% through 200% in steps of 25, takes effect at
 once, and is stored under `interface/text_size` in application settings.
 The display theme measures text at the selected size. Menus, action rows and
 long forms wrap or scroll to fit it.
+
+In a window smaller than 1920 x 1080, `scenes/display_layout.gd` keeps every
+text size at its reference pixels on screen instead of shrinking it with the
+canvas, and draws no text under 16 px. In such a window it also draws text
+with a multichannel signed distance field copy of the default font, because
+the default rendering opens gaps inside words when the canvas is scaled down
+(commit `5f60a7ab4`); bold text keeps the default rendering. Check a layout
+at 1120 x 800, 1600 x 1000 and 1920 x 1080, with 100% and 200% text. The
+[UI style guide's text sizes](UI-STYLE-GUIDE.md#82-text-sizes) and
+[review at playing size](UI-STYLE-GUIDE.md#13-review-at-playing-size) give
+the sizes and the full rules.
 
 The two startup screens share one static texture,
 `art/OpenGoldBoxSplashBackground.png`. It is loaded once; advancing the sequence
@@ -4571,7 +4745,20 @@ build.cmd          # Windows: vcvars, configure, build, then ctest
 build.cmd debug    # the same with the unoptimized Debug preset
 ```
 
-It checks `errorlevel` between every step, so a compile failure stops it before
+On macOS and Linux, `build.sh` builds the game's preset (`macos-universal` or
+`linux`; name another preset, such as `default`, to build that) and runs the
+tests asked for:
+
+```
+./build.sh --test               # the suite without the Godot checks (opengold_godot_*)
+./build.sh --test-all           # every test, the Godot checks included
+./build.sh --test=NAME[,NAME…]  # only the named tests; opengold_ and opengold_godot_ may be left out
+./build.sh default --test       # the native core and its tests only, in build/
+```
+
+Bare `./build.sh` builds and exports the game and runs no tests.
+
+Both scripts stop at a failed step, so a compile failure stops them before
 any test runs. The default preset is optimized (RelWithDebInfo), and tests run
 in parallel: the suite takes under a minute. The Debug preset takes 15 to 20
 minutes, almost all of it `opengold_status_effect_tests` under MSVC's checked
@@ -4596,6 +4783,10 @@ cmake --build build --target <one_target> -j6
 ctest --test-dir build --output-on-failure -R '^<one_target>$'
 ```
 
+`build` holds the native targets only. For a game target, such as
+`opengold_godot_*`, use the game's build directory instead:
+`build/macos-universal`, `build/linux` or `build/game`.
+
 
 <a id="docs-testing-the-full-suite-including-godot-and-localization"></a>
 ### The full suite, including Godot and localization
@@ -4613,6 +4804,13 @@ game data, so the script leaves them out (`ctest --label-exclude playthrough`)
 when a change touches none of that, and runs every test otherwise. `--full`
 runs everything; `CLAUDE.md`, section 5, lists the paths that count.
 
+The script only runs `ctest`; it never builds, so build first (`./build.sh`
+or `build-opengoldbox.cmd`), or it tests stale binaries. It runs the tests in
+`build/<preset>`, and `--preset` defaults to `macos-universal`: on Linux pass
+`--preset linux`, and on Windows `--preset game` (the `build/game` folder
+`build-opengoldbox.cmd` makes). `--base` names the branch the change is
+compared with (default `origin/main`); arguments after `--` go to `ctest`.
+
 For the demos' Godot checks, configure a second build directory with them enabled:
 
 ```
@@ -4622,8 +4820,9 @@ cmake --build build-godot -j6
 ctest --test-dir build-godot -R "^opengold_(demo_prepare|godot_)"
 ```
 
-The game's Godot checks run in `build/game`, which `build-opengoldbox.cmd`
-configures with `OPENGOLD_BUILD_GAME=ON`; see [Building OpenGoldBox and the demos](PROJECT-REFERENCE.md#docs-build).
+The game's Godot checks run in the game's build: `build/game` on Windows,
+which `build-opengoldbox.cmd` configures with `OPENGOLD_BUILD_GAME=ON`, and
+`build/macos-universal` or `build/linux`, whose presets `./build.sh` uses; see [Building OpenGoldBox and the demos](PROJECT-REFERENCE.md#docs-build).
 
 For the demos, Godot is located by `find_program`, which searches `PATH` and the usual install
 locations on each platform. If it is not found, CMake prints a status line and
@@ -4713,7 +4912,7 @@ Installed-data tests find each game's folder by its files, as the game does
 folder. A test whose game is not found skips. To run without the original
 files, unset both and give ctest an empty home:
 `env -u OPENGOLD_GAME_DIR -u OPENGOLD_GOLDBOX_DIR HOME="$(mktemp -d)" ctest ...`. Game builds
-also include the [Godot integration checks](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/src/OpenGoldBox/README.md#tests).
+also include the [Godot integration checks](PROJECT-REFERENCE.md#docs-testing-the-full-suite-including-godot-and-localization).
 
 #### Fight records
 
@@ -4746,12 +4945,13 @@ native build directory; CMake rejects combining this option with Godot or game
 builds. Both the harnesses and their native libraries receive instrumentation.
 Undefined behavior is fatal so it produces a reproducible failure artifact.
 
-On this Apple Silicon development machine, the full LLVM installation is at
-`/opt/homebrew/opt/llvm`; use your installed Clang path on other systems.
+Set `CLANG_CXX` to the path of a `clang++` that has libFuzzer. Apple's Clang
+does not; on macOS install LLVM (for example `brew install llvm`) and use its
+`clang++`.
 
 ```bash
 cmake -S . -B build/fuzz \
-  -DCMAKE_CXX_COMPILER=/opt/homebrew/opt/llvm/bin/clang++ \
+  -DCMAKE_CXX_COMPILER="$CLANG_CXX" \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DOPENGOLD_BUILD_FUZZERS=ON -DOPENGOLD_BUILD_TESTS=ON \
   -DOPENGOLD_BUILD_GAME=OFF -DOPENGOLD_BUILD_GODOT=OFF
@@ -4836,6 +5036,11 @@ See [status effects](RECOVERY-GUIDE.md#status-effects) for the implementation an
 
 The game project uses Godot's built-in Theme resource at `src/OpenGoldBox/godot/themes/opengold.tres`. `src/OpenGoldBox/godot/project.godot` assigns it as `gui/theme/custom`, so controls in every game scene inherit it. Theme edits are resource edits: they do not require recompiling the C++ GDExtension. Restart a running game after changing a `.tres` or `.tscn` file; in the Godot editor, saved resource edits can be previewed there.
 
+Read [the UI style guide](UI-STYLE-GUIDE.md) before changing a screen or the
+theme. Its [color list](UI-STYLE-GUIDE.md#81-colors) names every theme color
+and its job, and its rule is: "Do not add a color, change one or give one a
+new job without the project owner's approval."
+
 <a id="docs-ui_godot_themes-what-goes-where"></a>
 ### What goes where
 
@@ -4854,10 +5059,14 @@ The theme defines normal, hover, pressed, disabled, selected, and keyboard focus
 Screens are being converted from controls placed by pixel offsets to
 controls placed by Godot containers (rows, columns, grids and margins), so the
 scene tree says where everything goes. The exploration screen
-(`rolf_tour.tscn`) is converted, and the ship combat screen
-(`ship_combat.tscn`), the portrait dialog and the Options screen's rows are
-laid out by containers too; the other screens still use offsets until their
-turn.
+(`rolf_tour.tscn`) is converted. These are laid out by containers too: the
+ship combat screen (`ship_combat.tscn`), the character sheet
+(`character_sheet.tscn`) and the exploration screen's member sheet
+(`tour_member_sheet.tscn`), character creation's Character sheet step
+(`creation_sheet.tscn`) and Attributes step (`creation_attributes.tscn`), the
+portrait dialog (`portrait_dialog.tscn`) and the Options screen's rows. The
+other screens, including the rest of character creation
+(`character_creation.tscn`), still use offsets until their turn.
 
 In a converted screen:
 
@@ -4914,7 +5123,7 @@ Character appearance swatches use the theme's 16 `character_palette_*` entries, 
 1. Open `src/OpenGoldBox/godot/project.godot` in Godot and edit `themes/opengold.tres`, or edit the text resource directly. Change one theme item or variation at a time.
 2. For position and size, edit the control's `.tscn` scene ([Layout](PROJECT-REFERENCE.md#docs-ui_godot_themes-layout)). Inspect its attached Godot layout script or animation if a scene value changes during play. Combat tiles, sprites, and the exploration map's cells calculate runtime positions in Godot scripts from scene bounds and theme metrics. Dialog root rectangles set window size through `dialog_window_size.gd`.
 3. Save, restart the game or demo scene, and check normal, hover, pressed, disabled, selected, and keyboard focus states where relevant. Check long Spanish labels as well as English.
-4. Run the project's relevant Godot UI checks from the repository root, for example `ctest --test-dir build/game --output-on-failure -R '^opengold_godot_(ui_audit|level_up_lab|screenshots|creation_character|combat_demo_scene|startup)$'`. Set `OPENGOLD_GAME_DIR=/path/to/POOLRAD` for checks that need the original assets. Use `ctest --test-dir build/game -N` to see the exact configured names. The full UI audit is described in `docs/PROJECT-REFERENCE.md` in the repository.
+4. Run the project's relevant Godot UI checks from the repository root in the game's build directory (`build/macos-universal` on macOS, `build/linux` on Linux, `build/game` on Windows), for example `ctest --test-dir build/game --output-on-failure -R '^opengold_godot_(ui_audit|level_up_lab|screenshots|creation_character|combat_demo_scene|startup)$'`. Set `OPENGOLD_GAME_DIR=/path/to/POOLRAD` for checks that need the original assets. Use `ctest --test-dir <build directory> -N` to see the exact configured names. The full UI audit is described in `docs/PROJECT-REFERENCE.md` in the repository.
 
 For review scenes, build `opengold_godot` in a demo-enabled CMake build, then launch the relevant `.tscn` under `demos/godot/scenes`. The review project's tests include `tests/combat_sprite_demo_tests.gd` and `tests/equipment_sprite_demo_tests.gd`; the sound board also exposes `--sound-check`. This review project has its own theme, so edit its copy for those screens.
 
@@ -5229,6 +5438,19 @@ a fighter and seven pooled denominations. The Champions outpost regression
 checks how the version 59 and 60 readers distribute those holdings and how
 the current writer preserves them.
 
+`buck-ground-checkpoint-32.inc` is a real format 32 original-rules combat
+checkpoint (`OGORIGINALCOMBAT 32`), written at `bb05fae62` before ground
+combat had terrain, with two synthetic Buck Rogers fighters. It is a C++
+string literal that `tests/countdown_tests.cpp` includes. The test restores it
+under the current writer and checks that it saves back byte for byte, with no
+terrain and every move cost 1.
+
+The committed save layouts `docs/save-schema/v56.txt` to `v64.txt` sit outside
+this folder. `opengold_save_tests` (`schema_matches_its_version` in
+`tests/save_tests.cpp`) generates the current version's layout and fails when
+it differs from `v<save_version>.txt`; see
+[save versions and migration](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration).
+
 `mt19937-libstdcxx-5489-1000.txt` is the text `std::mt19937` writes from
 libstdc++ (GCC 13) after seed 5489 and 1,000 draws: 624 words and the
 position, the form the project's own script dice save in.
@@ -5237,6 +5459,32 @@ position, the form the project's own script dice save in.
 [Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/4821caa349e37b1f0c1231f1fe2b5b170ec2ea63/tests/fixtures/README.md).
 
 ## Documentation audit
+
+### 2026-12-18
+
+Audited again on 2026-12-18 against `955771e8a`, 189 commits after the previous
+audit. It covers the 22 tracked Markdown files, the eight guides in `docs/`
+(Easter eggs and the UI style guide are new), the `opengoldbox-ui` skill files,
+and the launcher scripts and package notices that point into the guides. Every
+relative link and anchor resolved before and after.
+
+| Documentation | Corrections |
+| --- | --- |
+| Root README | SRD 5.2.1 offered for every game but *Unlimited Adventures*, *Buck Rogers* and *Dark Queen*; Original rules the default; Easter eggs indexed |
+| AGENTS, CLAUDE and UI skill | `tools/prepush_tests.py` builds nothing and needs `--preset` off macOS; push to main from a worktree branch; question numbers keep increasing across a session |
+| Campaign guide | New-game rules and Aging question, Original creation steps, non-binary gender, Krynn SRD scope, missing keys (quest items, STING, Buck Rogers solar map and ship combat, sheets, party cards), Text size and Gateway's money settings, Buck Rogers-only Modify character, exploration HP colours and credits |
+| Feats guide | Original-rules class facts and training; SRD-only scope of the ↑ button, magic-item conversion, ammunition and starting packages; French |
+| Spellcasting, Recovery and SRD content | Save writer 64; Cleric cantrips from level 10; MAGIC-6 stand-ins; Action Surge and codec versions; superseded Silence questions; missing `combat.rules` creatures |
+| Project reference | Two rule sets; save writer 64; game test directories per platform; Godot 4.7.2; Linux dev tools; in-memory caches; LOAD PIECES contract; per-game ECL routines; session board; developer tools table; `static constexpr` and `test_support.h` rules |
+| Dev tool READMEs | Importer outputs, frozen area audits, combat tester's folder argument, a creature stats editor README |
+
+Scripts corrected with it: the Windows launchers' pointer to the removed
+`docs\INSTALL.md`, the pre-commit hook's `build/game` folder, `static_tables.py`
+on Python 3.8, the package smoke checks' game folder, and the SRD attribution,
+which the packages' `THIRD-PARTY-NOTICES.txt` lacked after `NOTICE.md` moved
+into the README.
+
+### 2026-12-11
 
 Audited on 2026-12-11 against repository baseline `6f1911589`. The audit covers
 all 17 retained Markdown files and preserves the six guides in `docs/`.

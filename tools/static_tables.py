@@ -4,7 +4,7 @@
 MSVC gives a lambda its own copy of a plain constexpr local array, so code
 such as `find(table, x) != table.end()` inside the lambda compares iterators
 into two different arrays and gets the wrong answer (docs/PROJECT-REFERENCE.md,
-"Windows verification"). Clang and GCC share one array, so the bug only shows
+"C++ antipatterns"). Clang and GCC share one array, so the bug only shows
 on Windows. Declaring the table `static constexpr` gives it one address on
 every compiler.
 
@@ -18,6 +18,8 @@ Without --fix it lists each offending declaration and exits 1 if there is
 one; with --fix it inserts `static` in place. A test's own check() or
 rejects() is always listed and fails the run; --fix leaves it alone.
 """
+
+from __future__ import annotations
 
 import pathlib
 import re

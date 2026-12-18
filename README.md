@@ -13,7 +13,9 @@ OpenGoldBox supports every SSI Gold Box game under its original rules.
 The recorded earned routes reach the endings of the eleven fixed
 campaigns; an *Unlimited Adventures* design made with the kit also reaches its
 designer’s ending. These routes do not certify every optional branch.
-*Pool of Radiance* also offers SRD 5.2.1 rules.
+A new game starts with the original rules; SRD 5.2.1 rules can be chosen
+instead for every game but *Unlimited Adventures*, the *Buck Rogers* games and
+*The Dark Queen of Krynn*.
 See [supported games, dated status and limitations](docs/CAMPAIGN-GUIDE.md#docs-games),
 [the player overview](docs/PROJECT-REFERENCE.md#docs-player-overview) and
 [SRD feature coverage](docs/RECOVERY-GUIDE.md#docs-srd-coverage) for the detailed records.
@@ -48,6 +50,7 @@ folder. See [first-run configuration](docs/CAMPAIGN-GUIDE.md#docs-configuration)
 - [Recovery guide](docs/RECOVERY-GUIDE.md): rest, resources, conditions and verification records.
 - [Spellcasting guide](docs/SPELLCASTING-GUIDE.md): spell behavior, preparation and casting.
 - [SRD content reference](docs/SRD-CONTENT-REFERENCE.md): content inventories and approved decisions.
+- [Gold Box Easter eggs](docs/EASTER_EGGS.md): hidden content and debug commands in the DOS games (spoilers).
 
 ## Contributing
 

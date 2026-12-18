@@ -60,7 +60,9 @@ playable paths and 130 missing spells**. With 0.6.37 there are **ten partial
 playable paths and 129 missing spells**. With 0.6.38 there are **eleven partial
 playable paths and 128 missing spells**. With 0.6.44 there are **twelve partial
 playable paths and 127 missing spells**. After DM-1 there are **twelve partial
-playable paths and 94 missing spells**. All 90 are now implemented.
+playable paths and 94 missing spells**. All 90 are now implemented. The class
+lists also hold five spells SRD 5.2.1 lacks, outside these counts; see
+[Non-SRD stand-ins](#spell-inventory-non-srd-stand-ins-magic-6).
 
 Authority: [SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
 Each spell name below links to its description page. Class-list membership is
@@ -94,7 +96,8 @@ recharge must remain source-specific.
 #### Normal class-list cross-check
 
 Counts below reproduce the printed class tables within the level-four limit,
-less the spells DM-1 and DM-3 removed; they are not a character's selection allowance.
+less the spells DM-1 and DM-3 removed and with Guidance, which GUIDE-1 restored;
+they are not a character's selection allowance.
 Description-only additions marked † in the inventory add Phantasmal Force to
 Bard, Sorcerer and Wizard, and Mind Spike to Sorcerer. Thus the complete
 inventories are 30 Bard, 43 Sorcerer and 47 Wizard entries after DM-3 (which also
@@ -104,14 +107,26 @@ unchanged. See the source cautions below.
 | Class | Cantrips | Level 1 | Level 2 | SRD list pages | Access integration |
 | --- | ---: | ---: | ---: | --- | --- |
 | Bard (B) | 3 | 15 | 12 | 33–34 | [#126](https://github.com/stdarg/OpenGoldBox/issues/126) |
-| Cleric (C) | 3 | 11 | 9 | 38–39 | [#91](https://github.com/stdarg/OpenGoldBox/issues/91) |
-| Druid (D) | 6 | 12 | 12 | 44 | [#152](https://github.com/stdarg/OpenGoldBox/issues/152) |
+| Cleric (C) | 4 | 11 | 9 | 38–39 | [#91](https://github.com/stdarg/OpenGoldBox/issues/91) |
+| Druid (D) | 7 | 12 | 12 | 44 | [#152](https://github.com/stdarg/OpenGoldBox/issues/152) |
 | Paladin (P) | 0 | 10 | 0 | 55–56 | [#138](https://github.com/stdarg/OpenGoldBox/issues/138) |
 | Ranger (R) | 0 | 8 | 0 | 60 | [#145](https://github.com/stdarg/OpenGoldBox/issues/145) |
 | Sorcerer (S) | 8 | 16 | 18 | 67–68 | [#132](https://github.com/stdarg/OpenGoldBox/issues/132) |
 | Warlock (K) | 4 | 8 | 7 | 75 | [#160](https://github.com/stdarg/OpenGoldBox/issues/160) |
 | Wizard (W) | 7 | 20 | 20 | 79–80 | [#97](https://github.com/stdarg/OpenGoldBox/issues/97), [#37](https://github.com/stdarg/OpenGoldBox/issues/37) |
 | Barbarian, Fighter, Monk, Rogue | 0 | 0 | 0 | 28–30, 47–53, 61–64 | Species/feat sources below |
+
+<a id="spell-inventory-non-srd-stand-ins-magic-6"></a>
+#### Non-SRD stand-ins (MAGIC-6)
+
+[MAGIC-6](#docs-srd-decisions-magic-6-2026-10-20-spell-scrolls) put five
+stand-ins for the original's spells on the class lists
+(`class_spell_lists.cpp`): Friends and Read Magic (level 1), and Protection
+From Normal Missiles (level 3), on the Wizard list; Find Traps and Snake Charm
+(level 2) on the Cleric list. They are not SRD spells and are not in this
+inventory or the counts above. Counting them, the Wizard list has 22 level-one
+spells and the Cleric list 11 level-two spells, and levels 0–2 hold 94 spells,
+not 90; Protection From Normal Missiles, above level 2, makes 95.
 
 
 <a id="spell-inventory-additional-grant-routes"></a>
@@ -1863,10 +1878,15 @@ Each Open5E response was fetched on 2026-10-02 and is retained here:
 | `slums-goblin*` | Goblin Warrior | SRD 5.2 (`srd-2024`) | `open5e-goblin-warrior.json` | `8FCFA3B9263B1CF4BC1CD6F7B36AC0892FAFCFFA8A4A2FB48EDC18DD2FC1E2D3` |
 | `slums-orc*` | Orc | SRD 5.1 (`srd-2014`) | `open5e-orc.json` | `8AD2F367656EBB0AC1DADE6C28D619FEB6FE16F844699D4208C78D3B3E3CEE54` |
 | `slums-bugbear` | Bugbear Warrior | SRD 5.2 (`srd-2024`) | `open5e-bugbear-warrior.json` | `4FEE28307486692A34C1583EC70757337D21BD929911950BC241592F4A10F994` |
+| `slums-hobgoblin` | Hobgoblin Warrior | SRD 5.2.1 | none | none |
+| `ogre` | Ogre | SRD 5.2.1 | none | none |
+| `troll`, `gnoll-warrior` | Troll, Gnoll Warrior | SRD 5.2 (`srd-2024`) | in the [MONSTER-3 table](#data-rules-srd-521-readme-valjevo-castle-monsters) | (below) |
+| `slums-magic-user` | a level-3 Wizard profile | authored | none | none |
 
 Queries: `https://api.open5e.com/v2/creatures/?document__key=<source>&name__iexact=<name>`.
-The 2024 SRD has no orc, so the Orc is the one exception to this pack's 5.2.1
-source. Rows keep each block's AC, HP, initiative, speed, attacks, saving
+The 2024 SRD has no orc, so the Orc is an exception to this pack's 5.2.1
+source; the Lizardfolk ([Kuto's Well](#data-rules-srd-521-readme-kutos-well-monsters))
+is the other. Rows keep each block's AC, HP, initiative, speed, attacks, saving
 throws, damage types and size. Supplemental rows add the supported traits:
 `pack_tactics` (Kobold Warrior), `advantage_damage` (Goblin Warrior's extra
 1d4) and `aggressive` (Orc). By decision, Sunlight Sensitivity and Nimble Escape
@@ -1878,6 +1898,52 @@ readies (AC 16 for kobold, goblin and orc leaders; `slums-kobold-leader-sword`,
 record 11, readies only studded leather and keeps AC 14). Only
 `slums-orc-leader-archer`, for the orc leader whose combat icon shows a bow,
 replaces the Javelin with a Longbow (+3, 1d8+1, 150/600).
+
+The last four rows are the Slums' set encounters
+([audit](PROJECT-REFERENCE.md#docs-audits-slums-encounter-balance)). Hobgoblin
+leaders use the Hobgoblin Warrior row, as their record readies no armor. The
+Troll's three Rends, Regeneration and Charge are rows; its Loathsome Limbs are
+left out (MONSTER-3). The magic-user defending Ohlo is a level-3 Wizard (SRD
+5.2.1 has no apprentice mage): Fire Bolt and Magic Missile with four level-one
+slots, Intelligence 16 and a dagger. No Open5E response is saved for the
+Hobgoblin Warrior or the Ogre. The hobgoblin and ogre records also fight in
+Podol Plaza, the Cadorna Textile House and the Temple of Bane, and the
+hobgoblins in Sokal Keep.
+
+<a id="data-rules-srd-521-readme-kutos-well-monsters"></a>
+### Kuto's Well monsters
+
+Kuto's Well's monsters ([audit](PROJECT-REFERENCE.md#docs-audits-kutos-well)):
+
+| Rows | Stat block | Source | Response | SHA-256 |
+| --- | --- | --- | --- | --- |
+| `lizardfolk` | Lizardfolk | SRD 5.1 | none | none |
+| `giant-lizard` | Giant Lizard | SRD 5.2.1 | none | none |
+| `gnoll-warrior` | Gnoll Warrior | SRD 5.2 (`srd-2024`) | `open5e-gnoll-warrior.json` | (below) |
+| `norris-the-gray` | Bandit Captain | SRD 5.2 (`srd-2024`) | `open5e-bandit-captain.json` | (below) |
+
+SRD 5.2.1 has no Lizardfolk, so it comes from SRD 5.1, as the Orc does (see
+the [attribution](../README.md)): two melee attacks a turn and a javelin at
+range. The Gnoll Warrior has its once-a-day Rampage. Norris the Gray wears his
+studded leather (AC 15) and keeps the Scimitar and its Parry; the stat block's
+Pistol is omitted. Each has its stat block's Hit Points. No Open5E response is
+saved for the Lizardfolk or the Giant Lizard. The lizardfolk, giant lizard and
+gnoll records also fight in the eastern wilderness, and the lizardfolk and
+giant lizard in the lizard men's keep.
+
+<a id="data-rules-srd-521-readme-podol-plaza-monsters"></a>
+### Podol Plaza monsters
+
+Podol Plaza's buccaneer in the Pitt
+([audit](PROJECT-REFERENCE.md#docs-audits-podol-plaza),
+[PODOL-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-podol-1-2026-10-22-podol-plaza)):
+
+| Rows | Stat block | Response | SHA-256 |
+| --- | --- | --- | --- |
+| `buccaneer` | Pirate | `open5e-pirate.json` | (below) |
+
+It has the stat block's Hit Points: two Dagger attacks, thrown 20/60, one of
+them traded for Enthralling Panache. The plaza's other monsters are Slums rows.
 
 <a id="data-rules-srd-521-readme-cadorna-textile-house-monsters"></a>
 ### Cadorna Textile House monsters
@@ -1941,8 +2007,12 @@ Each Open5E response was fetched on 2026-10-24 (`srd-2024`) and is retained here
 | `bandit-captain` | Bandit Captain | `open5e-bandit-captain.json` | `755DEF9D6872843EA75FC6551D60B475AD40AF0018D3A4E68C3793DD2CF3CA38` |
 | `displacer-beast` | Owlbear | `open5e-owlbear.json` | `A2454F0E7DA6BD3A3ADB6EE074D9C0A32D2384E3EF8A311403746B590BB1B4CF` |
 | `wilderness-bandit` | Bandit | `open5e-bandit.json` | (above) |
+| `mutant-lizardfolk` | Lizardfolk (SRD 5.1) | none | none |
 
-Each keeps the original's Hit Points. New rows: `attach creature count sides
+Each keeps the original's Hit Points. The mutant lizard men are the Kuto's
+Well Lizardfolk with 18 Hit Points; the lizard men's keep's Drythh
+([LIZARD-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-lizard-1-2026-10-25-the-lizard-mens-keep))
+and the Pyramid's laboratories use the same row. New rows: `attach creature count sides
 type` (the drain while attached), `web_walker`, and `innate` uses
 `rechargeN`.
 
@@ -1960,7 +2030,9 @@ The Open5E response was fetched on 2026-10-24 (`srd-2024`) and is retained here:
 | `kovel-master-thief` | Spy | `open5e-spy.json` | `38C5CE5513F9CC469DA515529B923B4C88708AF06E9D706E83CC6BDEFF35E762` |
 
 Each keeps the original's Hit Points (4 and 28). New row: `cunning_action
-creature`, the Rogue's Cunning Action.
+creature`, the Rogue's Cunning Action. Since 2026-12-10 the same rows, with
+`zhent-corporal` (record 54), also fight New Phlan's tavern brawl (records 45
+and 51).
 
 <a id="data-rules-srd-521-readme-temple-of-bane-monsters"></a>
 ### Temple of Bane monsters
@@ -2062,8 +2134,12 @@ fetched on 2026-10-25 (`srd-2024`):
 | `mummy` | Mummy | `open5e-mummy.json` | `BF89F266789B7D87E2E913500169B0DA28DE46FE3D0E4FE36552732026987B25` |
 | `vampire`, `weakened-vampire` | Vampire | `open5e-vampire.json` | `97A9678B91671AFC175FD86925C1BB53CB7413BBD01441CA5185942E6668E02C` |
 | `wolf` | Wolf | `open5e-wolf.json` | `F68A8D97592A10620F342A2CA97CD449F62D18C8D338098EBABE594B08E434B8` |
+| `risen-specter` | Specter | `open5e-specter.json` | (above) |
+| `graveyard-mystic` | the `nomad-shaman` level-4 Wizard profile | none | none |
 
-Each keeps the original's Hit Points. Where this response and the SRD 5.2.1
+Each keeps the original's Hit Points, but `risen-specter`, the Specter the
+Wraith's Create Specter raises, has the stat block's 22. Stojanow Gate's
+record 24 also uses the mystic's row. Where this response and the SRD 5.2.1
 PDF differ, the rows follow the PDF: the Wraith's Bludgeoning, Piercing and
 Slashing Resistances, the Minotaur Skeleton's Bludgeoning Vulnerability and
 the Mummy's Fire Vulnerability.
@@ -2096,8 +2172,10 @@ The Open5E response was fetched on 2026-10-25 (`srd-2024`):
 | Rows | Stat block | Response | SHA-256 |
 | --- | --- | --- | --- |
 | `fire-giant` | Fire Giant | `open5e-fire-giant.json` | `AB2611D8384D2FCD65DA9667CD5B6E3D1E35EB384661CB1B5B4CE020B27BA31A` |
+| `bane-priest` | Priest | `open5e-priest.json` | (above) |
 
-It keeps the original's 59 Hit Points.
+Each keeps the original's Hit Points (59 and 29). `bane-priest` is the
+temple's priest, the Temple of Bane's Priest; New Phlan's record 83 uses it too.
 
 <a id="data-rules-srd-521-readme-valjevo-castle-monsters"></a>
 ### Valjevo Castle monsters
@@ -2111,8 +2189,13 @@ fetched on 2026-10-25 (`srd-2024`):
 | `medusa` | Medusa | `open5e-medusa.json` | `21E6748CA7AB45E535562DDF8600CD5F01E030BE89752A45DDA9A5C880BAF63A` |
 | `tyranthraxus` | Adult Bronze Dragon | `open5e-adult-bronze-dragon.json` | `E99FDAE6AE9825FCCC6F5722B94152315C0EDF45B3B4CC9692B670C126E75116` |
 | `castle-knight` | Knight | `open5e-knight.json` | `A89C498B0F6B71AAFAE4FBEB291F7D50E3780E6D6D6C258269A5709D47585276` |
+| `impostor` | Warrior Veteran | `open5e-warrior-veteran.json` | (above) |
+| `castle-mage` | the `nomad-shaman` level-4 Wizard profile | none | none |
 
-Each keeps the original's Hit Points. New rows: `breath creature spell dc
+Each keeps the original's Hit Points, but the Knight has its own 52 rather
+than the original's 87. `impostor` is Tyranthraxus's impostor, and
+`castle-mage` his mages; the Zhentil outpost's record 86 also uses
+`castle-mage`. New rows: `breath creature spell dc
 recharge`, a monster's breath weapon (Tyranthraxus's `lightning_breath`), and
 `parry creature bonus`, the AC a monster's Reaction adds against a melee hit
 (the Bandit Captain's, Warrior Veteran's and Knight's 2).
@@ -2185,6 +2268,29 @@ fetched on 2026-10-25 (`srd-2024`):
 
 Each keeps the original's Hit Points.
 
+<a id="data-rules-srd-521-readme-summoned-creatures"></a>
+### Summoned creatures
+
+The creatures spells bring into a fight
+([LEVELS-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-levels-1-2026-10-14-levels-510),
+[LEVELS-4](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-levels-4-2026-10-16-wizard-spells-antimagic-field-and-summons))
+are SRD 5.2.1 stat blocks from the PDF; no Open5E response is saved for them:
+
+| Rows | Stat block | Response | SHA-256 |
+| --- | --- | --- | --- |
+| `zombie` | Zombie (Animate Dead) | none | none |
+| `draconic-spirit-5` … `-9` | Draconic Spirit (Summon Dragon, p. 166), one row per spell level | none | none |
+| `animated-object-5` … `-9` | Medium Animated Object (Animate Objects, p. 108), one row per spell level | none | none |
+| `illusory-double` | Mislead's double (authored) | none | none |
+| `giant-insect-centipede-4` … `-8`, `giant-insect-spider-4` … `-8`, `giant-insect-wasp-4` … `-8` | Giant Insect's centipede, spider and wasp (p. 135), one row per slot level | none | none |
+
+Each has its stat block's Hit Points for the level. The Zombie has its Slam,
+Poison Immunity and Undead Fortitude; the original's zombies (record 35 in the
+Cadorna Textile House, Sokal Keep and Valhingen Graveyard) use the same row.
+A Draconic Spirit, Animated Object or Giant Insect attacks with its summoner's
+spell attack bonus, set when it appears. Mislead's double is intangible and
+never fights.
+
 <a id="data-rules-srd-521-readme-fixtures"></a>
 ### Fixtures
 
@@ -2226,9 +2332,9 @@ Sources: [official SRD](https://www.dndbeyond.com/srd),
 <a id="docs-srd-decisions"></a>
 ## Approved decision register
 
-Authoritative working register of user decisions; updated 2026-09-24 from the
-conversation and feature/handoff records. These entries summarize approved scope,
-not verbatim transcripts. Preserve question IDs. If exact missing wording matters,
+Authoritative working register of user decisions; begun 2026-09-24 from the
+conversation and feature/handoff records, with later entries under their own
+dates. These entries summarize approved scope, not verbatim transcripts. Preserve question IDs. If exact missing wording matters,
 retrieve it before coding; do not reconstruct an approval from a summary.
 A reply resolves only its question and does not resume a paused goal.
 
@@ -2259,7 +2365,10 @@ On 2026-10-02 [MON-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-mon-1-2026-10-
 made original monsters SRD stat blocks and sized their encounters by an XP budget.
 
 <a id="docs-srd-decisions-current-execution-agreement"></a>
-### Current execution agreement
+### Execution agreement (2026-09-25, historical)
+
+Note (2026-12-18): #193 closed on 2026-09-25; this records the agreement it ran
+under.
 
 The SRD goal resumed on 2026-09-25 for #193. Earlier workflow maintenance did
 not itself authorize resumption. The user requires no silent scope expansion: defer new
@@ -2272,7 +2381,7 @@ Questions remain numbered, visible in conversation and preceded by sound.
 
 The historical pre-1.0 cutoff removed the old incomplete-choice repair flows.
 Current [save compatibility](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration)
-loads version 63 and migrates versions 59–62; it does not reject a campaign merely
+loads version 64 and migrates versions 59–63; it does not reject a campaign merely
 because its rules version changed. Old-save training
 choices (Q22 and the old-save entry), Q28's Review Training dialog, Q41's
 old-Fighter replay, SCHOLAR-1's Review Training completion and WIZCHOICE's
@@ -2358,6 +2467,9 @@ starting kit holds them. A carried bow is drawn without them. A shot has the
 bow's own magic, so Arrow +1 is gone and Protection From Normal Missiles stops a
 shot from a bow without magic. Darts and javelins stay as thrown weapons.
 Campaign format 38 drops older saves, which could hold arrows.
+Note (2026-12-18): this holds under SRD rules. Under the original Pool rules
+the four Phlan arms shop records sell Pool's arrows and quarrels, and a random
+treasure roll can give them.
 
 **AR-1 — APPROVED, #99, 2026-09-25, visible question 1:** add Arcane Recovery
 dropdown and Recover slots in existing Rest dialog above Result, shortening the
@@ -2416,11 +2528,12 @@ TWF selectors/automatic benefit. Do not ask these again.
 <a id="docs-srd-decisions-pending--do-not-implement-dependent-choices"></a>
 ### Pending — do not implement dependent choices
 
+Note (2026-12-18): nothing here is still pending; each row records its outcome.
 
 | ID | Issue / decision | Recorded scope |
 | --- | --- | --- |
-| Q19 | #208 Silence geometry | Proposed flat grid, square center within 120 feet, circular 20-foot radius; whole occupied square determines full containment, walls block spread, preview distinguishes partial/full containment; no height model. Pending. |
-| Q20 | #208 Silence controls | Proposed prepared level-two Silence in Spell dropdown; area preview, arrows/Enter/click, free Escape cancel; new End concentration row with duration, free release for selected owner outside its turn. Pending. |
+| Q19 | #208 Silence geometry | Proposed flat grid, square center within 120 feet, circular 20-foot radius; whole occupied square determines full containment, walls block spread, preview distinguishes partial/full containment; no height model. **Superseded: #208 was closed as not planned on 2026-10-01 under [SCOPE-2](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-scope-2-2026-09-30-exploration-halves-and-marginal-features); Silence is an ordinary spell ([Concentration](SPELLCASTING-GUIDE.md#docs-concentration)).** |
+| Q20 | #208 Silence controls | Proposed prepared level-two Silence in Spell dropdown; area preview, arrows/Enter/click, free Escape cancel; new End concentration row with duration, free release for selected owner outside its turn. **Superseded with Q19.** |
 | Q21 | #208/#209 Cleric preparation | **Superseded by [CLERIC-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-cleric-1-2026-10-02-cleric-preparation-and-divine-order).** Proposed current level 3–4 limits/confirmation, explicit Silence selection, existing saved preparations unchanged. |
 | Q43 | #58 Thrown controls | **Stowing and quantities superseded by [SIMPLIFY-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-simplify-1-2026-09-30-tabletop-time-and-body-simulation); the dropdown and Throw button stand.** Proposed Thrown weapon dropdown/Throw row below Ground item/Pick up; held/carried quantities, legal target highlighting, keyboard/mouse, explicit necessary stowing before confirmation, free cancellation; proper SRD hand/action costs. APPROVED 2026-09-25 by “43. Approved.”. |
 | Q44 | #58 landing policy | **Superseded by [SIMPLIFY-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-simplify-1-2026-09-30-tabletop-time-and-body-simulation).** Proposed target square on hit/miss, no embedding/breakage/scatter; ground item, ordinary pickup and approved Q37 safe recovery. SRD-unspecified policy. APPROVED 2026-09-25 by “44. Approved.”. |
@@ -3744,7 +3857,9 @@ The user chose how the original's scrolls
   - **Read Magic**: cast in camp, it reveals the caster's scrolls.
   - **Find Traps**: cast in camp, it lasts 30 minutes. The original's trap
     scripts in Kovel Mansion and the Kobold Caves ask for it; until those areas
-    run, it has nothing to find.
+    run, it has nothing to find. (2026-12-18: both areas now run, and their
+    trap scripts see it; see
+    [SECRET-1](#docs-srd-decisions-secret-1-2026-10-29-the-rogues-shop-and-its-secret-door).)
   - **Snake Charm**: the caster's current Hit Points are a pool, and each snake
     or scorpion, in turn order, whose Hit Points still fit is Incapacitated for
     the fight, its Hit Points leaving the pool; a hit slays one. No save.

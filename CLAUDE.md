@@ -76,9 +76,13 @@ Always run the full test suite for the software you are modifying (the game, the
 
 For the game, run that suite with `tools/prepush_tests.py`. It leaves out the playthrough tests (ctest label `playthrough`: the campaign routes, the walks of every map and the earned endings, which take most of a full run's time) when the change touches no campaign or rules code or data: nothing under `src/OpenGold.Core`, `src/OpenGold.Formats`, `src/OpenGold.Rules*` or `data/`, and no native test source (`tests/*.cpp`, `tests/*.h`). A change that touches any of those runs every test; build files, tools, documentation and the Godot project do not. The script compares the work with `origin/main`, prints which suite it runs and why, and takes `--full` to run everything. A run without the playthrough tests counts as the full suite for such a change; when saving the date, say which of the two ran.
 
+The script runs ctest only, so build first (`./build.sh`, or `build-opengoldbox.cmd` on Windows). It runs the tests in `build/<preset>` and defaults to `--preset macos-universal`: on Linux pass `--preset linux`, and on Windows pass `--preset game` (`build\game`) from a shell where `ctest` is on `PATH`, such as one set up by `VsDevCmd.bat`.
+
 Documentation-only changes need no tests.
 
 ## 6. Do your work in git worktrees
+
+Create a worktree on a new branch from origin/main with `git worktree add`; once the work is merged, delete the branch locally and on origin and remove the worktree.
 
 Before pushing to origin/main, run the full test suite for the software you are modifying (for the game, `tools/prepush_tests.py`, section 5) and ensure all tests pass. Always
 commit your work when done and push to origin/main.

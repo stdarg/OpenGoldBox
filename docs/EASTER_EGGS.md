@@ -178,7 +178,8 @@ what shipped. It does not by itself establish a way to open it in normal play.
 This was a static review of reconstructed DOS code and original game records.
 The locations and conditions above were traced in the files. They have not
 been playtested here. The review is selective, and says nothing about other
-ports or which details OpenGoldBox reproduces.
+ports. Apart from the STING note above, it does not say which details
+OpenGoldBox reproduces.
 
 Source paths above are relative to `~/GoldBox/original_src/<directory>/src/`.
 The following revisions identify the reconstructions used for the findings.

@@ -773,7 +773,9 @@ What each area's original creature records fight as. Format
   is an area of the game's area table in the entry's bank, or New Phlan's own
   script 0 in bank 3 ([fights in New Phlan](../../docs/CAMPAIGN-GUIDE.md#phlan-fights-in-new-phlan)).
 - `bank`: the `MONnCHA.DAX` archive the records are in.
-- `name`, and `audit`, the area's audit in `docs/audits/` where it has one.
+- `name`, and `audit`, where the area's audit is recorded, if it has one. The
+  audits are frozen historical records, linked from the `docs-audits-*` sections
+  of [the project reference](../../docs/PROJECT-REFERENCE.md#docs-audits-slums-encounter-balance).
 - `creatures`: for each `record`, its `combat.rules` stat line
   (`definition`), the XP that sizes the fight (`fit_xp`) and the experience it
   awards (`award_xp`), each a whole number up to 1,000,000. A record appears
@@ -1527,7 +1529,7 @@ data/encounters/conversions.json       what each original record fights as
 data/encounters/overrides.json         what a fight loads instead
 data/encounters/chances.json           wandering and rest chances
 data/companions/companions.json        the NPCs who join the party
-docs/PROJECT-REFERENCE.md, srd5.cpp, SAVES.md the bookkeeping
+srd5.cpp, docs/CAMPAIGN-GUIDE.md, docs/PROJECT-REFERENCE.md  the bookkeeping
   │  opengoldbox_game_data: copies data/ into the game project
   ▼
 src/OpenGoldBox/godot/data/            what the game reads when it starts
@@ -1782,8 +1784,8 @@ A DEVIATIONS entry goes at the end of "Rules and combat":
 
 The hidden marker lets a later import of the same value replace the entry.
 Edit the entry's wording freely, but keep the marker. The importer does not
-update the area audits in `docs/audits/`: a conversion's `audit` names the
-audit whose conversion table to bring up to date by hand.
+update the area audits: they are frozen historical records, linked from
+[the project reference](../../docs/PROJECT-REFERENCE.md#docs-audits-slums-encounter-balance).
 
 Above a changed stat line in `combat.rules`:
 
@@ -2536,8 +2538,7 @@ A monster has no level of its own. "Level" applies to:
     `srd5.cpp` and in `docs/CAMPAIGN-GUIDE.md`, and say that saves made before the
     change can no longer be loaded (pre-1.0 policy).
 17. When a value departs from the original's, require a one-line reason and
-    add or update the creature's entry in `docs/PROJECT-REFERENCE.md`, and the
-    conversion table in the area's audit in `docs/audits/`.
+    add or update the creature's entry in `docs/PROJECT-REFERENCE.md`.
 18. Update the comment beside the stat line in `combat.rules`.
 19. Show the change as a diff before saving and save nothing until the user
     confirms.
@@ -2660,7 +2661,7 @@ tools/creature_edits.cpp     the importer: checks the edits with the game's code
                              and writes data/ and the bookkeeping, all or nothing
   │  Publish
   ▼
-data/, srd5.cpp, SAVES.md, DEVIATIONS.md
+data/, srd5.cpp, docs/CAMPAIGN-GUIDE.md, docs/PROJECT-REFERENCE.md
   │  opengoldbox_game_data, run by Publish
   ▼
 src/OpenGoldBox/godot/data/  what a game started afterwards reads

@@ -6,6 +6,7 @@ Current entry points for feat and class-feature documentation. The linked class 
 
 ## Contents
 
+- [Original rules](#docs-original-classes)
 - [Alert](#alert)
 - [Ability Score Improvement](#asi-conformance)
 - [Champion](#champion)
@@ -18,6 +19,47 @@ Current entry points for feat and class-feature documentation. The linked class 
 - [Thrown weapons](#thrown-weapons)
 - [Weapon mastery](#weapon-mastery)
 
+<a id="docs-original-classes"></a>
+## Original rules
+
+Most of this guide describes the SRD 5.2.1 module: its feats, its twelve
+classes, the **↑** advancement button and its conversion of the originals'
+items. A game played under the original rules has none of these; it uses each
+game's own classes, tables and items. See
+[Original creation](CAMPAIGN-GUIDE.md#docs-original-creation),
+[Adjusting D&D attributes](CAMPAIGN-GUIDE.md#docs-original-rules-modify-character),
+[exceptional Strength](CAMPAIGN-GUIDE.md#exceptional-strength-follows-add),
+[the Strength spell](CAMPAIGN-GUIDE.md#strength-spell-fighter-types) and
+[Readying items](CAMPAIGN-GUIDE.md#docs-original-rules-readying-items).
+
+Under the original rules the Class step of creation shows what the rules give
+each class in the game being played (`original_class_facts.h`):
+
+- the weapons, body armor and shields it may ready, and how it reads
+  magic-user and cleric scrolls, from the game's own item data;
+- the equipment and spells a new character starts with. *Pools of Darkness*,
+  *Treasures*, *Death Knights* and *Dark Queen* give starting equipment, and
+  *Champions* gives it to a knight; the other D&D games give none;
+- a paladin's Protection from Evil, in every fight and every game;
+- in the *Krynn* games, what each phase of a robed magic-user's moon does
+  (more spells memorized, caster level, saving throws) and what each deity
+  gives its cleric;
+- the least Wisdom or Intelligence at which the class has spells of each
+  spell level;
+- the highest level it reaches: the lowest of its race's limit (some depend
+  on a score), the game's cap on the class and the end of its experience
+  table. Only *Gateway* and *Treasures* cap a class whatever the race:
+  *Gateway* clerics, druids and magic-users at 6, rangers at 7 and the rest
+  at 8; *Treasures* clerics at 10, druids at 12 and the rest at 11.
+
+A single-class character earns 10% more experience when its prime ability is
+above 15 (a paladin or ranger needs each of its prime abilities above 15; in
+some games a cleric's Wisdom of 15 is enough). A multi-class character earns
+no bonus. The Attributes step and the character sheet show the bonus
+(`experience_share`, `experience_bonus_ability` in `original_rules.h`).
+
+Levels are gained at training halls, not with the **↑** button
+([Manual advancement](#docs-advancement)).
 
 <a id="alert"></a>
 ## Alert
@@ -91,7 +133,8 @@ create a recovery pickup: `Session::throw_weapon` in
 [`session_items.cpp`](../src/OpenGold.Rules.Srd5/src/session_items.cpp) attacks
 using that item without consuming it. Acid, Oil and Alchemist’s Fire are separate
 consumables and do spend their inventory count. This describes the SRD module;
-Original-rule campaigns apply their own weapon and ammunition rules. See
+Original-rule campaigns apply their own weapon and ammunition rules
+([Readying items](CAMPAIGN-GUIDE.md#docs-original-rules-readying-items)). See
 [the ammunition policy](#docs-ammunition) and
 [SIMPLIFY-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-simplify-1-2026-09-30-tabletop-time-and-body-simulation).
 
@@ -142,6 +185,11 @@ Mastery choices come from class entitlements and are validated against the selec
 
 <a id="docs-advancement"></a>
 ## Manual advancement
+
+Under the original rules there is no **↑** button: a character gains a level
+only at a training hall, one level per visit, and each game's own tables set
+its level limits ([The original rules](CAMPAIGN-GUIDE.md#docs-original-rules)).
+The rest of this section describes the SRD rules.
 
 When a living character of any class has enough XP, a small **↑** button appears
 beside the character's name in the party roster and idle exploration party list.
@@ -331,7 +379,7 @@ The user went further on 2026-10-23: "We're not dealing with ammo. You buy darts
 and you have them. You buy a bow, but not arrows. Keep javelins and darts, but
 all other ammo should be removed from the game." Arrows and quarrels, plain,
 silver or magic (original item types 73 and 28, `original_item::is_ammunition`),
-no longer exist in the game:
+no longer exist in the game under the SRD rules:
 
 - Shops do not sell them: the game skips any a `data/shops` record lists. The
   four Phlan arms shop records list Pool of Radiance's arrows and quarrels,
@@ -397,7 +445,7 @@ twelve classes their existing entitlement data; it does not invent Fighting Styl
 for other classes. Selection replaces the level-four ability improvement, records
 `feat:archery` with `class:fighter:ability_score_improvement` at level four and
 retains the existing preview/confirmation behavior. No new layout is introduced.
-The selector and character-sheet feat name are translated into Spanish.
+The selector and character-sheet feat name are translated into Spanish and French.
 
 The rules derive the bonus from the validated feat grant and equipped weapon
 category. The combat log reports the resulting attack bonus. Unarmed fallback,
@@ -483,13 +531,15 @@ separate flag so a roll can cancel opposing modifiers. Campaign skill
 actions consuming this query were dropped ([#172](https://github.com/stdarg/OpenGoldBox/issues/172), SCOPE-2).
 
 Existing inventory equip/unequip and Modifiers presentation support every
-catalog key. Explanations and names are localized in English and Spanish.
+catalog key. Explanations and names are localized in English, Spanish and French.
 Campaign tests equip each entry, reject conflicting armor, retain spent
 resources and wounds, save/reconstruct, and adapt the same equipment into the
 next encounter. Original campaign item conversions and prices are preserved;
 this increment does not reinterpret unsupported original armor or award
-starting packages; characters buy their gear
+starting packages; under the SRD rules characters buy their gear
 ([START-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-start-1-2026-10-11-starting-gold-as-the-original-game-gave-it)).
+Under the original rules some games give starting items
+([Original rules](#docs-original-classes)).
 
 Donning/removal is instantaneous in the inventory flow. Don/doff timing is not
 planned ([#198](https://github.com/stdarg/OpenGoldBox/issues/198), SCOPE-1). In
@@ -524,7 +574,7 @@ Changing backgrounds retains valid choices and clears Expertise that loses its
 prerequisite proficiency. Presets use the existing deterministic training choices.
 
 Existing Training and character-sheet controls show names, modifiers and sources
-in English and Spanish. No new layout or control behavior is introduced.
+in English, Spanish and French. No new layout or control behavior is introduced.
 
 Profiles reject missing or forged background grants. Campaign saves reconstruct
 the fixed grants alongside explicit choices, wounds, resources, equipment and
@@ -2470,7 +2520,15 @@ Any random item can come from Ohlo's reward (one item), the Slums treasure
 wilderness lairs.
 
 <a id="docs-magic_items-in-opengoldbox"></a>
-### In OpenGoldBox
+### In OpenGoldBox under the SRD rules
+
+This is the SRD module's conversion of the items
+(`src/OpenGold.Rules.Srd5/src/character_definition.cpp`). Under the original
+rules the items are not converted: each keeps its `ITEMS` record and does what
+its game's rules make it do, so Gauntlets of Ogre Power give Strength 18/00,
+not 19, in the games whose rules apply their power
+([The original rules](CAMPAIGN-GUIDE.md#docs-original-rules), Readied items'
+powers).
 
 Issue [#234](https://github.com/stdarg/OpenGoldBox/issues/234) tracks the work;
 [MAGIC-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-magic-1-2026-10-17-the-originals-enchanted-weapons-and-armor)
@@ -4348,7 +4406,7 @@ range, reach, hands, Finesse, Light, Heavy, Thrown, Loading, Versatile,
 ammunition kind, mastery, weight and cost. Weights use exact quarter-pounds
 and costs use copper pieces; the Sling's dash weight is represented as zero.
 These catalog prices do not replace original campaign shop prices.
-All weapon names and equipment explanations have English/Spanish translations.
+All weapon names and equipment explanations have English, Spanish and French translations.
 
 The existing attack resolver applies ability/proficiency bonuses, damage,
 critical hits, range, handedness, Versatile and Heavy requirements. Reach is
@@ -4360,7 +4418,7 @@ Its attack roll still uses Dexterity and applicable proficiency.
 
 Catalog metadata does not grant unimplemented property actions. Loading (#56),
 Light extra attacks (#59) and mastery actions (#60) were delivered separately;
-there are no starting packages: characters buy their gear
+under the SRD rules there are no starting packages: characters buy their gear
 ([START-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-start-1-2026-10-11-starting-gold-as-the-original-game-gave-it)). [Ammunition tracking (#57)](FEATS-GUIDE.md#docs-ammunition) was explicitly
 declined: ranged ammunition is unlimited. [Thrown inventory (#58)](FEATS-GUIDE.md#thrown-weapons)
 remains physical weapon inventory. Lance records its one-handed mounted exception;

@@ -433,8 +433,8 @@ are prepared in an owned candidate before replacing live campaign state.
   [SIMPLIFY-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-simplify-1-2026-09-30-tabletop-time-and-body-simulation):
   a character whose rest an encounter interrupts starts awake and Prone, and
   Prone does not outlast combat.
-- **OPENGOLD-CAMPAIGN 63** stores sub-minute time, precise rest-completion offsets
-  and the next encounter scope. Versions 59–62 migrate; version 63 loads directly.
+- **OPENGOLD-CAMPAIGN 64** stores sub-minute time, precise rest-completion offsets
+  and the next encounter scope. Versions 59–63 migrate; version 64 loads directly.
   The rules module must match, but a rules-version or content-hash change alone
   does not reject a campaign. See [save compatibility](CAMPAIGN-GUIDE.md#docs-saves-save-versions-and-migration).
 - Campaign saves and PC44 profiles store acquired feature/feat provenance and
@@ -589,8 +589,9 @@ combat: when a fight is won everyone stands. `downed_keeps_gear` in
 ### Rules
 
 Rules 0.6.24 grants `feature:action_surge`, sourced to `class:fighter` at level
-2, through ordinary advancement. It has one use through level 4, restored by
-both Short and Long Rests. Other classes and level-one Fighters gain no use.
+2, through ordinary advancement. It has one use through level 15, the level
+cap (the SRD's second use comes at 17), restored by both Short and Long
+Rests. Other classes and level-one Fighters gain no use.
 
 Activation is available on the Fighter's turn and spends its use immediately.
 It adds one non-Magic action without consuming the ordinary action, Bonus Action,
@@ -616,8 +617,8 @@ an unspent action. The first use does not refresh any other resource.
 allowances. Core and Godot continue to consume legal commands, display snapshots
 and named recovery pools; no new runtime or ownership mechanism is introduced.
 
-PC44 validates the class grant. OGCOMBAT 40 stores remaining uses, activation
-this turn and the unspent extra allowance. SRD11 vital continuation stores spent
+PC44 validates the class grant. OGCOMBAT 77 stores remaining uses, activation
+this turn and the unspent extra allowance. SRD13 vital continuation stores spent
 uses alongside existing slots, Second Wind, Hit Dice, mortality clocks,
 Temporary HP, Orc uses and effects.
 

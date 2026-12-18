@@ -58,7 +58,7 @@ fi
 
 # Braces need clang-tidy and a configured build's compile_commands.json.
 build=""
-for dir in build build-game build/debug build/macos-universal build/linux; do
+for dir in build build/game build/debug build/macos-universal build/linux; do
     if [ -f "$dir/compile_commands.json" ]; then
         build=$dir
         break

@@ -8,8 +8,10 @@ Pool of Radiance folder can also be supplied as documented below. See
 Run from the repository root:
 
 ```bash
-dev_tools/combat_tester/run.sh
+dev_tools/combat_tester/run.sh [POOL_OF_RADIANCE_FOLDER]
 ```
+
+The optional argument names a folder to look in first for Pool of Radiance's files; it takes the place of `OPENGOLD_GAME_DIR` for that run.
 
 It finds the original game files as the game does, the folder chosen in the game included; `OPENGOLD_GAME_DIR` names a folder to look in first. Set `GODOT_BIN` if Godot 4.5 or newer is not at `/Applications/Godot_mono.app/Contents/MacOS/Godot`. The launcher builds a separate GDExtension from the game's own C++ combat view and Core sources, stages the game's Godot scene and rules, then opens the setup screen. It does not change the main game project.
 
@@ -26,4 +28,10 @@ export OPENGOLD_COMBAT_TEST_CONFIG="$PWD/dev_tools/combat_tester/config/parties.
 /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path build/combat-tester/project --script res://combat_tester/test_maps.gd
 /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path build/combat-tester/project --script res://combat_tester/test_quick.gd
 /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path build/combat-tester/project --script res://combat_tester/test_save.gd
+```
+
+`test_capture.gd` saves a picture of the setup screen to the PNG file that `OPENGOLD_COMBAT_TEST_CAPTURE` names. It needs a display, so run it without `--headless`:
+
+```bash
+OPENGOLD_COMBAT_TEST_CAPTURE=/tmp/combat-tester-setup.png /Applications/Godot_mono.app/Contents/MacOS/Godot --path build/combat-tester/project --script res://combat_tester/test_capture.gd
 ```

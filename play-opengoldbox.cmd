@@ -5,11 +5,11 @@ setlocal
 set "VSDEV_CMD=C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\Tools\VsDevCmd.bat"
 set "CMAKE_EXE=C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
 if not exist "%VSDEV_CMD%" (
-    echo Visual Studio Build Tools were not found. See docs\INSTALL.md.
+    echo Visual Studio Build Tools were not found. See "Development installation" in docs\PROJECT-REFERENCE.md.
     goto failed
 )
 if not exist "%CMAKE_EXE%" (
-    echo CMake was not found. See docs\INSTALL.md.
+    echo CMake was not found. See "Development installation" in docs\PROJECT-REFERENCE.md.
     goto failed
 )
 call "%VSDEV_CMD%" -arch=x64 >nul 2>nul

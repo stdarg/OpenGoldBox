@@ -18,7 +18,7 @@ Work from the active checkout. Follow [contributor guidance](../../../AGENTS.md)
 - **Design for review** — Give a written proposal and labeled static sketch with realistic content, reflow notes and interaction details. For the game, show 1920 × 1080 and describe the compact view. Stop for comments. No scripts, prototypes, launchers or project edits.
 - **Construction or repair** — Require explicit implementation authorization. Review new designs first. Restore specified behavior from its approved reference. Read [Godot construction and verification](references/godot.md) before editing or testing.
 
-Reuse decisions within their approved scope. Before choosing unresolved layout or control behavior, ask visible questions numbered from 1 each round. Give a recommendation and tradeoff, retain stable decision ledger IDs and wait for answers.
+Reuse decisions within their approved scope. Before choosing unresolved layout or control behavior, ask visible numbered questions, keeping the numbers increasing across the session; never restart at 1. Give a recommendation and tradeoff, retain stable decision ledger IDs and wait for answers.
 
 ## Derive the design in order
 

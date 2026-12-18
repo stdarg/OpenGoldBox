@@ -4,9 +4,22 @@
 - Do not represent ownership with raw pointers. Prefer value types and standard
   RAII containers; when pointer semantics are necessary, use `std::unique_ptr`
   by default and `std::shared_ptr` only for genuine shared ownership.
-- After updating this repository, commit your changes and push the current branch
-  to `origin`, unless the user explicitly asks otherwise. Include only your own
-  changes and complete relevant checks before committing.
+- Work on a branch in its own git worktree, created from `origin/main` with
+  `git worktree add`. After updating this repository, commit your changes, run
+  the full test suite and push the work to `origin/main`, unless the user
+  explicitly asks otherwise. Include only your own changes and complete relevant
+  checks before committing.
+- Before a push, run the game's full suite with `tools/prepush_tests.py`. It
+  leaves out the playthrough tests (ctest label `playthrough`) unless the change
+  touches `src/OpenGold.Core`, `src/OpenGold.Formats`, `src/OpenGold.Rules*`,
+  `data/` or a native test source (`tests/*.cpp`, `tests/*.h`); `--full` runs
+  everything. It runs ctest only, so build first. It runs the tests in
+  `build/<preset>` and defaults to `--preset macos-universal`. On Linux, build
+  with `./build.sh` and pass `--preset linux`. On Windows, build with
+  `build-opengoldbox.cmd` and pass `--preset game` (the folder `build\game`) from
+  a shell where `ctest` is on `PATH`, such as one set up by `VsDevCmd.bat`;
+  `build-opengoldbox.cmd` already runs every test after it builds.
+  Documentation-only changes need no tests.
 - **ALWAYS delete your branch once its work is merged into `main`.** Delete it on
   `origin` (`git push origin --delete <branch>`) and locally, and remove its
   worktree (`git worktree remove`). Old branches keep stale history on GitHub.
@@ -142,8 +155,9 @@ message is a comment on it.
 - Do not perform speculative or unrelated work.
 - Provide commands appropriate to the user's actual shell.
 - Ask numbered questions to confirm UI layout and control behavior before
-  making independent choices about them. Restart visible numbering at 1 for each
-  new set of questions; retain topic-specific identifiers in the decision ledger.
+  making independent choices about them. Keep question numbers increasing across
+  a session; never restart at 1. Retain topic-specific identifiers in the
+  decision ledger.
 
 ## Efficient SRD work
 

@@ -186,15 +186,19 @@ seconds, long before any 1d4-hour deadline.
   Shield of Faith (level 1) and Aid, Blindness/Deafness's blindness option,
   Find Traps, Hold Person, Lesser Restoration, Prayer of Healing, Protection
   from Poison, Silence, Snake Charm, Spiritual Weapon and Warding Bond (level 2);
-  higher levels are in [Cleric](FEATS-GUIDE.md#docs-cleric).
+  higher levels are in [Cleric](FEATS-GUIDE.md#docs-cleric). Find Traps and
+  Snake Charm are not SRD spells: they are stand-ins for the original's
+  ([MAGIC-6](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-magic-6-2026-10-20-spell-scrolls)).
 - **Changing preparation:** creation chooses the first list. Gaining a level
   keeps the earlier list and adds to it. After a completed Long Rest the whole
   list may be changed, once per rest, through the shared spell window.
 - **Cantrips:** four Cleric cantrips are implemented: Sacred Flame, Spare the
   Dying, Resistance and Guidance
-  ([GUIDE-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-guide-1-2026-10-12-guidance-restored)), enough
-  for every Cleric's choices except a level-four Thaumaturge's fifth, which stays
-  pending. The level-four cantrip is a learning group at level-up.
+  ([GUIDE-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-guide-1-2026-10-12-guidance-restored)).
+  That covers a Cleric's choices through level 9, except a Thaumaturge's fifth
+  from level 4. A Cleric is owed five from level 10, so from then every Cleric
+  has one cantrip choice pending, a Thaumaturge two. The level-four cantrip is
+  a learning group at level-up.
   Replacing a cantrip on gaining a Cleric level is offered when another Cleric
   cantrip is available ([Replacing choices](FEATS-GUIDE.md#docs-level-swaps)); it is not
   offered at a Long Rest.
@@ -403,8 +407,9 @@ Wizard creation has a Spell Choices step after Training and before Name.
 Labeled, keyboard-accessible Fire Bolt and Poison Spray checkboxes show the
 selection count and pending entitlement. Back retains selections. Newly created
 characters start with explicit choices; missing catalog choices stay pending.
-Preset Wizards receive both available cantrips. Magic Missile remains the existing spellbook preset;
-full book/preparation editors and filling pending choices remain #37.
+Preset Wizards receive both available cantrips. Magic Missile remains the existing spellbook preset.
+Book and preparation choices came later with #37, closed 2026-09-25; see
+[Wizard learning and preparation](#wizard-spell-choices).
 
 The main combat row uses the approved [Spell dropdown and Cast button](SPELLCASTING-GUIDE.md#docs-cantrip-controls)
 below End Turn/Grip, to the right of Dash/Adrenaline Rush. It lists only known

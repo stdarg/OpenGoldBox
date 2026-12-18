@@ -48,7 +48,7 @@ the gap beside it are `sheet_portrait_size` and `sheet_portrait_gap` in the
 theme's `OpenGoldMetrics`. **Change portrait…** on the sheet changes the
 member's portrait at any time: another new portrait of its race and gender
 (Previous, Next or the list) while it shows a new one, else its original head
-and body ([character creation](PROJECT-REFERENCE.md#docs-character-creation)). Each change shows at
+and body ([character creation](#docs-original-creation)). Each change shows at
 once on the sheet and the party's cards.
 
 Losing shared-party combat opens a defeat window with **Reload a Saved Game**
@@ -117,6 +117,12 @@ travel, automatic combat, original tactical geometry and persistent rewards.
    that member outside events; double-clicking it also opens the character sheet
    without leaving town, on any of these screens. During an active dialogue the
    sheet is read-only.
+   The hit points on the cards are colored as in a fight: green at the
+   maximum, yellow below it, and red at or below a fifth of it or at 0 (#923).
+   The status under the area map shows the selected member's name, hit points
+   and item count on one line (#922). The line below it shows the party's gold
+   (steel on Krynn); the Buck Rogers games show the member's **Personal
+   credits** and the **Pooled credits** instead (#929).
    Down turns 180 degrees in place; Up steps forward and Left/Right turn 90 degrees.
 6. In town, **Inventory** offers **Equip** and **Unequip** for the selected item,
    with the training penalty visible when selecting and equipping it. The party
@@ -798,7 +804,8 @@ destination again. Invalid or stale input changes neither state nor randomness.
 identity and structure before replacing a session.
 
 Modules are replaceable at C++ composition/build time. There is no dynamic plugin
-ABI; a new game's first question picks the original rules or SRD 5.2.1. A new
+ABI; a new game's first question picks the original rules or SRD 5.2.1
+([The new game's rules](#docs-configuration-new-game-rules)). A new
 implementation supplies the same interface, its content and conversion profiles.
 Verbs are strings owned by the module. The current demo presents the listed actions explicitly; a replacement
 introducing new verbs also needs presentation controls for them. The common
@@ -1017,6 +1024,7 @@ CURSE="D:/Games/CURSE"
 
 [interface]
 language="es"
+text_size=100
 
 [combat]
 combat_zoom=100
@@ -1032,6 +1040,9 @@ legendary="hard"
 
 [original_shops]
 POOLRAD="on"
+
+[gateway_money]
+TREASURE="off"
 
 [darkness_gazes]
 DARKNESS="off"
@@ -1133,6 +1144,28 @@ folder too when it is not set ([Games, support and data locations](CAMPAIGN-GUID
 on the command line picks the game without the menu, as the packaged game's own checks
 do ([Command-line options](#docs-configuration-command-line-options)).
 
+<a id="docs-configuration-new-game-rules"></a>
+A game's menu offers Continue, Load game, Options, Play with default party,
+Create new party, Main menu and Exit to desktop. **Play with default party**
+and **Create new party** first open the New game window, which asks two
+things:
+
+- **Rules.** *The original rules (Pool of Radiance)*, AD&D 1st edition as the
+  original games had it, is selected first. *SRD 5.2.1*, the fifth edition's
+  System Reference Document with the original's adventures, must be chosen.
+  *Unlimited Adventures*, both Buck Rogers games and *The Dark Queen of Krynn*
+  play only by the original rules, so SRD 5.2.1 cannot be chosen there: the
+  SRD does not supply their own monsters and character records.
+- **Aging,** shown only under the original rules:
+  - **As the original**, the default: the starting age changes the scores
+    once.
+  - **Off**: age never changes the scores.
+  - **AD&D**: the scores change again as the characters grow older.
+
+**Begin** starts the game, which keeps the answer in its saves. Escape or
+closing the window goes back to the game's menu. `--rules=` answers the
+question without the window.
+
 `--sting` turns on *Pool of Radiance*'s STING commands under the original
 rules, as `START STING` did in DOS
 ([Easter eggs](EASTER_EGGS.md#hidden-commands-and-development-leftovers)):
@@ -1166,10 +1199,16 @@ files receive the default. See
 
 The in-game menu's **Options** screen (Escape) sets these settings and writes
 them at once: under Gameplay `difficulty`, `encounter_challenge`, the
-`[gear]` section, `keep_quick`, `combat_speed`, `always_show_position`, `[original_shops]`, `[darkness_gazes]`, `[original_movement]`, `[ring_spells]`, `[win_training]`, `[step_time]`, `[search_step_time]`, `[mines_stay_safe]`, `[ghouls_spare_elves]`, `[stone_golem_plus_two]`, the ship-combat
+`[gear]` section, `keep_quick`, `combat_speed`, `always_show_position`, `[original_shops]`, `[gateway_money]`, `[darkness_gazes]`, `[original_movement]`, `[ring_spells]`, `[win_training]`, `[step_time]`, `[search_step_time]`, `[mines_stay_safe]`, `[ghouls_spare_elves]`, `[stone_golem_plus_two]`, the ship-combat
 and solar-map options, `[design_difficulty]` and the `[monsters]` section below; under Interface `language`, which takes effect the
-next time the game starts, `combat_zoom`, read when a fight opens, the
+next time the game starts, `text_size`, which takes effect at once,
+`combat_zoom`, read when a fight opens, the
 `[art]` section below, which takes effect at once, and `[sound]`.
+
+`[interface] text_size` is the Text size choice, on the Options screen
+(Interface) and in the first-run language dialog: the size of the game's
+text, in percent, 100 to 200 in steps of 25. `100`, the default, is also
+used for any other value. A change applies at once.
 
 `[sound]` holds the Options screen's two volume sliders (Interface), the same
 for every game: `effects` for the games' sound effects (a fight's sounds, the
@@ -1235,6 +1274,14 @@ Pool of Radiance's New Phlan adds the Rogue's Shop, behind its secret door,
 and OpenGoldBox's gear (magic ink, the rogue's kits and poisons) at
 OpenGoldBox's prices. Only Pool of Radiance has modified shops so far. It is
 read when a game starts or loads.
+
+`[gateway_money] TREASURE` is the Options screen's Gateway's money, shown for
+every game but the Buck Rogers games. It decides what money a character
+brought from *Gateway to the Savage Frontier* into *Treasures of the Savage
+Frontier* has. `off`, the default, also used for any value but `on`, leaves
+its money behind: it starts with *Treasures*' 200 platinum. `on` lets it keep
+its share of the party's platinum, gems and jewelry, as the original does. It
+is read as a character is brought across.
 
 `[darkness_gazes] DARKNESS` is the Options screen's Darkness's gazes
 (the user, 2026-11-15). *Pools of Darkness*'s paralyzing gaze (its effect
@@ -1437,7 +1484,8 @@ starts or a save is loaded, and new settings files receive the default. See
 <a id="docs-configuration-startup-and-reset-controls"></a>
 ### Startup and reset controls
 
-If the config is absent, the game asks for the language first, then the game folder.
+If the config is absent, the game asks for the language and the text size
+first, then the game folder.
 If only one value is missing or invalid, it asks only for that value. A saved
 folder that disappears or no longer holds the game's files is looked for again
 as if none were saved: a folder found is offered to confirm, else the folder
@@ -1465,7 +1513,9 @@ then cancels folder selection, the confirmed language remains saved.
 The folder dialog accepts a typed path or **Browse...**, followed by **Continue**.
 The language dialog offers native names **English**, **Español** and **Français**. Highlighting
 a language previews its dialog translation; Enter or the translated Continue
-button confirms it. Initial setup text uses the active language when available,
+button confirms it. Below the languages, **Text size** sets the size of the
+game's text, 100% to 200% in steps of 25 (`[interface] text_size`); it
+applies at once and is saved as soon as it is chosen. Initial setup text uses the active language when available,
 otherwise the system language with English fallback.
 
 Writes preserve unrelated config entries and replace the destination through a
@@ -1526,7 +1576,7 @@ Options for players:
 | --- | --- |
 | `--reset-lang` | Asks for the language again ([Startup and reset controls](#docs-configuration-startup-and-reset-controls)). |
 | `--reset-game-path` | Asks for *Pool of Radiance*'s folder again, skipping the question about a folder found. |
-| `--game=FOLDER` | Starts that game at once, without the titles and the menus: `POOLRAD`, `CURSE`, `COK`, `SECRET`, `buck-rogers-countdown-to-doomsday`, `DKK`, `GATEWAY`, `DARKNESS`, `buck-rogers-matrix-cubed`, `TREASURE`, `DQK` or `UA`. It may start a game whose button still waits for an earned ending. |
+| `--game=FOLDER` | Starts that game at once, without the titles and the menus: `POOLRAD`, `CURSE`, `COK`, `SECRET`, `buck-rogers-countdown-to-doomsday`, `DKK`, `GATEWAY`, `DARKNESS`, `buck-rogers-matrix-cubed`, `TREASURE`, `DQK` or `UA`. |
 | `--rules=srd`, `--rules=original` | Answers the new game's rules question; `original` takes the original aging. |
 | `--load-save=PATH` | When a new game begins, loads that save instead, as **Continue** does: at once with `--game=` and `--rules=`. `PATH` is a file path or a `user://` path. |
 | `--default-party` | When a new game begins, plays it with the game's default party instead of character creation: at once with `--game=` and `--rules=`. |
@@ -1684,13 +1734,13 @@ The user decided these on 2026-11-12:
 | 2 | *Curse of the Azure Bonds* | 1989 | `CURSE` | Won by an earned route: 85 fights, no defeats, Tyranthraxus at Myth Drannor (`opengold_curse_earned_ending`; [Curse of the Azure Bonds: how its files differ](PROJECT-REFERENCE.md#docs-games-curse)) |
 | 3 | *Champions of Krynn* | 1990 | `COK` | Won by an earned route: 121 fights, no defeats (`opengold_champions_earned_ending`; [Champions of Krynn](PROJECT-REFERENCE.md#docs-games-champions)) |
 | 4 | *Secret of the Silver Blades* | 1990 | `SECRET` | Won by an earned route: 170 battles to the soul-gem ending, Vala with the party (`opengold_secret_earned_ending`; [Secret of the Silver Blades: how its files differ](PROJECT-REFERENCE.md#docs-games-secret)) |
-| 5 | *Buck Rogers: Countdown to Doomsday* | 1990 | `buck-rogers-countdown-to-doomsday` | Won by an earned route: a party made on the creation screen, 38 ground fights and a ship fight, all six alive (`opengold_countdown_earned_ending`; [Buck Rogers: Countdown to Doomsday](PROJECT-REFERENCE.md#docs-games-countdown)). Its startup button is enabled |
+| 5 | *Buck Rogers: Countdown to Doomsday* | 1990 | `buck-rogers-countdown-to-doomsday` | Won by an earned route: a party made on the creation screen, 38 ground fights and a ship fight, all six alive (`opengold_countdown_earned_ending`; [Buck Rogers: Countdown to Doomsday](PROJECT-REFERENCE.md#docs-games-countdown)) |
 | 6 | *Death Knights of Krynn* | 1991 | `DKK` | Won by an earned route from the *Champions* winners (`opengold_death_knights_earned_ending`; [Death Knights of Krynn](PROJECT-REFERENCE.md#docs-games-death-knights)) |
 | 7 | *Gateway to the Savage Frontier* | 1991 | `GATEWAY` | Won by an earned route: 67 fights, no defeats, the Ascore ending (`opengold_gateway_earned_ending`; [Gateway to the Savage Frontier: how its files differ](PROJECT-REFERENCE.md#docs-games-gateway)) |
 | 8 | *Pools of Darkness* | 1991 | `DARKNESS` | Won by an earned route from a party as the original makes it, Gothmenes defeated (`opengold_darkness_route`; [Pools of Darkness: how its files differ](PROJECT-REFERENCE.md#docs-games-darkness)) |
-| 9 | *Buck Rogers: Matrix Cubed* | 1992 | `buck-rogers-matrix-cubed` | Won by two earned routes to PROGRAM 2, six PCs alive: a fresh party, 152 ground fights (`opengold_matrix_cubed_earned_ending`), and the *Countdown* winners brought in, 143 ground fights (`opengold_matrix_cubed_earned_ending_imported`; [Buck Rogers: Matrix Cubed](PROJECT-REFERENCE.md#docs-games-matrix-cubed)). Its startup button is enabled |
+| 9 | *Buck Rogers: Matrix Cubed* | 1992 | `buck-rogers-matrix-cubed` | Won by two earned routes to PROGRAM 2, six PCs alive: a fresh party, 152 ground fights (`opengold_matrix_cubed_earned_ending`), and the *Countdown* winners brought in, 143 ground fights (`opengold_matrix_cubed_earned_ending_imported`; [Buck Rogers: Matrix Cubed](PROJECT-REFERENCE.md#docs-games-matrix-cubed)) |
 | 10 | *Treasures of the Savage Frontier* | 1992 | `TREASURE` | Won by an earned route from the *Gateway* winners: 146 fights, no defeats, Freezefire's ending (`opengold_treasure_earned_ending`; [Treasures of the Savage Frontier: how its files differ](PROJECT-REFERENCE.md#docs-games-treasure)) |
-| 11 | *The Dark Queen of Krynn* | 1992 | `DQK` | Won by a fresh 375-beat earned route from the *Death Knights* winners: 86 retained fight wins, no retained defeats, all six PCs and Grunschka alive through the actual victory and epilogue (`opengold_dark_queen_earned_ending`; [The Dark Queen of Krynn](PROJECT-REFERENCE.md#docs-games-dark-queen)). Its startup button is enabled |
+| 11 | *The Dark Queen of Krynn* | 1992 | `DQK` | Won by a fresh 375-beat earned route from the *Death Knights* winners: 86 retained fight wins, no retained defeats, all six PCs and Grunschka alive through the actual victory and epilogue (`opengold_dark_queen_earned_ending`; [The Dark Queen of Krynn](PROJECT-REFERENCE.md#docs-games-dark-queen)) |
 | 12 | *Forgotten Realms: Unlimited Adventures* | 1993 | `UA` | A design made with the kit plays to its designer's ending and its winning save reloads ([Unlimited Adventures: its files](PROJECT-REFERENCE.md#docs-games-ua)). Other designs need their own checks |
 
 "Won by an earned route" means a legal starting or imported party reaches the
@@ -1718,10 +1768,14 @@ OpenGoldBox's startup menu offers Play with Default Party instead with its own
 parties, one per game under the original rules and under the SRD 5.2.1 rules
 (`data/default_parties`, listed in [Default parties](PROJECT-REFERENCE.md#docs-default-parties)),
 made by the game's own creation rules; it never reads the player's `SAVE`
-folder, whose saved games may have been played on. *Gateway*, *Pools of
-Darkness* and *Treasures* have their original-rules parties only until their
-SRD rules come (phase 9). The *Krynn* and *Buck Rogers* games have their
-original-rules parties only, as they have no SRD rules.
+folder, whose saved games may have been played on. Only *Pool of Radiance*,
+*Curse* and *Secret* have SRD default parties so far. *Champions of Krynn*,
+*Death Knights of Krynn*, *Gateway*, *Pools of Darkness* and *Treasures* can
+be played under the SRD rules, but have original-rules default parties only:
+under the SRD rules their Play with default party says the default party
+could not be made. *The Dark Queen of Krynn*, the Buck Rogers games and
+*Unlimited Adventures* play only by the original rules
+([The new game's rules](#docs-configuration-new-game-rules)).
 
 <a id="docs-games-where-the-developers-copies-live"></a>
 #### Where the developer's copies live
@@ -1798,6 +1852,8 @@ Both work in every window. Neither passes a title.
 | Any key or click | Pass the title: OpenGoldBox's goes on to the main menu, a game's to that game's menu. |
 | Esc | Go back: from a game's title or menu to Pick game, from Pick game to the main menu. On OpenGoldBox's title it passes the title, as any key does. |
 | Enter | Pick the highlighted language, or submit the game data folder. |
+| Left / Right, on Text size | Make the text one step (25%) smaller or larger. Also on the Options screen's Interface page. |
+| Esc, in the New game window | Go back to the game's menu. |
 
 <a id="docs-keyboard-character-creation"></a>
 ### Character creation
@@ -1816,7 +1872,10 @@ starting money and discards the adjustments. Under SRD rules, assign the rolls
 first and then select **Adjust scores**. **Roll again** discards the
 adjustments and returns to assignment.
 
-#### Legacy Modify character controls
+#### Modify character
+
+The party screen shows **Modify character** only for Buck Rogers members
+under the Original rules ([Modify Character](#docs-original-rules-legacy-modify-character)).
 
 | Key | Does |
 | --- | --- |
@@ -1840,6 +1899,8 @@ adjustments and returns to assignment.
 | F9 | Quick load: load the game's quick save, after asking. Also on the party screen; only where Load game is allowed; elsewhere, in a fight too, the screen says the game cannot be loaded now. |
 | C | Camp: rest, and use Cast / Use. |
 | M | Cast menu: cast a spell or use a feature outside combat (the original's Magic menu). |
+| I | *The Dark Queen of Krynn* only: show the party's quest items, as the **Quest items** button does. |
+| J, at a training hall's menu, with `--sting` | Train each member for nothing for the rest of the visit ([`--sting`](#docs-configuration)). |
 | Enter | The bottom-right button: Continue, Choose, Submit, Buy or Leave temple. |
 | Any key | Leave the monster close-up and start the fight. |
 
@@ -1858,13 +1919,27 @@ These keys do nothing while the Inventory, the Cast menu or the Camp dialog is
 open. While an answer is being typed, or while several choices are on screen,
 only Enter works. M works only when the Cast button does.
 
-<a id="docs-keyboard-in-a-shop"></a>
-#### In a shop
+<a id="docs-keyboard-on-the-solar-map"></a>
+#### On the solar map (Buck Rogers)
 
 | Key | Does |
 | --- | --- |
-| Tab | Choose the next party member as the buyer. |
-| 1 to 8 | Choose that party member as the buyer (top-row number keys). |
+| Up / Right / Down / Left or Numpad 8 / 6 / 2 / 4 | Fly the rocket a cell north, east, south or west. |
+| Home / Page Up / End / Page Down or Keypad 7 / 9 / 1 / 3 | Fly northwest, northeast, southwest or southeast. |
+| M | Move: turn the original's Move mode on or off. Only when the Fly at once option is off; then the keys fly only in Move mode. |
+| R | Rocket: show the ship's systems (hull, sensors, controls, life support, fuel and engines), or hide them. |
+| C | Change: open the Options screen. |
+
+L and S do nothing on the solar map, and C does not camp there. The footer
+lists these keys.
+
+<a id="docs-keyboard-in-a-shop"></a>
+#### In a shop or taking treasure
+
+| Key | Does |
+| --- | --- |
+| Tab | Choose the next party member as the buyer, or as the one who takes the treasure. |
+| 1 to 8 | Choose that party member (top-row number keys; 1 is the first row). |
 | Enter | Buy the selected item. |
 
 <a id="docs-keyboard-camp"></a>
@@ -1910,6 +1985,7 @@ None of these work with Ctrl held.
 | Q | Put the whole party on Quick (the computer fights for it). |
 | M | Turn Quick magic on or off: whether members on Quick cast spells. |
 | Space, while the computer fights for a member | Take back control of the party. |
+| Alt+X, with `--sting`, on a member's turn | "The Gods intervene!": every enemy drops dead ([`--sting`](#docs-configuration)). |
 
 <a id="docs-keyboard-choosing-targets"></a>
 #### Choosing targets
@@ -1943,11 +2019,56 @@ While one of these windows is open, or while the party flees, the combat keys
 above do nothing. When an action button or a list has focus, Enter and Space
 press that button or pick from that list instead.
 
+The party's cards at the side are buttons (#918): Tab reaches them, and Enter
+or Space on one selects that member and centers the battlefield on it, as a
+click does.
+
+<a id="docs-keyboard-ship-combat"></a>
+### Ship combat (Buck Rogers)
+
+Each order's key presses its button, while the button is shown and enabled.
+The pilot and the crew have different orders, so C and B mean one thing for
+each.
+
+| Key | Does |
+| --- | --- |
+| F | Fire. |
+| T | Target: choose the enemy ship's system to aim at. |
+| L | Load a weapon (crew). |
+| J | Jury rig (crew). |
+| Q | Quit. |
+| V | View a ship or a character. |
+| C | Close (pilot) or Command (crew). |
+| W | Withdraw (pilot). |
+| R | Ram (pilot). |
+| B | Board (pilot) or Boost engines (crew). |
+| A | Aid (crew). |
+| S | Sensors (crew). |
+| Enter | Give the first answer to the question shown: Yes, Continue or Next round. |
+| Esc | Give the last answer: No, or the only one. |
+
+Enter and Esc answer only the fight's own questions (the dodge, the next
+round, the end); a choice an order opens, such as Target's, is answered with
+the mouse or the focus keys.
+
 <a id="docs-keyboard-screens-without-keys-of-their-own"></a>
 ### Screens without keys of their own
 
-Level-up, saving and loading, the Character Pool, the character sheets and the
-Defeat window use the mouse and Godot's focus keys only.
+Level-up, saving and loading, the Character Pool's list and the Defeat window
+use the mouse and Godot's focus keys only.
+
+The character sheets scroll with the keyboard:
+
+| Key | Does |
+| --- | --- |
+| Up / Down | Scroll a line. |
+| Page Up / Page Down | Scroll a page. |
+| Home / End | Go to the top or the bottom. |
+
+Where a sheet shares the screen with other controls, as on the party screen
+and in character creation, Tab to the sheet or its scroll bar first. An item or the
+portrait chosen with the keyboard keeps the arrow keys, which move among the
+items.
 
 <a id="docs-keyboard-known-gaps"></a>
 ### Known gaps
@@ -2002,6 +2123,39 @@ lines in all:
   and resting.
 
 
+<a id="docs-original-creation"></a>
+### Creating a character under the original rules
+
+In the D&D games under the Original rules, creation has these steps, in this
+order. **Next** and **Back** move between them, and the step list shows where
+you are. Every fact a page shows comes from the rules of the game being
+played. The Buck Rogers games have pages of their own.
+
+1. **Name, Race & Gender.** Type the name and choose the race and the gender.
+   The page lists what the highlighted race brings: its ability modifiers,
+   minimums and maximums, its classes and level limits, saving throw bonuses
+   and resistances, combat benefits, movement, thief skill modifiers, and its
+   starting ages by class with what aging does under the Aging setting chosen
+   for the game.
+2. **Class.** The list holds only the classes open to the race. Below it the
+   page explains the highlighted class: Hit Dice, starting and highest
+   levels, attacks, experience, training and money, and what the class does
+   in a fight, with a table level by level (on Krynn by deity, robe and
+   knightly order). It names the armor, weapons and shields the class may
+   ready and how it reads magic-user and cleric scrolls, the starting
+   equipment and spells, a paladin's protection, and a Krynn mage's moon.
+3. **Alignment.** An alignment the class does not allow is grayed out. Beside
+   the list the page describes the highlighted alignment and every way
+   alignment matters in this game, or says it matters no further. An eligible
+   Krynn cleric chooses its deity here.
+4. **Attributes.** The scores are rolled in place; adjust them with the
+   difficulty's point budget ([Adjusting D&D attributes](#docs-original-rules-modify-character)).
+5. **Combat icon.** The character's figure in a fight: its head, body, size
+   and colors.
+6. **Portrait.** The picture on its sheet and cards.
+7. **Character sheet.** Review the finished character on the same sheet the
+   party's members have, then select **Add to party**.
+
 <a id="docs-original-rules-modify-character"></a>
 ### Adjusting D&D attributes
 
@@ -2046,6 +2200,14 @@ a female character a lower Strength limit than a male one (a human woman
 18/50, a man 18/00); OpenGoldBox gives every gender the limits the originals
 gave a male, in every D&D game.
 
+Creation under the Original rules, from *Pool of Radiance* through *The Dark
+Queen of Krynn* and in *Unlimited Adventures*, offers Male, Female and
+Nonbinary (since 2026-12-14); the Buck Rogers games keep Male and Female. A
+non-binary character has the same limits as any other. The originals know
+only male and female: the gender value their scripts read is 0 for male, 1
+for female and 2 for non-binary. A character brought from an original's save
+keeps its 0 or 1.
+
 <a id="exceptional-strength-follows-add"></a>
 Exceptional Strength follows AD&D, not the original games' limits by race.
 The originals stopped a dwarf and a half-orc at 18/99, a half-elf at 18/90,
@@ -2073,7 +2235,14 @@ for a fighter alone; *Secret* stops a paladin at 18, and *Champions* a
 paladin; *Death Knights* and *Dark Queen* treat the knight as a fighter type,
 which OpenGoldBox did not before this change. Buck Rogers is unchanged.
 
+<a id="docs-original-rules-legacy-modify-character"></a>
 #### Legacy Modify Character
+
+Today the party screen shows **Modify character** only for Buck Rogers
+members under the Original rules. The D&D games have no Modify, on the party
+screen or in creation: a D&D character adjusts its scores only while it is
+created, on the Attributes step ([Adjusting D&D attributes](#docs-original-rules-modify-character)).
+The rest of this section is history: it records the former D&D editor.
 
 Every Forgotten Realms game lets the player change a new character's rolled
 ability scores and Hit Points, to play a favourite character as it was
