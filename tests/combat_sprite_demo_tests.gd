@@ -219,28 +219,35 @@ func run_checks() -> void:
     await settle()
     await capture()
 
-    # Observe real time and all textures across complete, synchronized pose cycles.
+    # Sample just before each _process so the next sample sees the pose after
+    # that frame's simulation step. CPU stalls can delay those frames.
+    await process_frame
     var previous := textures(canvas)
     var transitions := 0
-    var last_change := 0
-    var deadline := Time.get_ticks_msec() + 4500
-    while transitions < 3 and Time.get_ticks_msec() < deadline:
+    var elapsed := 0.0
+    var last_change := 0.0
+    var last_change_step := 0.0
+    while transitions < 3 and elapsed < 4.5:
+        var step := demo.get_process_delta_time()
         await process_frame
+        elapsed += step
         var current := textures(canvas)
         if current[0] == previous[0]:
             continue
-        var now := Time.get_ticks_msec()
-        if last_change:
-            require(absi(now - last_change - 1000) < 150, "Pose changes once per second")
+        if transitions > 0:
+            # The pose change is observed on the first frame past its boundary.
+            var sampling_error := maxf(step, last_change_step) + 0.001
+            require(absf(elapsed - last_change - 1.0) <= sampling_error,
+                "Pose changes once per simulated second")
         for i in range(9):
             require(current[i] != previous[i], "All nine figures switch poses on the same frame")
         check_goliaths(canvas, 72)
         previous = current
         transitions += 1
-        last_change = now
-        if transitions == 1:
-            await capture()
+        last_change = elapsed
+        last_change_step = step
     require(transitions == 3, "Ready and action poses keep alternating")
+    await capture()
     if not fixture_dir.is_empty():
         # Fail after loading player and terrain art; the scene must stay usable
         # as a diagnostic instead of trying to animate partially loaded figures.

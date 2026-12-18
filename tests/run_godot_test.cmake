@@ -26,7 +26,8 @@ if(DEFINED USER_HOME)
     set(ENV{OPENGOLD_SETTINGS_FILE} "${USER_HOME}/settings.cfg")
 endif()
 execute_process(
-    COMMAND ${virtual_display} "${GODOT}" ${display_arguments} --path "${PROJECT}" --script "${SCRIPT}" -- ${ARGS}
+    COMMAND ${virtual_display} "${GODOT}" ${display_arguments} ${GODOT_ARGS}
+        --path "${PROJECT}" --script "${SCRIPT}" -- ${ARGS}
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors TIMEOUT "${TEST_TIMEOUT}")
 message("${output}${errors}")
 if(NOT result STREQUAL "0" OR NOT output MATCHES "${EXPECTED}" OR

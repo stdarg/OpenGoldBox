@@ -73,6 +73,7 @@ if(OPENGOLD_BUILD_TESTS)
         add_test(NAME opengold_godot_sprite_demo COMMAND "${CMAKE_COMMAND}"
             "-DGODOT=${OPENGOLD_DEMO_CHECK_GODOT}" "-DPROJECT=${demo_project}"
             "-DSCRIPT=${PROJECT_SOURCE_DIR}/tests/combat_sprite_demo_tests.gd"
+            "-DGODOT_ARGS=--fixed-fps;60"
             "-DEXPECTED=Combat sprite demo checks passed" -P "${PROJECT_SOURCE_DIR}/tests/run_godot_test.cmake")
         set_tests_properties(opengold_godot_sprite_demo PROPERTIES FIXTURES_REQUIRED demo_project TIMEOUT 40 LABELS demo
             RESOURCE_LOCK demo_project ENVIRONMENT "OPENGOLD_GAME_DIR=;OPENGOLD_SCREENSHOT_DIR=${CMAKE_BINARY_DIR}/sprite-demo-screenshots")
