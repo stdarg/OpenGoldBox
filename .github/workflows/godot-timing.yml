@@ -1,0 +1,91 @@
+name: Godot timing
+
+on:
+  pull_request:
+    paths: &demo_paths
+      - .github/workflows/godot-timing.yml
+      - CMakeLists.txt
+      - cmake/**
+      - data/**
+      - demos/**
+      - dev_tools/**
+      - src/**
+      - tests/**
+      - tools/**
+  push:
+    branches: [main]
+    paths: *demo_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo-timing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      GODOT_VERSION: 4.7.2
+      BUILD_DIR: build/godot-timing
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install build tools and Godot
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y ccache ninja-build
+          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive.zip" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/$archive.zip"
+          unzip -q "$RUNNER_TEMP/$archive.zip" -d "$RUNNER_TEMP"
+          install -D -m 755 "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/godot-bin/godot"
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/godot-timing-ccache
+          key: godot-timing-ubuntu-24.04-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: godot-timing-ubuntu-24.04-${{ runner.arch }}-
+      - name: Build the Godot demo extension
+        env:
+          CCACHE_DIR: ${{ runner.temp }}/godot-timing-ccache
+          CCACHE_MAXSIZE: 512M
+        run: |
+          cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DOPENGOLD_BUILD_GAME=OFF -DOPENGOLD_BUILD_GODOT=ON -DOPENGOLD_BUILD_TESTS=ON
+          cmake --build "$BUILD_DIR" --parallel "$(nproc)" --target opengold_godot
+      - name: Prepare the demo project
+        run: |
+          prepare=(ctest --test-dir "$BUILD_DIR" --no-tests=error --output-on-failure
+            -R '^opengold_demo_prepare$')
+          if ! "${prepare[@]}"; then
+            # Godot can crash on exit after the first import wrote the extension list.
+            grep -Fxq 'res://bin/opengold.gdextension' demos/godot/.godot/extension_list.cfg
+            "${prepare[@]}"
+          fi
+      - name: Repeat Godot timing checks under CPU contention
+        timeout-minutes: 3
+        env:
+          OPENGOLD_GAME_DIR: ''
+        run: |
+          cpus=$(getconf _NPROCESSORS_ONLN)
+          workers=()
+          cleanup() {
+            kill "${workers[@]}" 2>/dev/null || true
+            wait "${workers[@]}" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for ((cpu = 0; cpu < cpus; cpu++)); do
+            (while :; do :; done) &
+            workers+=("$!")
+          done
+          echo "Started ${#workers[@]} CPU workers for the Godot checks."
+
+          # The demo project was imported above. Only repeat the timing checks.
+          for test in opengold_godot_sprite_demo opengold_godot_body_review opengold_godot_equipment_demo; do
+            nice -n 10 ctest --test-dir "$BUILD_DIR" --no-tests=error --output-on-failure \
+              --fixture-exclude-any '^demo_project$' --repeat until-fail:10 -R "^${test}$"
+          done
