@@ -328,3 +328,5 @@ struct ScrollReading
                                              std::span<const ClassSlot> classes, Race race,
                                              GoldBoxGame game);
 } // namespace opengold::original
+
+#error "Intentional compile probe for issue 964"
