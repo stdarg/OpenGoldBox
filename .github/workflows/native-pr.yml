@@ -1,7 +1,7 @@
 name: Native PR checks
 on:
   pull_request:
-    branches: [main]
+    branches: [main, codex/native-probe-base]
     paths:
       - '**/*.cpp'
       - '**/*.cc'
