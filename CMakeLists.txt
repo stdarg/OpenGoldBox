@@ -1508,3 +1508,4 @@ if(OPENGOLD_BUILD_TESTS)
 endif()
 
 opengold_enable_warnings("${CMAKE_CURRENT_SOURCE_DIR}")
+# Native CI CMake trigger check for #964

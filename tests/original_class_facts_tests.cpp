@@ -564,10 +564,8 @@ void reading_scrolls()
 }
 } // namespace
 
-extern void missing_native_probe_964();
 int main()
 {
-    missing_native_probe_964();
     try
     {
         first_level_dice();
