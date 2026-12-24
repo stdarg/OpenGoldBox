@@ -1,6 +1,7 @@
 // New wall art from asset-pack/walls (#272, #273): the folder the Replacement
 // Art Creator exports to, the per-appearance swap with original fallback, and
 // the exploration view composed at the new art's scale.
+#include "opengold/district_walls.h"
 #include "opengold/exploration_view.h"
 #include "opengold/rolf_tour.h"
 #include "opengold/wall_art_replacements.h"

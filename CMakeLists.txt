@@ -306,6 +306,7 @@ add_library(opengold_core STATIC
     src/OpenGold.Core/src/encounter_formation.cpp
     src/OpenGold.Core/src/exploration_view.cpp
     src/OpenGold.Core/src/wall_art_replacements.cpp
+    src/OpenGold.Core/src/district_walls.cpp
     src/OpenGold.Core/src/speaker_audio.cpp
     src/OpenGold.Core/src/sound_bank.cpp
     src/OpenGold.Core/src/sound_player.cpp

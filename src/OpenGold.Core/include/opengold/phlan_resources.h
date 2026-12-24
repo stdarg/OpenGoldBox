@@ -9,6 +9,7 @@
 #include "opengold/character.h"
 #include "opengold/creature_catalog.h"
 #include "opengold/difficulty.h"
+#include "opengold/district_walls.h"
 #include "opengold/ecl_machine.h"
 #include "opengold/encounter_data.h"
 #include "opengold/formats.h"
@@ -17,7 +18,6 @@
 #include "opengold/overland.h"
 #include "opengold/vga_picture.h"
 #include "opengold/wall_art.h"
-#include "opengold/wall_art_replacements.h"
 
 #include <algorithm>
 #include <array>

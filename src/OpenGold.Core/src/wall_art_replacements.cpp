@@ -1,9 +1,9 @@
 #include "opengold/wall_art_replacements.h"
+#include "lazy.h"
 #include "memo.h"
 #include "opengold/path_text.h"
 #include <algorithm>
 #include <fstream>
-#include <mutex>
 #include <stdexcept>
 #include <system_error>
 #include <tuple>
@@ -100,6 +100,7 @@ std::vector<std::uint8_t> read_piece_start(const std::filesystem::path &path, un
         }
         return value;
     };
+
     require_size(path, view, word(16), word(20));
     return bytes;
 }
@@ -177,75 +178,22 @@ Image enlarged_once(const Image &piece, unsigned scale)
 }
 } // namespace
 
-struct ReplacementPieces::State
+ReplacementPieces::ReplacementPieces(Pieces decoded)
+    : pieces_(std::make_shared<detail::Lazy<std::optional<Pieces>>>(
+          std::optional<Pieces>{std::move(decoded)}))
 {
-    std::once_flag once;
-    Decode decode;
-    std::optional<Pieces> pieces;
-};
-
-ReplacementPieces::ReplacementPieces(Pieces decoded) : state_(std::make_shared<State>())
-{
-    state_->pieces = std::move(decoded);
 }
 
-ReplacementPieces::ReplacementPieces(Decode decode) : state_(std::make_shared<State>())
+ReplacementPieces::ReplacementPieces(Decode decode)
+    : pieces_(std::make_shared<detail::Lazy<std::optional<Pieces>>>(std::move(decode)))
 {
-    state_->decode = std::move(decode);
 }
 
 const ReplacementPieces::Pieces *ReplacementPieces::get() const
 {
-    std::call_once(state_->once,
-                   [this]
-                   {
-                       if (state_->decode)
-                       {
-                           state_->pieces = state_->decode();
-                           state_->decode = nullptr;
-                       }
-                   });
+    const auto &pieces = pieces_->get();
 
-    return state_->pieces ? &*state_->pieces : nullptr;
-}
-
-struct DistrictWalls::State
-{
-    std::once_flag once;
-    std::function<WallArtSet()> build;
-    WallArtSet walls;
-};
-
-DistrictWalls::DistrictWalls(WallArtSet ready) : state_(std::make_shared<State>())
-{
-    state_->walls = std::move(ready);
-}
-
-DistrictWalls::DistrictWalls(std::function<WallArtSet()> build) : state_(std::make_shared<State>())
-{
-    state_->build = std::move(build);
-}
-
-const WallArtSet &DistrictWalls::get() const
-{
-    static const WallArtSet none;
-
-    if (!state_)
-    {
-        return none;
-    }
-
-    std::call_once(state_->once,
-                   [this]
-                   {
-                       if (state_->build)
-                       {
-                           state_->walls = state_->build();
-                           state_->build = nullptr;
-                       }
-                   });
-
-    return state_->walls;
+    return pieces ? &*pieces : nullptr;
 }
 
 std::string wall_appearance_key(std::string_view archive, unsigned record, unsigned appearance)

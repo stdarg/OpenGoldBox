@@ -97,6 +97,7 @@ std::optional<Equipment> VgaHost::vga_item(TourHost &tour, unsigned number, std:
                 }
                 continue;
             }
+
             // Its spells past Secret's, 118 to 126, are all magic-user spells.
             const auto *known =
                 opengold::original::spell(opengold::original::canonical_spell(roll, tour.game()));
@@ -1934,6 +1935,7 @@ VgaHost::FixOutcome VgaHost::secret_fix_party(TourHost &tour, const Dice &dice)
                 }
                 continue;
             }
+
             if (spell == "cleric:cure_light_wounds" || spell == "druid:cure_light_wounds")
             {
                 healing += roll_cure(dice, 1, 0);

@@ -5,6 +5,7 @@
 // walls, sprites, pictures, treasure lists and combat art. A campaign lists
 // its areas; Pool of Radiance's are in rolf_tour.cpp.
 
+#include "opengold/district_walls.h"
 #include "opengold/formats.h"
 #include "opengold/gold_box_game.h"
 #include "opengold/map_catalog.h"

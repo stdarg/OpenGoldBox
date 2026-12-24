@@ -17,6 +17,11 @@
 
 namespace opengold::por
 {
+namespace detail
+{
+template <class Value> class Lazy;
+}
+
 // One appearance's ten pieces of new art. Pieces read from files are decoded
 // when first asked for, as an area shows few of the sets; copies share them.
 class ReplacementPieces
@@ -33,8 +38,7 @@ class ReplacementPieces
     [[nodiscard]] const Pieces *get() const;
 
   private:
-    struct State;
-    std::shared_ptr<State> state_;
+    std::shared_ptr<detail::Lazy<std::optional<Pieces>>> pieces_;
 };
 
 // New perspective pieces for original wall appearances, keyed by
@@ -69,23 +73,6 @@ load_wall_art_replacements(const std::filesystem::path &folder, const PngDecoder
 [[nodiscard]] WallArtReplacements
 load_wall_art_packs(std::span<const std::filesystem::path> folders, const PngDecoder &decode,
                     const std::function<void(const std::string &)> &report = {});
-
-// A district's walls, put together when first shown: a game builds every
-// district at once, and each one's new art is decoded only if the party goes
-// there. Copies share them.
-class DistrictWalls
-{
-  public:
-    DistrictWalls() = default;
-    explicit DistrictWalls(WallArtSet ready);
-    explicit DistrictWalls(std::function<WallArtSet()> build);
-
-    [[nodiscard]] const WallArtSet &get() const;
-
-  private:
-    struct State;
-    std::shared_ptr<State> state_;
-};
 
 // The original art with each appearance that has new art replaced. keys[i]
 // names appearance i + 1. With any new art loaded, every remaining original
