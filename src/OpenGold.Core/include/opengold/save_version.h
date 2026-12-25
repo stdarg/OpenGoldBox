@@ -11,7 +11,7 @@ namespace opengold
 // new layout as docs/save-schema/v<version>.txt (campaign_save_schema).
 //
 // To add a field to a save:
-//   1. Claim the new save version on the session board, then raise this.
+//   1. Raise this, once no other open work takes the same number.
 //   2. campaign_save.cpp: visit the field in its type's field(), which writes
 //      and reads it both. When reading, take it only if source_version has it
 //      and otherwise give it the value an older save means.

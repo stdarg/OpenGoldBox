@@ -10,7 +10,7 @@ description: Design, critique, implement, or visually verify OpenGoldBox Godot i
 **Gameplay correctness → Decision support → Readability → Visual quality.**
 Reject a gain that compromises a higher priority. An unreadable fact cannot support a decision.
 
-Work from the active checkout. Follow [contributor guidance](../../../AGENTS.md), the screen requirements, approved decisions, session board and applicable [SRD workflow](../../../docs/PROJECT-REFERENCE.md#docs-srd-workflow). Keep private materials local and use approved art.
+Work from the active checkout. Follow [contributor guidance](../../../AGENTS.md), the screen requirements, approved decisions and applicable [SRD workflow](../../../docs/PROJECT-REFERENCE.md#docs-srd-workflow). Keep private materials local and use approved art.
 
 ## Respect the requested stage
 

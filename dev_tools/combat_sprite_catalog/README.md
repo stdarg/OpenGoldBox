@@ -2874,8 +2874,6 @@ cd /Users/edmond/src/OpenGold
 git pull --ff-only origin main
 git worktree add -b codex/combat-sprite-work ../OpenGold-codex-sprites origin/main
 cd ../OpenGold-codex-sprites
-tools/session_board.py claim --task "Combat sprite work" \
-  --areas "dev_tools/combat_sprite_catalog, data/monsters, tests/monster_bundle_tests.cpp"
 ```
 
 Before each task, bring the worktree up to date: `git rebase origin/main`.
@@ -2923,8 +2921,6 @@ Do these after the user has approved the art.
    ```bash
    git push origin HEAD:main
    ```
-8. When all the tasks you are doing are pushed:
-   `tools/session_board.py release`.
 
 <a id="docs-codex_combat_sprite_work-the-export-script"></a>
 #### The export script

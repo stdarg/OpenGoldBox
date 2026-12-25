@@ -1040,8 +1040,6 @@ if(OPENGOLD_BUILD_TESTS)
     add_test(NAME opengold_monster_bundle_tests COMMAND opengold_monster_bundle_tests)
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
-        add_test(NAME opengold_session_board_tests
-                 COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/session_board_tests.py)
         add_test(NAME opengold_release_tool_tests
                  COMMAND ${Python3_EXECUTABLE} -B ${PROJECT_SOURCE_DIR}/tests/release_tool_tests.py)
         add_test(NAME opengold_nightly_review_tests

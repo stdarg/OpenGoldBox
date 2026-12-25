@@ -355,7 +355,7 @@ not hide. They belong to that project's own plan:
 
 - **They change how the game plays.** A save must record which pack, version
   and hash its classes came from, and refuse or migrate when they differ.
-  That raises the save version, a shared number sessions claim on the board.
+  That raises the save version, a number only one change at a time can take.
 - **They cannot change during a game.** Art and sound may change at any quiet
   moment. Rules data must be fixed when a campaign starts.
 - **Falling through is wrong for them.** If a sound is missing, the default

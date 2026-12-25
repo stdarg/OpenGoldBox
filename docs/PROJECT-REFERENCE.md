@@ -3309,12 +3309,6 @@ new orchestration tools or change global/project model settings for this policy.
 
 Keep one implementation owner. Start sequentially; parallel agents and new tasks
 still require explicit authorization. This policy does not grant that permission.
-Several sessions do work on the repository at once, each in its own worktree.
-They coordinate through the session board, `tools/session_board.py`: `claim`
-a task and the areas it touches before starting, `update` the claim when the
-work spreads, `release` it once the work is pushed, keep uncommitted outputs
-with `files`, and talk to other sessions with `send` and `inbox`. See
-[Coordinating with other sessions](../AGENTS.md#coordinating-with-other-sessions).
 For an authorized handoff/delegation, send a compact packet containing:
 
 - Exact outcome, issue IDs, acceptance criteria and exclusions.
@@ -3458,9 +3452,7 @@ level/multiclass milestones intact. Efficiency changes execution, not acceptance
 ### One delivery batch cycle
 
 1. Read the short handoff, check branch/worktree state, then inspect the active
-   issues and relevant comments. Claim the batch on the session board
-   (`tools/session_board.py claim`; [Coordinating with other sessions](../AGENTS.md#coordinating-with-other-sessions))
-   and check for overlapping claims. Use the repository map to locate code. Read
+   issues and relevant comments. Use the repository map to locate code. Read
    TECH and relevant requirements once per context; re-read only changed or
    uncertain sections. Full backlog snapshots are for planning/reconciliation,
    not every implementation turn.
@@ -3495,7 +3487,7 @@ level/multiclass milestones intact. Efficiency changes execution, not acceptance
 7. Review every acceptance row, architecture, scope and diff. Record delivery
    once in [SRD coverage](RECOVERY-GUIDE.md#docs-srd-coverage) with links to durable tests/feature evidence; feature docs
    explain behavior, issue updates link to it, and handoff retains only next state.
-   Commit/push owned work and release the session-board claim, then close only issues whose full acceptance is proven.
+   Commit owned work, then close only issues whose full acceptance is proven.
    Administrative consolidation is not functional completion.
 8. At the review checkpoint report elapsed effort, delivered original requirements,
    player paths, blockers and new scope. Do not silently reset an unsuccessful

@@ -26,7 +26,7 @@ ctest --test-dir "${build_dir:?}" --output-on-failure --no-tests=error -R '^open
 
 - Check `tests/ui_audit.gd` for exactly which screens and states run. It exercises 1120 × 800, 1600 × 1000 and 1920 × 1080 in English, Spanish and French plus Spanish at 200% in the smallest window. Its game picker check follows Tab to Back and activates it. Verify changed controls separately. Check intermediate text settings when a wrap threshold is relevant.
 - For installed-data routes, check `$HOME/GoldBox/game_files`, set `OPENGOLD_GOLDBOX_DIR="$HOME/GoldBox"` in the test environment and inspect per-test overrides and fixture requirements. Some tests clear data paths. Check the separate Slums audit for campaign coverage. Report omitted states.
-- For rendered comparisons use `tools/ui_snapshots.py` with a window and current build fixtures. Choose fresh, simple, claim-specific names for `before` and `after`. Verify neither name nor the combined comparison directory exists under `user-data/ui-snapshots/` because the tool deletes matching output directories. Record each with the session board, keep captures local, and never commit them. Run the captures on either side of the change, using the same fixtures and game data.
+- For rendered comparisons use `tools/ui_snapshots.py` with a window and current build fixtures. Choose fresh, simple, task-specific names for `before` and `after`. Verify neither name nor the combined comparison directory exists under `user-data/ui-snapshots/` because the tool deletes matching output directories. Keep captures local and never commit them. Run the captures on either side of the change, using the same fixtures and game data.
 
 ```bash
 python3 tools/ui_snapshots.py capture "${before:?}" --build "${build_dir:?}"
