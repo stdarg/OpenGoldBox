@@ -1360,6 +1360,7 @@ void EncounterHost::stage_buck_rogers_creatures(TourHost &tour, const EclRequest
         }
         else
         {
+            fighter.opposition_type = creature.name;
             staged_enemies_.push_back(std::move(fighter));
             staged_records_.push_back(number);
         }

@@ -5,6 +5,22 @@
 
 namespace opengold::rules
 {
+std::vector<Message> opening_opposition(std::span<const std::string> enemy_types)
+{
+    std::map<std::string, unsigned> counts;
+    for (const auto &type : enemy_types)
+    {
+        ++counts[type];
+    }
+    std::vector<Message> messages;
+    for (const auto &[type, count] : counts)
+    {
+        messages.push_back(
+            {"Opposition: {count} × {name}", {{"count", std::to_string(count)}, {"name", type}}});
+    }
+    return messages;
+}
+
 bool has_line_of_sight(const Battlefield &board, Cell from, Cell to)
 {
     if (board.at(from) == Terrain::obstacle || board.at(to) == Terrain::obstacle)

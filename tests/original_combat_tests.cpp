@@ -657,6 +657,71 @@ int logged(const rules::CombatSession &session, std::string_view source,
     return count;
 }
 
+void opening_opposition_counts_types_before_guard_actions()
+{
+    original::Content content;
+    content.bestiary.emplace(std::string(kobold_key),
+                             original::combatant_from_record(kobold_record()));
+    auto module = original::rules_module(std::move(content));
+    rules::Encounter encounter;
+    encounter.battlefield = {8, 6, std::vector<rules::Terrain>(48, rules::Terrain::open)};
+    encounter.participants = {
+        {.id = 1,
+         .name = "Edra",
+         .cell = {0, 0},
+         .character_profile = module->character_profile(fighter(17, 10), {}).data},
+        {.id = 12,
+         .definition = std::string(kobold_key),
+         .name = "Goblin Guard 12",
+         .side = rules::Side::opposition,
+         .cell = {7, 0},
+         .opposition_type = "Goblin Guard"},
+        {.id = 14,
+         .definition = std::string(kobold_key),
+         .name = "Goblin Guard 14",
+         .side = rules::Side::opposition,
+         .cell = {7, 2},
+         .opposition_type = "Goblin Guard"},
+        {.id = 15,
+         .definition = std::string(kobold_key),
+         .name = "Goblin Guard 15",
+         .side = rules::Side::opposition,
+         .cell = {7, 3},
+         .arrival_round = 2,
+         .opposition_type = "Goblin Guard"},
+        {.id = 16,
+         .definition = std::string(kobold_key),
+         .name = "Sentry 9",
+         .side = rules::Side::opposition,
+         .cell = {7, 5}},
+    };
+    auto session = module->create(std::move(encounter), 1);
+    const auto initial = session->snapshot().log_entries;
+    check(initial.size() >= 3 && initial[0].english == "Combat begins." &&
+              initial[1].english == "Opposition: 2 × Goblin Guard" &&
+              initial[2].english == "Opposition: 1 × Sentry 9",
+          "Only fielded enemies contribute, grouped by their displayed types without "
+          "guessing whether an authored name ends in a number");
+
+    for (int turn = 0; turn < 4; ++turn)
+    {
+        check(session->submit(order(*session, "guard")), "A fielded combatant can Guard");
+    }
+    const auto contains = [](const rules::CombatSession &fight, std::string_view line)
+    {
+        return std::ranges::count(fight.snapshot().log_entries, line, &rules::LogEntry::english) ==
+               1;
+    };
+    check(contains(*session, "Goblin Guard 12 takes a defensive stance.") &&
+              contains(*session, "Edra takes a defensive stance."),
+          "Guard messages identify individual characters on both sides");
+    check(contains(*session, "Opposition: 2 × Goblin Guard"),
+          "The opening count is recorded once even as the turns progress");
+    auto restored = module->restore(session->save());
+    check(contains(*restored, "Opposition: 2 × Goblin Guard"),
+          "Reload preserves the original enemy count without logging it again");
+}
+
 // Each creature does what the policy gives it until the condition holds.
 void play_until(rules::CombatSession &session,
                 const std::function<rules::Command(const std::string &actor)> &policy,
@@ -958,7 +1023,8 @@ void a_guard_strikes_who_comes_near()
                 {
                     return order(session, guards ? "guard" : "end");
                 }
-                const bool ready = logged(session, "{name} guards.") > 0 || !guards;
+                const bool ready =
+                    logged(session, "{name} takes a defensive stance.") > 0 || !guards;
                 if (ready && !came && session.snapshot().round > 1)
                 {
                     came = true;
@@ -7002,7 +7068,7 @@ void a_lone_mage_stays()
     until_turn_of(session, "Mage");
     session.submit(order(session, "quick"));
     check(view_of(session.snapshot(), "Mage").cell == rules::Cell{7, 3} &&
-              logged(session, "{name} guards.") == 1,
+              logged(session, "{name} takes a defensive stance.") == 1,
           "The mage guards where it stands");
 }
 
@@ -8206,7 +8272,8 @@ void the_ai_never_shares_a_square()
         },
         6);
     check(!shared, "No two creatures stand on one square");
-    check(logged(session, "{name} guards.") > 0, "The kobold behind waits its turn");
+    check(logged(session, "{name} takes a defensive stance.") > 0,
+          "The kobold behind waits its turn");
 }
 
 // A monster whose turn leaves it stuck with no way to fight takes the
@@ -14314,6 +14381,7 @@ int main()
         a_checkpoint_keeps_the_costs();
         the_original_movement_option();
         a_native_move_can_be_undone();
+        opening_opposition_counts_types_before_guard_actions();
         a_guard_strikes_who_comes_near();
         leaving_an_enemy_draws_a_free_attack();
         delay_acts_later_in_the_round();

@@ -1150,8 +1150,9 @@ void EncounterHost::fit_staged_encounter(TourHost &tour)
         enemies.push_back(std::move(staged_enemies_[n]));
         enemies.back().id = id;
         const auto *exported = exported_creature(tour, tour.area_resources(), staged_records_[n]);
-        enemies.back().name = (exported ? exported->name : creature.stored.name) + " " +
-                              std::to_string(enemies.size());
+        auto &enemy = enemies.back();
+        enemy.opposition_type = exported ? exported->name : creature.stored.name;
+        enemy.name = enemy.opposition_type + " " + std::to_string(enemies.size());
         art.push_back(std::move(staged_art_[n]));
         art.back().entity = id;
         records.push_back(staged_records_[n]);
@@ -1423,6 +1424,7 @@ void EncounterHost::load_monster(TourHost &tour, const EclRequest &request)
             name + " " + std::to_string(staged_enemies_.size() + 1), rules::Side::opposition,
             tour.played_difficulty(), tour.plays_original_records(), tour.game(), native_palette);
         staged.fighter.arrival_round = arrival;
+        staged.fighter.opposition_type = name;
         staged_enemies_.push_back(std::move(staged.fighter));
         staged_art_.push_back(std::move(staged.art));
         staged_records_.push_back(record);

@@ -762,6 +762,7 @@ struct FightSetup
     rules::Identity identity;
     rules::Battlefield board;
     std::vector<Fighter> fighters;
+    std::vector<Message> opening_opposition;
     std::uint64_t seed{};
     unsigned morale{};
     bool outdoors{};
@@ -825,6 +826,10 @@ class Session final : public rules::CombatSession
                               : (along_party_facing() + (f.side == Side::party ? 0 : 4)) % 8;
         }
         log({"Combat begins.", {}});
+        for (auto &message : setup.opening_opposition)
+        {
+            log(std::move(message));
+        }
         native_leadership();
         combat_start();
         update_hostile_hit_points();

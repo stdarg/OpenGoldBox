@@ -836,6 +836,9 @@ struct Participant
     // out from again as it readies an item (CharacterProfile::record).
     std::string character_record;
     bool summoning_reserve{}; // Native status 9, waiting outside normal placement.
+    // Displayed creature type before the encounter assigns an individual number.
+    // Authored enemies with no separate type use their own name.
+    std::string opposition_type;
 };
 
 // Treasures of the Savage Frontier's romance (its romance.pas): the party
@@ -1202,6 +1205,8 @@ struct LogEntry
     std::string english;
     Message message;
 };
+
+[[nodiscard]] std::vector<Message> opening_opposition(std::span<const std::string> enemy_types);
 
 struct Snapshot
 {

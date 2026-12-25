@@ -1374,7 +1374,7 @@ bool Session::ground_submit(Fighter &actor, const rules::Command &command)
         if (may_guard_with(actor.ground->gear.items, actor.ground->gear.types))
         {
             actor.guarding = true;
-            log({"{name} guards.", {{"name", actor.name}}});
+            log({"{name} takes a defensive stance.", {{"name", actor.name}}});
         }
     }
     else

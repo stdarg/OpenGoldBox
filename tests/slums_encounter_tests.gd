@@ -300,6 +300,8 @@ func run_checks() -> void:
         if in_combat(): break
         await settle(1)
     require(in_combat(), "The fight opens by itself after the close-up")
+    var opening_log: String = current_scene.get_node("CampaignCombat/%Log").get_parsed_text()
+    require(opening_log.contains("Opposition: "), "The combat pane shows the opening enemy count")
     check_starting_ranks()
     await check_combat_record()
     await check_combat_art()

@@ -80,6 +80,7 @@ class Session final : public CombatSession
         std::set<EntityId> ids;
         std::set<Cell> cells;
         std::set<Side> sides;
+        std::vector<std::string> enemy_types;
         for (auto &p : encounter.participants)
         {
             // Every square of its footprint is on the field and open, and
@@ -125,6 +126,11 @@ class Session final : public CombatSession
             }
             // A Druid still in a Beast form from earlier fights in that form.
             refresh_form(a);
+            if (!restoring && a.source.side == Side::opposition && !a.life.dead && a.life.hp > 0)
+            {
+                enemy_types.push_back(a.source.opposition_type.empty() ? a.source.name
+                                                                       : a.source.opposition_type);
+            }
             a.initiative =
                 detail::d20({d.champion || d.feral_instinct,
                              d.str_dex_disadvantage || a.source.surprised || suffers_poisoned(a) ||
@@ -144,6 +150,11 @@ class Session final : public CombatSession
         log("Combat begins. Each square is 5 feet.");
         if (!restoring)
         {
+            for (auto &message : rules::opening_opposition(enemy_types))
+            {
+                auto text = rules::english(message);
+                log(std::move(text), std::move(message));
+            }
             wake_resting_participants();
         }
         // Contingency: a spell waiting for the fight to start takes effect.

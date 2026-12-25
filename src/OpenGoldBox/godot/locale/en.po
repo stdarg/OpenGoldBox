@@ -751,7 +751,7 @@ msgstr "A pack of spirit animals appears."
 msgid "A party holds 3 rangers at most."
 msgstr "A party holds 3 rangers at most."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9757
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9766
 msgid "A party member has no original-rules profile: "
 msgstr "A party member has no original-rules profile: "
 
@@ -4050,7 +4050,7 @@ msgstr "Combat and movement"
 msgid "Combat art"
 msgstr "Combat art"
 
-#: src/OpenGold.Rules.Original/src/combat_session_impl.h:827
+#: src/OpenGold.Rules.Original/src/combat_session_impl.h:828
 msgid "Combat begins."
 msgstr "Combat begins."
 
@@ -4317,7 +4317,7 @@ msgstr "Continue"
 msgid "Continue  [Enter]"
 msgstr "Continue  [Enter]"
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:8517 src/OpenGold.Rules.Original/src/combat_session_impl.h:1200 src/OpenGoldBox/continue_battle_controls.cpp:15
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:8517 src/OpenGold.Rules.Original/src/combat_session_impl.h:1205 src/OpenGoldBox/continue_battle_controls.cpp:15
 msgid "Continue Battle"
 msgstr "Continue Battle"
 
@@ -4645,7 +4645,7 @@ msgstr "Dark One's Own Luck used"
 msgid "Dark One's Own Luck: a failed save or ability check you could still pass gains 1d10, as many times as your Charisma modifier (at least once) per Long Rest."
 msgstr "Dark One's Own Luck: a failed save or ability check you could still pass gains 1d10, as many times as your Charisma modifier (at least once) per Long Rest."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9837
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9846
 msgid "Dark Queen effect "
 msgstr "Dark Queen effect "
 
@@ -8292,7 +8292,7 @@ msgstr "Intimidating Presence (1 Rage)"
 msgid "Intimidation"
 msgstr "Intimidation"
 
-#: src/OpenGold.Rules.Original/src/combat_session_impl.h:807
+#: src/OpenGold.Rules.Original/src/combat_session_impl.h:808
 msgid "Invalid Buck Rogers battlefield terrain"
 msgstr "Invalid Buck Rogers battlefield terrain"
 
@@ -10807,7 +10807,7 @@ msgstr "No one has attacked for 15 rounds, and the fight ends."
 msgid "No one in the party needs {spell}."
 msgstr "No one in the party needs {spell}."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9828 src/OpenGold.Rules.Original/src/rules_module.cpp:1244
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9837 src/OpenGold.Rules.Original/src/rules_module.cpp:1244
 msgid "No original-rules record for "
 msgstr "No original-rules record for "
 
@@ -11250,6 +11250,11 @@ msgstr "Opportunity Attacks against you have Disadvantage."
 #: src/OpenGoldBox/combat_view.cpp:4419 src/OpenGoldBox/godot/scenes/combat_demo.tscn:627
 msgid "Opportunity attack"
 msgstr "Opportunity attack"
+
+#: src/OpenGoldBox/godot/locale/dynamic_sources.json:1
+#. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
+msgid "Opposition: {count} × {name}"
+msgstr "Opposition: {count} × {name}"
 
 #: src/OpenGoldBox/godot/scenes/game_menu.tscn:110 src/OpenGoldBox/godot/scenes/game_menu.tscn:162 src/OpenGoldBox/godot/scenes/startup.tscn:175 src/OpenGoldBox/godot/scenes/startup.tscn:271
 msgid "Options"
@@ -15430,7 +15435,7 @@ msgstr "Summon Dragon: Poison"
 msgid "Summoned"
 msgstr "Summoned"
 
-#: src/OpenGold.Rules.Original/src/combat_session_impl.h:811
+#: src/OpenGold.Rules.Original/src/combat_session_impl.h:812
 msgid "Summoning terrain does not match the battlefield"
 msgstr "Summoning terrain does not match the battlefield"
 
@@ -20846,7 +20851,7 @@ msgstr "{name} grows drowsy."
 msgid "{name} grows."
 msgstr "{name} grows."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9460 src/OpenGold.Rules.Original/src/ground_combat.cpp:1377 src/OpenGold.Rules.Original/src/monster_ai.cpp:297
+#: src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} guards."
 msgstr "{name} guards."
@@ -20856,7 +20861,7 @@ msgstr "{name} guards."
 msgid "{name} halts."
 msgstr "{name} halts."
 
-#: src/OpenGold.Rules.Srd5/src/session.h:1852
+#: src/OpenGold.Rules.Srd5/src/session.h:1863
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} has 4 Focus Points (Perfect Focus)."
 msgstr "{name} has 4 Focus Points (Perfect Focus)."
@@ -21351,7 +21356,7 @@ msgstr "{name} is in no condition to try."
 msgid "{name} is intimidated."
 msgstr "{name} is intimidated."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:1547 src/OpenGold.Rules.Original/src/combat_session.cpp:1556 src/OpenGold.Rules.Original/src/combat_session_impl.h:1331 src/OpenGold.Rules.Original/src/ground_combat.cpp:884
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:1547 src/OpenGold.Rules.Original/src/combat_session.cpp:1556 src/OpenGold.Rules.Original/src/combat_session_impl.h:1336 src/OpenGold.Rules.Original/src/ground_combat.cpp:884
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} is killed."
 msgstr "{name} is killed."
@@ -22026,7 +22031,7 @@ msgstr "{name} reflects it."
 msgid "{name} reflects the spell."
 msgstr "{name} reflects the spell."
 
-#: src/OpenGold.Rules.Srd5/src/session.h:1900
+#: src/OpenGold.Rules.Srd5/src/session.h:1911
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} regains every Rage use (Persistent Rage)."
 msgstr "{name} regains every Rage use (Persistent Rage)."
@@ -22380,6 +22385,11 @@ msgstr "{name} suffocates."
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} surrenders."
 msgstr "{name} surrenders."
+
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9460 src/OpenGold.Rules.Original/src/ground_combat.cpp:1377 src/OpenGold.Rules.Original/src/monster_ai.cpp:297
+#. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
+msgid "{name} takes a defensive stance."
+msgstr "{name} takes a defensive stance."
 
 #: src/OpenGoldBox/rolf_tour_view.cpp:2956
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
@@ -22986,7 +22996,7 @@ msgstr "{name} uses Turn Undead."
 msgid "{name} uses Uncanny Dodge and takes half the damage."
 msgstr "{name} uses Uncanny Dodge and takes half the damage."
 
-#: src/OpenGold.Rules.Srd5/src/session.h:1890
+#: src/OpenGold.Rules.Srd5/src/session.h:1901
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} uses Uncanny Metabolism."
 msgstr "{name} uses Uncanny Metabolism."

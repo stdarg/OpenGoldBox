@@ -294,7 +294,7 @@ void Session::finish_round(Fighter &f)
     }
     end_actions(f);
     f.guarding = true;
-    log({"{name} guards.", {{"name", f.name}}});
+    log({"{name} takes a defensive stance.", {{"name", f.name}}});
 }
 
 // Moving and attacking (combatai.pas, AiMoveAttack): up to 20 passes, each a

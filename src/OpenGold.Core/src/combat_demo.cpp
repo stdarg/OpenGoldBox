@@ -888,6 +888,7 @@ CombatDemoSetup make_combat_demo(std::unique_ptr<RulesModule> rules,
                 creature->get(), options.monsters ? options.monsters->creature(2, icon) : nullptr,
                 options.difficulty, GoldBoxGame::pool_of_radiance));
             result.encounter.enemies.back().cell = cell;
+            result.encounter.enemies.back().opposition_type = definition;
             row += result.encounter.enemies.back().footprint.height;
             result.encounter.positions.push_back(cell);
             picture->entity = id;
@@ -933,6 +934,8 @@ CombatDemoSetup make_combat_demo(std::unique_ptr<RulesModule> rules,
                 options.monsters ? options.monsters->creature(2, record) : nullptr,
                 options.difficulty, GoldBoxGame::pool_of_radiance));
             result.encounter.enemies.back().cell = cell;
+            result.encounter.enemies.back().opposition_type =
+                is_leader ? "Kobold Leader" : "Kobold";
             result.encounter.positions.push_back({x, y});
             result.encounter.art.push_back(is_leader ? *leader : *kobold);
             result.encounter.art.back().entity = id;
@@ -1112,6 +1115,7 @@ void CombatDemo::pump()
                         Side::opposition, creature,
                         impl_->monsters_ ? impl_->monsters_->creature(2, record) : nullptr,
                         impl_->difficulty_, GoldBoxGame::pool_of_radiance));
+                    impl_->enemies_.back().opposition_type = creature.stored.name;
                     impl_->enemies_.back().cell = {9, 2 + static_cast<int>(impl_->enemies_.size()) -
                                                           1};
                     if (art)

@@ -9457,7 +9457,7 @@ bool Session::submit(const rules::Command &command)
     {
         end_actions(actor);
         actor.guarding = true;
-        log({"{name} guards.", {{"name", actor.name}}});
+        log({"{name} takes a defensive stance.", {{"name", actor.name}}});
     }
     else if (command.verb == "delay")
     {
@@ -9720,6 +9720,14 @@ std::unique_ptr<rules::CombatSession> create_session(rules::Identity identity,
                                                      const Content &content, bool gazes_played)
 {
     std::vector<Fighter> fighters;
+    std::vector<std::string> enemy_types;
+    const auto count_enemy = [&](const rules::Participant &p, const Fighter &f)
+    {
+        if (f.side == Side::opposition && f.condition == Condition::okay)
+        {
+            enemy_types.push_back(p.opposition_type.empty() ? f.name : p.opposition_type);
+        }
+    };
     // The party's own members, who fight from their profiles.
     std::vector<rules::EntityId> members;
     for (auto &p : encounter.participants)
@@ -9746,6 +9754,7 @@ std::unique_ptr<rules::CombatSession> create_session(rules::Identity identity,
                               ? Condition::dead
                           : f.hit_points <= 0 || !can_act(status) ? Condition::unconscious
                                                                   : Condition::okay;
+            count_enemy(p, f);
             fighters.push_back(std::move(f));
             continue;
         }
@@ -9877,6 +9886,7 @@ std::unique_ptr<rules::CombatSession> create_session(rules::Identity identity,
             f.condition = Condition::fled;
             f.arrival_round = gated_reserve_round;
         }
+        count_enemy(p, f);
         fighters.push_back(std::move(f));
     }
     // In a "no magic" fight every fighter holds the bar, so it lasts as the
@@ -9920,6 +9930,7 @@ std::unique_ptr<rules::CombatSession> create_session(rules::Identity identity,
         .identity = std::move(identity),
         .board = std::move(encounter.battlefield),
         .fighters = std::move(fighters),
+        .opening_opposition = rules::opening_opposition(enemy_types),
         .seed = seed,
         .morale = threshold,
         .outdoors = encounter.outdoors,
