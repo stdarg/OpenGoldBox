@@ -10883,7 +10883,7 @@ msgstr "Aucun membre de l’équipage ne peut agir ce tour."
 msgid "No one can fix the party now."
 msgstr "Personne ne peut soigner le groupe pour le moment."
 
-#: src/OpenGoldBox/combat_view.cpp:5598
+#: src/OpenGoldBox/combat_view.cpp:5600
 msgid "No one else can get away. Your party fights on."
 msgstr "Aucun autre ne peut s’échapper. Votre groupe continue la bataille."
 

@@ -765,6 +765,11 @@ if(OPENGOLD_BUILD_TESTS)
     # files. These read rendered pixels, so they need a real window.
     opengold_original_check(combat_demo_scene "Combat demo checks passed"
         -DSCRIPT=combat_demo_scene_tests -DGRAPHICAL=ON -DARGS=--combat-demo)
+    opengold_original_check(original_skull "Original skull cue passed"
+        -DSCRIPT=original_skull_view_tests -DGRAPHICAL=ON "-DGODOT_ARGS=--fixed-fps\;60"
+        "-DARGS=--original-fixtures=${PROJECT_BINARY_DIR}/original-combat-fixtures")
+    set_tests_properties(opengold_godot_original_skull PROPERTIES
+        FIXTURES_REQUIRED "godot_project;original_combat_fixtures" RESOURCE_LOCK godot_window)
     opengold_original_check(combat_death_scene "Combat death presentation checks passed"
         -DSCRIPT=combat_death_scene_tests -DGRAPHICAL=ON -DARGS=--combat-demo)
     opengold_original_check(party_shot "Party shot checks passed" -DSCRIPT=party_shot_view_tests

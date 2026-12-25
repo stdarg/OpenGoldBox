@@ -5252,21 +5252,23 @@ Dictionary CombatView::battlefield_visuals()
         {
             continue;
         }
-        if (hide_downed_monster(s, actor))
+        const bool hidden = hide_downed_monster(s, actor);
+        const bool downed_cue = hidden && downed_seconds_.contains(actor.id);
+        if (hidden && !downed_cue)
         {
-            if (downed_seconds_.contains(actor.id))
-            {
-                add_squares(actor, "downed_monster");
-            }
             continue;
+        }
+        if (downed_cue)
+        {
+            add_squares(actor, "downed_monster");
         }
         Dictionary entry;
         entry["cell"] = Vector2i(actor.cell.x, actor.cell.y);
         entry["footprint"] = Vector2i(actor.footprint.width, actor.footprint.height);
         entry["party"] = actor.side == rules::Side::party;
-        if (actor.dead)
+        if (downed_cue || actor.dead)
         {
-            if (skull_art_.is_valid() && skull_seconds_.contains(actor.id))
+            if (skull_art_.is_valid() && (downed_cue || skull_seconds_.contains(actor.id)))
             {
                 entry["skull"] = skull_art_;
             }

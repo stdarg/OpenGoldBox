@@ -10883,7 +10883,7 @@ msgstr "No one aboard can act this round."
 msgid "No one can fix the party now."
 msgstr "No one can fix the party now."
 
-#: src/OpenGoldBox/combat_view.cpp:5598
+#: src/OpenGoldBox/combat_view.cpp:5600
 msgid "No one else can get away. Your party fights on."
 msgstr "No one else can get away. Your party fights on."
 

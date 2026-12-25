@@ -13154,6 +13154,32 @@ void write_view_fixture()
     std::ofstream move_fixture(folder / "move.save", std::ios::binary);
     move_fixture << moving.session->save();
     check(bool(move_fixture), "The view's mid-move fixture is written");
+
+    for (const bool lethal : {false, true})
+    {
+        auto striker = creature(30);
+        striker.thac0 = 0;
+        striker.initiative_bonus = 20;
+        striker.attacks[0] = {2, 1, 1, lethal ? 19 : 10};
+        auto follower = creature(30);
+        follower.initiative_bonus = 10;
+        follower.movement = 12;
+        auto fallen = arrange({{"Striker", rules::Side::party, {2, 2}, striker},
+                               {"Follower", rules::Side::party, {3, 3}, follower},
+                               {"Orc", rules::Side::opposition, {3, 2}, creature(10)},
+                               {"Sentry", rules::Side::opposition, {7, 7}, creature(30)}},
+                              4);
+        check(actor_name(*fallen.session) == "Striker",
+              "The skull fixture starts before the attack");
+        auto restored = fallen.module->restore(fallen.session->save());
+        check(restored->submit(order(*restored, "melee", "Orc")), "The fixture's strike lands");
+        check(view_of(restored->snapshot(), "Orc").status == (lethal ? "dead" : "dying"),
+              "The fixtures distinguish dying and immediately lethal blows");
+        std::ofstream skull(folder / (lethal ? "orc_lethal.save" : "orc_dying.save"),
+                            std::ios::binary);
+        skull << fallen.session->save();
+        check(bool(skull), "Write the original skull effect fixture");
+    }
 }
 
 // One of the kit's own effects (docs/PROJECT-REFERENCE.md, Monsters' effects), at its

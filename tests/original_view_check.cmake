@@ -43,7 +43,8 @@ else()
     execute_process(
         COMMAND "${CMAKE_COMMAND}" "-DGODOT=${GODOT}" "-DPROJECT=${PROJECT}"
         "-DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/${SCRIPT}.gd" "-DEXPECTED=${EXPECTED}"
-        "-DARGS=${ARGS}" "-DGRAPHICAL=${GRAPHICAL}" "-DTEST_TIMEOUT=${TEST_TIMEOUT}"
+        "-DARGS=${ARGS}" "-DGODOT_ARGS=${GODOT_ARGS}" "-DGRAPHICAL=${GRAPHICAL}"
+        "-DTEST_TIMEOUT=${TEST_TIMEOUT}"
         -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
         RESULT_VARIABLE result)
     if(NOT result STREQUAL "0")

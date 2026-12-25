@@ -10883,7 +10883,7 @@ msgstr ""
 msgid "No one can fix the party now."
 msgstr ""
 
-#: src/OpenGoldBox/combat_view.cpp:5598
+#: src/OpenGoldBox/combat_view.cpp:5600
 msgid "No one else can get away. Your party fights on."
 msgstr ""
 
