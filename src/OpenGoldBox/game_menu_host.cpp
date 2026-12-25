@@ -39,7 +39,9 @@ void CharacterCreationView::attach_game_menu()
                       .bind(static_cast<int>(PartyAction::return_to_party)));
     menu->connect("closed", presentation::guarded(this, &CharacterCreationView::game_menu_closed));
     menu->connect("units_changed",
-                  presentation::guarded(this, &CharacterCreationView::units_changed));
+                  presentation::guarded(this, &CharacterCreationView::display_options_changed));
+    menu->connect("adventure_clock_changed",
+                  presentation::guarded(this, &CharacterCreationView::display_options_changed));
     menu->connect("art_changed", presentation::guarded(this, &CharacterCreationView::art_changed));
     menu->connect("new_art_changed",
                   presentation::guarded(this, &CharacterCreationView::new_art_changed));
@@ -217,7 +219,7 @@ void CharacterCreationView::asset_pack_enabled(const String &game_folder)
                               });
 }
 
-void CharacterCreationView::units_changed()
+void CharacterCreationView::display_options_changed()
 {
     if (auto *combat = Object::cast_to<CombatView>(get_node_or_null("CampaignCombat"));
         combat && combat->is_visible())

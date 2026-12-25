@@ -990,6 +990,14 @@ theme_type_variation = &"LabelMuted"
 text = "Automatic follows your region."
 size_flags_horizontal = 3
 
+[node name="AdventureClockLabel" type="Label" parent="Options/Interface/Page/Choices"]
+text = "Adventure clock"
+
+[node name="AdventureClock" type="OptionButton" parent="Options/Interface/Page/Choices"]
+
+[node name="AdventureClockSpacer" type="Control" parent="Options/Interface/Page/Choices"]
+mouse_filter = 2
+
 [node name="ZoomLabel" type="Label" parent="Options/Interface/Page/Choices"]
 text = "Combat zoom"
 

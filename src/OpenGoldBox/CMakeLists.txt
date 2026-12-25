@@ -756,6 +756,11 @@ if(OPENGOLD_BUILD_TESTS)
         "-DARGS=--slums-fixture=${CMAKE_BINARY_DIR}/expedition-fixtures/slums/orcs-strong.ogs\;--mixed-loot-fixture=${CMAKE_BINARY_DIR}/expedition-fixtures/slums/orcs-mixed-loot.ogs")
     set_tests_properties(opengold_godot_combat_loot_save PROPERTIES
         FIXTURES_REQUIRED "godot_project;expedition_fixtures")
+    opengold_original_check(adventure_clock "Adventure clock checks passed"
+        -DSCRIPT=adventure_clock_tests
+        "-DARGS=--clock-fixture=${CMAKE_BINARY_DIR}/expedition-fixtures/original-hall.ogs")
+    set_tests_properties(opengold_godot_adventure_clock PROPERTIES
+        FIXTURES_REQUIRED "godot_project;expedition_fixtures")
     # The combat demo's heroes and Kobolds use art decoded from the original
     # files. These read rendered pixels, so they need a real window.
     opengold_original_check(combat_demo_scene "Combat demo checks passed"

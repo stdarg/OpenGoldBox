@@ -54,7 +54,9 @@ void shipped_krynn_wilderness_refuses_impassable_ground(opengold::GoldBoxGame ti
     const bool champions = title == GoldBoxGame::champions_of_krynn;
     const auto folder = test::installed_game_folder(title);
     if (folder.empty())
+    {
         return;
+    }
     const std::uint8_t number = champions ? 16 : 17;
     auto bytes = *decode_dax_record(read(folder / "ECL1.DAX"), number);
     const auto prefix = ecl_memory(title).record_header_size;
@@ -109,11 +111,17 @@ void shipped_krynn_wilderness_refuses_impassable_ground(opengold::GoldBoxGame ti
             const auto &view = world.snapshot();
             message |= view.dialogue.find(refusal) != std::string::npos;
             if (view.phase == TourPhase::completed)
+            {
                 break;
+            }
             if (view.phase == TourPhase::awaiting_continue)
+            {
                 world.choose(view.continue_ticket, 0);
+            }
             else
+            {
                 world.advance(1);
+            }
         }
         const auto get = [&](unsigned a)
         {
@@ -196,7 +204,9 @@ void adventure_clocks_and_moons_use_campaign_time(opengold::GoldBoxGame title)
     {
         test::TourAccess::set_variable(world, game_address(ecl_in_3d_area, title), !wild);
         if (native)
+        {
             test::TourAccess::set_variable(world, EclAddress{0x24}, wild);
+        }
     };
     set_area(false);
     test::TourAccess::place(world, {4, 4, MapDirection::north});
@@ -206,6 +216,9 @@ void adventure_clocks_and_moons_use_campaign_time(opengold::GoldBoxGame title)
         check(world.adventure_time() == expected, std::string(game_title(title)) +
                                                       " adventure time expected " + expected +
                                                       ", got " + world.adventure_time());
+        check(world.adventure_time(AdventureClockFormat::twelve_hour) == am_pm &&
+                  world.adventure_time(AdventureClockFormat::twenty_four_hour) == clock,
+              "Both display preferences format the same adventure time");
     };
     const auto verify_save = [&]
     {
@@ -224,8 +237,12 @@ void adventure_clocks_and_moons_use_campaign_time(opengold::GoldBoxGame title)
     test::TourAccess::set_variable(world, hidden, 0);
     check(world.moon_phases().has_value() == krynn, "Only Krynn has the three moons");
     if (krynn)
+    {
         check(*world.moon_phases() == std::array{2, 2, 2}, "All three native moons start full");
-    party->advance_time(719min);
+    }
+    party->advance_time(390min);
+    time_is("18:30", "6:30 PM");
+    party->advance_time(329min);
     time_is("23:59", "11:59 PM");
     check(world.explore(ExplorationCommand::turn_right), "Turn before midnight");
     time_is("23:59", "11:59 PM");
@@ -238,9 +255,16 @@ void adventure_clocks_and_moons_use_campaign_time(opengold::GoldBoxGame title)
     set_area(true);
     if (title == GoldBoxGame::pool_of_radiance ||
         title == GoldBoxGame::gateway_to_the_savage_frontier)
+    {
         time_is("00:10", "12:10 AM");
+    }
     else
-        check(world.adventure_time().empty(), "The native area-map view conceals the clock");
+    {
+        check(world.adventure_time().empty() &&
+                  world.adventure_time(AdventureClockFormat::twelve_hour).empty() &&
+                  world.adventure_time(AdventureClockFormat::twenty_four_hour).empty(),
+              "The native area-map view conceals the clock in every format");
+    }
     set_area(false);
     if (krynn)
     {
@@ -266,9 +290,11 @@ void adventure_clocks_and_moons_use_campaign_time(opengold::GoldBoxGame title)
                   std::string(game_title(title)) + ": " + world.snapshot().dialogue);
         const unsigned first = native ? 0x1FA : 0x4CF9;
         for (unsigned i = 0; i < 3; ++i)
+        {
             check(world.script_variable(EclAddress{static_cast<std::uint16_t>(first + i)}) ==
                       (*world.moon_phases())[i],
                   "The phases in the display match the native script bytes");
+        }
     }
     verify_save();
 }
@@ -1359,7 +1385,9 @@ void camp_fix_follows_native_timing(opengold::GoldBoxGame title)
     const auto learned = party->memorized_spells(healer);
     std::vector<std::uint8_t> bytes(ecl_memory(title).record_header_size);
     for (unsigned i = 0; i < 5; ++i)
+    {
         bytes.insert(bytes.end(), {1, 1, 0x14, 0x80});
+    }
     bytes.push_back(0);
     const auto program =
         std::make_shared<const EclProgram>(EclProgram::decode(bytes, "Camp", title));
@@ -1383,7 +1411,9 @@ void camp_fix_follows_native_timing(opengold::GoldBoxGame title)
     {
         check(world.camp_offers_fix() && world.camp_fix(), "The rest menu exposes a usable Fix");
         for (int i = 0; i < 8 && world.snapshot().phase == TourPhase::running; ++i)
+        {
             world.advance(1);
+        }
         check(world.snapshot().phase == TourPhase::completed,
               "The camp or interruption entry returns");
     };
@@ -1422,7 +1452,9 @@ void camp_fix_follows_native_timing(opengold::GoldBoxGame title)
         minutes = base;
     }
     if (score > missing)
+    {
         minutes /= score / missing;
+    }
     fix();
     check(party->member(patient).vitals.hit_points > 1 &&
               party->state().time_minutes == start + minutes &&
@@ -1531,10 +1563,14 @@ void native_party_repair(opengold::GoldBoxGame title)
         if (idx == 1)
         {
             for (int code : {55, 15, 22})
+            {
                 numbers.effects.push_back({code, 0, 1, false});
+            }
         }
         if (idx == 0)
+        {
             numbers.effects.push_back({15, 0, 1, false});
+        }
         const bool dead = idx == 1 || idx == 2 || idx == 3 || idx == 5;
         member.vitals = {dead ? 0 : 1, dead, numbers.encode(),
                          idx == 4   ? std::string(stoned_description)
@@ -2053,9 +2089,13 @@ void outpost_tithes_use_each_knights_personal_wealth()
             outpost.advance(0);
             const auto current = outpost.snapshot();
             if (current.phase == por::TourPhase::completed)
+            {
                 break;
+            }
             if (current.phase == por::TourPhase::awaiting_continue)
+            {
                 check(outpost.choose(current.continue_ticket, 0), "Enter Gargath Outpost");
+            }
         }
         check(outpost.snapshot().phase == por::TourPhase::completed &&
                   outpost.script_diagnostics().empty() && !next_party->uses_personal_wealth() &&
@@ -3263,7 +3303,9 @@ int main()
         {
             if (!opengold::is_buck_rogers(title) &&
                 title != opengold::GoldBoxGame::unlimited_adventures)
+            {
                 adventure_clocks_and_moons_use_campaign_time(title);
+            }
         }
         shipped_krynn_wilderness_refuses_impassable_ground(game);
         shipped_krynn_wilderness_refuses_impassable_ground(
@@ -3286,7 +3328,9 @@ int main()
              {opengold::GoldBoxGame::champions_of_krynn,
               opengold::GoldBoxGame::death_knights_of_krynn,
               opengold::GoldBoxGame::pools_of_darkness, opengold::GoldBoxGame::dark_queen_of_krynn})
+        {
             camp_fix_follows_native_timing(title);
+        }
         krynn_temples_charge_their_native_fees(game);
         krynn_temples_charge_their_native_fees(opengold::GoldBoxGame::death_knights_of_krynn);
         krynn_temples_charge_their_native_fees(opengold::GoldBoxGame::dark_queen_of_krynn);

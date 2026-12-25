@@ -261,6 +261,28 @@ bool save_units(display_units::Choice choice)
     return true;
 }
 
+static constexpr std::array adventure_clock_formats{"original", "12-hour", "24-hour"};
+
+opengold::por::AdventureClockFormat adventure_clock_format()
+{
+    const auto value = read("interface", "adventure_clock_format");
+    for (std::size_t i = 0; i < adventure_clock_formats.size(); ++i)
+    {
+        if (value == adventure_clock_formats[i])
+        {
+            return static_cast<opengold::por::AdventureClockFormat>(i);
+        }
+    }
+    return opengold::por::AdventureClockFormat::original;
+}
+
+bool save_adventure_clock_format(opengold::por::AdventureClockFormat format)
+{
+    const auto index = static_cast<std::size_t>(format);
+    return index < adventure_clock_formats.size() &&
+           save("interface", "adventure_clock_format", String(adventure_clock_formats[index]));
+}
+
 int text_size_percent()
 {
     Ref<ConfigFile> config;

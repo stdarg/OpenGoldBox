@@ -451,7 +451,7 @@ class CharacterCreationView : public godot::Control
     void asset_pack_enabled(const godot::String &game_folder);
     // The exploration screen's and a fight's sounds take the new volume.
     void volume_changed();
-    void units_changed();
+    void display_options_changed();
     // Reads the portraits again, from another new art folder.
     void reload_portraits();
 

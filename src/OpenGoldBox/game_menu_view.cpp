@@ -63,6 +63,7 @@ void GameMenuView::_bind_methods()
     // The sound effects or music volume changed.
     ADD_SIGNAL(MethodInfo("volume_changed"));
     ADD_SIGNAL(MethodInfo("units_changed"));
+    ADD_SIGNAL(MethodInfo("adventure_clock_changed"));
 }
 
 void GameMenuView::_ready()
@@ -296,6 +297,8 @@ void GameMenuView::open_options()
     const auto language = application_settings(*this).language();
     auto &units = required_node<OptionButton>(*this, "Options/Interface/Page/Choices/Units");
     units.select(static_cast<int>(settings::units()));
+    required_node<OptionButton>(*this, "Options/Interface/Page/Choices/AdventureClock")
+        .select(static_cast<int>(settings::adventure_clock_format()));
     auto &picker = required_node<OptionButton>(*this, "Options/Interface/Page/Choices/Language");
     for (int index = 0; index < picker.get_item_count(); ++index)
     {
@@ -503,6 +506,13 @@ void GameMenuView::build_options()
     units.add_item(imperial);
     units.add_item(metric);
     units.connect("item_selected", presentation::guarded(this, &GameMenuView::units_selected));
+    auto &clock =
+        required_node<OptionButton>(*this, "Options/Interface/Page/Choices/AdventureClock");
+    clock.add_item(i18n::text(N_("Original")));
+    clock.add_item(i18n::text(N_("12-hour (AM/PM)")));
+    clock.add_item(i18n::text(N_("24-hour")));
+    clock.connect("item_selected",
+                  presentation::guarded(this, &GameMenuView::adventure_clock_selected));
     required_node<Control>(*this, "Options/Interface/Page/Choices/Zoom")
         .connect("value_changed", presentation::guarded(this, &GameMenuView::zoom_changed));
     for (std::int64_t kind : {0, 1})
@@ -639,6 +649,20 @@ void GameMenuView::units_selected(std::int64_t index)
     else if (previous != display_units::metric())
     {
         emit_signal("units_changed");
+    }
+}
+
+void GameMenuView::adventure_clock_selected(std::int64_t index)
+{
+    const auto format = static_cast<opengold::por::AdventureClockFormat>(index);
+    if (settings::save_adventure_clock_format(format))
+    {
+        emit_signal("adventure_clock_changed");
+    }
+    else
+    {
+        required_node<OptionButton>(*this, "Options/Interface/Page/Choices/AdventureClock")
+            .select(static_cast<int>(settings::adventure_clock_format()));
     }
 }
 

@@ -257,11 +257,11 @@ msgstr "1 par round"
 msgid "1 gem"
 msgstr "1 pierre précieuse"
 
-#: src/OpenGoldBox/game_menu_view.cpp:447
+#: src/OpenGoldBox/game_menu_view.cpp:450
 msgid "1 minute"
 msgstr "1 minute"
 
-#: src/OpenGoldBox/game_menu_view.cpp:437
+#: src/OpenGoldBox/game_menu_view.cpp:440
 msgid "1 minute, as the original"
 msgstr "1 minute, comme dans l’original"
 
@@ -269,17 +269,21 @@ msgstr "1 minute, comme dans l’original"
 msgid "1 piece of jewelry"
 msgstr "1 bijou"
 
-#: src/OpenGoldBox/game_menu_view.cpp:438
+#: src/OpenGoldBox/game_menu_view.cpp:441
 msgid "10 minutes"
 msgstr "10 minutes"
 
-#: src/OpenGoldBox/game_menu_view.cpp:447
+#: src/OpenGoldBox/game_menu_view.cpp:450
 msgid "10 minutes, as the original"
 msgstr "10 minutes, comme dans l’original"
 
 #: src/OpenGoldBox/creation_class_page.cpp:411
 msgid "10% more experience"
 msgstr "10 % d'expérience en plus"
+
+#: src/OpenGoldBox/game_menu_view.cpp:512
+msgid "12-hour (AM/PM)"
+msgstr "12 heures (AM/PM)"
 
 #: src/OpenGoldBox/character_sheet_model.cpp:672
 msgid "1st"
@@ -297,13 +301,17 @@ msgstr "2 points de sorcellerie : une cible a le désavantage à son jet de sauv
 msgid "2 a round"
 msgstr "2 par round"
 
-#: src/OpenGoldBox/game_menu_view.cpp:437
+#: src/OpenGoldBox/game_menu_view.cpp:440
 msgid "2 minutes"
 msgstr "2 minutes"
 
-#: src/OpenGoldBox/game_menu_view.cpp:447
+#: src/OpenGoldBox/game_menu_view.cpp:450
 msgid "20 minutes"
 msgstr "20 minutes"
+
+#: src/OpenGoldBox/game_menu_view.cpp:513
+msgid "24-hour"
+msgstr "24 heures"
 
 #: src/OpenGoldBox/character_sheet_model.cpp:672
 msgid "2nd"
@@ -313,7 +321,7 @@ msgstr "2e"
 msgid "3 in 2 rounds"
 msgstr "3 en 2 rounds"
 
-#: src/OpenGoldBox/game_menu_view.cpp:447
+#: src/OpenGoldBox/game_menu_view.cpp:450
 msgid "30 minutes"
 msgstr "30 minutes"
 
@@ -321,7 +329,7 @@ msgstr "30 minutes"
 msgid "3D view"
 msgstr "Vue 3D"
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1023
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1031
 msgid "3D view art"
 msgstr "Graphismes de la vue 3D"
 
@@ -333,7 +341,7 @@ msgstr "3e"
 msgid "4th"
 msgstr "4e"
 
-#: src/OpenGoldBox/game_menu_view.cpp:438
+#: src/OpenGoldBox/game_menu_view.cpp:441
 msgid "5 minutes"
 msgstr "5 minutes"
 
@@ -341,7 +349,7 @@ msgstr "5 minutes"
 msgid "5th"
 msgstr "5e"
 
-#: src/OpenGoldBox/game_menu_view.cpp:437
+#: src/OpenGoldBox/game_menu_view.cpp:440
 msgid "6 seconds"
 msgstr "6 secondes"
 
@@ -928,7 +936,7 @@ msgstr "Abyssal"
 msgid "Accept them"
 msgstr "Accepter"
 
-#: src/OpenGoldBox/game_menu_view.cpp:228
+#: src/OpenGoldBox/game_menu_view.cpp:229
 msgid "Ace"
 msgstr "As"
 
@@ -1201,7 +1209,7 @@ msgstr "Ajustez vos caractéristiques dans la limite de votre budget de points, 
 msgid "Adjustments"
 msgstr "Ajustements"
 
-#: src/OpenGoldBox/game_menu_view.cpp:228
+#: src/OpenGoldBox/game_menu_view.cpp:229
 msgid "Admiral"
 msgstr "Amiral"
 
@@ -1249,6 +1257,10 @@ msgstr "Avantage aux jets de sauvegarde de Sagesse et contre la mort. Les soins 
 #: src/OpenGold.Rules.Srd5/src/effect_labels.h:139
 msgid "Advantage on saves to keep its Concentration."
 msgstr "Avantage sur les jets de sauvegarde pour maintenir sa concentration."
+
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:994
+msgid "Adventure clock"
+msgstr "Horloge d’aventure"
 
 #: src/OpenGoldBox/training_control.h:67
 msgid "After a melee hit, attack a second creature within 5 feet of the first with the same weapon. Once per turn."
@@ -1764,7 +1776,7 @@ msgstr "Donjon d’Ashabenford"
 msgid "Ask Amanitas, through his crown, for the luck"
 msgstr "Consulter Amanitas par l’intermédiaire de sa couronne pour qu’il lise l’avenir du groupe"
 
-#: src/OpenGoldBox/godot/scenes/asset_packs.tscn:28 src/OpenGoldBox/godot/scenes/game_menu.tscn:1056
+#: src/OpenGoldBox/godot/scenes/asset_packs.tscn:28 src/OpenGoldBox/godot/scenes/game_menu.tscn:1064
 msgid "Asset packs"
 msgstr "Packs de ressources"
 
@@ -1901,12 +1913,12 @@ msgstr "Aurora"
 msgid "Auto-equip"
 msgstr "Équiper automatiquement"
 
-#: src/OpenGoldBox/game_menu_view.cpp:501
+#: src/OpenGoldBox/game_menu_view.cpp:504
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Automatic ({system})"
 msgstr "Auto ({system})"
 
-#: src/OpenGoldBox/game_menu_view.cpp:633 src/OpenGoldBox/godot/scenes/game_menu.tscn:990
+#: src/OpenGoldBox/game_menu_view.cpp:643 src/OpenGoldBox/godot/scenes/game_menu.tscn:990
 msgid "Automatic follows your region."
 msgstr "Le mode auto suit votre région."
 
@@ -2472,7 +2484,7 @@ msgstr "Bottes de rapidité"
 msgid "Botany"
 msgstr "Botanique"
 
-#: src/OpenGoldBox/game_menu_view.cpp:457
+#: src/OpenGoldBox/game_menu_view.cpp:460
 msgid "Both"
 msgstr "Les deux"
 
@@ -2721,7 +2733,7 @@ msgstr "CON"
 msgid "CRITICAL"
 msgstr "CRITIQUE"
 
-#: src/OpenGoldBox/game_menu_view.cpp:228
+#: src/OpenGoldBox/game_menu_view.cpp:229
 msgid "Cadet"
 msgstr "Cadet"
 
@@ -3447,7 +3459,7 @@ msgstr "Choisissez une classe. La liste montre les classes ouvertes à votre rac
 msgid "Choose a compatible folder containing asset-pack.json and artwork."
 msgstr "Choisissez un dossier compatible contenant asset-pack.json et des images."
 
-#: src/OpenGoldBox/application_settings.cpp:1136
+#: src/OpenGoldBox/application_settings.cpp:1158
 msgid "Choose a design's folder: its name ends in .DSN."
 msgstr "Choisissez le dossier du scénario. Son nom se termine par .DSN."
 
@@ -3527,7 +3539,7 @@ msgstr "Choisir un style de combat admissible"
 msgid "Choose an existing folder containing the Pool of Radiance game files."
 msgstr "Choisir un dossier existant contenant les fichiers du jeu Pool of Radiance."
 
-#: src/OpenGoldBox/application_settings.cpp:407
+#: src/OpenGoldBox/application_settings.cpp:429
 msgid "Choose an existing folder holding the OpenGoldBox new art."
 msgstr "Choisissez un dossier existant contenant les nouveaux graphismes d’OpenGoldBox."
 
@@ -3575,7 +3587,7 @@ msgstr "Choisissez le dossier contenant START.EXE et les fichiers DAX du jeu d�
 msgid "Choose the folder of the design to play, which the construction kit names NAME.DSN."
 msgstr "Choisissez le dossier du scénario à jouer. Le kit de création lui donne un nom de la forme NOM.DSN."
 
-#: src/OpenGoldBox/application_settings.cpp:1108
+#: src/OpenGoldBox/application_settings.cpp:1130
 msgid "Choose the folder that holds this game's files."
 msgstr "Choisir le dossier contenant les fichiers de ce jeu."
 
@@ -3942,7 +3954,7 @@ msgstr "Cape de protection"
 msgid "Cloaks"
 msgstr "Capes"
 
-#: src/OpenGoldBox/godot/scenes/character_creation.tscn:1336 src/OpenGoldBox/godot/scenes/character_creation.tscn:1421 src/OpenGoldBox/godot/scenes/character_creation.tscn:1466 src/OpenGoldBox/godot/scenes/character_creation.tscn:1521 src/OpenGoldBox/godot/scenes/character_creation.tscn:1791 src/OpenGoldBox/godot/scenes/game_menu.tscn:1110 src/OpenGoldBox/godot/scenes/level_up_lab.tscn:181 src/OpenGoldBox/godot/scenes/party_inventory.tscn:69 src/OpenGoldBox/godot/scenes/portrait_dialog.tscn:80 src/OpenGoldBox/godot/scenes/tour_cast_panel.tscn:46 src/OpenGoldBox/godot/scenes/tour_member_sheet.tscn:39
+#: src/OpenGoldBox/godot/scenes/character_creation.tscn:1336 src/OpenGoldBox/godot/scenes/character_creation.tscn:1421 src/OpenGoldBox/godot/scenes/character_creation.tscn:1466 src/OpenGoldBox/godot/scenes/character_creation.tscn:1521 src/OpenGoldBox/godot/scenes/character_creation.tscn:1791 src/OpenGoldBox/godot/scenes/game_menu.tscn:1118 src/OpenGoldBox/godot/scenes/level_up_lab.tscn:181 src/OpenGoldBox/godot/scenes/party_inventory.tscn:69 src/OpenGoldBox/godot/scenes/portrait_dialog.tscn:80 src/OpenGoldBox/godot/scenes/tour_cast_panel.tscn:46 src/OpenGoldBox/godot/scenes/tour_member_sheet.tscn:39
 msgid "Close"
 msgstr "Fermer"
 
@@ -4030,7 +4042,7 @@ msgstr "Combat"
 msgid "Combat and movement"
 msgstr "Combat et mouvement"
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1034
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1042
 msgid "Combat art"
 msgstr "Graphismes de combat"
 
@@ -4054,7 +4066,7 @@ msgstr "Figurine de combat"
 msgid "Combat speed"
 msgstr "Vitesse des combats"
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:994
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1002
 msgid "Combat zoom"
 msgstr "Zoom en combat"
 
@@ -4338,7 +4350,7 @@ msgstr "Copier {spell} dans le grimoire (encre magique de niveau {level} ou sup�
 msgid "Could not collect the loot. Try again."
 msgstr "Impossible de ramasser le butin. Réessayez."
 
-#: src/OpenGoldBox/game_menu_view.cpp:633
+#: src/OpenGoldBox/game_menu_view.cpp:643
 msgid "Could not save units."
 msgstr "Impossible d’enregistrer les unités."
 
@@ -6407,7 +6419,7 @@ msgstr "Terminer le dialogue ou quitter le magasin en premier"
 msgid "Finish the fight before returning to the party"
 msgstr "Terminer le combat avant de revenir au groupe"
 
-#: src/OpenGoldBox/game_menu_view.cpp:706
+#: src/OpenGoldBox/game_menu_view.cpp:730
 msgid "Finish the fight or event to change asset packs."
 msgstr "Terminez le combat ou l’événement pour changer les packs de ressources."
 
@@ -6863,7 +6875,7 @@ msgstr "Effrayé par le lanceur jusqu’au début de son prochain tour."
 msgid "Frightened of the mummy until the end of its next turn."
 msgstr "Effrayé par la momie jusqu’à la fin de son prochain tour."
 
-#: src/OpenGoldBox/game_menu_view.cpp:602 src/OpenGoldBox/godot/scenes/game_menu.tscn:223
+#: src/OpenGoldBox/game_menu_view.cpp:612 src/OpenGoldBox/godot/scenes/game_menu.tscn:223
 msgid "From Hard: monsters use their potions, wands and scrolls, and temples cast no Resurrection. Each monster ability below has its own lowest difficulty."
 msgstr "À partir de la difficulté Difficile, les monstres utilisent leurs potions, baguettes et parchemins, et les temples ne lancent plus Résurrection. Chaque aptitude de monstre ci-dessous a son propre seuil de difficulté."
 
@@ -7295,7 +7307,7 @@ msgstr "Vert"
 msgid "Green crystal"
 msgstr "Cristal vert"
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1019
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1027
 msgid "Green dots show where you can move and attack. Yellow dots show where you can only move."
 msgstr "Les points verts indiquent où vous pouvez vous déplacer et attaquer. Les points jaunes indiquent où vous pouvez seulement vous déplacer."
 
@@ -8058,7 +8070,7 @@ msgstr "Immunité aux dégâts psychiques et à l’état Charmé."
 msgid "Immunity"
 msgstr "Immunité"
 
-#: src/OpenGoldBox/game_menu_view.cpp:498
+#: src/OpenGoldBox/game_menu_view.cpp:501
 msgid "Imperial"
 msgstr "Impérial"
 
@@ -8112,7 +8124,7 @@ msgstr "En combat, vous pouvez utiliser une action bonus pour enduire votre arme
 msgid "In the form of a {value}."
 msgstr "Sous la forme de {value}."
 
-#: src/OpenGoldBox/game_menu_view.cpp:609
+#: src/OpenGoldBox/game_menu_view.cpp:619
 msgid "In this design, the difficulty plays as Design difficulty below sets it."
 msgstr "Pour cette aventure, le réglage « Difficulté de l’aventure » ci-dessous détermine la difficulté."
 
@@ -9659,7 +9671,7 @@ msgstr "Choisissez les options propres à votre espèce."
 msgid "Male"
 msgstr "Masculin"
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1059
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1067
 msgid "Manage asset packs…"
 msgstr "Gérer les packs…"
 
@@ -10073,7 +10085,7 @@ msgstr "Métamagie : annuler"
 msgid "Meteor Swarm"
 msgstr "Nuée de météores"
 
-#: src/OpenGoldBox/game_menu_view.cpp:499
+#: src/OpenGoldBox/game_menu_view.cpp:502
 msgid "Metric"
 msgstr "Métrique"
 
@@ -10370,7 +10382,7 @@ msgstr "Formation au multiclassage"
 msgid "Multiclassing: you start in one class. Each time you gain a level, you may take it in a new class instead, if you have 13 or more in that class's primary ability and in those of every class you already have. Your total level sets your experience needs and Proficiency Bonus. A new class brings its level-1 features and some of its training, but not its saving throws."
 msgstr "Multiclassage : vous commencez dans une seule classe. À chaque montée de niveau, vous pouvez choisir une nouvelle classe si vous avez au moins 13 dans sa caractéristique principale et dans celle de chacune de vos classes actuelles. Votre niveau total détermine l’expérience requise et votre bonus de maîtrise. Vous gagnez les aptitudes de niveau 1 de la nouvelle classe et une partie de ses maîtrises, à l’exception de celles des jets de sauvegarde."
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1090
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1098
 msgid "Music"
 msgstr "Musique"
 
@@ -10548,7 +10560,7 @@ msgstr "Jamais pour cette classe."
 msgid "Neverwinter"
 msgstr "Padhiver"
 
-#: src/OpenGoldBox/game_menu_view.cpp:521
+#: src/OpenGoldBox/game_menu_view.cpp:531
 msgid "New"
 msgstr "Nouveau"
 
@@ -10955,7 +10967,7 @@ msgstr "Aucun sort à lancer ni objet à utiliser hors combat."
 msgid "Notice"
 msgstr "Sens de l’observation"
 
-#: src/OpenGoldBox/game_menu_view.cpp:228
+#: src/OpenGoldBox/game_menu_view.cpp:229
 msgid "Novice"
 msgstr "Novice"
 
@@ -10979,7 +10991,7 @@ msgstr "Serment de dévotion: Châtiment de protection. Lorsque vous lancez Châ
 msgid "Odd Contraption"
 msgstr "Étrange mécanisme"
 
-#: src/OpenGoldBox/game_menu_view.cpp:420 src/OpenGoldBox/game_menu_view.cpp:428 src/OpenGoldBox/startup_view.cpp:999
+#: src/OpenGoldBox/game_menu_view.cpp:423 src/OpenGoldBox/game_menu_view.cpp:431 src/OpenGoldBox/startup_view.cpp:999
 msgid "Off"
 msgstr "Désactivé"
 
@@ -11019,7 +11031,7 @@ msgstr "D’accord"
 msgid "Old Town"
 msgstr "Vieille ville"
 
-#: src/OpenGoldBox/game_menu_view.cpp:419 src/OpenGoldBox/game_menu_view.cpp:427
+#: src/OpenGoldBox/game_menu_view.cpp:422 src/OpenGoldBox/game_menu_view.cpp:430
 msgid "On"
 msgstr "Activé"
 
@@ -11223,7 +11235,7 @@ msgstr "Crocheter les serrures"
 msgid "OpenGoldBox"
 msgstr "OpenGoldBox"
 
-#: src/OpenGoldBox/game_menu_view.cpp:457
+#: src/OpenGoldBox/game_menu_view.cpp:460
 msgid "OpenGoldBox's"
 msgstr "OpenGoldBox"
 
@@ -11275,11 +11287,11 @@ msgstr "Ordre de l'Épée"
 msgid "Order's limit reached"
 msgstr "Limite de l'ordre atteinte"
 
-#: src/OpenGoldBox/game_menu_view.cpp:522 src/OpenGoldBox/godot/scenes/asset_packs.gd:85
+#: src/OpenGoldBox/game_menu_view.cpp:511 src/OpenGoldBox/game_menu_view.cpp:532 src/OpenGoldBox/godot/scenes/asset_packs.gd:85
 msgid "Original"
 msgstr "Original"
 
-#: src/OpenGoldBox/game_menu_view.cpp:707
+#: src/OpenGoldBox/game_menu_view.cpp:731
 msgid "Original always overrides asset packs for that category."
 msgstr "Le réglage Original est prioritaire sur les packs de cette catégorie."
 
@@ -11928,7 +11940,7 @@ msgstr "Genre représenté"
 msgid "Portrait race"
 msgstr "Espèce représentée"
 
-#: src/OpenGoldBox/godot/scenes/asset_packs.gd:225 src/OpenGoldBox/godot/scenes/asset_packs.gd:78 src/OpenGoldBox/godot/scenes/game_menu.tscn:1045
+#: src/OpenGoldBox/godot/scenes/asset_packs.gd:225 src/OpenGoldBox/godot/scenes/asset_packs.gd:78 src/OpenGoldBox/godot/scenes/game_menu.tscn:1053
 msgid "Portraits"
 msgstr "Portraits"
 
@@ -14354,7 +14366,7 @@ msgstr "Arc court"
 msgid "Shortsword"
 msgstr "Épée courte"
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1010 src/OpenGoldBox/godot/scenes/game_menu.tscn:1014
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1018 src/OpenGoldBox/godot/scenes/game_menu.tscn:1022
 msgid "Show available moves"
 msgstr "Afficher les déplacements possibles"
 
@@ -14778,7 +14790,7 @@ msgstr "Sorcellerie incarnée : quand vos utilisations de Sorcellerie innée son
 msgid "Sorcery Points"
 msgstr "Points de sorcellerie"
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1077
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1085
 msgid "Sound effects"
 msgstr "Effets sonores"
 
@@ -15817,7 +15829,7 @@ msgstr "Ce sort ou cette capacité ne peut pas être utilisé maintenant"
 msgid "Thaumaturge"
 msgstr "Thaumaturge"
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1030
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1038
 msgid "The 3D view's walls and close-ups: the new art, or the original game's."
 msgstr "Murs de la vue en 3D et gros plans : nouvelles illustrations ou images du jeu d’origine."
 
@@ -15945,7 +15957,7 @@ msgstr "L’attaque passe par un double illusoire."
 msgid "The background also gives two skills and an Origin feat."
 msgstr "Votre historique vous accorde aussi deux compétences et un don d’origine."
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1006
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1014
 msgid "The battlefield's size when a fight opens."
 msgstr "Taille du champ de bataille au début du combat."
 
@@ -15988,7 +16000,7 @@ msgstr "Le personnage ne peut pas adopter cette classe"
 msgid "The character has no levels in a class it trained in"
 msgstr "Le personnage n’a aucun niveau dans l’une des classes où il s’est entraîné"
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1052
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1060
 msgid "The characters' portraits: the new pictures, or the original game's head and body portraits."
 msgstr "Portraits des personnages : nouvelles illustrations ou portraits du jeu d’origine, composés d’une tête et d’un corps."
 
@@ -16057,7 +16069,7 @@ msgstr "Impossible de créer le groupe par défaut : {problem}"
 msgid "The design sets each character's starting money and equipment."
 msgstr "Le scénario détermine l’argent et l’équipement de départ de chaque personnage."
 
-#: src/OpenGoldBox/game_menu_view.cpp:457
+#: src/OpenGoldBox/game_menu_view.cpp:460
 msgid "The design's"
 msgstr "Du scénario"
 
@@ -16193,7 +16205,7 @@ msgstr "Les monstres que ce jeu marque comme gobelours et gnolls touchent cette 
 msgid "The monsters this game marks as giants hit this race 4 worse."
 msgstr "Les monstres que ce jeu marque comme géants touchent cette race avec 4 de moins."
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1041
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:1049
 msgid "The monsters' figures in a fight: the new art, or the original game's. Party members keep theirs."
 msgstr "Apparence des monstres en combat : nouvelles illustrations ou graphismes du jeu d’origine. Les personnages du groupe gardent leur apparence."
 
@@ -16690,7 +16702,7 @@ msgstr "Ce personnage n’est pas prêt à être formé"
 msgid "This character was not made under the original rules"
 msgstr "Ce personnage n’a pas été créé selon les règles originales"
 
-#: src/OpenGoldBox/application_settings.cpp:417
+#: src/OpenGoldBox/application_settings.cpp:439
 msgid "This folder is not the OpenGoldBox new art: it has no asset-pack.json."
 msgstr "Ce dossier ne contient pas les nouvelles illustrations d’OpenGoldBox : le fichier asset-pack.json est absent."
 
@@ -17101,11 +17113,11 @@ msgstr "Trident"
 msgid "Troll"
 msgstr "Troll"
 
-#: src/OpenGoldBox/game_menu_view.cpp:228
+#: src/OpenGoldBox/game_menu_view.cpp:229
 msgid "Trooper"
 msgstr "Soldat"
 
-#: src/OpenGoldBox/game_menu_view.cpp:605
+#: src/OpenGoldBox/game_menu_view.cpp:615
 msgid "Trooper plays as the original game did. The other levels change the party's to-hit and the monsters' Hit Points, to-hit and Armor Class."
 msgstr "Le niveau Soldat correspond à la difficulté du jeu d’origine. Les autres niveaux modifient les chances de toucher du groupe ainsi que les points de vie, les chances de toucher et la classe d’armure des monstres."
 
@@ -17347,7 +17359,7 @@ msgstr "Mort-vivant"
 msgid "Undead Fortitude"
 msgstr "Robustesse des morts-vivants"
 
-#: src/OpenGoldBox/game_menu_view.cpp:611
+#: src/OpenGoldBox/game_menu_view.cpp:621
 msgid "Under the original rules, Normal plays as the original game did; the other levels change only the monsters' to-hit, Hit Points and Armor Class."
 msgstr "Avec les règles d’origine, le niveau Normal reproduit la difficulté du jeu original. Les autres niveaux modifient uniquement les chances de toucher, les points de vie et la classe d’armure des monstres."
 
@@ -17686,7 +17698,7 @@ msgstr "Polyvalente"
 msgid "Vesta"
 msgstr "Vesta"
 
-#: src/OpenGoldBox/game_menu_view.cpp:228
+#: src/OpenGoldBox/game_menu_view.cpp:229
 msgid "Veteran"
 msgstr "Vétéran"
 

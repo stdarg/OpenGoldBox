@@ -600,7 +600,7 @@ GameClock RolfTourSession::game_clock() const
             static_cast<unsigned>(minute_of_day % 60)};
 }
 
-std::string RolfTourSession::adventure_time() const
+std::string RolfTourSession::adventure_time(AdventureClockFormat format) const
 {
     if (!campaign_ || campaign_->identity().module != "opengold.original" ||
         is_buck_rogers(game()) || game() == GoldBoxGame::unlimited_adventures)
@@ -619,7 +619,8 @@ std::string RolfTourSession::adventure_time() const
     {
         return (n < 10 ? "0" : "") + std::to_string(n);
     };
-    if (native)
+    if (format == AdventureClockFormat::twelve_hour ||
+        (format == AdventureClockFormat::original && native))
     {
         const unsigned hour = clock.hour % 12;
         return std::to_string(hour == 0 ? 12 : hour) + ":" + two_digits(clock.minute) +

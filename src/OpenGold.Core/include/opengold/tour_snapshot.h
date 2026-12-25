@@ -62,6 +62,13 @@ struct GameClock
     unsigned year{}, month{1}, day{1}, hour{}, minute{};
 };
 
+enum class AdventureClockFormat
+{
+    original,
+    twelve_hour,
+    twenty_four_hour
+};
+
 // How long a forward step on a dungeon or town map takes, and a step in Search
 // mode. The defaults are every Gold Box original's and Unlimited Adventures':
 // a minute, ten searching (explore.pas MovePartyForward3D, AdvanceTime(1, 1)

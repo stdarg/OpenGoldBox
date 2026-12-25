@@ -3521,7 +3521,7 @@ void RolfTourView::refresh()
     }
     if (dax())
     {
-        const auto time = dax()->adventure_time();
+        const auto time = dax()->adventure_time(settings::adventure_clock_format());
         if (!time.empty())
         {
             coordinates += String(". ") + String::utf8(time.c_str());
