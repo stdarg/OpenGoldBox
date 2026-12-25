@@ -70,12 +70,18 @@ class Session::Forecast
             {
                 continue;
             }
-            auto [found, unjudged] = judged.try_emplace(reach.key());
-            if (unjudged)
+            auto verdict = quick_judgement(reach, limits);
+            if (!verdict)
             {
-                found->second = rules::judge_area_spell(summed(reach, scenarios(reach)), limits);
+                auto [found, unjudged] = judged.try_emplace(reach.key());
+                if (unjudged)
+                {
+                    found->second =
+                        rules::judge_area_spell(summed(reach, scenarios(reach)), limits);
+                }
+                verdict = found->second;
             }
-            const auto &judgement = found->second;
+            const auto &judgement = *verdict;
             if (judgement.cast && (!best || rules::better_area_aim(judgement, best_judgement)))
             {
                 best = aim;
@@ -143,8 +149,117 @@ class Session::Forecast
     struct Scenario
     {
         double chance{1.0};
-        std::map<EntityId, Fate> fates;
+        // Shared, because a creature fares the same in a roll wherever the spell is aimed.
+        std::map<EntityId, std::shared_ptr<const Fate>> fates;
     };
+
+    // One way a damage spell's shared dice fall: its chance, the damage, and
+    // the dice that made it.
+    struct DamageRoll
+    {
+        double chance{};
+        int total{}, dice{};
+    };
+
+    // What the dice of a damage spell and the creatures it reaches settle
+    // whatever the aim: each way the dice fall, and, for a creature once it
+    // is reached, its fate in each (worked out once, as every aim that
+    // reaches it shares them).
+    struct DamageCases
+    {
+        std::vector<DamageRoll> rolls;
+        int element{};
+        std::map<EntityId, std::vector<std::shared_ptr<const Fate>>> fates;
+    };
+
+    // The spells whose damage is rolled once for all they reach (damage_scenarios).
+    [[nodiscard]] static bool rolls_damage_once(int number) noexcept
+    {
+        return number == 47 || number == 64 || number == 187 || number == 192 || number == 198 ||
+               number == 315;
+    }
+
+    // What one creature an aim reaches adds to the verdict on it, which does
+    // not depend on the others it reaches, worked out once.
+    [[nodiscard]] const rules::AreaCreatureTerms &
+    creature_terms(const Reach &reach, EntityId id, bool downed,
+                   const rules::AreaSpellLimits &limits)
+    {
+        const auto key = std::pair{id, downed};
+        if (const auto found = terms_.find(key); found != terms_.end())
+        {
+            return found->second;
+        }
+        rules::AreaOutlook alone;
+        if (downed)
+        {
+            alone = summed(Reach{reach.aim, {}, {id}}, {});
+        }
+        else
+        {
+            const auto &cases = damage_cases();
+            const auto &fates = damage_fates(fighter(id));
+            std::vector<Scenario> scenarios;
+            for (std::size_t way = 0; way < cases.rolls.size(); ++way)
+            {
+                scenarios.push_back(Scenario{cases.rolls[way].chance, {{id, fates[way]}}});
+            }
+            alone = summed(Reach{reach.aim, {{id, burst_way}}, {}}, scenarios);
+        }
+        return terms_.emplace(key, rules::judge_area_creature(alone.creatures.front(), limits))
+            .first->second;
+    }
+
+    // The verdict on an aim of a spell of damage rolled once for all, from the
+    // creatures' own terms, with no outlook built. None when that does not
+    // settle it: a creature the aim reaches twice (its fates join), or a member
+    // badly hurt, which the chance every enemy goes down decides.
+    [[nodiscard]] std::optional<rules::AreaSpellJudgement>
+    quick_judgement(const Reach &reach, const rules::AreaSpellLimits &limits)
+    {
+        if (!rolls_damage_once(number_))
+        {
+            return std::nullopt;
+        }
+        for (std::size_t n = 0; n < reach.hits.size(); ++n)
+        {
+            if (std::ranges::count(reach.hits, reach.hits[n].id, &Hit::id) != 1)
+            {
+                return std::nullopt;
+            }
+        }
+        double gain = 0, cost = 0;
+        bool badly_hurt = false;
+        const auto add = [&](const rules::AreaCreatureTerms &terms)
+        {
+            gain += terms.gain;
+            cost += terms.cost;
+            badly_hurt = badly_hurt || terms.badly_hurt;
+        };
+        for (const auto &hit : reach.hits)
+        {
+            const auto &terms = creature_terms(reach, hit.id, false, limits);
+            if (terms.slain)
+            {
+                return rules::AreaSpellJudgement{};
+            }
+            add(terms);
+        }
+        for (const auto id : reach.downed)
+        {
+            const auto &terms = creature_terms(reach, id, true, limits);
+            if (terms.slain)
+            {
+                return rules::AreaSpellJudgement{};
+            }
+            add(terms);
+        }
+        if (badly_hurt)
+        {
+            return std::nullopt;
+        }
+        return rules::unhurt_area_judgement(gain, cost);
+    }
 
     static constexpr int burst_way = 0, bolt_way = 1, mark_way = 2, meteor_path_way = 3,
                          meteor_burst_way = 4;
@@ -162,6 +277,8 @@ class Session::Forecast
     double average_enemy_level_{1.0};
     std::map<EntityId, Known> known_;
     std::map<std::tuple<EntityId, int, bool, int, int, int, int>, std::vector<double>> harm_;
+    std::optional<DamageCases> damage_cases_;
+    std::map<std::pair<EntityId, bool>, rules::AreaCreatureTerms> terms_;
 
     // The side a creature fights for at heart: a charmed one its own.
     [[nodiscard]] bool is_ally(const Fighter &f) const
@@ -369,12 +486,20 @@ class Session::Forecast
 
     void add_fate(Scenario &scenario, const Fighter &target, Fate fate)
     {
+        add_shared_fate(scenario, target, std::make_shared<const Fate>(std::move(fate)));
+    }
+
+    // A creature's fate in a scenario, joined with the one it already has there.
+    void add_shared_fate(Scenario &scenario, const Fighter &target,
+                         const std::shared_ptr<const Fate> &fate)
+    {
         if (auto found = scenario.fates.find(target.id); found != scenario.fates.end())
         {
-            found->second = joined(found->second, fate, cap_of(target));
+            found->second =
+                std::make_shared<const Fate>(joined(*found->second, *fate, cap_of(target)));
             return;
         }
-        scenario.fates.emplace(target.id, std::move(fate));
+        scenario.fates.emplace(target.id, fate);
     }
 
     // The aims the rules let the caster give the spell (aiming_commands):
@@ -610,16 +735,13 @@ class Session::Forecast
         }
     }
 
-    // Spells of damage rolled once for all they reach (resolve_spell).
-    [[nodiscard]] std::vector<Scenario> damage_scenarios(const Reach &reach)
+    [[nodiscard]] DamageCases &damage_cases()
     {
-        struct Roll
+        if (damage_cases_)
         {
-            double chance{};
-            int total{}, dice{};
-        };
-
-        std::vector<Roll> rolls;
+            return *damage_cases_;
+        }
+        DamageCases cases;
         // A necklace's missile (1d3) sets its dice; Delayed Blast
         // Fireball's are rolled one at a time, which the kit does not
         // weigh by.
@@ -632,42 +754,65 @@ class Session::Forecast
             {
                 if (totals[total] > 0)
                 {
-                    rolls.push_back({weight * totals[total], static_cast<int>(total),
-                                     number_ == delayed_blast_spell ? 0 : dice.count});
+                    cases.rolls.push_back({weight * totals[total], static_cast<int>(total),
+                                           number_ == delayed_blast_spell ? 0 : dice.count});
                 }
             }
         }
-        const int element = number_ == 187   ? session_.ice_storm_element()
-                            : number_ == 192 ? 10
-                            : number_ == 198 ? 8
-                                             : 9;
+        cases.element = number_ == 187   ? session_.ice_storm_element()
+                        : number_ == 192 ? 10
+                        : number_ == 198 ? 8
+                                         : 9;
+        damage_cases_ = std::move(cases);
+        return *damage_cases_;
+    }
+
+    // A creature's fate in each way the dice fall, as the resolver plays it.
+    [[nodiscard]] const std::vector<std::shared_ptr<const Fate>> &
+    damage_fates(const Fighter &target)
+    {
+        auto &cases = damage_cases();
+        if (const auto found = cases.fates.find(target.id); found != cases.fates.end())
+        {
+            return found->second;
+        }
         // A blast takes a plant whole, with no save.
         constexpr int plant = 18;
-        std::vector<int> save_results;
-        std::vector<double> saves;
+        const bool whole = number_ == 198 && target.numbers.creature_type == plant;
+        const int save_result = whole ? 0 : spell_.save_result;
+        const double save = save_result != 0
+                                ? save_chance(target, static_cast<Save>(spell_.save_type), 0,
+                                              &caster_, cases.element)
+                                : 0.0;
+        std::vector<std::shared_ptr<const Fate>> fates;
+        for (const auto &roll : cases.rolls)
+        {
+            Fate fate;
+            fate.loss =
+                struck(target, roll.total, save, save_result, cases.element, number_, roll.dice);
+            fates.push_back(std::make_shared<const Fate>(std::move(fate)));
+        }
+        return cases.fates.emplace(target.id, std::move(fates)).first->second;
+    }
+
+    // Spells of damage rolled once for all they reach (resolve_spell).
+    [[nodiscard]] std::vector<Scenario> damage_scenarios(const Reach &reach)
+    {
+        const auto &cases = damage_cases();
+        std::vector<Scenario> scenarios;
+        scenarios.reserve(cases.rolls.size());
+        for (const auto &roll : cases.rolls)
+        {
+            scenarios.push_back(Scenario{roll.chance, {}});
+        }
         for (const auto &hit : reach.hits)
         {
             const auto &target = fighter(hit.id);
-            const bool whole = number_ == 198 && target.numbers.creature_type == plant;
-            save_results.push_back(whole ? 0 : spell_.save_result);
-            saves.push_back(
-                save_results.back() != 0
-                    ? save_chance(target, static_cast<Save>(spell_.save_type), 0, &caster_, element)
-                    : 0.0);
-        }
-        std::vector<Scenario> scenarios;
-        for (const auto &roll : rolls)
-        {
-            Scenario scenario{roll.chance, {}};
-            for (std::size_t n = 0; n < reach.hits.size(); ++n)
+            const auto &fates = damage_fates(target);
+            for (std::size_t n = 0; n < scenarios.size(); ++n)
             {
-                const auto &target = fighter(reach.hits[n].id);
-                Fate fate;
-                fate.loss = struck(target, roll.total, saves[n], save_results[n], element, number_,
-                                   roll.dice);
-                add_fate(scenario, target, std::move(fate));
+                add_shared_fate(scenarios[n], target, fates[n]);
             }
-            scenarios.push_back(std::move(scenario));
         }
         return scenarios;
     }
@@ -1070,7 +1215,7 @@ class Session::Forecast
                     creature.loss.front() += scenario.chance;
                     continue;
                 }
-                const auto &fate = found->second;
+                const auto &fate = *found->second;
                 for (std::size_t lost = 0; lost < fate.loss.size(); ++lost)
                 {
                     creature.loss[lost] += scenario.chance * fate.loss[lost];
@@ -1105,11 +1250,12 @@ class Session::Forecast
                     break;
                 }
                 const int hit_points = known(fighter(id)).hit_points;
-                double down = found->second.disabled;
-                for (auto lost = static_cast<std::size_t>(hit_points);
-                     lost < found->second.loss.size(); ++lost)
+                const auto &fate = *found->second;
+                double down = fate.disabled;
+                for (auto lost = static_cast<std::size_t>(hit_points); lost < fate.loss.size();
+                     ++lost)
                 {
-                    down += found->second.loss[lost];
+                    down += fate.loss[lost];
                 }
                 all_down *= std::min(down, 1.0);
             }
