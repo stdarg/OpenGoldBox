@@ -1462,12 +1462,14 @@ void Session::apply_hit(Actor &a, Actor &target, const ResolvedAttack &resolved)
         {"actor", a.source.name},          {"target", target.source.name},
         {"roll", std::to_string(natural)}, {"bonus", std::to_string(bonus)},
         {"ac", std::to_string(armor)},     {"disadvantage", modifier_label, true}};
-    const bool weapon_critical = !spell && natural >= def(a).critical_from;
-    if (!weapon_critical && !attack_hits(natural, bonus, armor))
+    const std::string attack_total = " (" + std::to_string(natural) + (bonus < 0 ? " - " : " + ") +
+                                     std::to_string(std::abs(bonus)) + " = " +
+                                     std::to_string(natural + bonus) + ")";
+    if (!resolved.hit)
     {
         log(message + " misses.",
             {"{actor} -> {target}: d20 {roll} + {bonus} vs AC {ac}{disadvantage} misses.",
-             arguments});
+             arguments, attack_total});
         if (!spell && !ranged && weapon_mastery(a, AttackRange::melee) == detail::Mastery::graze &&
             graze_damage(a, target) > 0)
         {
@@ -1490,6 +1492,15 @@ void Session::apply_hit(Actor &a, Actor &target, const ResolvedAttack &resolved)
     const bool torch_fire =
         !spell && !ranged && std::find(keys.begin(), keys.end(), "torch") != keys.end();
     int amount = resolved_damage(target, resolved.type, resolved.damage, torch_fire);
+    if (amount != resolved.damage)
+    {
+        Message defense{"{name}'s defenses adjust damage from {before} to {after}.",
+                        {{"name", target.source.name},
+                         {"before", std::to_string(resolved.damage)},
+                         {"after", std::to_string(amount)}}};
+        auto text = rules::english(defense);
+        log(std::move(text), std::move(defense));
+    }
     // A creature Snake Charm holds is slain by a hit (MAGIC-6).
     if (detail::has_effect(target.effects, detail::EffectKind::snake_charmed))
     {
@@ -1516,7 +1527,7 @@ void Session::apply_hit(Actor &a, Actor &target, const ResolvedAttack &resolved)
     log(message + (critical ? " CRITICAL" : " hits") + " for " + std::to_string(amount) +
             " damage" + grip + ".",
         {"{actor} -> {target}: d20 {roll} + {bonus} vs AC {ac}{disadvantage}{savage} {hit} for {damage} damage{grip}.",
-         arguments, resolved.dice});
+         arguments, attack_total + resolved.dice});
     damage(target, amount, critical);
     // Multiattack Defense: the attacker's other attacks against the Ranger
     // this turn have Disadvantage.
@@ -1754,14 +1765,31 @@ bool Session::attack(Actor &a, Actor &target, AttackRange range,
     }
     // A scroll's spell attack has the scroll's bonus, its DC less 8 (MAGIC-6).
     const bool item_attack = item_caster_ && item_caster_ == a.source.id;
-    int bonus =
-        (spell && item_attack       ? item_dc_ - 8
-         : spell                    ? casting_bonus(d, spell_attack->spell)
-         : !ranged && shillelagh(a) ? std::max(casting_bonus(d, "shillelagh"), d.melee_bonus)
-         : ranged                   ? d.ranged_bonus
-                                    : d.melee_bonus) +
-        blessing_die(a) + (spell || ranged ? 0 : sacred_weapon_bonus(a)) + weapon_magic -
-        return_penalty(a);
+    int bonus = spell && item_attack       ? item_dc_ - 8
+                : spell                    ? casting_bonus(d, spell_attack->spell)
+                : !ranged && shillelagh(a) ? std::max(casting_bonus(d, "shillelagh"), d.melee_bonus)
+                : ranged                   ? d.ranged_bonus
+                                           : d.melee_bonus;
+    const auto add = [&](std::string_view source, int modifier)
+    {
+        if (modifier == 0)
+        {
+            return;
+        }
+        bonus += modifier;
+        Message adjustment{"{source} modifies {actor}'s attack roll by {modifier}.",
+                           {{"source", std::string(source), true},
+                            {"actor", a.source.name},
+                            {"modifier", (modifier > 0 ? "+" : "") + std::to_string(modifier)}}};
+        auto text = rules::english(adjustment);
+        log(std::move(text), std::move(adjustment));
+    };
+    const bool blessed = detail::has_effect(a.effects, detail::EffectKind::bless);
+    const bool baned = detail::has_effect(a.effects, detail::EffectKind::bane);
+    add(blessed && baned ? "Bless and Bane" : blessed ? "Bless" : "Bane", blessing_die(a));
+    add("Sacred Weapon", spell || ranged ? 0 : sacred_weapon_bonus(a));
+    add("Magic weapon", weapon_magic);
+    add("Returning from death", -return_penalty(a));
     // Sundering Blow: +5 to the next attack roll another creature makes against it.
     if (detail::spend_sundering(target.effects, effect_source(a)))
     {
@@ -2008,6 +2036,7 @@ bool Session::attack(Actor &a, Actor &target, AttackRange range,
                              .type = damage_type,
                              .range = range,
                              .spell = spell,
+                             .hit = hit,
                              .savage = savage,
                              .parry = parry,
                              .dice = damage_dice_shown});

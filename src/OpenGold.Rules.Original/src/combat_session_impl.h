@@ -628,8 +628,24 @@ struct Fighter
 [[nodiscard]] std::vector<Cell> squares_of(const Fighter &f);
 [[nodiscard]] int distance(const Fighter &a, const Fighter &b);
 [[nodiscard]] bool sees(const rules::Battlefield &board, const Fighter &a, const Fighter &b);
-[[nodiscard]] int attack_modifier(const Fighter &attacker, const Fighter &defender,
-                                  GoldBoxGame game);
+
+struct AttackModifiers
+{
+    int total{};
+    std::vector<std::pair<std::string_view, int>> sources;
+
+    void add(std::string_view source, int amount)
+    {
+        if (amount != 0)
+        {
+            total += amount;
+            sources.emplace_back(source, amount);
+        }
+    }
+};
+
+[[nodiscard]] AttackModifiers attack_modifiers(const Fighter &attacker, const Fighter &defender,
+                                               GoldBoxGame game);
 [[nodiscard]] bool dispel_evil_takes(const Fighter &f, GoldBoxGame game);
 [[nodiscard]] bool giant_bane_strikes(const Fighter &attacker, const Fighter &defender,
                                       GoldBoxGame game);
@@ -1277,6 +1293,8 @@ class Session final : public rules::CombatSession
     [[nodiscard]] bool place_near(Fighter &f, Cell wanted);
     void end_actions(Fighter &fighter);
     void note_attack(const Fighter &attacker, Fighter &defender);
+    void log_attack_roll(const Fighter &attacker, const Fighter &defender, int natural,
+                         int armor_class, const AttackModifiers &modifiers);
     void log_weapon_hit(const Fighter &attacker, const Fighter &defender, int damage,
                         const std::string &weapon, std::string dice = {});
     [[nodiscard]] static std::string damage_roll_detail(std::span<const int> rolls, int sides,

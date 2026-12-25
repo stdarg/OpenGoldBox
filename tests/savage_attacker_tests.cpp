@@ -173,7 +173,7 @@ void automatic_higher_roll()
                                       {
                                           return m.source.starts_with("{actor} -> {target}:");
                                       });
-        check(hit != message.end() && hit->detail == " (2d6: 3 + 4, + 3 = 10)",
+        check(hit != message.end() && hit->detail.ends_with(" (2d6: 3 + 4, + 3 = 10)"),
               "The hit's line shows the dice kept, not those set aside, then the bonus and total");
         roundtrip(*rules, *c);
         auto ranged = battle(*rules, h, "longbow", 0, true);

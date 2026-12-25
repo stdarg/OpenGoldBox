@@ -10,6 +10,9 @@ namespace
 {
 constexpr std::string_view linked_scroll_checkpoint_format = "OGORIGINALCOMBAT 40";
 constexpr std::string_view buck_terrain_checkpoint_format = "OGORIGINALCOMBAT 34";
+// Older builds read log arguments by name, so an extra argument they do not
+// reference preserves the dice text without changing the checkpoint layout.
+constexpr std::string_view log_detail_argument = "@detail";
 } // namespace
 
 std::string Session::save() const
@@ -134,10 +137,15 @@ std::string Session::save() const
     out(log_.size());
     for (const auto &entry : log_)
     {
-        out(entry.message.source, entry.message.arguments.size());
+        const bool has_detail = !entry.message.detail.empty();
+        out(entry.message.source, entry.message.arguments.size() + has_detail);
         for (const auto &argument : entry.message.arguments)
         {
             out(argument.name, argument.value, argument.translate);
+        }
+        if (has_detail)
+        {
+            out(std::string(log_detail_argument), entry.message.detail, false);
         }
     }
     // The Buck Rogers games' own state follows; no other game's fight has it.
@@ -648,7 +656,14 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
             argument.name = in.text();
             argument.value = in.text();
             argument.translate = in.as<bool>();
-            message.arguments.push_back(std::move(argument));
+            if (argument.name == log_detail_argument)
+            {
+                message.detail = std::move(argument.value);
+            }
+            else
+            {
+                message.arguments.push_back(std::move(argument));
+            }
         }
         session->log_.push_back({english(message), std::move(message)});
     }

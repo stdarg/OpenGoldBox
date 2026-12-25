@@ -288,6 +288,31 @@ void displacement()
         {
             continue; // A natural 1, which leaves the cloak's miss for later.
         }
+        const auto snapshot = c->snapshot();
+        const auto attack =
+            std::ranges::find_if(snapshot.log_entries,
+                                 [](const LogEntry &entry)
+                                 {
+                                     return entry.english.starts_with("Fighter -> Foe: d20 ");
+                                 });
+        check(attack != snapshot.log_entries.end(), "A deflected attack still reports the die");
+        const auto value = [&](std::string_view key)
+        {
+            const auto arg =
+                std::ranges::find(attack->message.arguments, key, &MessageArgument::name);
+            check(arg != attack->message.arguments.end(), "An attack roll argument is present");
+            return std::stoi(arg->value);
+        };
+        const auto roll = value("roll");
+        const auto bonus = value("bonus");
+        if (roll != 20 && roll + bonus < value("ac"))
+        {
+            continue; // Require a roll that the cloak actually turns into a miss.
+        }
+        check(attack->english.ends_with("misses.") &&
+                  attack->message.detail.find(" = " + std::to_string(roll + bonus) + ")") !=
+                      std::string::npos,
+              "The log shows the modified roll and the actual miss caused by displacement");
         check(rules->restore(c->save())->save() == c->save(),
               "A checkpoint keeps the spent displacement");
         check(submit(*c, "end") && submit(*c, "end") && c->snapshot().actor == 1 &&

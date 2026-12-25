@@ -789,13 +789,32 @@ void Session::log_weapon_hit(const Fighter &attacker, const Fighter &defender, i
     {
         hit.arguments.push_back(
             {"weapon_used", weapon.empty() ? "an unarmed strike" : weapon, true});
-        hit.detail = std::move(dice);
-        if (attacker.has(effect::paralyzing_strike) || defender.has(effect::aurak_invulnerable))
-        {
-            hit.arguments.push_back({"damage_dealt", "0"});
-        }
+    }
+    hit.detail = std::move(dice);
+    if (attacker.has(effect::paralyzing_strike) || defender.has(effect::aurak_invulnerable))
+    {
+        hit.arguments.push_back({"damage_dealt", "0"});
     }
     log(std::move(hit));
+}
+
+void Session::log_attack_roll(const Fighter &attacker, const Fighter &defender, int natural,
+                              int armor_class, const AttackModifiers &modifiers)
+{
+    log({"{attacker} rolls {roll} on d20 against {name} (modifier {modifier}, total {total}, needs {needed} on the die).",
+         {{"attacker", attacker.name},
+          {"name", defender.name},
+          {"roll", std::to_string(natural)},
+          {"modifier", std::to_string(modifiers.total)},
+          {"total", std::to_string(natural + modifiers.total)},
+          {"needed", std::to_string(minimum_attack_roll(attacker.numbers.thac0, armor_class,
+                                                        modifiers.total))}}});
+    for (const auto &[source, amount] : modifiers.sources)
+    {
+        const auto signed_amount = (amount > 0 ? "+" : "") + std::to_string(amount);
+        log({"{source} modifies the attack roll by {modifier}.",
+             {{"source", std::string(source), true}, {"modifier", signed_amount}}});
+    }
 }
 
 std::string Session::damage_roll_detail(std::span<const int> rolls, int sides, int modifier)
@@ -931,22 +950,14 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
             {
                 attacker.remove(effect::invisible);
             }
-            const int modifier =
-                attack_modifier(attacker, defender, game_) + prayer_bonus(attacker) +
-                love_modifier(attacker, defender) + undead_bane_bonus(attacker, defender) +
-                hoopak_modifier(attacker, defender) - (aura_protects(attacker, defender) ? 2 : 0);
-            const bool show_roll = attacker.side == Side::party && attacker.record;
-            if (show_roll && !defender.helpless())
-            {
-                log({"{attacker} rolls {roll} on d20 against {name} (modifier {modifier}, total {total}, needs {needed} on the die).",
-                     {{"attacker", attacker.name},
-                      {"name", defender.name},
-                      {"roll", std::to_string(natural)},
-                      {"modifier", std::to_string(modifier)},
-                      {"total", std::to_string(natural + modifier)},
-                      {"needed", std::to_string(minimum_attack_roll(attacker.numbers.thac0,
-                                                                    armor_class, modifier))}}});
-            }
+            auto modifiers = attack_modifiers(attacker, defender, game_);
+            modifiers.add("Prayer", prayer_bonus(attacker));
+            modifiers.add("Romance", love_modifier(attacker, defender));
+            modifiers.add("Undead bane", undead_bane_bonus(attacker, defender));
+            modifiers.add("Hoopak", hoopak_modifier(attacker, defender));
+            modifiers.add("Protective aura", aura_protects(attacker, defender) ? -2 : 0);
+            const int modifier = modifiers.total;
+            log_attack_roll(attacker, defender, natural, armor_class, modifiers);
             // One made helpless partway through is hit by the rest (cbtacts.pas, RollAttacks).
             const bool aside = natural > 1 && turned_aside(defender);
             if ((aside || !attack_hits(natural, attacker.numbers.thac0, armor_class, modifier)) &&
@@ -972,10 +983,7 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
                 {
                     const int value = roll(sides);
                     total += value;
-                    if (show_roll)
-                    {
-                        rolled.push_back(value);
-                    }
+                    rolled.push_back(value);
                 }
                 return total;
             };
@@ -1021,8 +1029,17 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
                     weapon_name = weapon->name;
                 }
             }
+            const int before_defenses = damage;
             damage = weapon_damage_defenses(attacker, defender, damage, phase, primary_attacks,
                                             primary_hits);
+            if (damage != before_defenses)
+            {
+                log({"{attacker}'s weapon effects and {name}'s defenses adjust damage from {before} to {after}.",
+                     {{"attacker", attacker.name},
+                      {"name", defender.name},
+                      {"before", std::to_string(before_defenses)},
+                      {"after", std::to_string(damage)}}});
+            }
             if (backstab && (secret_engine() || later_backstab))
             {
                 damage *= darkness() || later_backstab ? std::min(backstab_multiple, 5)
@@ -1109,60 +1126,66 @@ bool animal_invisibility_penalty(const Fighter &attacker, const Fighter &defende
 // harder, and a protected one 2 harder for an attacker of the alignment it is
 // protected from. The original lost that 2 to a roll made after it (an
 // obvious bug, fixed).
-int attack_modifier(const Fighter &attacker, const Fighter &defender, GoldBoxGame game)
+AttackModifiers attack_modifiers(const Fighter &attacker, const Fighter &defender, GoldBoxGame game)
 {
-    int modifier = (attacker.has(effect::bless) ? 1 : 0) - (attacker.has(effect::curse) ? 1 : 0);
-    modifier += attacker.has(effect::aurak_combat_bonus) ? 2 : 0;
-    modifier -= defender.has(effect::aurak_combat_bonus) ? 2 : 0;
+    AttackModifiers modifiers;
+    modifiers.add("Bless", attacker.has(effect::bless) ? 1 : 0);
+    modifiers.add("Curse", attacker.has(effect::curse) ? -1 : 0);
+    modifiers.add("Attacker's Aurak bonus", attacker.has(effect::aurak_combat_bonus) ? 2 : 0);
+    modifiers.add("Defender's Aurak bonus", defender.has(effect::aurak_combat_bonus) ? -2 : 0);
     // Blindness and Bestow Curse take 4 from the attacker's rolls (effhndlr.pas, 33, 36).
-    modifier -= attacker.has(effect::blind) ? 4 : 0;
-    modifier -= animal_invisibility_penalty(attacker, defender, game) ? 4 : 0;
+    modifiers.add("Blindness", attacker.has(effect::blind) ? -4 : 0);
+    modifiers.add("Invisibility to animals",
+                  animal_invisibility_penalty(attacker, defender, game) ? -4 : 0);
     const int barkskin_effect = barkskin_spell_effect(game);
-    modifier -= barkskin_effect != 0 && defender.has(barkskin_effect) ? 1 : 0;
-    modifier -= attacker.has(dkk_effect::smoked) ? 2 : 0;
+    modifiers.add("Barkskin", barkskin_effect != 0 && defender.has(barkskin_effect) ? -1 : 0);
+    modifiers.add("Smoke", attacker.has(dkk_effect::smoked) ? -2 : 0);
     if (defender.has(dkk_effect::dispel_evil_ward) &&
         (attacker.numbers.traits & trait::dispel_evil))
     {
-        modifier -= 7;
+        modifiers.add("Dispel Evil", -7);
     }
-    modifier -= attacker.has(effect::bestow_curse) ? 4 : 0;
+    modifiers.add("Bestow Curse", attacker.has(effect::bestow_curse) ? -4 : 0);
     // The kit's 148, which a ghast's stench gives, takes 2 (effects.c); so
     // does Pools of Darkness's dragon fear (effhndlr.pas, EffDragonFeared).
-    modifier -= attacker.has(effect::sickened) ? 2 : 0;
-    modifier -= attacker.has(dq_effect::venomed) ? 1 : 0;
-    modifier -= attacker.has(effect::dragon_feared) ? 2 : 0;
-    modifier -= attacker.has(effect::champions_sickened) ? 2 : 0;
-    modifier -= attacker.has(effect::champions_afraid) ? 1 : 0;
+    modifiers.add("Stench", attacker.has(effect::sickened) ? -2 : 0);
+    modifiers.add("Venom", attacker.has(dq_effect::venomed) ? -1 : 0);
+    modifiers.add("Dragon fear", attacker.has(effect::dragon_feared) ? -2 : 0);
+    modifiers.add("Stench", attacker.has(effect::champions_sickened) ? -2 : 0);
+    modifiers.add("Fear", attacker.has(effect::champions_afraid) ? -1 : 0);
     if (defender.has(effect::invisible) || defender.has(effect::dust))
     {
-        modifier -= 4;
+        modifiers.add("Defender invisibility", -4);
     }
     // A dwarf or gnome strikes its foes 1 better, and giants, bugbears and
     // gnolls strike it 4 worse (effhndlr.pas, 18, 26, 47, 48). The original
     // judged the giant by the defender's own target instead of the attacker,
     // reading eight names from its list of five (obvious bugs, fixed).
     const int foe = defender.numbers.kin, kind = attacker.numbers.kin;
-    modifier += attacker.has(26) && (foe & kin::dwarf_foe) ? 1 : 0;
-    modifier += attacker.has(18) && (foe & kin::gnome_foe) ? 1 : 0;
-    modifier -= defender.has(47) && (kind & kin::giant) ? 4 : 0;
-    modifier -= defender.has(48) && (kind & kin::bugbear) ? 4 : 0;
+    modifiers.add("Dwarf attack bonus", attacker.has(26) && (foe & kin::dwarf_foe) ? 1 : 0);
+    modifiers.add("Gnome attack bonus", attacker.has(18) && (foe & kin::gnome_foe) ? 1 : 0);
+    modifiers.add("Defense against giants", defender.has(47) && (kind & kin::giant) ? -4 : 0);
+    modifiers.add("Defense against bugbears", defender.has(48) && (kind & kin::bugbear) ? -4 : 0);
     const int alignment = attacker.numbers.alignment;
     const bool evil = alignment == 2 || alignment == 5 || alignment == 8;
     const bool good = alignment == 0 || alignment == 3 || alignment == 6;
-    if ((evil && defender.has(effect::protection_from_evil)) ||
-        (good && defender.has(effect::protection_from_good)))
+    if (evil && defender.has(effect::protection_from_evil))
     {
-        modifier -= 2;
+        modifiers.add("Protection from Evil", -2);
+    }
+    if (good && defender.has(effect::protection_from_good))
+    {
+        modifiers.add("Protection from Good", -2);
     }
     // Dispel Evil keeps the evil 7 worse off at its bearer (Curse, DispelEvil).
-    modifier -= dispel_evil_takes(attacker, game) && defender.has(204) ? 7 : 0;
+    modifiers.add("Dispel Evil", dispel_evil_takes(attacker, game) && defender.has(204) ? -7 : 0);
     // A giant-bane weapon strikes its quarry 1 better. The kit added the 1
     // after the roll, where it changed nothing (an obvious bug, fixed;
     // fxcombat.c, fx_damage_vs_immunity1).
-    modifier += giant_bane_strikes(attacker, defender, game) ? 1 : 0;
-    modifier += slays_dragon(attacker, defender) ? 2 : 0;
-    modifier += creature_type_bonus(attacker, defender);
-    return modifier;
+    modifiers.add("Giant bane", giant_bane_strikes(attacker, defender, game) ? 1 : 0);
+    modifiers.add("Dragon slayer", slays_dragon(attacker, defender) ? 2 : 0);
+    modifiers.add("Creature-type bonus", creature_type_bonus(attacker, defender));
+    return modifiers;
 }
 
 // The attack the attacker can make on the target, if any (cbtacts.pas,
@@ -4504,9 +4527,11 @@ void Session::cast_generic(Fighter &caster, int number, int level,
         if (known.range_fixed == 255)
         {
             const int natural = roll(20);
+            auto modifiers = attack_modifiers(caster, target, game_);
+            modifiers.add("Romance", love_modifier(caster, target));
+            log_attack_roll(caster, target, natural, target.numbers.armor_class, modifiers);
             if (!attack_hits(natural, caster.numbers.thac0, target.numbers.armor_class,
-                             attack_modifier(caster, target, game_) +
-                                 love_modifier(caster, target)))
+                             modifiers.total))
             {
                 log({"{attacker} misses {name}.",
                      {{"attacker", caster.name}, {"name", target.name}}});
@@ -5140,9 +5165,12 @@ void Session::cast_darkness_spell(Fighter &caster, int number, int level,
             {
                 continue;
             }
-            if (!attack_hits(roll(20), caster.numbers.thac0, target.numbers.armor_class,
-                             attack_modifier(caster, target, game_) +
-                                 love_modifier(caster, target)))
+            const int natural = roll(20);
+            auto modifiers = attack_modifiers(caster, target, game_);
+            modifiers.add("Romance", love_modifier(caster, target));
+            log_attack_roll(caster, target, natural, target.numbers.armor_class, modifiers);
+            if (!attack_hits(natural, caster.numbers.thac0, target.numbers.armor_class,
+                             modifiers.total))
             {
                 log({"{attacker} misses {name}.",
                      {{"attacker", caster.name}, {"name", target.name}}});

@@ -156,6 +156,15 @@ func run_checks() -> void:
         if locale == "en":
             await check_tactics()
     TranslationServer.set_locale("en")
+    require(current_scene.load_original_check(fixtures.path_join("enemy_hit.save"), 0),
+            "Load the combat log of an original enemy attack")
+    await settle()
+    var log: String = current_scene.get_node("%Log").get_parsed_text()
+    require(log.contains("Goblin Guard rolls") and log.contains("on d20 against Gimli") and
+            log.contains("Bless modifies the attack roll by +1.") and
+            log.contains("Bestow Curse modifies the attack roll by -4.") and
+            log.contains("damage from 8 to 6") and log.contains("Goblin Guard hits Gimli for 6 (1d1: 1, + 7 = 8)."),
+            "The combat log presents an enemy's roll, modifiers, dice and damage: " + log)
     restore_files()
     print("Original combat view checks passed")
     quit(0)

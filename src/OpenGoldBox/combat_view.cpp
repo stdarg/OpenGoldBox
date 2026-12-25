@@ -3768,27 +3768,25 @@ namespace
 // replays. The panel includes the weapon used on the same line as the hit.
 String combat_log_text(const Message &message)
 {
-    if (std::ranges::find(message.arguments, "weapon_used", &MessageArgument::name) ==
-        message.arguments.end())
+    const bool has_weapon = std::ranges::find(message.arguments, "weapon_used",
+                                              &MessageArgument::name) != message.arguments.end();
+    const auto dealt = std::ranges::find(message.arguments, "damage_dealt", &MessageArgument::name);
+    if (!has_weapon && dealt == message.arguments.end())
     {
         return i18n::render(message);
     }
     auto shown = message;
-    if (message.source.starts_with("{actor} -> {target}: d20 "))
+    if (has_weapon)
     {
-        shown.source = N_(
-            "{actor} -> {target}: d20 {roll} + {bonus} vs AC {ac}{disadvantage}{savage} {hit} for {damage} damage{grip} with {weapon_used}.");
+        shown.source =
+            message.source.starts_with("{actor} -> {target}: d20 ")
+                ? N_("{actor} -> {target}: d20 {roll} + {bonus} vs AC {ac}{disadvantage}{savage} {hit} for {damage} damage{grip} with {weapon_used}.")
+                : N_("{attacker} hits {name} with {weapon_used} for {damage} damage.");
     }
-    else
+    const auto damage = std::ranges::find(shown.arguments, "damage", &MessageArgument::name);
+    if (dealt != message.arguments.end() && damage != shown.arguments.end())
     {
-        shown.source = N_("{attacker} hits {name} with {weapon_used} for {damage} damage.");
-        const auto dealt =
-            std::ranges::find(message.arguments, "damage_dealt", &MessageArgument::name);
-        const auto damage = std::ranges::find(shown.arguments, "damage", &MessageArgument::name);
-        if (dealt != message.arguments.end() && damage != shown.arguments.end())
-        {
-            damage->value = dealt->value;
-        }
+        damage->value = dealt->value;
     }
     return i18n::render(shown);
 }

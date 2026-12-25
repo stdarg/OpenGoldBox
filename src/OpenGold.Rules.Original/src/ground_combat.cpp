@@ -509,27 +509,32 @@ void Session::ground_attack(Fighter &attacker, Fighter &defender)
             attacker.attack_phase = phase;
             first_slot_attacks += phase == 0 ? 1 : 0;
             const int natural = roll(20);
-            const int modifier = a.to_hit - (a.has(ground_effect::blind) ? 4 : 0);
-            const bool show_roll = attacker.side == Side::party;
-            if (show_roll && !defender.helpless())
+            const auto blindness = a.has(ground_effect::blind) ? -4 : 0;
+            const int modifier = a.to_hit + blindness;
+            const int bonus = attacking.attack_bonus + modifier;
+            log({"{attacker} rolls {roll} on d20 against {name} (bonus {bonus}, total {total}, target {target}).",
+                 {{"attacker", attacker.name},
+                  {"name", defender.name},
+                  {"roll", std::to_string(natural)},
+                  {"bonus", std::to_string(bonus)},
+                  {"total", std::to_string(natural + bonus)},
+                  {"target", std::to_string(target)}}});
+            for (const auto &[source, amount] :
+                 {std::pair{"Attack bonus", attacking.attack_bonus},
+                  std::pair{"Attack effects", a.to_hit}, std::pair{"Blindness", blindness}})
             {
-                const int bonus = attacking.attack_bonus + modifier;
-                log({"{attacker} rolls {roll} on d20 against {name} (bonus {bonus}, total {total}, target {target}).",
-                     {{"attacker", attacker.name},
-                      {"name", defender.name},
-                      {"roll", std::to_string(natural)},
-                      {"bonus", std::to_string(bonus)},
-                      {"total", std::to_string(natural + bonus)},
-                      {"target", std::to_string(target)}}});
+                if (amount)
+                {
+                    log({"{source} modifies the attack roll by {modifier}.",
+                         {{"source", source, true},
+                          {"modifier", (amount > 0 ? "+" : "") + std::to_string(amount)}}});
+                }
             }
             if (!ground_attack_hits(natural, attacking.attack_bonus, modifier, target) &&
                 !defender.helpless())
             {
-                if (show_roll)
-                {
-                    log({"{attacker} misses {name}.",
-                         {{"attacker", attacker.name}, {"name", defender.name}}});
-                }
+                log({"{attacker} misses {name}.",
+                     {{"attacker", attacker.name}, {"name", defender.name}}});
                 continue;
             }
             hit_any = true;
@@ -552,10 +557,7 @@ void Session::ground_attack(Fighter &attacker, Fighter &defender)
             {
                 const int value = roll(sides);
                 rolled += value;
-                if (show_roll)
-                {
-                    rolls.push_back(value);
-                }
+                rolls.push_back(value);
             }
             int damage = std::max(rolled + dice.bonus, 0);
             if (backstab)
@@ -564,7 +566,15 @@ void Session::ground_attack(Fighter &attacker, Fighter &defender)
             }
             const HitDefense defense{weapon_class, line.distance, line, defending.armor_flags,
                                      defender.hit_points};
+            const int before_defenses = damage;
             damage = damage_after_defenses(damage, defense, d.gear.effects, random_);
+            if (damage != before_defenses)
+            {
+                log({"{name}'s defenses adjust damage from {before} to {after}.",
+                     {{"name", defender.name},
+                      {"before", std::to_string(before_defenses)},
+                      {"after", std::to_string(damage)}}});
+            }
             log_weapon_hit(attacker, defender, damage,
                            weapon ? item_name(items[*weapon], item_words_) : std::string{},
                            damage_roll_detail(rolls, sides, dice.bonus));

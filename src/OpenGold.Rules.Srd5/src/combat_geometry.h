@@ -189,6 +189,7 @@ struct ResolvedAttack
     detail::DamageType type{};
     AttackRange range{AttackRange::melee};
     bool spell{};
+    bool hit{};       // after reactions and effects that can avert a hit
     bool savage{};    // Savage Attacker rerolled the damage
     int parry{};      // the AC a Parry added against this attack
     std::string dice; // the damage dice for the log, as dice_detail writes them

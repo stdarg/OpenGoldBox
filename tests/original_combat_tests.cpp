@@ -639,6 +639,83 @@ rules::Command order(const rules::CombatSession &session, std::string_view verb,
     return *command;
 }
 
+void enemy_attack_log_reports_the_roll_and_adjusted_damage()
+{
+    for (const bool should_hit : {true, false})
+    {
+        auto enemy = creature(40);
+        enemy.initiative_bonus = 15;
+        enemy.thac0 = should_hit ? 0 : 40;
+        enemy.attacks[0] = {2, 1, 1, 7};
+        // Bless, Bestow Curse and Ray of Enfeeblement. The last changes the
+        // 1d1 + 7 attack from 8 damage to 6.
+        enemy.effects = {{1, 60, 0, false}, {36, 60, 0, false}, {29, 60, 0, false}};
+        auto fight = arrange({{"Gimli", rules::Side::party, {2, 2}, creature(40)},
+                              {"Goblin Guard", rules::Side::opposition, {3, 2}, enemy}},
+                             4);
+        auto &session = *fight.session;
+        check(actor_name(session) == "Goblin Guard", "The tested turn belongs to the enemy");
+        std::vector<RolledDie> dice;
+        {
+            const DiceTally tally(dice);
+            check(session.submit(order(session, "melee", "Gimli")), "The enemy makes an attack");
+        }
+        const auto state = session.snapshot();
+        const auto roll = std::ranges::find_if(
+            state.log_entries,
+            [](const rules::LogEntry &entry)
+            {
+                return entry.english.starts_with("Goblin Guard rolls ") &&
+                       entry.english.find("on d20 against Gimli") != std::string::npos;
+            });
+        check(roll != state.log_entries.end(), "The log includes the enemy's actual attack roll");
+        const auto argument = [&](std::string_view name)
+        {
+            const auto match =
+                std::ranges::find(roll->message.arguments, name, &rules::MessageArgument::name);
+            check(match != roll->message.arguments.end(), "The attack log argument is present");
+            return match->value;
+        };
+        const int natural = std::stoi(argument("roll"));
+        const int needed = std::stoi(argument("needed"));
+        check(!dice.empty() && dice.front().sides == 20 && dice.front().result == natural &&
+                  argument("modifier") == "-3" && std::stoi(argument("total")) == natural - 3 &&
+                  needed == (should_hit ? 2 : 20) && (natural >= needed) == should_hit,
+              "The displayed natural roll, combined modifier and threshold agree with the result");
+        const auto logged = [&](std::string_view text)
+        {
+            return std::ranges::find(state.log_entries, text, &rules::LogEntry::english);
+        };
+        check(logged("Bless modifies the attack roll by +1.") != state.log_entries.end() &&
+                  logged("Bestow Curse modifies the attack roll by -4.") != state.log_entries.end(),
+              "Both signs of modifier have their actual sources");
+        if (should_hit)
+        {
+            const auto hit = logged("Goblin Guard hits Gimli for 6.");
+            check(
+                hit != state.log_entries.end() && hit->message.detail == " (1d1: 1, + 7 = 8)" &&
+                    dice.size() >= 2 && dice[1].sides == 1 && dice[1].result == 1 &&
+                    view_of(state, "Gimli").hit_points == 34 &&
+                    logged(
+                        "Goblin Guard's weapon effects and Gimli's defenses adjust damage from 8 to 6.") !=
+                        state.log_entries.end(),
+                "The recorded die, damage bonus, adjustment and HP loss agree");
+            const auto folder =
+                std::filesystem::path(OPENGOLD_BINARY_DIR) / "original-combat-fixtures";
+            std::filesystem::create_directories(folder);
+            std::ofstream fixture(folder / "enemy_hit.save", std::ios::binary);
+            fixture << session.save();
+            check(bool(fixture), "Write the enemy attack log for the combat view test");
+        }
+        else
+        {
+            check(logged("Goblin Guard misses Gimli.") != state.log_entries.end() &&
+                      view_of(state, "Gimli").hit_points == 40,
+                  "A miss reports the outcome without dealing damage");
+        }
+    }
+}
+
 // How many log entries have this template, from this attacker when given.
 int logged(const rules::CombatSession &session, std::string_view source,
            std::string_view attacker = {})
@@ -14382,6 +14459,7 @@ int main()
         the_original_movement_option();
         a_native_move_can_be_undone();
         opening_opposition_counts_types_before_guard_actions();
+        enemy_attack_log_reports_the_roll_and_adjusted_damage();
         a_guard_strikes_who_comes_near();
         leaving_an_enemy_draws_a_free_attack();
         delay_acts_later_in_the_round();
