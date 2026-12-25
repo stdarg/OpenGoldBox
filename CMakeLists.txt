@@ -1384,6 +1384,8 @@ if(OPENGOLD_BUILD_TESTS)
         opengold_rules_original)
     target_compile_definitions(opengold_expedition_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     add_test(NAME opengold_expedition_tests COMMAND opengold_expedition_tests)
+    add_test(NAME opengold_temple_exit_tests COMMAND opengold_expedition_tests --temple-exit)
+    set_tests_properties(opengold_temple_exit_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
     add_test(NAME opengold_encounter_override_tests
         COMMAND opengold_expedition_tests --encounter-overrides)
     # A party made under the original rules fights the Slums' orcs.

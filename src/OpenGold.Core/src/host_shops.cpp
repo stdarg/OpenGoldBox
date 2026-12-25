@@ -402,26 +402,29 @@ bool ShopService::leave_shop(TownServiceHost &host, std::uint64_t ticket)
 
 void RolfTourSession::step_out_of_shop()
 {
-    const auto shop = snapshot_.pose;
+    bind_pose(doorstep_for(snapshot_.pose));
+}
+
+PartyPose RolfTourSession::doorstep_for(PartyPose inside) const
+{
     // The square the party last stepped from (0x49F0, 0x49F1), when it is
-    // beside the shop; otherwise the square behind the party, which came in
+    // beside the venue; otherwise the square behind the party, which came in
     // facing forward.
     const PartyPose from{machine_.variable(game_cell(EclAddress{0x49F0})),
-                         machine_.variable(game_cell(EclAddress{0x49F1})), shop.facing};
+                         machine_.variable(game_cell(EclAddress{0x49F1})), inside.facing};
     for (const auto side :
          {MapDirection::north, MapDirection::east, MapDirection::south, MapDirection::west})
     {
-        const auto x = map_.wrapped_x(static_cast<int>(shop.x) + step_x(side));
-        const auto y = map_.wrapped_y(static_cast<int>(shop.y) + step_y(side));
+        const auto x = map_.wrapped_x(static_cast<int>(inside.x) + step_x(side));
+        const auto y = map_.wrapped_y(static_cast<int>(inside.y) + step_y(side));
         if (static_cast<unsigned>(x) == from.x && static_cast<unsigned>(y) == from.y)
         {
-            bind_pose({from.x, from.y, side});
-            return;
+            return {from.x, from.y, side};
         }
     }
-    const auto behind = reversed(shop.facing);
-    bind_pose({map_.wrapped_x(static_cast<int>(shop.x) + step_x(behind)),
-               map_.wrapped_y(static_cast<int>(shop.y) + step_y(behind)), behind});
+    const auto behind = reversed(inside.facing);
+    return {map_.wrapped_x(static_cast<int>(inside.x) + step_x(behind)),
+            map_.wrapped_y(static_cast<int>(inside.y) + step_y(behind)), behind};
 }
 
 void ShopService::open_own_shop(TownServiceHost &host)

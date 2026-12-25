@@ -9915,19 +9915,26 @@ void temple_on_hard(const std::filesystem::path &directory)
         return found == choices.end() ? std::optional<std::size_t>{}
                                       : std::optional<std::size_t>{std::size_t(found - choices.begin())};
     };
-    // Into the temple, accepting its offer of healing, as far as its Heal list.
-    check(route_explore(town, por::ExplorationCommand::forward), "Step into the temple");
-    for (unsigned n = 0; n < 400 && !choice("Raise Dead ("); ++n)
+    // Accept the temple's offer of healing as far as its Heal list.
+    const auto open_services = [&](por::ExplorationCommand action)
     {
-        const auto &s = town.snapshot();
-        if (s.phase == por::TourPhase::running)
+        check(route_explore(town, action), "Approach the temple services");
+        for (unsigned n = 0; n < 400 && !choice("Raise Dead ("); ++n)
         {
-            town.advance(.5);
-            continue;
+            const auto &s = town.snapshot();
+            if (s.phase == por::TourPhase::running)
+            {
+                town.advance(.5);
+                continue;
+            }
+            check(s.phase == por::TourPhase::awaiting_continue, "The temple's questions");
+            check(route_choose(town, s.continue_ticket, choice("YES").value_or(0)),
+                  "Answer the temple");
         }
-        check(s.phase == por::TourPhase::awaiting_continue, "The temple's questions");
-        check(route_choose(town, s.continue_ticket, choice("YES").value_or(0)), "Answer the temple");
-    }
+        check(choice("Raise Dead (").has_value(), "The temple services are visible");
+    };
+    open_services(por::ExplorationCommand::forward);
+    const auto inside = town.snapshot().pose;
     const auto pick = [&](std::string_view prefix)
     {
         const auto found = choice(prefix);
@@ -9943,12 +9950,24 @@ void temple_on_hard(const std::filesystem::path &directory)
     check(town.snapshot().dialogue.find("Raise Dead cannot bring back Bryn") != std::string::npos,
           "The temple says why it cannot raise Bryn");
     pick("Back");
+    // A temple's script can leave a picture up while its native services run.
+    opengold::test::TourAccess::show_encounter_picture(town, town.observe_view());
+    check(town.picture().has_value(), "The temple picture is still up before leaving");
     pick("Leave");
     settle(town, party);
     const auto outside = town.snapshot().pose;
     check(outside.x == doorstep.x && outside.y == doorstep.y &&
               outside.facing == por::reversed(doorstep.facing) && town.can_leave(),
           "Leaving the Temple of Tyr puts the party outside its entrance facing the street");
+    check(!town.picture(),
+          "Leaving services clears the script's close-up before exploration resumes");
+
+    opengold::test::TourAccess::place(town, inside);
+    open_services(por::ExplorationCommand::look);
+    pick("Leave");
+    settle(town, party);
+    check(town.snapshot().pose == outside && !town.picture(),
+          "A party already on the temple square can Look and exit through the same door");
 }
 
 void city_watch_punishment(Expedition &trip);
@@ -10713,6 +10732,16 @@ int main(int argc, char **argv)
             npc_treasure_share(directory);
             trap_door_glance_stones_on_a_failed_save(directory);
             std::cout << "Original-rules campaign tests passed\n";
+            return 0;
+        }
+        if (argc == 2 && std::string_view(argv[1]) == "--temple-exit")
+        {
+            if (directory.empty())
+            {
+                std::cout << "Skipped: Pool of Radiance's files are not here.\n";
+                return 0;
+            }
+            temple_on_hard(directory);
             return 0;
         }
         if (argc == 3 && std::string_view(argv[1]) == "--slums-events")

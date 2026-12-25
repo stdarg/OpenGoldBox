@@ -2811,22 +2811,41 @@ bool RolfTourSession::choose(std::uint64_t ticket, std::size_t choice)
         }
         const auto inside = snapshot_.pose;
         const bool chosen = temple_service_.choose_at_temple(*this, choice);
-        if (chosen && !temple_service_.visiting() && event_checkpoint_ && !snapshot_.overland &&
-            event_checkpoint_->area == current_area_ &&
-            event_checkpoint_->snapshot.footsteps != snapshot_.footsteps)
+        if (!chosen || temple_service_.visiting())
         {
-            // A temple can also be opened by a script while arriving on a
-            // different map. Only walk out when the party walked in.
-            const auto approach = event_checkpoint_->snapshot.pose;
-            if (inside.x ==
-                    map_.wrapped_x(static_cast<int>(approach.x) + step_x(approach.facing)) &&
-                inside.y == map_.wrapped_y(static_cast<int>(approach.y) + step_y(approach.facing)))
+            return chosen;
+        }
+        picture_.reset();
+        picture_animation_id_.reset();
+        snapshot_.sprite_frame = -1;
+        ++snapshot_.picture_revision;
+        if (!event_checkpoint_ || snapshot_.overland || event_checkpoint_->area != current_area_)
+        {
+            return true;
+        }
+        const auto approach = event_checkpoint_->snapshot.pose;
+        if (event_checkpoint_->snapshot.footsteps != snapshot_.footsteps &&
+            inside.x == map_.wrapped_x(static_cast<int>(approach.x) + step_x(approach.facing)) &&
+            inside.y == map_.wrapped_y(static_cast<int>(approach.y) + step_y(approach.facing)))
+        {
+            temple_exit_ = TempleExit{
+                current_area_, inside, {approach.x, approach.y, reversed(approach.facing)}};
+        }
+        else if (game() == GoldBoxGame::pool_of_radiance && current_area_ == 0 &&
+                 approach == inside)
+        {
+            // Looking from the temple square, including after loading there,
+            // starts a visit without recording a new step into its doorway.
+            const auto outside = doorstep_for(inside);
+            const auto &entry = map_.at(outside.x, outside.y);
+            const auto toward_temple = index(reversed(outside.facing));
+            if (entry.event_number() != map_.at(inside.x, inside.y).event_number() &&
+                (!entry.walls[toward_temple] || entry.doors[toward_temple] == 1))
             {
-                temple_exit_ = TempleExit{
-                    current_area_, inside, {approach.x, approach.y, reversed(approach.facing)}};
+                temple_exit_ = TempleExit{current_area_, inside, outside};
             }
         }
-        return chosen;
+        return true;
     }
     if (damage_request_ && std::exchange(win_training_pending_, false))
     {

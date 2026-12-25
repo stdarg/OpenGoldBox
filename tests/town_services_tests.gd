@@ -799,9 +799,19 @@ func in_heal_list() -> bool:
 	return choices().has("Leave") and choices().any(func(c): return c.contains(" gp)"))
 
 func check_temple(x: int, y: int, party: String) -> void:
+	var door_side := party_place()
+	await press("CampaignTown/%TurnAround")
+	var outward: Image = town().tour_visuals().get("wall_image")
+	if outward == null:
+		bug("the temple doorstep has no 3D view before entry", str(door_side))
+		return
+	var outward_pixels := outward.get_data()
+	await press("CampaignTown/%TurnAround")
 	if not await enter(in_heal_list):
 		bug("the temple's Heal list does not open", "(" + str(x) + "," + str(y) + ") dialogue '" + dialogue() + "'")
 		return
+	if not town().tour_visuals().has("picture"):
+		bug("the temple does not show its priest during services", str(party_place()))
 	var record := record_at("temple", x, y)
 	var listed: Array = choices().filter(func(c): return c != "Leave")
 	var expected := []
@@ -831,6 +841,14 @@ func check_temple(x: int, y: int, party: String) -> void:
 		if not await press("CampaignTown/%Continue"): await choose("")
 	if not exploring():
 		bug("leaving the temple does not return to the street", "dialogue '" + dialogue() + "'")
+		return
+	var outside := party_place()
+	if outside[0] != door_side[0] or outside[1] != OPPOSITE.get(door_side[1], ""):
+		bug("leaving the temple does not put the party outside its door facing away", str(door_side) + " -> " + str(outside))
+	var view: Dictionary = town().tour_visuals()
+	var walls: Image = view.get("wall_image")
+	if view.has("picture") or walls == null or walls.get_data() != outward_pixels:
+		bug("leaving the temple does not restore the outward 3D view", str(outside))
 
 func gp(text: String) -> int:
 	return int(text.replace(",", "").replace(".", ""))

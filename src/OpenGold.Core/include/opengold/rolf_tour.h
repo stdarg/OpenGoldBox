@@ -634,6 +634,7 @@ class RolfTourSession final : private TourHost
     };
 
     std::optional<TempleExit> temple_exit_;
+    [[nodiscard]] PartyPose doorstep_for(PartyPose inside) const;
 
     // Teleport's map and spot, waiting for the map's entry script to finish.
     std::optional<TeleportArrival> teleport_arrival_;
