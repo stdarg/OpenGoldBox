@@ -75,7 +75,9 @@ jobs:
             "${prepare[@]}"
           fi
       - name: Repeat Godot timing checks under CPU contention
-        timeout-minutes: 3
+        # The Intel runner's speed varies fivefold between runs: the step has taken
+        # 78 to about 220 seconds. Each check has its own limit, so this is a backstop.
+        timeout-minutes: 8
         env:
           OPENGOLD_GAME_DIR: ''
         run: |

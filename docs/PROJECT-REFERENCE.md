@@ -1104,7 +1104,8 @@ The [Godot timing workflow](../.github/workflows/godot-timing.yml) runs on
 relevant pull requests and pushes to `main`. It builds the demo extension on
 macOS, prepares the project, then repeats the sprite cadence, body review,
 and equipment demo checks ten times each with one busy worker per logical CPU.
-The repetition step has a three-minute limit.
+The repetition step has an eight-minute limit, and each of the three checks a
+60-second one: the Intel runner's speed varies widely from run to run.
 It uses the Intel runner `macos-15-intel`: GitHub often has no free arm64 macOS
 runner and then fails the job after 15 minutes without running it. GitHub plans to
 retire its Intel macOS runners in 2027, so the job must move again by then.
