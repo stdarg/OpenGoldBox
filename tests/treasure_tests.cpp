@@ -1475,7 +1475,7 @@ void port_llast_inn_uses_the_markets_opening_hour()
     // market tests that flag at 9780. Start at the lodging's paid admission.
     TourAccess::run_from(town, 29, 0x8937);
     settle();
-    check(town.snapshot().inn_rest_offered && town.snapshot().inn_shop_open_minute == 6 * 60,
+    check(town.snapshot().inn_rest_offered && town.snapshot().inn_shop_open_minute == 6U * 60,
           "The Port Llast lodging defaults to the authored market opening at 06:00");
     town.decline_inn_rest();
     settle();
