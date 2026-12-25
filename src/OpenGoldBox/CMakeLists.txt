@@ -777,7 +777,8 @@ if(OPENGOLD_BUILD_TESTS)
         set_tests_properties(opengold_godot_spell_effects opengold_godot_creation_goliath
             opengold_godot_weapon_sets opengold_godot_combat_demo_scene
             opengold_godot_combat_death_scene opengold_godot_combat_hover_scene
-            opengold_godot_combat_unconscious_scene PROPERTIES RESOURCE_LOCK godot_window)
+            opengold_godot_combat_unconscious_scene opengold_godot_sheet_keys_slums
+            PROPERTIES RESOURCE_LOCK godot_window)
     endif()
     # Startup and setup checks, each with its own settings.cfg. Skipped without
     # Pool of Radiance's files.
