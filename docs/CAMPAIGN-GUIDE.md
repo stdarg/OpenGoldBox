@@ -2840,6 +2840,13 @@ gear.
      recorded experience; past rewards are not recalculated.
    - **Armor Class** counts down as the original's does on every screen, the
      shop's preview and auto-equip's comparison included.
+   - **Backstab** in *Pool of Radiance* Original Rules uses the DOS
+     multiplier of the thief's level divided by four, rounded down, plus
+     two. This gives ×3 at thief level 4 and ×4 at level 8, including for
+     multiclass thieves. A thief can backstab in leather armor or with no
+     armor. Clubs, daggers, broadswords, longswords, shortswords, and unarmed
+     attacks qualify. The defender must have been attacked and face directly
+     away from the thief (`cbtacts.pas`, `IsBackstab` and `CalcWeaponDamage`).
    - **Readying mid-fight** (2026-11-14; `ToggleReadyItem`, `RecalcStats`,
      `RecalcAttacksLeft`): a fight gets each member's record and carried
      items through the rules seam (`CharacterProfile::record`,
@@ -3734,7 +3741,6 @@ scales Hit Points takes only the table's to-hit and Armor Class.
 | A thief's chance is kept in a byte, so a Dexterity penalty above it wraps around: a level 1 thief of Dexterity 9 moves silently 251% of the time (`classcal.pas`, the thief skills) | Stops at 0 |
 | A hit's damage is added up in a byte, so dice plus a negative modifier below zero wrap around to more than 250 damage (`cbtacts.pas`, `CalcWeaponDamage`) | Counts as 0 damage (the user, 2026-11-12) |
 | A missile weapon of range 3 or less counts every target as beyond two range bands, so its target's Armor Class is 5 better even next to the shooter (`cbtacts.pas`, `ApplyRangePenalty`) | No distance penalty within a weapon's range (the user, 2026-11-12) |
-| *Pool of Radiance:* a backstab multiplies the damage by the thief's level div 4 + 2, x3 already at level 4 and x4 at 8, where AD&D, the cluebook and every later game give x2 to level 4, x3 to 8 and x4 from 9 (`cbtacts.pas`, `CalcWeaponDamage`) | (level - 1) div 4 + 2, as the later games (2026-11-30) |
 | Bandage saves the first dying party member anywhere on the field (`combat.pas`, `BandageDying`) | The one who bandages must stand next to the dying member (the user, 2026-11-12) |
 | A saving throw is added up in a byte, so a total below 0 (a low roll with penalties) wraps around and saves (`fxengine.pas`, `RollSavingThrow`) | A total below 0 fails |
 | A drider's paralysing touch passes a save penalty of 2 that the paralysis ignores, so it is no harder to save against than a thri-kreen's (`effhndlr.pas`, `EffDriderPara`) | The penalty of 2 counts |

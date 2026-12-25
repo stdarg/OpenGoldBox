@@ -999,16 +999,14 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
                                                         attacker.numbers.exceptional_strength);
                 damage = roll_damage(6, damage_sides) + damage_modifier;
             }
-            // A backstab multiplies the blow by (thief level - 1) div 4 + 2: x2
-            // at levels 1-4, x3 at 5-8, x4 from 9 (CalcWeaponDamage). Pool's
-            // own level div 4 + 2 is a bug fixed (docs/PROJECT-REFERENCE.md,
-            // BACKSTAB-1). Secret multiplies after the effects on the blow, so
-            // the multiple covers a ranger's bonus too; Pools of Darkness by 5
-            // at most.
+            // Pool's DOS CalcWeaponDamage uses thief level div 4 + 2. The
+            // later tables use (level - 1) div 4 + 2. Secret multiplies after
+            // effects on the blow, including a ranger's bonus.
+            const int thief_level = attacker.numbers.thief_level;
+            const int multiplier_level =
+                game_ == GoldBoxGame::pool_of_radiance ? thief_level : thief_level - 1;
             const int backstab_multiple =
-                native_weighs_spells() && attacker.numbers.thief_level == 0
-                    ? 5
-                    : (attacker.numbers.thief_level - 1) / 4 + 2;
+                native_weighs_spells() && thief_level == 0 ? 5 : multiplier_level / 4 + 2;
             if (backstab && !secret_engine() && !later_backstab)
             {
                 damage *= backstab_multiple;

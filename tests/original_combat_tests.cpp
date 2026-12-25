@@ -1237,64 +1237,96 @@ void delayed_turns_keep_their_order()
     }
 }
 
-// A thief behind a defender that has stopped turning to face its attackers
-// backstabs: against its Armor Class from behind (cbtacts.pas, IsBackstab),
-// for (level - 1) div 4 + 2 times the damage, x2 to level 4, x3 to 8 and x4
-// from 9, with Pool's level div 4 + 2 fixed (docs/PROJECT-REFERENCE.md,
-// BACKSTAB-1). Another in that place does not.
+// Use DOS character and equipment records, then resolve the whole attack.
+// Test the damage itself even when the log puts roll details between events.
 void a_thief_backstabs_from_behind()
 {
     struct Case
     {
-        int thief_level, multiple;
+        std::uint8_t thief_level;
+        bool multiclass;
+        int weapon, armor;
+        bool rear, engaged;
+        int damage;
     };
 
-    for (const auto &[thief_level, multiple] :
-         {Case{1, 2}, Case{4, 2}, Case{5, 3}, Case{8, 3}, Case{9, 4}, Case{0, 0}})
+    const std::array cases{
+        Case{1, false, -1, -1, true, true, 2}, Case{3, false, 8, 50, true, true, 2},
+        Case{4, false, 7, -1, true, true, 3},  Case{5, true, 35, 50, true, true, 3},
+        Case{7, true, 36, 50, true, true, 3},  Case{8, true, 37, 50, true, true, 4},
+        Case{9, false, 8, 50, true, true, 4},  Case{0, false, 8, 50, true, true, 1},
+        Case{8, true, 33, 50, true, true, 1},  Case{8, true, 8, 51, true, true, 1},
+        Case{8, true, 8, 50, false, true, 1},  Case{8, true, 8, 50, true, false, 1},
+    };
+    for (const auto &test : cases)
     {
-        const bool thief = thief_level > 0;
-        auto third = creature(50);
-        // A 1-point blow, so the backstab's damage is its multiple.
-        third.attacks[0] = {2, 1, 1, 0};
-        third.thief_level = thief_level;
-        third.backstabs = thief;
-        auto fight = arrange({{"A", rules::Side::party, {2, 3}, creature(50)},
-                              {"B", rules::Side::party, {3, 2}, creature(50)},
-                              {"Thief", rules::Side::party, {3, 4}, third},
-                              {"Ogre", rules::Side::opposition, {3, 3}, creature(1000, 0)}},
-                             13);
-        auto &session = *fight.session;
-        play_until(
-            session,
-            [&](const std::string &actor)
-            {
-                if (actor == "Ogre")
-                {
-                    return order(session, "end");
-                }
-                if (actor == "Thief" && view_of(session.snapshot(), actor).initiative > 1)
-                {
-                    return order(session, "delay");
-                }
-                return order(session, "melee", "Ogre");
-            },
-            [&]
-            {
-                return logged(session, "{attacker} backstabs {name}.") > 0;
-            });
-        check((logged(session, "{attacker} backstabs {name}.", "Thief") > 0) == thief,
-              thief ? "The thief backstabs" : "A fighter there does not");
-        const auto &entries = session.snapshot().log_entries;
-        for (std::size_t n = 0; n + 1 < entries.size(); ++n)
+        auto record = kobold_record();
+        record.race = test.multiclass ? 1 : 7;
+        record.levels.thief = test.thief_level;
+        record.levels.fighter = test.multiclass ? 4 : 0;
+        std::vector<original::CarriedItem> carried;
+        const auto equip = [&](int type, std::uint8_t slot)
         {
-            if (entries[n].message.source == "{attacker} backstabs {name}." &&
-                entries[n + 1].message.source == "{attacker} hits {name} for {damage}.")
+            if (type < 0)
             {
-                check(std::stoi(entries[n + 1].message.arguments[2].value) == multiple,
-                      "A level-" + std::to_string(thief_level) + " thief's backstab does " +
-                          std::to_string(multiple) + " times the damage");
+                return;
+            }
+            original::CarriedItem item;
+            item.item.type = static_cast<std::uint8_t>(type);
+            item.item.readied_raw = 1;
+            item.type.worn_location = slot;
+            item.type.small_medium_damage = {1, 1, 0};
+            carried.push_back(item);
+        };
+        equip(test.weapon, 0);
+        equip(test.armor, 2);
+        auto striker = original::combatant_from_record(record, carried);
+        check(striker.thief_level == test.thief_level &&
+                  striker.class_levels[static_cast<std::size_t>(original::ClassSlot::fighter)] ==
+                      (test.multiclass ? 4 : 0),
+              "The fight uses the thief's actual class level");
+        striker.attacks[0] = {2, 1, 1, 0};
+        striker.thac0 = 0;
+        striker.initiative_bonus = 10;
+        auto fighter = creature(50);
+        fighter.initiative_bonus = 30;
+        auto bowman = creature(50);
+        bowman.initiative_bonus = 20;
+        bowman.missile = original::Missile{.range = 7, .loaded = true, .quantity = 6};
+        const rules::Cell position = test.rear ? rules::Cell{3, 4} : rules::Cell{3, 2};
+        bool hit = false;
+        for (std::uint64_t seed = 1; seed <= 20 && !hit; ++seed)
+        {
+            auto fight = arrange({{"Fighter", rules::Side::party, {2, 3}, fighter},
+                                  {"Bowman", rules::Side::party, {3, 1}, bowman},
+                                  {"Thief", rules::Side::party, position, striker},
+                                  {"Ogre", rules::Side::opposition, {3, 3}, creature(1000, 1)}},
+                                 seed);
+            auto &session = *fight.session;
+            check(actor_name(session) == "Fighter", "The frontal engagement begins");
+            check(session.submit(test.engaged ? order(session, "melee", "Ogre")
+                                              : order(session, "end")),
+                  "The first fighter attacks or yields");
+            check(actor_name(session) == "Bowman", "The bowman next sets the defender's facing");
+            check(session.submit(test.engaged ? order(session, "ranged", "Ogre")
+                                              : order(session, "end")),
+                  "The bowman attacks from the north or yields");
+            check(actor_name(session) == "Thief", "Now check the thief's strike");
+            const int before = view_of(session.snapshot(), "Ogre").hit_points;
+            check(session.submit(order(session, "melee", "Ogre")), "The thief attacks");
+            const int damage = before - view_of(session.snapshot(), "Ogre").hit_points;
+            check((logged(session, "{attacker} backstabs {name}.", "Thief") > 0) ==
+                      (test.damage > 1),
+                  "The equipment, facing and earlier attacks decide whether the thief backstabs");
+            if (damage)
+            {
+                check(damage == test.damage, "A level-" + std::to_string(test.thief_level) +
+                                                 " thief's one-point blow deals " +
+                                                 std::to_string(test.damage));
+                hit = true;
             }
         }
+        check(hit, "Each backstab test case includes a successful attack");
     }
 }
 
