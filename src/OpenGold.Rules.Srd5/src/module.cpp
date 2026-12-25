@@ -4410,9 +4410,11 @@ class Module final : public RulesModule, public RestResourceRules
                                        std::span<const std::string> gear) const override
     {
         const auto fingerprint = profile_fingerprint(sheet, gear);
+
         {
             const std::scoped_lock lock(profiles_mutex_);
             const auto [first, last] = profiles_.equal_range(fingerprint);
+
             for (auto at = first; at != last; ++at)
             {
                 if (at->second.sheet == sheet && std::ranges::equal(at->second.gear, gear))
@@ -4421,6 +4423,7 @@ class Module final : public RulesModule, public RestResourceRules
                 }
             }
         }
+
         auto profile = build_character_profile(sheet, gear);
         const std::scoped_lock lock(profiles_mutex_);
         // A long game with many changes of gear keeps the cache bounded.
@@ -4428,6 +4431,7 @@ class Module final : public RulesModule, public RestResourceRules
         {
             profiles_.clear();
         }
+
         profiles_.emplace(fingerprint, KeptProfile{sheet, {gear.begin(), gear.end()}, profile});
         return profile;
     }
@@ -5065,17 +5069,21 @@ class Module final : public RulesModule, public RestResourceRules
     {
         const std::hash<std::string> hash_text;
         auto fingerprint = hash_text(sheet.name);
+
         const auto mix = [&fingerprint](std::size_t value)
         {
             fingerprint ^= value + 0x9e3779b97f4a7c15ULL + (fingerprint << 6) + (fingerprint >> 2);
         };
+
         mix(static_cast<std::size_t>(sheet.level));
         mix(static_cast<std::size_t>(sheet.hit_points));
         mix(sheet.grants.size());
+
         for (const auto &item : gear)
         {
             mix(hash_text(item));
         }
+
         return fingerprint;
     }
 

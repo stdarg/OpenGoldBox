@@ -25,6 +25,7 @@ struct AbilityRoll
     std::array<int, 4> dice{};
     unsigned discarded{};
     [[nodiscard]] int total() const;
+
     bool operator==(const AbilityRoll &) const = default;
 };
 
@@ -42,6 +43,7 @@ struct AbilityAdjustment
     unsigned level{};
     AbilityArray<int> bonuses{};
     Message label_message;
+
     bool operator==(const AbilityAdjustment &) const = default;
 };
 
@@ -52,6 +54,7 @@ struct FeatureGrant
     std::string id, source_id;
     unsigned level{};
     std::map<std::string, std::string> choices;
+
     bool operator==(const FeatureGrant &) const = default;
 };
 
@@ -62,6 +65,7 @@ struct SkillTraining
     int bonus{};
     bool proficient{}, expertise{};
     std::vector<FeatureGrant> sources;
+
     bool operator==(const SkillTraining &) const = default;
 };
 
@@ -69,6 +73,7 @@ struct TrainingEntry
 {
     std::string id, label;
     std::vector<FeatureGrant> sources;
+
     bool operator==(const TrainingEntry &) const = default;
 };
 
@@ -77,6 +82,7 @@ struct TrainingProfile
     bool complete{};
     std::vector<SkillTraining> skills;
     std::vector<TrainingEntry> masteries;
+
     bool operator==(const TrainingProfile &) const = default;
 };
 

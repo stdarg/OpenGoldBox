@@ -667,8 +667,6 @@ void creation_tests()
         "Direct character construction validates creation data");
 }
 
-// Pool of Radiance gives each new character 30 to 180 gp to buy its equipment;
-// a reroll of the ability scores rolls the gold again.
 // The rules keep the profiles they have worked out, so asking about a second
 // character who differs only in one score must not answer with the first one's.
 void kept_profile_tests()
@@ -698,8 +696,16 @@ void kept_profile_tests()
           "A changed score gives a new profile");
     check(module->character_profile(first, {}).data == first_profile,
           "The first character keeps its own profile");
+
+    const std::vector<std::string> armor{"chain_mail"};
+    check(module->character_profile(first, armor).data != first_profile,
+          "Armor put on gives a new profile");
+    check(module->character_profile(first, {}).data == first_profile,
+          "Armor taken off gives the earlier profile again");
 }
 
+// Pool of Radiance gives each new character 30 to 180 gp to buy its equipment;
+// a reroll of the ability scores rolls the gold again.
 void starting_gold_tests()
 {
     CharacterCreator unrolled(srd5::character_rules(), 7);

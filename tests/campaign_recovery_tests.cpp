@@ -150,6 +150,17 @@ void partitions_and_rejection()
     initial[2].state->resources =
         "SRD13 0 0 0 0 0 0 0 0 0 0 2 1 0 1 2111 0 0 \"\" 0 1 0 0 0 0 0 FX9 3 2 1 1 77 99 \"First\" 38 43123 1111 0 "
         "2 1 77 98 \"Second\" 18 57000 5111 0 0";
+    // Core builds no profiles when no time passes, so elapse must then leave
+    // every member as it was, timed effects and all.
+    auto still = initial;
+    RandomState idle{5};
+    rules->elapse(still, std::chrono::milliseconds(0), idle);
+    for (std::size_t i = 0; i < still.size(); ++i)
+    {
+        check(still[i].state == initial[i].state, "Zero elapsed time changes no member");
+    }
+    check(idle.value == 5, "Zero elapsed time draws nothing");
+
     for (std::uint64_t seed = 0; seed < 32; ++seed)
     {
         auto whole = initial, split = initial;

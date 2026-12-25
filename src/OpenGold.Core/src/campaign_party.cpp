@@ -4592,12 +4592,14 @@ CampaignParty::Elapsed CampaignParty::elapsed(const PartyState &state,
             continue;
         }
         std::string profile_data;
+
         if (time_passes)
         {
             profile_data =
                 rules_->character_profile(member.character.sheet(), equipped_definitions(member))
                     .data;
         }
+
         participants.push_back({member.id,
                                 "campaign-character",
                                 member.character.sheet().name,
@@ -4606,10 +4608,12 @@ CampaignParty::Elapsed CampaignParty::elapsed(const PartyState &state,
                                 std::move(profile_data),
                                 member.vitals});
     }
+
     if (time_passes)
     {
         rules_->elapse(participants, elapsed, result.random);
     }
+
     for (auto &participant : participants)
     {
         auto &vitals = *participant.state;
