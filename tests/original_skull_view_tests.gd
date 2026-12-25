@@ -72,6 +72,8 @@ func check_cue(combat: Node, lethal: bool, block: bool) -> void:
     var tile: float = combat.cell_pixels()
     var origin := canvas.get_global_transform_with_canvas() * (Vector2(ORC) * tile)
     var before := red_pixels(origin, tile)
+    var defeat_audio: AudioStreamPlayer = combat.get_node("DeathAudio")
+    defeat_audio.stream = null
     combat.get_node("Melee").pressed.emit()
     for down in [true, false]:
         var mouse := InputEventMouseButton.new()
@@ -83,6 +85,8 @@ func check_cue(combat: Node, lethal: bool, block: bool) -> void:
     var log: String = combat.get_node("%Log").get_parsed_text()
     require(log.contains("Orc is killed." if lethal else "Orc is dying."),
         "The requested attack outcome occurred: " + log)
+    # Dispatch assigns the sound stream even if audio has already finished.
+    require(defeat_audio.stream != null, "The orc's fall dispatches the original sound")
     var expected_skull := lethal or not block
     require(orc_visual(combat).has("skull") == expected_skull,
         "A fallen orc has the skull cue whenever the body should clear")
@@ -105,6 +109,28 @@ func check_cue(combat: Node, lethal: bool, block: bool) -> void:
         require(orc_visual(combat).is_empty(), "The expired cue leaves the tile clear")
     require(can_move_to_orc(combat) == (lethal or not block),
         "Only a blocking dying body prevents the follower from entering the tile")
+    if not lethal:
+        await check_bleed_out(combat, defeat_audio)
+
+
+func check_bleed_out(combat: Node, defeat_audio: AudioStreamPlayer) -> void:
+    defeat_audio.stream = null
+    var log: RichTextLabel = combat.get_node("%Log")
+    var turn: Label = combat.get_node("StatusStack/Turn")
+    combat.set_process(true)
+    for frame in range(120):
+        if log.get_parsed_text().contains("Orc dies of its wounds."):
+            break
+        for pressed in [true, false]:
+            var enter := InputEventKey.new()
+            enter.keycode = KEY_ENTER
+            enter.pressed = pressed
+            root.push_input(enter)
+        await process_frame
+    combat.set_process(false)
+    require(log.get_parsed_text().contains("Orc dies of its wounds."),
+        "The fixture's dying orc bleeds out: %s\n%s" % [turn.text, log.get_parsed_text()])
+    require(defeat_audio.stream == null, "Bleeding out does not replay the fall sound")
 
 
 func run_checks() -> void:
@@ -113,6 +139,7 @@ func run_checks() -> void:
     var path := OS.get_environment("OPENGOLD_SETTINGS_FILE")
     preferences.load(path)
     preferences.set_value("combat", "combat_zoom", 100)
+    preferences.set_value("combat", "combat_speed", 0)
     require(preferences.save(path) == OK, "Write the isolated initial zoom")
     DisplayServer.window_set_input_event_callback(func(_event: InputEvent) -> void: pass)
     change_scene_to_file("res://scenes/combat_demo.tscn")

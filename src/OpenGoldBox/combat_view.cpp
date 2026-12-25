@@ -100,6 +100,13 @@ namespace
 {
 using presentation::gs;
 
+bool pool_of_radiance_downed_enemy(const Snapshot &state, const CombatantView &actor)
+{
+    return actor.side == rules::Side::opposition && !actor.conscious && actor.hit_points <= 0 &&
+           state.identity.module == original::identity().module &&
+           original::game_of(state.identity) == GoldBoxGame::pool_of_radiance;
+}
+
 constexpr std::array<std::pair<const char *, const char *>, 10> action_buttons{
     {{"Melee", "melee"},
      {"Ranged", "ranged"},
@@ -3296,7 +3303,7 @@ void CombatView::act(Command command)
                     play_effect(*attack_sound_, sound);
                 }
             }
-            bool moved = false, dead = false;
+            bool moved = false, play_defeat_sound = false;
             for (const auto &actor : after.combatants)
             {
                 const auto previous =
@@ -3310,9 +3317,14 @@ void CombatView::act(Command command)
                     continue;
                 }
                 moved = moved || actor.cell != previous->cell;
-                dead = dead || (actor.dead && !previous->dead);
+                // Pool of Radiance plays the sound when an enemy first falls,
+                // including a dying enemy who has yet to bleed out.
+                const bool fell = pool_of_radiance_downed_enemy(after, actor)
+                                      ? !pool_of_radiance_downed_enemy(before, *previous)
+                                      : actor.dead && !previous->dead;
+                play_defeat_sound = play_defeat_sound || fell;
             }
-            if (dead && death_sound_)
+            if (play_defeat_sound && death_sound_)
             {
                 play_effect(*death_sound_, 5);
             }
@@ -4112,10 +4124,7 @@ String combat_log_text(const Message &message)
 
 bool CombatView::hide_downed_monster(const Snapshot &state, const CombatantView &actor) const
 {
-    return state.identity.module == opengold::original::identity().module &&
-           opengold::original::game_of(state.identity) == GoldBoxGame::pool_of_radiance &&
-           !block_downed_monsters_ && actor.side == rules::Side::opposition && !actor.conscious &&
-           actor.hit_points <= 0;
+    return !block_downed_monsters_ && pool_of_radiance_downed_enemy(state, actor);
 }
 
 void CombatView::refresh()

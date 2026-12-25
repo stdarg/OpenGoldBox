@@ -13255,7 +13255,8 @@ void write_view_fixture()
         auto striker = creature(30);
         striker.thac0 = 0;
         striker.initiative_bonus = 20;
-        striker.attacks[0] = {2, 1, 1, lethal ? 19 : 10};
+        // The dying orc falls to -9 and bleeds out at the end of this round.
+        striker.attacks[0] = {2, 1, 1, lethal ? 19 : 18};
         auto follower = creature(30);
         follower.initiative_bonus = 10;
         follower.movement = 12;
