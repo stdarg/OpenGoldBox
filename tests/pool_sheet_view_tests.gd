@@ -93,6 +93,8 @@ func check_frame(label: String) -> void:
 	require(chosen.position.y >= -1 and chosen.end.y <= list.size.y + 1, label + ": the chosen character stays in view in the list")
 
 func run_checks() -> void:
+	# No check here reads a pixel, and drawing in software takes eight cores.
+	RenderingServer.render_loop_enabled = false
 	require(not fixture.is_empty(), "--sheet-fixture required")
 	var path := ProjectSettings.globalize_path("user://saves/" + SLOT.to_utf8_buffer().hex_encode() + ".ogs")
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())

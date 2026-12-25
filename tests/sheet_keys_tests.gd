@@ -312,6 +312,8 @@ func load_fixture() -> void:
 	await settle(20)
 
 func run_checks() -> void:
+	# Only a capture reads a pixel, and it draws its own frame.
+	RenderingServer.render_loop_enabled = false
 	if not folder.is_empty() and folder != "POOLRAD" and StartupView.game_folder(folder).is_empty():
 		print("Skipped: " + folder + "'s files are not here.")
 		quit(0)

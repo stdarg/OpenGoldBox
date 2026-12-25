@@ -549,6 +549,8 @@ func check_text_reflow() -> void:
 	await settle()
 
 func run_checks() -> void:
+	# No check here reads a pixel, and drawing in software takes eight cores.
+	RenderingServer.render_loop_enabled = false
 	require(not fixture.is_empty(), "--sheet-fixture required")
 	var path := ProjectSettings.globalize_path("user://saves/" + SLOT.to_utf8_buffer().hex_encode() + ".ogs")
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())

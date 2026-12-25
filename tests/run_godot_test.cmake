@@ -1,6 +1,10 @@
 # Require both a successful process and the script's completion marker. Godot
 # script errors do not consistently produce a nonzero process exit status.
-set(display_arguments --headless)
+# A headless engine sleeps between frames to spare an idle machine, about 7 ms
+# each time, and the checks wait many frames. --fixed-fps ends the sleep; each
+# frame then counts as a sixtieth of a second of the game's time, however fast
+# the frames come.
+set(display_arguments --headless --fixed-fps 60)
 set(virtual_display)
 if(GRAPHICAL)
     # A check that reads rendered pixels needs a window, but never the speakers.
