@@ -1,5 +1,6 @@
 #include "opengold/dark_queen_records.h"
 // Fights under the original rules (docs/CAMPAIGN-GUIDE.md, plan step 4).
+#include "opengold/combat_demo.h"
 #include "opengold/creature_catalog.h"
 #include "opengold/formats.h"
 #include "opengold/dice.h"
@@ -8421,6 +8422,55 @@ void quick_magic_lets_the_party_cast()
     check(casts("quick_magic"), "With Quick magic on the mage casts");
 }
 
+void a_quick_mage_uses_sleep_on_vulnerable_goblins()
+{
+    for (const auto &[magic, goblin_level] : {std::pair{false, 1}, {true, 1}, {true, 6}})
+    {
+        auto mage = caster(original::ClassSlot::magic_user, 1, {21});
+        mage.initiative_bonus = 15;
+        const auto goblin = creature(10, goblin_level);
+        auto fight = arrange({{"Mage", rules::Side::party, {1, 3}, mage},
+                              {"Gimli", rules::Side::party, {0, 0}, creature(30)},
+                              {"Goblin Guard 1", rules::Side::opposition, {4, 2}, goblin},
+                              {"Goblin Guard 2", rules::Side::opposition, {4, 3}, goblin},
+                              {"Goblin Guard 3", rules::Side::opposition, {4, 4}, goblin}},
+                             181);
+        auto &session = *fight.session;
+        check(actor_name(session) == "Mage" && cast_command(session, 21).has_value(),
+              "The acting mage can cast their memorized Sleep");
+        const auto finish_mage = [&](const std::string &actor)
+        {
+            return actor == "Mage" ? choose_quick_command(session, magic, Searching::party)
+                                   : order(session, "end");
+        };
+        play_until(
+            session, finish_mage,
+            [&]
+            {
+                return logged(session, "{name} casts {spell}.") > 0 ||
+                       session.snapshot().round > 1 ||
+                       session.snapshot().outcome != rules::Outcome::ongoing;
+            },
+            40);
+        const bool should_cast = magic && goblin_level == 1;
+        const auto state = session.snapshot();
+        const auto cast =
+            std::ranges::count(state.log_entries, "Mage casts Sleep.", &rules::LogEntry::english);
+        check(cast == (should_cast ? 1 : 0),
+              "Quick magic casts Sleep exactly once on a safe, vulnerable enemy group");
+        for (const auto *name : {"Goblin Guard 1", "Goblin Guard 2", "Goblin Guard 3"})
+        {
+            check((view_of(state, name).status == "helpless") == should_cast,
+                  "Sleep takes the vulnerable goblins only when Quick magic is on");
+        }
+        check(view_of(state, "Mage").status.empty() && view_of(state, "Gimli").status.empty(),
+              "The goblin cluster can be put to sleep without disabling allies");
+        const auto mage_after_turn = left_by_fight(session, "Mage");
+        check(std::ranges::count(mage_after_turn.spells, 21) == (should_cast ? 0 : 1),
+              "Sleep is spent only when the mage casts it");
+    }
+}
+
 // A fleeing monster runs for the edge and gets away (combatai.pas, AiMoveStep).
 void a_routed_monster_runs()
 {
@@ -14651,6 +14701,7 @@ int main()
         native_robed_mages_save_by_their_moon();
         native_save_bonuses_follow_their_trigger_group();
         quick_magic_lets_the_party_cast();
+        a_quick_mage_uses_sleep_on_vulnerable_goblins();
         the_ai_never_shares_a_square();
         the_ai_walks_around_walls();
         a_routed_monster_runs();
