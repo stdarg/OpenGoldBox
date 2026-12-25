@@ -19,6 +19,36 @@ func settle() -> void:
     for frame in range(3):
         await process_frame
 
+func check_minimap_legend(scene: Control, grow_text: bool) -> void:
+    var legend: HFlowContainer = scene.get_node("%MinimapLegend")
+    legend.show()
+    if grow_text:
+        for entry in legend.get_children():
+            var caption: Label = entry.get_child(1)
+            caption.add_theme_font_size_override("font_size", 24)
+    await settle()
+    var previous := Rect2()
+    var wraps := false
+    for entry: HBoxContainer in legend.get_children():
+        var bounds := entry.get_global_rect()
+        if previous.has_area():
+            if is_equal_approx(bounds.position.y, previous.position.y):
+                if bounds.position.x - previous.end.x < 10.0:
+                    return fail("Minimap legend swatches need space from the preceding entry")
+            else:
+                wraps = true
+                if bounds.position.y - previous.end.y < 8.0:
+                    return fail("Wrapped minimap legend rows need vertical separation")
+        var swatch: ColorRect = entry.get_child(0)
+        var label: Label = entry.get_child(1)
+        if not bounds.encloses(swatch.get_global_rect()) or not bounds.encloses(label.get_global_rect()) \
+                or swatch.get_global_rect().end.x >= label.get_global_rect().position.x:
+            return fail("Each minimap legend entry must keep its swatch and label together")
+        previous = bounds
+    if grow_text and not wraps:
+        return fail("Large minimap legend text should wrap at the narrow window size")
+    legend.hide()
+
 func check_ranks(scene: Control) -> void:
     var rows: GridContainer = scene.get_node("%PartyList/Rows")
     var six_member_height := 0.0
@@ -131,6 +161,8 @@ func run_checks() -> void:
                 if not window.encloses(rect(scene, name)):
                     return fail("%s leaves the window at %s (shopping %s)" % [name, dimensions, shopping])
         await check_ranks(scene)
+        scene.get_node("Layout").call("apply_layout", false)
+        await check_minimap_legend(scene, dimensions == SIZES[0])
         var box: Node = scene.get_node("%DialogueBounds")
         var choices: ItemList = scene.get_node("%Choices")
         choices.add_item("Go")

@@ -365,6 +365,7 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 mouse_filter = 2
+theme_type_variation = &"HFlowContainerGap10x8"
 script = ExtResource("15_minimap_legend")
 
 [node name="MapTitle" type="Label" parent="Layout/Page/Body/Main/Top/Side"]
