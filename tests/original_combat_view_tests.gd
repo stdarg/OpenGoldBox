@@ -28,6 +28,60 @@ func use(label: String) -> void:
     items.select(index); items.item_selected.emit(index); await settle()
     current_scene.get_node("%UseItemAction").pressed.emit(); await settle()
 
+func tap(keycode: Key) -> void:
+    var focus := root.gui_get_focus_owner()
+    if focus: focus.release_focus()
+    for down in [true, false]:
+        var key := InputEventKey.new()
+        key.keycode = keycode
+        key.pressed = down
+        root.push_input(key)
+
+func saved_combat() -> PackedByteArray:
+    current_scene.get_node("Save").pressed.emit()
+    return FileAccess.get_file_as_bytes(save_path)
+
+func move_dots() -> Array:
+    return current_scene.battlefield_visuals()["overlays"].filter(
+        func(mark): return mark["kind"] in ["move_only", "move_attack"])
+
+func check_tactics() -> void:
+    var combat := current_scene
+    for action in [["Guard", KEY_G], ["Delay", KEY_L]]:
+        var outcome := PackedByteArray()
+        for keyboard in [false, true]:
+            require(combat.load_original_check(fixtures.path_join("move.save"), 0),
+                    "Load an active Original Rules turn")
+            await settle()
+            var button: Button = combat.get_node("%" + action[0])
+            require(button.visible and not button.disabled and item_index(action[0]) < 0,
+                    action[0] + " has a dedicated control outside Items")
+            var before := saved_combat()
+            require(not before.is_empty(), "The active turn can be inspected")
+            if keyboard:
+                var dialog: Window = combat.get_node("InitiativeChoice")
+                dialog.show()
+                tap(action[1])
+                dialog.hide()
+                require(saved_combat() == before, "The open dialog blocks " + action[0])
+                tap(action[1])
+            else:
+                button.pressed.emit()
+            var after := saved_combat()
+            require(after != before, action[0] + " performs the original combat action")
+            if keyboard:
+                require(after == outcome, "The shortcut and button perform the same " + action[0] + " action")
+            else:
+                outcome = after
+
+    require(combat.load_original_check(fixtures.path_join("move.save"), 0),
+            "Load the movement overlay fixture")
+    require(not move_dots().is_empty(), "The movement dots are visible by default")
+    tap(KEY_D)
+    require(move_dots().is_empty(), "D still hides the movement dots")
+    tap(KEY_D)
+    require(not move_dots().is_empty(), "D restores the movement dots")
+
 func run_checks() -> void:
     save_path = ProjectSettings.globalize_path("user://checks/combat.save")
     for suffix in ["", ".bak"]:
@@ -51,6 +105,11 @@ func run_checks() -> void:
         var cold := "Cold flames" if locale == "en" else "Llamas frías"
         require(item_index(hot) >= 0 and item_index(cold) >= 0, "Fire Shield's flames are offered: " + locale)
         require(item_index(tr("Abort the spell")) >= 0, "Aborting is an explicit action")
+        require(not combat.get_node("%Guard").visible and not combat.get_node("%Delay").visible,
+                "Guard and Delay are unavailable while the Mage chooses Fire Shield's flames")
+        tap(KEY_G)
+        tap(KEY_L)
+        require(item_index(cold) >= 0, "Guard and Delay shortcuts leave a pending spell untouched")
         var canvas: Control = combat.get_node("BattlefieldScroll/Canvas")
         for down in [true, false]:
             var click := InputEventMouseButton.new()
@@ -94,6 +153,8 @@ func run_checks() -> void:
             else:
                 await use(undo)
             require(item_index(undo) < 0, "Both Escape and the action undo the restored move")
+        if locale == "en":
+            await check_tactics()
     TranslationServer.set_locale("en")
     restore_files()
     print("Original combat view checks passed")

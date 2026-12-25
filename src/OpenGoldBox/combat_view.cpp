@@ -139,8 +139,6 @@ String original_action_label(const Command &command)
                             {{"item", String::utf8(command.label.c_str())}});
     }
     const char *label = command.verb == "undo_move"  ? N_("Undo move")
-                        : command.verb == "guard"    ? N_("Guard")
-                        : command.verb == "delay"    ? N_("Delay")
                         : command.verb == "turn"     ? N_("Turn undead")
                         : command.verb == "yell"     ? N_("Yell")
                         : command.verb == "bandage"  ? N_("Bandage")
@@ -710,6 +708,8 @@ bool CombatView::command_key(Key key, bool shift)
         {Key::KEY_U, false, "%UseItemAction"},
         {Key::KEY_F, false, "%Flee"},
         {Key::KEY_T, false, "%Throw"},
+        {Key::KEY_G, false, "%Guard"},
+        {Key::KEY_L, false, "%Delay"},
         {Key::KEY_D, true, "%ActionChoices/Dash"},
         {Key::KEY_C, true, "%ActionChoices/Spells/CastCantrip"},
         {Key::KEY_S, true, "%ActionChoices/ActionSurge"},
@@ -978,6 +978,10 @@ void CombatView::_ready()
         .connect("item_selected", presentation::guarded(this, &CombatView::item_selected));
     required_node<Button>(*this, "%UseItemAction")
         .connect("pressed", presentation::guarded(this, &CombatView::use_item));
+    required_node<Button>(*this, "%Guard")
+        .connect("pressed", presentation::guarded(this, &CombatView::immediate).bind("guard"));
+    required_node<Button>(*this, "%Delay")
+        .connect("pressed", presentation::guarded(this, &CombatView::immediate).bind("delay"));
     required_node<Button>(*this, "%UseCunningAction")
         .connect("pressed", presentation::guarded(this, &CombatView::use_cunning_action));
     required_node<OptionButton>(*this, "%CunningAction")
@@ -4156,6 +4160,13 @@ void CombatView::refresh()
                               (verb == "end" && s.area_targeting && c.verb == "area_cast");
                    });
     };
+    for (const auto &[node, verb] : {std::pair{"%Guard", "guard"}, std::pair{"%Delay", "delay"}})
+    {
+        auto &button = required_node<Button>(*this, node);
+        const bool available = enabled(verb);
+        button.set_visible(available);
+        button.set_disabled(!available);
+    }
     auto *thrown = &required_node<OptionButton>(*this, "%ThrownWeapon");
     presentation::SignalsBlocked thrown_quiet(*thrown);
     thrown->clear();
@@ -4259,7 +4270,7 @@ void CombatView::refresh()
             }
         }
         // The original rules' own actions (docs/CAMPAIGN-GUIDE.md): a spell to
-        // cast or an item's power to use, Guard, Delay, turning undead and
+        // cast or an item's power to use, turning undead and
         // bandaging, and what a spell asks as it goes off: Fire Shield's
         // flames, a Delayed Blast Fireball's delay, Done and Abort; and the
         // Buck Rogers games' own commands.

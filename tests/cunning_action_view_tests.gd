@@ -9,10 +9,10 @@ func _initialize() -> void:
     call_deferred("run_checks")
 func settle() -> void:
     for frame in range(4): await process_frame
-func key(code: Key) -> void:
+func key(code: Key, shifted := false) -> void:
     for down in [true, false]:
         var event := InputEventKey.new()
-        event.keycode = code; event.pressed = down
+        event.keycode = code; event.pressed = down; event.shift_pressed = shifted
         root.push_input(event)
     await settle()
 func load_fixture(name: String) -> void:
@@ -69,6 +69,12 @@ func run_checks() -> void:
         choice.select(0)
         button.grab_focus(); await key(KEY_SPACE)
         require(button.disabled, "Focused Space executes Bonus Dash once")
+        await load_fixture("available")
+        choice.select(0)
+        var focus := root.gui_get_focus_owner()
+        if focus: focus.release_focus()
+        await key(KEY_G, true)
+        require(button.disabled, "Shift+G still executes Cunning Action")
     restore_files()
     print("Cunning Action controls passed")
     quit(0)
