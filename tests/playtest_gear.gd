@@ -84,15 +84,23 @@ func click(cell: Vector2i) -> void:
         root.push_input(event, true)
     await settle(6)
 
-# Picks a gear action from the Items row and presses Use, as a player would.
+# Picks a gear action from the inventory modal.
 func use_item(label: String) -> bool:
-    var items: OptionButton = combat().get_node("%ItemAction")
-    if not items.visible: return false
-    for i in range(items.item_count):
-        if items.get_item_text(i).begins_with(label):
-            items.select(i); items.item_selected.emit(i); await settle(3)
-            combat().get_node("%UseItemAction").pressed.emit(); await settle(3)
+    if not combat().get_node("%Inventory").visible:
+        return false
+    combat().get_node("%Inventory").pressed.emit()
+    await settle(3)
+    var inventory: Window = combat().get_node("CombatGear")
+    var items: Tree = inventory.get_node("%Items")
+    for row in items.get_root().get_children():
+        var data: Dictionary = row.get_metadata(1)
+        if row.get_text(0).begins_with(label) or data.uses.any(func(use): return use.label == label):
+            inventory.call("select_inventory_id", row.get_metadata(0))
+            var button: Button = inventory.get_node("%Use")
+            (inventory.get_node("%Action") if button.disabled else button).pressed.emit()
+            await settle(3)
             return prompt().contains("Selected: " + label + ".")
+    inventory.call("close")
     return false
 
 # Clicks squares until the log shows `text`: a target may have moved.

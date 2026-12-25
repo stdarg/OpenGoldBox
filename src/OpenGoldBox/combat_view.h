@@ -336,6 +336,11 @@ class CombatView : public godot::Control
     void move_selected(opengold::rules::Cell direction);
     void use_cunning_action();
     void cunning_selected(std::int64_t);
+    void open_cast();
+    void confirm_combat_choice(std::int64_t index);
+    void enter_command_mode(std::string verb,
+                            std::optional<opengold::rules::Command> item_target = std::nullopt);
+    std::vector<std::optional<opengold::rules::Command>> combat_choices_;
     void cantrip_selected(std::int64_t index);
     void cast_cantrip();
     std::string cantrip_;
@@ -345,12 +350,11 @@ class CombatView : public godot::Control
     bool matches_item(const opengold::rules::Command &command) const;
     void thrown_selected(std::int64_t index);
     void begin_throw();
-    // The Items row: gear actions (Torch attack, thrown flasks, Shoot, Take off
-    // shield) offered this turn, by verb, and the chosen one.
-    std::vector<std::string> item_verbs_;
-    std::string item_verb_;
-    void item_selected(std::int64_t index);
-    void use_item();
+    void open_combat_actions();
+    void open_inventory(bool acting);
+    void standalone_inventory_action(std::int64_t member, std::int64_t item, std::int64_t index);
+    std::vector<opengold::rules::Command> standalone_inventory_;
+    std::optional<opengold::rules::Command> inventory_target_;
     unsigned effect_target_index_{};
     void initiative_input(const godot::Ref<godot::InputEvent> &event);
     void optional_effect_input(const godot::Ref<godot::InputEvent> &event);

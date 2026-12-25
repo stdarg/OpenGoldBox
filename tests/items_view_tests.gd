@@ -1,7 +1,7 @@
 extends SceneTree
 
-# Items row (GEAR-1): the gear actions a character can take now are listed in a
-# dropdown with a Use button, and the prompt says how to finish each action.
+# Combat equipment and consumables from the inventory modal, followed by
+# battlefield targeting when an action needs it.
 # Loads saves written by opengold_playtest_fixtures.
 var fixtures := ""
 var path := ""
@@ -39,21 +39,41 @@ func load_fixture(name: String) -> void:
 func prompt() -> String:
     return current_scene.get_node("Prompt").text
 
-func item_index(label: String) -> int:
-    var items: OptionButton = current_scene.get_node("%ItemAction")
-    for i in range(items.item_count):
-        if items.get_item_text(i).contains(tr(label)): return i
-    return -1
+func inventory() -> Window:
+    return current_scene.get_node("CombatGear")
 
-func use(label: String, shortcut := false) -> void:
-    var items: OptionButton = current_scene.get_node("%ItemAction")
-    var index := item_index(label)
-    require(index >= 0, label + " is listed under Items")
-    items.select(index); items.item_selected.emit(index); await settle()
+
+func item_row(label: String) -> TreeItem:
+    var items: Tree = inventory().get_node("%Items")
+    for row in items.get_root().get_children():
+        var data: Dictionary = row.get_metadata(1)
+        if row.get_text(0).contains(tr(label)) or data.uses.any(func(use): return use.label == tr(label)):
+            return row
+    return null
+
+
+func open_inventory(shortcut := false) -> void:
     if shortcut:
         await key(KEY_U)
     else:
-        current_scene.get_node("%UseItemAction").pressed.emit(); await settle()
+        current_scene.get_node("%Inventory").pressed.emit()
+        await settle()
+    require(inventory().visible, "The combat inventory opened")
+
+
+func use(label: String, shortcut := false) -> void:
+    if not inventory().visible:
+        await open_inventory(shortcut)
+    var row := item_row(label)
+    require(row != null, label + " is listed in Inventory")
+    inventory().call("select_inventory_id", row.get_metadata(0))
+    if shortcut:
+        await key(KEY_ENTER)
+    else:
+        var button: Button = inventory().get_node("%Use")
+        (inventory().get_node("%Action") if button.disabled else button).pressed.emit()
+        await settle()
+
 
 func click(cell: Vector2i) -> void:
     var canvas: Control = current_scene.get_node("BattlefieldScroll/Canvas")
@@ -92,27 +112,16 @@ func run_checks() -> void:
             require(current_scene.selected_character_cell() == Vector2i(1, 1), "The archer shoots from the current square")
             require(current_scene.get_node("%Log").get_parsed_text().contains("Hero -> Troll"), "Move shoots with the readied bow: " + prompt() + " " + current_scene.get_node("%Log").get_parsed_text())
             await load_fixture("gear-torch")
-            var items: OptionButton = current_scene.get_node("%ItemAction")
-            var button: Button = current_scene.get_node("%UseItemAction")
-            require(items.visible and button.visible and current_scene.get_node("%ItemActionLabel").visible, "Items row shows when gear can be used")
-            require(item_index("Torch attack") >= 0, "Torch attack is listed beside an adjacent troll")
-            var oil := items.get_item_text(item_index("Throw Oil"))
-            require(oil == tr("{action} ({count} left)").format({"action": tr("Throw Oil"), "count": 1}), "Flasks show how many are left: " + oil)
-            require(prompt() == tr("Selected: {action}. Click a highlighted square to move or an enemy to attack.").format({"action": tr("Move")}), "Move asks for a square: " + prompt())
-            require(button.get_global_rect().end.y <= root.get_visible_rect().size.y and items.get_global_rect().end.x <= button.get_global_rect().position.x, "Items controls fit without overlap")
-            var end_turn: Button = current_scene.get_node("%End")
-            var turn_row: Control = end_turn.get_parent()
-            var battlefield: Control = current_scene.get_node("BattlefieldScroll")
-            require(items.get_parent().get_parent() == turn_row and button.get_parent() == items.get_parent()
-                and turn_row.global_position.y >= battlefield.get_global_rect().end.y,
-                "Items and Use share the turn controls below the battlefield")
-            if size.x == 1920:
-                require(absf(items.get_global_rect().get_center().y - end_turn.get_global_rect().get_center().y) < 2.0,
-                    "At the reference size Items and End Turn are horizontally aligned")
-            require(not current_scene.get_node("%ThrownWeapon").visible or not items.get_global_rect().intersects(current_scene.get_node("%ThrownWeapon").get_global_rect()), "Items row sits apart from the thrown-weapon row")
-            require(current_scene.get_node("%Log").get_global_rect().position.y >= items.get_rect().end.y, "Combat log moves below the Items row")
-            require(current_scene.get_node("LogStack").get_global_rect().end.y <= root.get_visible_rect().end.y, "The combat log fits inside the window")
-            require(button.get_rect().end.x <= current_scene.get_node("BattlefieldScroll").get_rect().end.x, "Items row stays inside combat column")
+            await open_inventory()
+            require(not current_scene.has_node("%ItemAction"), "The mixed Items dropdown is gone")
+            require(item_row("Torch attack") != null, "Torch attack is listed beside an adjacent troll")
+            var oil := item_row("Throw Oil")
+            require(oil != null and oil.get_text(0) == tr("{action} ({count} left)").format(
+                {"action": tr("Throw Oil"), "count": 1}), "Flasks show how many are left")
+            require(prompt().contains(tr("Move")), "Opening Inventory leaves the movement prompt")
+            require(inventory().size.x < root.size.x and inventory().size.y < root.size.y,
+                "The inventory modal fits the window")
+            inventory().call("close")
             await use("Torch attack", true)
             require(prompt() == tr("Selected: {action}. Click a highlighted creature.").format({"action": tr("Torch attack")}), "A targeted item asks for a creature: " + prompt())
             await key(KEY_ESCAPE)
@@ -123,6 +132,16 @@ func run_checks() -> void:
             await load_fixture("gear-ally")
             await click(Vector2i(1, 3))
             require(prompt() == tr("It is not {name}'s turn.").format({"name": "Ally"}), "Clicking an ally shows it: " + prompt())
+            await open_inventory()
+            require(inventory().title.contains("Ally") and inventory().get_node("%Use").disabled,
+                "Inventory inspects the selected nonacting ally")
+            inventory().call("close")
+            await key(KEY_I)
+            require(inventory().visible and inventory().title.contains("Ally"),
+                "I and Inventory inspect the same selected ally")
+            await key(KEY_ESCAPE)
+            await open_inventory(true)
+            require(inventory().title.contains("Hero"), "U opens the acting character's gear")
             await use("Torch attack")
             await click(Vector2i(2, 1))
             require(current_scene.get_node("%Log").get_parsed_text().contains("Hero -> Troll"), "After looking at an ally, a chosen action still strikes the clicked target")
@@ -131,14 +150,18 @@ func run_checks() -> void:
             require(current_scene.get_node("StatusStack/Turn").text.contains(tr("Troll")), "The troll acts next: " + current_scene.get_node("StatusStack/Turn").text)
             require(prompt() == tr("Enemy turn"), "An enemy's turn says so even with an ally selected: " + prompt())
             await load_fixture("gear-magic")
-            require(item_index("Potion of Healing") >= 0 and item_index("Wand of Magic Missiles") >= 0, "Potions and a held wand are listed under Items")
+            await open_inventory()
+            require(item_row("Potion of Healing") != null and item_row("Wand of Magic Missiles") != null,
+                "Potions and a held wand are listed in Inventory")
+            require(current_scene.get_node("%Log").get_parsed_text().find(tr("Potion of Healing")) < 0,
+                "Opening Inventory does not drink the potion")
             await use("Potion of Healing")
             require(current_scene.get_node("%Log").get_parsed_text().contains(tr("{name} uses the {item}.").format({"name": "Hero", "item": tr("Potion of Healing")})), "Use drinks the potion")
             await load_fixture("gear-bow")
-            require(item_index("Shoot") < 0, "A shield keeps the bow from being shot")
-            var gear: OptionButton = current_scene.get_node("%ItemAction")
-            require(gear.item_count > 1 and item_index("Take off shield") == gear.item_count - 1, "Take off shield comes after every item")
+            await open_inventory()
+            require(item_row("Shoot") == null, "A shield keeps the bow from being shot")
             await use("Take off shield")
-            # Taking off a shield spends the Action, so Shoot waits for the next turn.
-            require(item_index("Take off shield") < 0 and current_scene.get_node("%Log").get_parsed_text().contains(tr("{name} takes off a shield to use a bow.").format({"name": "Hero"})), "Use takes the shield off at once")
+            require(current_scene.get_node("%Log").get_parsed_text().contains(
+                tr("{name} takes off a shield to use a bow.").format({"name": "Hero"})),
+                "Unequip takes the shield off at once")
     cleanup(); print("Items controls passed"); quit()

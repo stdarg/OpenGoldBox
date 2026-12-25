@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scenes/combat_layout.gd" id="2_combat_layout"]
 [ext_resource type="Script" path="res://scenes/combat_party_rows.gd" id="3_party_rows"]
@@ -10,6 +10,8 @@
 [ext_resource type="Script" path="res://scenes/themed_rich_text.gd" id="98_rich_text"]
 
 [ext_resource type="PackedScene" path="res://scenes/item_page.tscn" id="97_item_page"]
+[ext_resource type="PackedScene" path="res://scenes/combat_choices.tscn" id="96_combat_choices"]
+[ext_resource type="PackedScene" path="res://scenes/party_inventory.tscn" id="95_combat_inventory"]
 
 [node name="CombatDemo" type="CombatView"]
 texture_filter = 1
@@ -547,6 +549,20 @@ theme_override_constants/separation = 4
 [node name="TurnCommands" type="HFlowContainer" parent="CommandScroll/Rows"]
 theme_type_variation = &"HFlowContainerGap10x8"
 
+[node name="React" type="Button" parent="CommandScroll/Rows/TurnCommands"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(174, 36)
+text = "Opportunity attack"
+tooltip_text = "Take the offered opportunity attack (Shift+R)."
+[node name="FollowUp" type="MarginContainer" parent="CommandScroll/Rows/TurnCommands"]
+mouse_filter = 2
+
+[node name="Decline" type="Button" parent="CommandScroll/Rows/TurnCommands/FollowUp"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(174, 36)
+text = "Decline reaction"
+tooltip_text = "Skip the offered reaction (Shift+E)."
+
 [node name="End" type="Button" parent="CommandScroll/Rows/TurnCommands"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(174, 36)
@@ -593,47 +609,32 @@ visible = false
 custom_minimum_size = Vector2(130, 36)
 tooltip_text = "The selected member's character sheet (V)."
 text = "View (V)"
-[node name="Items" type="HBoxContainer" parent="CommandScroll/Rows/TurnCommands"]
+[node name="Cast" type="Button" parent="CommandScroll/Rows/TurnCommands"]
 unique_name_in_owner = true
 visible = false
-theme_type_variation = &"HBoxContainerGap10"
+custom_minimum_size = Vector2(130, 36)
+tooltip_text = "Show the acting character's spells (C)."
+text = "Cast (C)"
 
-[node name="ItemActionLabel" type="Label" parent="CommandScroll/Rows/TurnCommands/Items"]
+[node name="Inventory" type="Button" parent="CommandScroll/Rows/TurnCommands"]
 unique_name_in_owner = true
 visible = false
-text = "Items"
+custom_minimum_size = Vector2(130, 36)
+text = "Inventory (I)"
+tooltip_text = "Inspect the selected character's inventory (I), or the acting character's inventory (U)."
 
-[node name="ItemAction" type="OptionButton" parent="CommandScroll/Rows/TurnCommands/Items"]
+[node name="CombatActions" type="Button" parent="CommandScroll/Rows/TurnCommands"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 36)
-fit_to_longest_item = false
 visible = false
-
-[node name="UseItemAction" type="Button" parent="CommandScroll/Rows/TurnCommands/Items"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(110, 36)
-visible = false
-tooltip_text = "Perform the selected item action, or choose its target (U)."
-text = "Use (U)"
+custom_minimum_size = Vector2(130, 36)
+text = "Actions"
 
 [node name="Flee" type="Button" parent="CommandScroll/Rows/TurnCommands"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(174, 36)
 text = "Flee (F)"
 tooltip_text = "Have the party flee the battle (F)."
-[node name="React" type="Button" parent="CommandScroll/Rows/TurnCommands"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(174, 36)
-text = "Opportunity attack"
-tooltip_text = "Take the offered opportunity attack (Shift+R)."
-[node name="FollowUp" type="MarginContainer" parent="CommandScroll/Rows/TurnCommands"]
-mouse_filter = 2
 
-[node name="Decline" type="Button" parent="CommandScroll/Rows/TurnCommands/FollowUp"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(174, 36)
-text = "Decline reaction"
-tooltip_text = "Skip the offered reaction (Shift+E)."
 [node name="Nick" type="Button" parent="CommandScroll/Rows/TurnCommands/FollowUp"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(174, 36)
@@ -757,3 +758,7 @@ tooltip_text = "Choose a target for the selected thrown weapon (T)."
 
 [node name="ItemPage" parent="." instance=ExtResource("97_item_page")]
 unique_name_in_owner = true
+
+[node name="CombatChoices" parent="." instance=ExtResource("96_combat_choices")]
+
+[node name="CombatGear" parent="." instance=ExtResource("95_combat_inventory")]

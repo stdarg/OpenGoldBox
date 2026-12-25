@@ -1,7 +1,7 @@
 extends SceneTree
 # A Buck Rogers ground fight on the combat screen (docs/PROJECT-REFERENCE.md), with
 # Countdown to Doomsday's content: one of the game's chaff grenades is readied
-# from Items by its name, Launch or throw aims it at a square chosen with the
+# from Inventory by its name, Launch or throw aims it at a square chosen with the
 # keyboard or the mouse, the chaff shows where it lies and the grenade is
 # spent. Run by tests/settings_check.cmake with --buck-fixtures=<folder of
 # chaff.save and chaff-name.txt> (opengold_countdown_campaign_tests).
@@ -45,11 +45,35 @@ func load_fixture(name: String) -> void:
     require(current_scene.load_original_check(path, 10), "The fixture " + name + " loads")
     await settle()
 
-func item_index(label: String) -> int:
-    var items: OptionButton = current_scene.get_node("%ItemAction")
-    for i in range(items.item_count):
-        if items.get_item_text(i) == label: return i
+func actions() -> Window:
+    return current_scene.get_node("CombatChoices")
+
+func action_index(label: String) -> int:
+    var button: Button = current_scene.get_node("%CombatActions")
+    if not button.visible:
+        return -1
+    button.pressed.emit()
+    var choices: ItemList = actions().get_node("%Choices")
+    for i in range(choices.item_count):
+        if choices.get_item_text(i) == label:
+            return i
     return -1
+
+func has_action(label: String) -> bool:
+    var index := action_index(label)
+    actions().hide()
+    return index >= 0
+
+func gear_window() -> Window:
+    return current_scene.get_node("CombatGear")
+
+func grenade_row(grenade: String, equipped: bool) -> TreeItem:
+    var tree: Tree = gear_window().get_node("%Items")
+    for row in tree.get_root().get_children():
+        var data: Dictionary = row.get_metadata(1)
+        if row.get_text(0) == grenade and data.has("ready_command") and data.readied == equipped:
+            return row
+    return null
 
 # The squares the battlefield draws of one kind.
 func overlay_cells(kind: String) -> Array:
@@ -61,64 +85,49 @@ func overlay_cells(kind: String) -> Array:
 func log_text() -> String:
     return current_scene.get_node("%Log").get_parsed_text()
 
-func use(label: String) -> void:
-    var items: OptionButton = current_scene.get_node("%ItemAction")
-    var index := item_index(label)
-    require(index >= 0, label + " is listed under Items: " + str(range(items.item_count).map(func(i): return items.get_item_text(i))))
-    items.select(index); items.item_selected.emit(index); await settle()
-    current_scene.get_node("%UseItemAction").pressed.emit(); await settle()
-
-# Open and choose Items with real keys, then Tab to Use and activate it.
-# Combat shortcuts must leave these focused controls their keyboard input.
-func keyboard_use(label: String, open_key: Key, use_key: Key) -> void:
-    var items: OptionButton = current_scene.get_node("%ItemAction")
-    var index := item_index(label)
-    require(index >= 0, "The keyboard can choose " + label)
-    var cell: Vector2i = current_scene.selected_character_cell()
-    var before := log_text()
-    items.grab_focus()
-    await key(open_key)
-    require(items.get_popup().visible, "The keyboard opens Items for " + label)
-    await key(KEY_HOME)
-    for step in range(index): await key(KEY_DOWN)
-    await key(KEY_ENTER)
-    require(items.selected == index and not items.get_popup().visible,
-        "The keyboard chooses " + label)
-    require(current_scene.selected_character_cell() == cell and log_text() == before,
-        "Choosing an item does not move the actor or use an action")
-    await key(KEY_TAB)
-    var action: Button = current_scene.get_node("%UseItemAction")
-    require(action.has_focus() and not action.disabled, "Tab reaches Use for " + label)
-    await key(use_key)
+func use(label: String, keyboard := false) -> void:
+    var index := action_index(label)
+    require(index >= 0, label + " is listed under Actions")
+    var choices: ItemList = actions().get_node("%Choices")
+    if keyboard:
+        var before := log_text()
+        for step in range(index):
+            await key(KEY_DOWN)
+        require(choices.get_selected_items() == PackedInt32Array([index]) and log_text() == before,
+            "Moving through the action list changes only the selection")
+        await key(KEY_ENTER)
+    else:
+        choices.item_activated.emit(index)
+        await settle()
 
 func check_launch(locale: String, by_mouse: bool, grenade: String) -> void:
     await load_fixture("chaff.save")
     var combat := current_scene
     var launch := tr("Launch or throw")
-    require(item_index(launch) < 0, "A grenade not readied cannot be thrown: " + locale)
-    var ready := tr("Ready {item}").format({"item": grenade})
+    require(not has_action(launch), "A grenade not readied cannot be thrown: " + locale)
+    await key(KEY_U)
+    require(gear_window().visible, "U opens the acting character's gear")
+    var row := grenade_row(grenade, false)
+    require(row != null, "The carried grenade can be equipped: " + locale)
+    gear_window().call("select_inventory_id", row.get_metadata(0))
     if by_mouse:
-        await use(ready)
+        gear_window().get_node("%Action").pressed.emit()
+        await settle()
     else:
-        await keyboard_use(ready, KEY_ENTER, KEY_SPACE)
-    require(item_index(tr("Put away {item}").format({"item": grenade})) >= 0,
-        "The grenade is readied, and can be put away: " + locale)
+        await key(KEY_ENTER)
+    await key(KEY_U)
+    require(grenade_row(grenade, true) != null, "The equipped grenade can be put away: " + locale)
+    await key(KEY_ESCAPE)
     require(overlay_cells("obscured").is_empty(), "No chaff before the throw: " + locale)
-    if by_mouse:
-        await use(launch)
-    else:
-        await keyboard_use(launch, KEY_SPACE, KEY_ENTER)
+    await use(launch, not by_mouse)
     require(combat.get_node("Prompt").text == tr("Selected: Launch or throw. Click a highlighted square, or Arrows: square | Space: launch | Escape: cancel"),
         "The prompt asks for a square: " + locale)
     if not by_mouse:
-        var items: OptionButton = combat.get_node("%ItemAction")
         var before := log_text()
-        items.grab_focus()
-        await key(KEY_ENTER)
-        require(items.get_popup().visible and log_text() == before and overlay_cells("obscured").is_empty(),
-            "Enter opens focused Items instead of launching at the chosen square")
+        await key(KEY_U)
+        require(gear_window().visible and log_text() == before and overlay_cells("obscured").is_empty(),
+            "Inventory can be inspected while aiming without launching at the chosen square")
         await key(KEY_ESCAPE)
-        items.release_focus()
     require(overlay_cells("target_focus") == [Vector2i(4, 4)],
         "The chosen square starts on the trooper: " + locale)
     require(overlay_cells("target").size() > 4 and not overlay_cells("target").has(Vector2i(1, 4)),
@@ -126,12 +135,9 @@ func check_launch(locale: String, by_mouse: bool, grenade: String) -> void:
     await key(KEY_LEFT)
     require(overlay_cells("target_focus") == [Vector2i(3, 4)], "Left moves the chosen square: " + locale)
     await key(KEY_ESCAPE)
-    require(overlay_cells("target").is_empty() and item_index(launch) >= 0,
+    require(overlay_cells("target").is_empty() and has_action(launch),
         "Escape cancels without throwing: " + locale)
-    if by_mouse:
-        await use(launch)
-    else:
-        await keyboard_use(launch, KEY_ENTER, KEY_SPACE)
+    await use(launch, not by_mouse)
     var thrown := tr("{name} throws a grenade.").format({"name": "BUCK"})
     if by_mouse:
         await click_cell(Vector2(4, 4))
@@ -153,11 +159,13 @@ func check_launch(locale: String, by_mouse: bool, grenade: String) -> void:
     combat.set_process(false)
     await settle()
     require(not end.disabled, "The thrower's turn comes round again: " + locale)
-    require(item_index(launch) < 0, "The spent grenade is no longer offered: " + locale)
+    require(not has_action(launch), "The spent grenade is no longer offered: " + locale)
     require(log_text().count(thrown) == 1, "It was thrown once: " + locale)
-    require(item_index(tr("Ready {item}").format({"item": grenade})) < 0 and
-        item_index(tr("Put away {item}").format({"item": grenade})) < 0,
+    await key(KEY_U)
+    require(grenade_row(grenade, false) == null and grenade_row(grenade, true) == null,
         "The thrower no longer carries the grenade: " + locale)
+    await key(KEY_ESCAPE)
+
 
 # Jetpack takes off; in flight the landing squares show at once, and the
 # arrows and Space, or a click, land.
@@ -172,7 +180,7 @@ func check_jetpack(locale: String, by_mouse: bool) -> void:
     require(focus.size() == 1 and max(abs(focus[0].x - 2), abs(focus[0].y - 2)) <= 1,
         "The landing starts by the flyer: " + locale + " " + str(focus))
     require(overlay_cells("target").size() > 20, "The squares it can land on are highlighted: " + locale)
-    require(item_index(tr("Land")) >= 0, "Items offers Land: " + locale)
+    require(has_action(tr("Land")), "Actions offers Land: " + locale)
     var landed: Vector2i = Vector2i(6, 4)
     if by_mouse:
         await click_cell(Vector2(landed))
@@ -182,7 +190,7 @@ func check_jetpack(locale: String, by_mouse: bool) -> void:
         require(overlay_cells("target_focus") == [landed], "Right moves the landing square: " + locale)
         await key(KEY_SPACE)
     require(combat.selected_character_cell() == landed, "The Medic lands there: " + locale + " " + str(combat.selected_character_cell()))
-    require(overlay_cells("target_focus").is_empty() and item_index(tr("Land")) < 0, "Landed, it is no longer flying: " + locale)
+    require(overlay_cells("target_focus").is_empty() and not has_action(tr("Land")), "Landed, it is no longer flying: " + locale)
 
 func run_checks() -> void:
     if not FileAccess.file_exists(fixtures.path_join("chaff.save")):

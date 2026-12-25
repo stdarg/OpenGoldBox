@@ -1983,7 +1983,7 @@ std::vector<presentation::ReadableItem> RolfTourView::readable_items()
         {
             if (auto page = dax()->item_page(id, item.id))
             {
-                readable.push_back({id, item.name, std::move(*page)});
+                readable.push_back({id, item.name, item.id, std::move(*page)});
             }
         }
     }

@@ -1537,10 +1537,11 @@ the repository or package.
 Use the existing combat buttons and click highlighted targets. Every class's
 level 1-4 features are available: class actions are in the A-key action cycle
 and the Bonus Action dropdown, and Space uses the selected action.
-Gear a character can use right now (Torch attack, thrown Oil, Alchemist's Fire
-and Acid with how many are left, Shoot, Take off shield) is also listed in an
-Items row above the log: Use on an action aimed at a creature selects it for a
-click, and Use on Take off shield acts at once. Below the controls, the
+Open Cast (C) for the acting character's spells, including cantrips. Inventory
+(I) opens the selected character's items and U opens the acting character's.
+Choose an item with the mouse or arrow keys. Enter offers its available
+actions. Use starts targeting when the item needs a target. Equip and Unequip
+apply immediately when the rules allow them. Below the controls, the
 prompt and the turn's status head the log panel and stay in view; the log under
 them follows its newest lines unless the player scrolls back. The prompt says what finishes
 the selected action. In Move, left-click a reachable square to follow a path

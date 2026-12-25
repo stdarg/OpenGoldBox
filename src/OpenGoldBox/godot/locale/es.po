@@ -792,7 +792,7 @@ msgstr "Un globo reluciente se alza alrededor de {name}."
 msgid "A species changes no ability score: your background raises them, on the Attributes page."
 msgstr "La especie no cambia ninguna puntuación de característica: tu trasfondo las sube, en la página Características."
 
-#: src/OpenGoldBox/combat_view.cpp:4535
+#: src/OpenGoldBox/combat_view.cpp:4764
 msgid "A spell is being cast. Cast Counterspell or decline."
 msgstr "Alguien está lanzando un conjuro. ¿Quieres lanzar Contraconjuro?"
 
@@ -861,7 +861,7 @@ msgstr "Un hechicero que aprende conjuros poderosos de un libro, pero lucha mal 
 msgid "A year is also added for every 360 days of the adventure."
 msgstr "También se suma un año por cada 360 días de aventura."
 
-#: src/OpenGoldBox/combat_view.cpp:3890 src/OpenGoldBox/combat_view.cpp:3923
+#: src/OpenGoldBox/combat_view.cpp:4208 src/OpenGoldBox/combat_view.cpp:4241
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "AC {ac}"
 msgstr "CA {ac}"
@@ -924,7 +924,7 @@ msgstr "Abjurar enemigos"
 msgid "Abjure Foes: a Magic action and a Channel Divinity use; up to your Charisma modifier (at least 1) of creatures you see within 60 feet make a Wisdom save or are Frightened for a minute or until damaged, doing only one of moving, an action or a Bonus Action on their turns.\nLevel 3 spell slots and Paladin spells; Oath of Devotion: Beacon of Hope and Dispel Magic are always prepared.\nProficiency Bonus +4."
 msgstr "Abjurar enemigos: una acción mágica y un uso de Canalizar divinidad; hasta tu modificador de Carisma (mínimo 1) de criaturas que veas a 60 pies o menos hacen una salvación de Sabiduría o quedan asustadas durante un minuto o hasta recibir daño, y en sus turnos solo pueden moverse, realizar una acción o una acción adicional.\nEspacios de conjuro de nivel 3 y conjuros de paladín; Juramento de devoción: Faro de esperanza y Disipar magia siempre están preparados.\nBonificador por competencia +4."
 
-#: src/OpenGoldBox/combat_view.cpp:146
+#: src/OpenGoldBox/combat_view.cpp:153
 msgid "Abort the spell"
 msgstr "Abandonar el conjuro"
 
@@ -972,11 +972,11 @@ msgstr "Acrobacias"
 msgid "Act"
 msgstr "Actuar"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:568
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:584
 msgid "Act later in the current round (L)."
 msgstr "Actúa más tarde en esta ronda (L)."
 
-#: src/OpenGoldBox/combat_view.cpp:4808
+#: src/OpenGoldBox/combat_view.cpp:5037
 msgid "Acting"
 msgstr "En turno"
 
@@ -984,11 +984,11 @@ msgstr "En turno"
 msgid "Action"
 msgstr "Acción"
 
-#: src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:661
+#: src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:662
 msgid "Action Surge"
 msgstr "Oleada de acción"
 
-#: src/OpenGoldBox/combat_view.cpp:4032
+#: src/OpenGoldBox/combat_view.cpp:4350
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Action Surge ({remaining}/{maximum})"
 msgstr "Oleada de acción ({remaining}/{maximum})"
@@ -1001,23 +1001,23 @@ msgstr "Acción de Oleada de acción disponible (sin Magia)."
 msgid "Action Surge: one additional action, except Magic, on your turn. One use per Short or Long Rest."
 msgstr "Oleada de acción: una acción adicional, excepto Magia, en tu turno. Un uso por descanso corto o largo."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:663
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:664
 msgid "Action Surge: one additional action, except Magic, on your turn. One use per Short or Long Rest. Shortcut: Shift+S."
 msgstr "Oleada de acción: una acción adicional que no sea Magia en tu turno. Un uso por descanso corto o largo. Atajo: Shift+S."
 
-#: src/OpenGoldBox/combat_view.cpp:257
+#: src/OpenGoldBox/combat_view.cpp:278
 msgid "Action ready"
 msgstr "Acción disponible"
 
-#: src/OpenGoldBox/combat_view.cpp:257
+#: src/OpenGoldBox/combat_view.cpp:278
 msgid "Action spent"
 msgstr "Acción gastada"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:220
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:222
 msgid "Action: a visible enemy within 120 feet makes a Constitution save. Blindness lasts up to 1 minute, with a new save at the end of each turn. Uses a level 2 slot."
 msgstr "Acción: un enemigo visible a 120 pies o menos realiza una salvación de Constitución. La ceguera dura hasta 1 minuto, con una nueva salvación al final de cada turno. Usa un espacio de nivel 2."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:209
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:211
 msgid "Action: three fire rays at one target within 120 feet. Uses a level 2 slot."
 msgstr "Acción: tres rayos de fuego contra un objetivo a 120 pies o menos. Usa un espacio de nivel 2."
 
@@ -1048,6 +1048,10 @@ msgstr "Acción; toque; cura 2d8 + modificador de Carisma."
 #: src/OpenGold.Rules.Srd5/src/module.cpp:1474
 msgid "Action; touch; heals 2d8 + Wisdom modifier."
 msgstr "Acción; toque; cura 2d8 + modificador de Sabiduría."
+
+#: src/OpenGoldBox/combat_view.cpp:2218 src/OpenGoldBox/godot/scenes/combat_demo.tscn:630
+msgid "Actions"
+msgstr "Acciones"
 
 #: src/OpenGold.Rules.Srd5/src/module.cpp:4993
 msgid "Active conditions are shown in the character status."
@@ -1217,11 +1221,11 @@ msgstr "Ajustes"
 msgid "Admiral"
 msgstr "Almirante"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:655
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:656
 msgid "Adrenaline Rush"
 msgstr "Subidón de adrenalina"
 
-#: src/OpenGoldBox/combat_view.cpp:4015
+#: src/OpenGoldBox/combat_view.cpp:4333
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Adrenaline Rush ({remaining}/{maximum})"
 msgstr "Subidón de adrenalina ({remaining}/{maximum})"
@@ -1371,11 +1375,11 @@ msgstr "Descarga agonizante (Destello estelar)"
 msgid "Agonizing Blast (Vicious Mockery)"
 msgstr "Descarga agonizante (Burla cruel)"
 
-#: src/OpenGold.Rules.Srd5/src/effect_labels.h:67 src/OpenGoldBox/combat_view.cpp:159 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
+#: src/OpenGold.Rules.Srd5/src/effect_labels.h:67 src/OpenGoldBox/combat_view.cpp:166 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 msgid "Aid"
 msgstr "Ayuda"
 
-#: src/OpenGoldBox/combat_view.cpp:4638
+#: src/OpenGoldBox/combat_view.cpp:4867
 msgid "Aim the spell."
 msgstr "Elige dónde apuntar el conjuro."
 
@@ -1439,7 +1443,7 @@ msgstr "Todas las razas"
 msgid "Allies within 30 feet have Resistance to Necrotic damage, and one at 0 Hit Points regains 1 as its turn starts."
 msgstr "Los aliados a 30 pies o menos tienen resistencia al daño Necrótico, y uno a 0 puntos de golpe recupera 1 al empezar su turno."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:588
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:604
 msgid "Allow the computer to cast spells on Quick turns (M)."
 msgstr "Permite al ordenador lanzar hechizos durante los turnos rápidos (M)."
 
@@ -1731,7 +1735,7 @@ msgstr "La armadura solo impide los conjuros de mago de un humano: esta raza los
 msgid "Armor training"
 msgstr "Entrenamiento con armaduras"
 
-#: src/OpenGoldBox/combat_view.cpp:4817 src/OpenGoldBox/rolf_tour_view.cpp:3993
+#: src/OpenGoldBox/combat_view.cpp:5046 src/OpenGoldBox/rolf_tour_view.cpp:3993
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Armor: {armor}"
 msgstr "Armadura: {armor}"
@@ -1752,7 +1756,7 @@ msgstr "Flecha: grupo y orientación\nDorado: puertas   Turquesa: visitado"
 msgid "Arrows and numpad: fly   •   R: rocket   •   C: change   •   Escape: menu"
 msgstr "Flechas y teclado numérico: volar   •   R: cohete   •   C: cambiar   •   Escape: menú"
 
-#: src/OpenGoldBox/combat_view.cpp:4632
+#: src/OpenGoldBox/combat_view.cpp:4861
 msgid "Arrows: choose | Space: use | Escape: skip"
 msgstr "Flechas: elegir | Espacio: usar | Escape: omitir"
 
@@ -1852,7 +1856,7 @@ msgstr "Tiradas de ataque y CD de salvación de los conjuros de tu linaje."
 msgid "Attack twice with your pact weapon when you take the Attack action."
 msgstr "Ataca dos veces con tu arma de pacto cuando realizas la acción de Atacar."
 
-#: src/OpenGoldBox/combat_view.cpp:2908
+#: src/OpenGoldBox/combat_view.cpp:3226
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Attack {name}, an ally? Your allies will turn on you."
 msgstr "¿Atacar a {name}, un aliado? Tus aliados se volverán contra ti."
@@ -1987,7 +1991,7 @@ msgstr "Equilibra principios opuestos o actúa según las circunstancias."
 msgid "Balances competing principles, or acts as circumstances demand."
 msgstr "Equilibra principios opuestos o actúa según lo exijan las circunstancias."
 
-#: src/OpenGoldBox/combat_view.cpp:144
+#: src/OpenGoldBox/combat_view.cpp:151
 msgid "Bandage"
 msgstr "Vendar"
 
@@ -2343,7 +2347,7 @@ msgstr "Cegado hasta una salvación de Sabiduría al comienzo del siguiente turn
 msgid "Blinded, and Stunned too if the word struck it hardest."
 msgstr "Cegado, y también aturdido si la palabra lo golpeó con más fuerza."
 
-#: src/OpenGold.Rules.Srd5/src/module.cpp:1477 src/OpenGold.Rules.Srd5/src/module.cpp:1494 src/OpenGoldBox/godot/scenes/combat_demo.tscn:219
+#: src/OpenGold.Rules.Srd5/src/module.cpp:1477 src/OpenGold.Rules.Srd5/src/module.cpp:1494 src/OpenGoldBox/godot/scenes/combat_demo.tscn:221
 msgid "Blindness"
 msgstr "Ceguera"
 
@@ -2436,7 +2440,7 @@ msgstr "Acción adicional justo después de un impacto cuerpo a cuerpo: 1d6 de d
 msgid "Bonus Action right after a melee hit: 2d8 Radiant damage, 3d8 against a Fiend or an Undead."
 msgstr "Acción adicional justo después de un impacto cuerpo a cuerpo: 2d8 de daño radiante, 3d8 contra un infernal o un muerto viviente."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:657
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:658
 msgid "Bonus Action: Dash and gain Temporary HP equal to proficiency bonus. All uses return after a Short or Long Rest. Shortcut: Shift+J."
 msgstr "Acción adicional: corre y gana PG temporales iguales al bonificador por competencia. Recupera todos los usos tras un descanso corto o largo. Atajo: Shift+J."
 
@@ -2456,7 +2460,7 @@ msgstr "Acción adicional: tu garrote o bastón usa Sabiduría y un d8 durante u
 msgid "Bonus Proficiencies"
 msgstr "Competencias adicionales"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:198
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:200
 msgid "Bonus action: heal a visible ally within 60 feet. Uses the selected slot level."
 msgstr "Acción adicional: cura a un aliado visible a 60 pies o menos. Usa el nivel de espacio seleccionado."
 
@@ -2819,7 +2823,7 @@ msgstr "Puede volver a tirar un d20 una vez."
 msgid "Can target another creature as a Magic action."
 msgstr "Puede elegir como objetivo a otra criatura como acción mágica."
 
-#: src/OpenGoldBox/ally_attack_controls.cpp:20 src/OpenGoldBox/campaign_save_view.cpp:154 src/OpenGoldBox/character_creation_view.cpp:1198 src/OpenGoldBox/equipment_choice_dialog.cpp:60 src/OpenGoldBox/godot/scenes/asset_packs.tscn:224 src/OpenGoldBox/godot/scenes/game_folder_questions.tscn:66 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:320 src/OpenGoldBox/godot/scenes/startup.tscn:107 src/OpenGoldBox/level_up_dialog.cpp:159 src/OpenGoldBox/nick_controls.cpp:33 src/OpenGoldBox/rolf_tour_rest.cpp:137 src/OpenGoldBox/rolf_tour_rest.cpp:410 src/OpenGoldBox/save_slots.cpp:152 src/OpenGoldBox/spell_choice_controls.cpp:164 src/OpenGoldBox/startup_view.cpp:701
+#: src/OpenGoldBox/ally_attack_controls.cpp:20 src/OpenGoldBox/campaign_save_view.cpp:154 src/OpenGoldBox/character_creation_view.cpp:1198 src/OpenGoldBox/equipment_choice_dialog.cpp:60 src/OpenGoldBox/godot/scenes/asset_packs.tscn:224 src/OpenGoldBox/godot/scenes/combat_choices.tscn:64 src/OpenGoldBox/godot/scenes/game_folder_questions.tscn:66 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:320 src/OpenGoldBox/godot/scenes/startup.tscn:107 src/OpenGoldBox/level_up_dialog.cpp:159 src/OpenGoldBox/nick_controls.cpp:33 src/OpenGoldBox/rolf_tour_rest.cpp:137 src/OpenGoldBox/rolf_tour_rest.cpp:410 src/OpenGoldBox/save_slots.cpp:152 src/OpenGoldBox/spell_choice_controls.cpp:164 src/OpenGoldBox/startup_view.cpp:701
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -2977,7 +2981,7 @@ msgstr "Habilidades de carrera"
 msgid "Careful Spell"
 msgstr "Conjuro cuidadoso"
 
-#: src/OpenGoldBox/character_sheet_data.cpp:234 src/OpenGoldBox/character_sheet_model.cpp:562 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/party_preview.cpp:914 src/OpenGoldBox/town_sheet_dialog.cpp:168
+#: src/OpenGoldBox/character_sheet_data.cpp:234 src/OpenGoldBox/character_sheet_model.cpp:562 src/OpenGoldBox/combat_view.cpp:2264 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/party_preview.cpp:914 src/OpenGoldBox/town_sheet_dialog.cpp:168
 msgid "Carried"
 msgstr "En el inventario"
 
@@ -2989,9 +2993,13 @@ msgstr "En el inventario, sin munición"
 msgid "Carried: +1 to ability checks, Initiative included, and saving throws. A second stone adds nothing."
 msgstr "Llevada: +1 a las pruebas de característica, incluida la iniciativa, y a las salvaciones. Una segunda piedra no añade nada."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:682 src/OpenGoldBox/godot/scenes/tour_cast_panel.tscn:52
+#: src/OpenGoldBox/combat_view.cpp:2044 src/OpenGoldBox/godot/scenes/combat_demo.tscn:683 src/OpenGoldBox/godot/scenes/tour_cast_panel.tscn:52
 msgid "Cast"
 msgstr "Lanzar"
+
+#: src/OpenGoldBox/combat_view.cpp:4623 src/OpenGoldBox/godot/scenes/combat_demo.tscn:617
+msgid "Cast (C)"
+msgstr "Lanzar conjuro (C)"
 
 #: src/OpenGoldBox/rolf_tour_rest.cpp:146
 msgid "Cast / Use"
@@ -3037,15 +3045,15 @@ msgstr "Lanzar [M]"
 msgid "Cast a spell or use a feature outside combat."
 msgstr "Lanza un conjuro o usa un rasgo fuera de combate."
 
-#: src/OpenGoldBox/combat_view.cpp:4089 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
+#: src/OpenGoldBox/combat_view.cpp:4407 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 msgid "Cast spell"
 msgstr "Lanzar conjuro"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:683
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:684
 msgid "Cast the selected cantrip (Shift+C)."
 msgstr "Lanza el truco seleccionado (Shift+C)."
 
-#: src/OpenGold.Rules.Original/src/rules_module.cpp:4787 src/OpenGold.Rules.Original/src/rules_module.cpp:4825 src/OpenGold.Rules.Original/src/rules_module.cpp:4843 src/OpenGold.Rules.Original/src/rules_module.cpp:4855 src/OpenGold.Rules.Original/src/rules_module.cpp:5341 src/OpenGoldBox/combat_view.cpp:129
+#: src/OpenGold.Rules.Original/src/rules_module.cpp:4787 src/OpenGold.Rules.Original/src/rules_module.cpp:4825 src/OpenGold.Rules.Original/src/rules_module.cpp:4843 src/OpenGold.Rules.Original/src/rules_module.cpp:4855 src/OpenGold.Rules.Original/src/rules_module.cpp:5341 src/OpenGoldBox/combat_view.cpp:136
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Cast {spell}"
 msgstr "Lanzar {spell}"
@@ -3054,6 +3062,11 @@ msgstr "Lanzar {spell}"
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Cast {spell} ({choice})"
 msgstr "Lanzar {spell} ({choice})"
+
+#: src/OpenGoldBox/combat_view.cpp:2043
+#. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
+msgid "Cast · {name}"
+msgstr "Lanzar conjuro · {name}"
 
 #: src/OpenGoldBox/creation_class_page.cpp:738
 msgid "Caster level"
@@ -3204,7 +3217,7 @@ msgstr "Cambia las puntuaciones de característica y los puntos de golpe de un p
 msgid "Change of class: a human of one class may change to another once, at a training hall, with 15 or more in each prime ability of its class, 17 or more in each prime ability of the new class and an alignment the new class allows. Its experience returns to 0 and it starts the new class at level 1; the old class's levels count again once the new class's level has passed them. No other race may change class."
 msgstr "Cambio de clase: un humano de una sola clase puede cambiar a otra una vez, en una sala de entrenamiento, con 15 o más en cada característica principal de su clase, 17 o más en cada característica principal de la nueva y un alineamiento que la nueva clase admita. Su experiencia vuelve a 0 y empieza la nueva clase en el nivel 1; los niveles de la clase anterior vuelven a contar cuando el nivel de la nueva los supera. Ninguna otra raza puede cambiar de clase."
 
-#: src/OpenGoldBox/town_sheet_dialog.cpp:432
+#: src/OpenGoldBox/town_sheet_dialog.cpp:442
 msgid "Change portrait"
 msgstr "Cambiar retrato"
 
@@ -3389,7 +3402,7 @@ msgstr "Comprueba la carpeta de datos de {game} en {folder}."
 msgid "Chemistry"
 msgstr "Química"
 
-#: src/OpenGold.Rules.Srd5/src/effect_labels.h:35 src/OpenGoldBox/combat_view.cpp:3979 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
+#: src/OpenGold.Rules.Srd5/src/effect_labels.h:35 src/OpenGoldBox/combat_view.cpp:4297 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 msgid "Chill Touch"
 msgstr "Toque helado"
 
@@ -3402,7 +3415,7 @@ msgstr "Toque helado ({source}): no puede recuperar PG."
 msgid "Choices"
 msgstr "Opciones"
 
-#: src/OpenGoldBox/combat_view.cpp:4039
+#: src/OpenGoldBox/combat_view.cpp:4357
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Choose Temporary HP\n\nCurrent: {current} — {current_source}\nNew: {offered} — {offered_source}\n\nThe amounts do not add. The Bonus Action and use are already spent."
 msgstr "Elige PG temporales\n\nActuales: {current} — {current_source}\nNuevos: {offered} — {offered_source}\n\nLas cantidades no se suman. La acción adicional y el uso ya se han gastado."
@@ -3483,7 +3496,7 @@ msgstr "Elige una carpeta compatible con asset-pack.json e imágenes."
 msgid "Choose a design's folder: its name ends in .DSN."
 msgstr "Elige la carpeta de un diseño: su nombre termina en .DSN."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:735
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:736
 msgid "Choose a dying ally to stabilize (Shift+T)."
 msgstr "Elige a un aliado moribundo para estabilizarlo (Shift+T)."
 
@@ -3525,7 +3538,7 @@ msgstr "Elige una muestra para cambiar el color de esta parte en la vista de com
 msgid "Choose a swatch to recolor this part when it is equipped in combat."
 msgstr "Elige una muestra para cambiar el color de esta parte cuando esté equipada en combate."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:756
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:757
 msgid "Choose a target for the selected thrown weapon (T)."
 msgstr "Elige el objetivo del arma arrojadiza seleccionada (T)."
 
@@ -3619,7 +3632,7 @@ msgstr "Elige el dinero que dejar en la cámara acorazada."
 msgid "Choose the new class's training"
 msgstr "Elige el entrenamiento de la clase nueva"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:642
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:643
 msgid "Choose the offered Nick attack (Shift+N)."
 msgstr "Elige el ataque de Corte ofrecido (Shift+N)."
 
@@ -3639,7 +3652,7 @@ msgstr "Elige los conjuros que enseña Iniciado en la magia."
 msgid "Choose the spells Magic Initiate teaches. Unfilled choices remain pending; Back preserves your choices."
 msgstr "Elige los conjuros que enseña Iniciado en la magia. Las elecciones sin completar quedan pendientes; Atrás conserva tus elecciones."
 
-#: src/OpenGoldBox/combat_view.cpp:4681
+#: src/OpenGoldBox/combat_view.cpp:4910
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Choose up to {maximum} creatures. Chosen: {chosen}"
 msgstr "Elige hasta {maximum} criaturas. Elegidas: {chosen}"
@@ -3930,7 +3943,7 @@ msgstr "Clérigo/Ladrón"
 msgid "Clerics: a {alignment} cleric of your race may serve {list}. The deity sets the cleric's extra spells and other gifts; choose it on this page. The deity chosen grays the alignments it does not accept."
 msgstr "Clérigos: con el alineamiento {alignment}, un clérigo de tu raza puede servir a {list}. La deidad determina los conjuros adicionales del clérigo y otros dones; elígela en esta página. La deidad elegida deja en gris los alineamientos que no acepta."
 
-#: src/OpenGoldBox/combat_view.cpp:4675
+#: src/OpenGoldBox/combat_view.cpp:4904
 msgid "Click a foe: aim the next at it | Escape: cancel"
 msgstr "Haz clic en un enemigo para dirigir contra él el siguiente disparo. Esc: cancelar"
 
@@ -3938,7 +3951,7 @@ msgstr "Haz clic en un enemigo para dirigir contra él el siguiente disparo. Esc
 msgid "Click an item to ready or unready it"
 msgstr "Haz clic en un objeto para prepararlo o guardarlo"
 
-#: src/OpenGoldBox/combat_view.cpp:4685
+#: src/OpenGoldBox/combat_view.cpp:4914
 msgid "Click: choose or remove | Space or Cast spell: cast | Escape: cancel"
 msgstr "Clic: marcar o desmarcar objetivo | Espacio o «Lanzar conjuro»: lanzar | Esc: cancelar"
 
@@ -4194,7 +4207,7 @@ msgstr "Compulsión: indicar una dirección"
 msgid "Cone of Cold"
 msgstr "Cono de frío"
 
-#: src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:327 src/OpenGoldBox/level_up_dialog.cpp:162 src/OpenGoldBox/level_up_dialog.cpp:465
+#: src/OpenGoldBox/combat_view.cpp:2044 src/OpenGoldBox/combat_view.cpp:2218 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:327 src/OpenGoldBox/level_up_dialog.cpp:162 src/OpenGoldBox/level_up_dialog.cpp:465
 msgid "Confirm"
 msgstr "Confirmar"
 
@@ -4325,7 +4338,7 @@ msgstr "Contingencia: {spell} ({trigger})"
 msgid "Contingency: {spell} takes effect on {name}."
 msgstr "Contingencia: {spell} surte efecto en {name}."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:268 src/OpenGoldBox/godot/scenes/game_folder_questions.tscn:194 src/OpenGoldBox/godot/scenes/game_folder_questions.tscn:74 src/OpenGoldBox/godot/scenes/startup.tscn:114 src/OpenGoldBox/godot/scenes/startup.tscn:165 src/OpenGoldBox/godot/scenes/startup.tscn:261 src/OpenGoldBox/ship_combat_view.cpp:934 src/OpenGoldBox/startup_view.cpp:700
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:270 src/OpenGoldBox/godot/scenes/game_folder_questions.tscn:194 src/OpenGoldBox/godot/scenes/game_folder_questions.tscn:74 src/OpenGoldBox/godot/scenes/startup.tscn:114 src/OpenGoldBox/godot/scenes/startup.tscn:165 src/OpenGoldBox/godot/scenes/startup.tscn:261 src/OpenGoldBox/ship_combat_view.cpp:934 src/OpenGoldBox/startup_view.cpp:700
 msgid "Continue"
 msgstr "Continuar"
 
@@ -4475,7 +4488,7 @@ msgstr "Criptografía"
 msgid "Crystal Lenses"
 msgstr "Lentes de cristal"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:707 src/OpenGoldBox/monster_ability_options.h:67
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:708 src/OpenGoldBox/monster_ability_options.h:67
 msgid "Cunning Action"
 msgstr "Acción astuta"
 
@@ -4523,7 +4536,7 @@ msgstr "Curar heridas leves"
 msgid "Cure Serious Wounds"
 msgstr "Curar heridas graves"
 
-#: src/OpenGold.Rules.Srd5/src/module.cpp:1465 src/OpenGold.Rules.Srd5/src/module.cpp:1474 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:187 src/OpenGoldBox/rolf_tour_rest.cpp:1311 src/OpenGoldBox/rolf_tour_rest.cpp:1371
+#: src/OpenGold.Rules.Srd5/src/module.cpp:1465 src/OpenGold.Rules.Srd5/src/module.cpp:1474 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:189 src/OpenGoldBox/rolf_tour_rest.cpp:1311 src/OpenGoldBox/rolf_tour_rest.cpp:1371
 msgid "Cure Wounds"
 msgstr "Curar heridas"
 
@@ -4699,11 +4712,11 @@ msgstr "Dardo"
 msgid "Dash"
 msgstr "Correr"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:650
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:651
 msgid "Dash (Shift+D)"
 msgstr "Correr (Shift+D)"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:651
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:652
 msgid "Dash for additional movement (Shift+D)."
 msgstr "Corre para obtener movimiento adicional (Shift+D)."
 
@@ -4756,15 +4769,15 @@ msgstr "Golpe imperecedero"
 msgid "Deception"
 msgstr "Engaño"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:635
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:563
 msgid "Decline reaction"
 msgstr "No reaccionar"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:56
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:58
 msgid "Decrease battlefield zoom by 10 percentage points (-)"
 msgstr "Reduce el zoom del campo de batalla en 10 puntos porcentuales (-)"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:52
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:54
 msgid "Decrease battlefield zoom by 100 percentage points (Shift+-)"
 msgstr "Reduce el zoom del campo de batalla en 100 puntos porcentuales (Shift+-)"
 
@@ -4838,7 +4851,7 @@ msgstr "Deidad"
 msgid "Deity's gifts"
 msgstr "Dones de la deidad"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:567
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:583
 msgid "Delay (L)"
 msgstr "Retrasar (L)"
 
@@ -5030,7 +5043,7 @@ msgstr "Superviviente disciplinado"
 msgid "Disciplined Survivor: proficiency in every saving throw.\nUnarmored Movement +25 feet."
 msgstr "Superviviente disciplinado: competencia en todas las tiradas de salvación.\nMovimiento sin armadura +25 pies."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:259
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:261
 msgid "Disengage"
 msgstr "Destrabarse"
 
@@ -5159,7 +5172,7 @@ msgstr "Bonif. daño"
 msgid "Do not equip unidentified magic items"
 msgstr "No equipar objetos mágicos sin identificar"
 
-#: src/OpenGoldBox/combat_view.cpp:161 src/OpenGoldBox/godot/scenes/combat_demo.tscn:250
+#: src/OpenGoldBox/combat_view.cpp:168 src/OpenGoldBox/godot/scenes/combat_demo.tscn:252
 msgid "Dodge"
 msgstr "Esquivar"
 
@@ -5211,7 +5224,7 @@ msgstr "Hecho"
 msgid "Done [M]"
 msgstr "Hecho [M]"
 
-#: src/OpenGoldBox/combat_view.cpp:145
+#: src/OpenGoldBox/combat_view.cpp:152
 msgid "Done aiming"
 msgstr "Terminar de apuntar"
 
@@ -5604,7 +5617,7 @@ msgstr "Octavo nivel"
 msgid "Eldamar's soul is free, and the Dreadlord is no more. You have won."
 msgstr "El alma de Eldamar es libre y el Señor del Terror ya no existe. Habéis ganado."
 
-#: src/OpenGoldBox/combat_view.cpp:3981 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
+#: src/OpenGoldBox/combat_view.cpp:4299 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 msgid "Eldritch Blast"
 msgstr "Descarga sobrenatural"
 
@@ -5773,19 +5786,19 @@ msgstr "Desafío de los encuentros"
 msgid "End battle"
 msgstr "Terminar la batalla"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:553
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:569
 msgid "End the current turn and give up remaining movement and actions (Enter)."
 msgstr "Termina el turno y renuncia al movimiento y las acciones restantes (Intro)."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:554
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:570
 msgid "End turn (Enter)"
 msgstr "Terminar turno (Intro)"
 
-#: src/OpenGoldBox/combat_view.cpp:3646
+#: src/OpenGoldBox/combat_view.cpp:3964
 msgid "Enemy out of range or blocked for the equipped weapon."
 msgstr "El enemigo está fuera del alcance del arma equipada o hay un obstáculo."
 
-#: src/OpenGoldBox/combat_view.cpp:4539
+#: src/OpenGoldBox/combat_view.cpp:4768
 msgid "Enemy turn"
 msgstr "Turno enemigo"
 
@@ -5911,7 +5924,7 @@ msgstr "Una vez equipada, puedes gastar una carga y usar una acción mágica con
 msgid "Equip it to turn a Petrified creature you touch back to flesh with the Magic action, a charge each time."
 msgstr "Una vez equipada, puedes gastar una carga y usar una acción mágica para devolver a la carne a una criatura petrificada que toques."
 
-#: src/OpenGoldBox/godot/scenes/party_inventory.gd:144 src/OpenGoldBox/godot/scenes/party_inventory.gd:154 src/OpenGoldBox/godot/scenes/party_inventory.tscn:55
+#: src/OpenGoldBox/combat_view.cpp:2339 src/OpenGoldBox/godot/scenes/party_inventory.gd:149 src/OpenGoldBox/godot/scenes/party_inventory.gd:160 src/OpenGoldBox/godot/scenes/party_inventory.tscn:55 src/OpenGoldBox/town_sheet_dialog.cpp:185
 msgid "Equip selected"
 msgstr "Equipar selección"
 
@@ -5928,7 +5941,7 @@ msgstr "No puedes cambiar el equipo durante el combate"
 msgid "Equipment on joining the party"
 msgstr "Equipo al unirse al grupo"
 
-#: src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/rolf_tour_view.cpp:1545 src/OpenGoldBox/town_sheet_dialog.cpp:168
+#: src/OpenGoldBox/combat_view.cpp:2264 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/rolf_tour_view.cpp:1545 src/OpenGoldBox/town_sheet_dialog.cpp:168
 msgid "Equipped"
 msgstr "Equipado"
 
@@ -6204,7 +6217,7 @@ msgstr "Fuego feérico (Iniciado en la magia)"
 msgid "Faerie Fire (level 2 slot)"
 msgstr "Fuego feérico (espacio de nivel 2)"
 
-#: src/OpenGoldBox/combat_view.cpp:4065
+#: src/OpenGoldBox/combat_view.cpp:4383
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Failed Medicine check: d20 {roll} + {modifier} = {total} vs DC {dc}.\nSecond Wind uses: {uses}\n\nAdd 1d10. Spend one use only if the check succeeds.\nThe original Action is already spent."
 msgstr "Prueba de Medicina fallida: d20 {roll} + {modifier} = {total} contra CD {dc}.\nUsos de Segundo aliento: {uses}\n\nAñade 1d10. Gasta un uso solo si la prueba tiene éxito.\nLa acción original ya está gastada."
@@ -6483,7 +6496,7 @@ msgstr "Termina las elecciones del descanso antes de lanzar Simulacro"
 msgid "Fire"
 msgstr "Fuego"
 
-#: src/OpenGoldBox/combat_view.cpp:3976 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
+#: src/OpenGoldBox/combat_view.cpp:4294 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 msgid "Fire Bolt"
 msgstr "Descarga de fuego"
 
@@ -6583,7 +6596,7 @@ msgstr "Huyó"
 msgid "Flee"
 msgstr "Huye"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:622
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:635
 msgid "Flee (F)"
 msgstr "Huir (F)"
 
@@ -6679,7 +6692,7 @@ msgstr "Volar al oeste (Izquierda, teclado 4)."
 msgid "Flyby"
 msgstr "Vuelo rasante"
 
-#: src/OpenGoldBox/combat_view.cpp:4618
+#: src/OpenGoldBox/combat_view.cpp:4847
 msgid "Flying: Land. Click a highlighted square, or Arrows: square | Space: land"
 msgstr "En vuelo: aterrizar. Haz clic en una casilla resaltada, o Flechas: casilla | Espacio: aterrizar"
 
@@ -6865,7 +6878,7 @@ msgstr "Cuarto nivel"
 msgid "Free move"
 msgstr "Movimiento libre"
 
-#: src/OpenGoldBox/combat_view.cpp:4624
+#: src/OpenGoldBox/combat_view.cpp:4853
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Free move: {feet} ft | Arrows/click: move | Escape or Finish free move: finish"
 msgstr "Movimiento libre: {feet} pies | Flechas o clic: mover | Esc o «Terminar mov. libre»: terminar"
@@ -7375,7 +7388,7 @@ msgstr "Los puntos verdes indican dónde puedes moverte y atacar. Los amarillos 
 msgid "Grovel"
 msgstr "Arrástrate"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:560
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:576
 msgid "Guard (G)"
 msgstr "Guardia (G)"
 
@@ -7549,7 +7562,7 @@ msgstr "Sombrero"
 msgid "Hat of Stupidity"
 msgstr "Sombrero de estupidez"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:623
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:636
 msgid "Have the party flee the battle (F)."
 msgstr "Haz que el grupo huya del combate (F)."
 
@@ -7574,7 +7587,7 @@ msgstr "Curar con dados de golpe"
 msgid "Healing"
 msgstr "Curación"
 
-#: src/OpenGold.Rules.Srd5/src/module.cpp:1475 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:197
+#: src/OpenGold.Rules.Srd5/src/module.cpp:1475 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:199
 msgid "Healing Word"
 msgstr "Palabra de curación"
 
@@ -8236,11 +8249,11 @@ msgstr "Pase del incienso"
 msgid "Incorporeal Movement"
 msgstr "Movimiento incorpóreo"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:60
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:62
 msgid "Increase battlefield zoom by 10 percentage points (=)"
 msgstr "Aumenta el zoom del campo de batalla en 10 puntos porcentuales (=)"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:64
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:66
 msgid "Increase battlefield zoom by 100 percentage points (Shift+=)"
 msgstr "Aumenta el zoom del campo de batalla en 100 puntos porcentuales (Shift+=)"
 
@@ -8304,6 +8317,10 @@ msgstr "Plaga de insectos"
 msgid "Insight"
 msgstr "Perspicacia"
 
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:624
+msgid "Inspect the selected character's inventory (I), or the acting character's inventory (U)."
+msgstr "Consulta el inventario del personaje seleccionado (I) o del personaje que tiene el turno (U)."
+
 #: src/OpenGoldBox/party_preview.cpp:2176
 msgid "Inspect your party and equipment."
 msgstr "Examina tu grupo y su equipo."
@@ -8336,7 +8353,7 @@ msgstr "Inteligencia"
 msgid "Interface"
 msgstr "Interfaz"
 
-#: src/OpenGoldBox/combat_view.cpp:158 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
+#: src/OpenGoldBox/combat_view.cpp:165 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 msgid "Intimidate"
 msgstr "Intimidar"
 
@@ -8436,6 +8453,10 @@ msgstr "Los datos de combate de la partida de invocación no son válidos"
 msgid "Inventory"
 msgstr "Inventario"
 
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:623
+msgid "Inventory (I)"
+msgstr "Inventario (I)"
+
 #: src/OpenGoldBox/rolf_tour_view.cpp:1613
 msgid "Inventory is empty. Visit a shop to buy equipment."
 msgstr "El inventario está vacío. Visita una tienda para comprar equipo."
@@ -8528,7 +8549,7 @@ msgstr "Se desvía."
 msgid "It hits chaff."
 msgstr "Choca con el chaff."
 
-#: src/OpenGoldBox/combat_view.cpp:4553
+#: src/OpenGoldBox/combat_view.cpp:4782
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "It is not {name}'s turn."
 msgstr "No es el turno de {name}."
@@ -8605,7 +8626,7 @@ msgstr "Objeto 39"
 msgid "Item unequipped."
 msgstr "Objeto desequipado."
 
-#: src/OpenGoldBox/character_sheet_view.cpp:141 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:604
+#: src/OpenGoldBox/character_sheet_view.cpp:141 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 msgid "Items"
 msgstr "Objetos"
 
@@ -8699,7 +8720,7 @@ msgstr "Jabalina del relámpago"
 msgid "Javelin of Lightning spent"
 msgstr "Jabalina del relámpago gastada"
 
-#: src/OpenGoldBox/combat_view.cpp:162
+#: src/OpenGoldBox/combat_view.cpp:169
 msgid "Jetpack"
 msgstr "Mochila propulsora"
 
@@ -8760,11 +8781,11 @@ msgstr "Guardar"
 msgid "Keep Quick after a fight"
 msgstr "Mantener el modo automático tras el combate"
 
-#: src/OpenGold.Rules.Srd5/src/module.cpp:625 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:408 src/OpenGoldBox/level_up_dialog.cpp:338 src/OpenGoldBox/rolf_tour_rest.cpp:1447 src/OpenGoldBox/rolf_tour_rest.cpp:75 src/OpenGoldBox/training_replacement_controls.cpp:32
+#: src/OpenGold.Rules.Srd5/src/module.cpp:625 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:410 src/OpenGoldBox/level_up_dialog.cpp:338 src/OpenGoldBox/rolf_tour_rest.cpp:1447 src/OpenGoldBox/rolf_tour_rest.cpp:75 src/OpenGoldBox/training_replacement_controls.cpp:32
 msgid "Keep current"
 msgstr "Conservar actuales"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:529
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:531
 msgid "Keep failed check"
 msgstr "Conservar prueba fallida"
 
@@ -8874,7 +8895,7 @@ msgstr "Esp. N2: {count}"
 msgid "Lance"
 msgstr "Lanza de caballería"
 
-#: src/OpenGoldBox/combat_view.cpp:157
+#: src/OpenGoldBox/combat_view.cpp:164
 msgid "Land"
 msgstr "Aterrizar"
 
@@ -8902,7 +8923,7 @@ msgstr "Dura mientras su invocador mantenga la concentración."
 msgid "Later levels"
 msgstr "Niveles posteriores"
 
-#: src/OpenGoldBox/combat_view.cpp:156
+#: src/OpenGoldBox/combat_view.cpp:163
 msgid "Launch or throw"
 msgstr "Lanzar o arrojar"
 
@@ -8990,7 +9011,7 @@ msgstr "Salir de la tienda"
 msgid "Leave the animal shape"
 msgstr "Dejar la forma animal"
 
-#: src/OpenGoldBox/combat_view.cpp:4641
+#: src/OpenGoldBox/combat_view.cpp:4870
 msgid "Left-click: place cube | Enter: cast | Right-click or Escape: cancel"
 msgstr "Clic izquierdo: colocar cubo | Intro: lanzar | Clic derecho o Esc: cancelar"
 
@@ -9054,11 +9075,11 @@ msgstr "Lecciones de los Primeros: Atacante salvaje"
 msgid "Lessons of the First Ones: Skilled"
 msgstr "Lecciones de los Primeros: Diestro"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:578
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:594
 msgid "Let the computer control the selected party member (Q)."
 msgstr "Deja que el ordenador controle al miembro seleccionado (Q)."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:583
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:599
 msgid "Let the computer control the whole party (Shift+Q)."
 msgstr "Deja que el ordenador controle a todo el grupo (Shift+Q)."
 
@@ -9375,7 +9396,7 @@ msgstr "Carga antes de ralentizarse ({unit})"
 msgid "Load character"
 msgstr "Cargar personaje"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:286
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:288
 msgid "Load combat"
 msgstr "Cargar combate"
 
@@ -9617,7 +9638,7 @@ msgstr "Recipiente mágico"
 msgid "Magic Lock Picks"
 msgstr "Ganzúas mágicas"
 
-#: src/OpenGold.Rules.Original/src/spells.cpp:34 src/OpenGold.Rules.Srd5/src/module.cpp:1490 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:178
+#: src/OpenGold.Rules.Original/src/spells.cpp:34 src/OpenGold.Rules.Srd5/src/module.cpp:1490 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:180
 msgid "Magic Missile"
 msgstr "Proyectil mágico"
 
@@ -9629,7 +9650,7 @@ msgstr "Proyectil mágico (Iniciado en la magia)"
 msgid "Magic Missile (level 2 slot)"
 msgstr "Proyectil mágico (espacio de nivel 2)"
 
-#: src/OpenGoldBox/combat_view.cpp:4504
+#: src/OpenGoldBox/combat_view.cpp:4733
 msgid "Magic Missile is aimed at you. Cast Shield or decline."
 msgstr "Eres el objetivo de Proyectil mágico. ¿Quieres lanzar Escudo?"
 
@@ -9857,7 +9878,7 @@ msgstr "Crucero medio"
 msgid "Medium or Small, your choice"
 msgstr "Mediano o Pequeño, a tu elección"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:160
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:162
 msgid "Melee"
 msgstr "Cuerpo a cuerpo"
 
@@ -10349,11 +10370,11 @@ msgstr "Lucero del alba"
 msgid "Mountain Dwarf"
 msgstr "Enano de las montañas"
 
-#: src/OpenGoldBox/combat_view.cpp:4642
+#: src/OpenGoldBox/combat_view.cpp:4871
 msgid "Mouse or arrows: aim | Left-click, Space or Enter: cast | Right-click or Escape: cancel"
 msgstr "Ratón o flechas: apuntar | Clic izquierdo, Espacio o Intro: lanzar | Clic derecho o Esc: cancelar"
 
-#: src/OpenGoldBox/combat_view.cpp:4439 src/OpenGoldBox/godot/scenes/combat_demo.tscn:151
+#: src/OpenGoldBox/combat_view.cpp:4668 src/OpenGoldBox/godot/scenes/combat_demo.tscn:153
 msgid "Move"
 msgstr "Mover"
 
@@ -10680,7 +10701,7 @@ msgstr "Siguiente asalto"
 msgid "Nick"
 msgstr "Mellar"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:641 src/OpenGoldBox/nick_controls.cpp:18 src/OpenGoldBox/nick_controls.cpp:22
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:642 src/OpenGoldBox/nick_controls.cpp:18 src/OpenGoldBox/nick_controls.cpp:22
 msgid "Nick attack"
 msgstr "Ataque con Mellar"
 
@@ -10793,7 +10814,7 @@ msgstr "Ningún personaje muere de vejez."
 msgid "No characters saved by the original game were found in {folder}."
 msgstr "No se encontraron personajes guardados por el juego original en {folder}."
 
-#: src/OpenGoldBox/combat_view.cpp:4713
+#: src/OpenGoldBox/combat_view.cpp:4942
 msgid "No combat artwork assigned"
 msgstr "No se ha asignado una imagen de combate"
 
@@ -10862,7 +10883,7 @@ msgstr "Nadie a bordo puede actuar en este asalto."
 msgid "No one can fix the party now."
 msgstr "Nadie puede curar al grupo ahora."
 
-#: src/OpenGoldBox/combat_view.cpp:5367
+#: src/OpenGoldBox/combat_view.cpp:5598
 msgid "No one else can get away. Your party fights on."
 msgstr "Nadie más puede escapar. Tu grupo sigue luchando."
 
@@ -11315,7 +11336,7 @@ msgstr "La de OpenGoldBox"
 msgid "Opportunity Attacks against you have Disadvantage."
 msgstr "Los ataques de oportunidad contra ti tienen desventaja."
 
-#: src/OpenGoldBox/combat_view.cpp:4417 src/OpenGoldBox/godot/scenes/combat_demo.tscn:627
+#: src/OpenGoldBox/combat_view.cpp:4646 src/OpenGoldBox/godot/scenes/combat_demo.tscn:555
 msgid "Opportunity attack"
 msgstr "Ataque de oportunidad"
 
@@ -11645,7 +11666,7 @@ msgstr "Conjuros de área del grupo"
 msgid "Party funds"
 msgstr "Fondos del grupo"
 
-#: src/OpenGoldBox/combat_view.cpp:3858
+#: src/OpenGoldBox/combat_view.cpp:4176
 msgid "Party incapacitated / defeat"
 msgstr "Grupo incapacitado / derrota"
 
@@ -11710,10 +11731,6 @@ msgstr "Concentración perfecta"
 #: src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 msgid "Perfect Focus: you start each fight with at least 4 Focus Points."
 msgstr "Concentración perfecta: empiezas cada combate con al menos 4 puntos de concentración."
-
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:616
-msgid "Perform the selected item action, or choose its target (U)."
-msgstr "Realiza la acción del objeto seleccionado o elige su objetivo (U)."
 
 #: src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 msgid "Performance"
@@ -11913,7 +11930,7 @@ msgstr "Puntos por gastar"
 msgid "Poison"
 msgstr "Veneno"
 
-#: src/OpenGoldBox/combat_view.cpp:3977
+#: src/OpenGoldBox/combat_view.cpp:4295
 msgid "Poison Spray"
 msgstr "Rociada venenosa"
 
@@ -12355,7 +12372,7 @@ msgstr "Empujar"
 msgid "Pushing hits"
 msgstr "Golpes que empujan"
 
-#: src/OpenGoldBox/combat_view.cpp:138
+#: src/OpenGoldBox/combat_view.cpp:145
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Put away {item}"
 msgstr "Desequipar {item}"
@@ -12376,7 +12393,7 @@ msgstr "Pirámide, los laboratorios"
 msgid "Pyramid, the prison of souls"
 msgstr "Pirámide, la prisión de almas"
 
-#: src/OpenGoldBox/combat_view.cpp:4822
+#: src/OpenGoldBox/combat_view.cpp:5051
 msgid "QUICK"
 msgstr "AUTO"
 
@@ -12392,11 +12409,11 @@ msgstr "Bastón"
 msgid "Quest items"
 msgstr "Objetos de misión"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:579
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:595
 msgid "Quick (Q)"
 msgstr "Rápido (Q)"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:584
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:600
 msgid "Quick All (Shift+Q)"
 msgstr "Rápido para todos (Shift+Q)"
 
@@ -12408,11 +12425,11 @@ msgstr "Carga rápida"
 msgid "Quick load (F9)"
 msgstr "Carga rápida (F9)"
 
-#: src/OpenGoldBox/combat_view.cpp:4405 src/OpenGoldBox/godot/scenes/combat_demo.tscn:589
+#: src/OpenGoldBox/combat_view.cpp:4634 src/OpenGoldBox/godot/scenes/combat_demo.tscn:605
 msgid "Quick magic: Off"
 msgstr "Magia automática: no"
 
-#: src/OpenGoldBox/combat_view.cpp:4404
+#: src/OpenGoldBox/combat_view.cpp:4633
 msgid "Quick magic: On"
 msgstr "Magia automática: sí"
 
@@ -12571,7 +12588,7 @@ msgstr "Distancia: 8"
 msgid "Range: {range}"
 msgstr "Distancia: {range}"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:169
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:171
 msgid "Ranged"
 msgstr "A distancia"
 
@@ -12769,7 +12786,7 @@ msgstr "Rayo debilitador"
 msgid "Ray of Enfeeblement subtracts {damage} damage."
 msgstr "Rayo debilitador resta {damage} de daño."
 
-#: src/OpenGold.Rules.Srd5/src/effect_labels.h:33 src/OpenGoldBox/combat_view.cpp:3982
+#: src/OpenGold.Rules.Srd5/src/effect_labels.h:33 src/OpenGoldBox/combat_view.cpp:4300
 msgid "Ray of Frost"
 msgstr "Rayo de escarcha"
 
@@ -12789,7 +12806,7 @@ msgstr "Rayo de enfermedad (Iniciado en la magia)"
 msgid "Ray of Sickness (level 2 slot)"
 msgstr "Rayo de enfermedad (espacio de nivel 2)"
 
-#: src/OpenGoldBox/combat_view.cpp:4808
+#: src/OpenGoldBox/combat_view.cpp:5037
 msgid "Reaction"
 msgstr "Reacción"
 
@@ -12817,14 +12834,9 @@ msgstr "Léelo en el campamento: la Constitución y su máximo suben 2. Después
 msgid "Read languages"
 msgstr "Leer idiomas"
 
-#: src/OpenGoldBox/combat_view.cpp:4495
+#: src/OpenGoldBox/combat_view.cpp:4724
 msgid "Read the encounter text, then Continue."
 msgstr "Lee el texto del encuentro y pulsa Continuar."
-
-#: src/OpenGoldBox/combat_view.cpp:4300
-#. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
-msgid "Read {item}"
-msgstr "Leer {item}"
 
 #: src/OpenGoldBox/character_sheet_data.cpp:234 src/OpenGoldBox/character_sheet_model.cpp:562 src/OpenGoldBox/character_sheet_text.cpp:312 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 msgid "Readied"
@@ -12850,7 +12862,7 @@ msgstr "Puede subir de nivel"
 msgid "Ready to level up"
 msgstr "Listo para subir de nivel"
 
-#: src/OpenGoldBox/combat_view.cpp:138
+#: src/OpenGoldBox/combat_view.cpp:145
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Ready {item}"
 msgstr "Equipar {item}"
@@ -13374,7 +13386,7 @@ msgstr "Tiempo de descanso: {days} días, {hours} horas, {minutes} minutos."
 msgid "Rest type"
 msgstr "Tipo de descanso"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:107
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:109
 msgid "Restart"
 msgstr "Reiniciar"
 
@@ -13486,7 +13498,7 @@ msgstr "Retirarse"
 msgid "Retreating"
 msgstr "Retirándose"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:573
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:589
 msgid "Return control of the party to the player (Space during a Quick turn)."
 msgstr "Devuelve el control del grupo al jugador (Espacio durante un turno rápido)."
 
@@ -13526,7 +13538,7 @@ msgstr "Revisa el cuerpo nuevo y lanza Reencarnación."
 msgid "Review your character before adding it to the party."
 msgstr "Revisa a tu personaje antes de añadirlo al grupo."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:295
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:297
 msgid "Revisit event"
 msgstr "Revisitar evento"
 
@@ -13770,19 +13782,19 @@ msgstr "Rosa"
 msgid "Rotting Fist curse"
 msgstr "Maldición del puño putrefacto"
 
-#: src/OpenGoldBox/combat_view.cpp:267
+#: src/OpenGoldBox/combat_view.cpp:288
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Round {round} / {name} reaction\nMove {feet} ft | {action}"
 msgstr "Asalto {round} / Reacción de {name}\nMovimiento {feet} pies | {action}"
 
-#: src/OpenGoldBox/combat_view.cpp:261
+#: src/OpenGoldBox/combat_view.cpp:282
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Round {round} / {name} turn\nMove {count} square | {action}"
 msgid_plural "Round {round} / {name} turn\nMove {count} squares | {action}"
 msgstr[0] "Asalto {round} / Turno de {name}\nMovimiento {count} casilla | {action}"
 msgstr[1] "Asalto {round} / Turno de {name}\nMovimiento {count} casillas | {action}"
 
-#: src/OpenGoldBox/combat_view.cpp:268
+#: src/OpenGoldBox/combat_view.cpp:289
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Round {round} / {name} turn\nMove {feet} ft | {action}"
 msgstr "Asalto {round} / Turno de {name}\nMovimiento {feet} pies | {action}"
@@ -13836,7 +13848,7 @@ msgstr "SRD 5.2.1"
 msgid "STR"
 msgstr "FUE"
 
-#: src/OpenGoldBox/combat_view.cpp:3978
+#: src/OpenGoldBox/combat_view.cpp:4296
 msgid "Sacred Flame"
 msgstr "Llama sagrada"
 
@@ -13901,7 +13913,7 @@ msgstr "Salvación contra"
 msgid "Save character"
 msgstr "Guardar personaje"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:277
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:279
 msgid "Save combat"
 msgstr "Guardar combate"
 
@@ -14010,7 +14022,7 @@ msgstr "Cimitarra +4"
 msgid "Scorched (Heat Metal)"
 msgstr "Abrasado (Calentar metal)"
 
-#: src/OpenGold.Rules.Srd5/src/module.cpp:1491 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:208
+#: src/OpenGold.Rules.Srd5/src/module.cpp:1491 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:210
 msgid "Scorching Ray"
 msgstr "Rayo abrasador"
 
@@ -14108,7 +14120,7 @@ msgstr "Castigo abrasador"
 msgid "Secomber"
 msgstr "Secomber"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:241
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:243
 msgid "Second Wind"
 msgstr "Segundo aliento"
 
@@ -14213,51 +14225,51 @@ msgstr "Seleccionar arma"
 msgid "Selected"
 msgstr "Seleccionadas"
 
-#: src/OpenGoldBox/combat_view.cpp:4619
+#: src/OpenGoldBox/combat_view.cpp:4848
 msgid "Selected: Launch or throw. Click a highlighted square, or Arrows: square | Space: launch | Escape: cancel"
 msgstr "Selección: lanzar o arrojar. Haz clic en una casilla resaltada, o Flechas: casilla | Espacio: lanzar | Escape: cancelar"
 
-#: src/OpenGoldBox/combat_view.cpp:4605
+#: src/OpenGoldBox/combat_view.cpp:4834
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Selected: Nick attack on {name}. Left/Right: target | Space: use | Escape: cancel"
 msgstr "Selección: ataque con Mellar a {name}. Izq./Der.: objetivo | Espacio: usar | Escape: cancelar"
 
-#: src/OpenGoldBox/combat_view.cpp:4608
+#: src/OpenGoldBox/combat_view.cpp:4837
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Selected: Stabilize on {name}. Left/Right: target | Space: use | Escape: cancel"
 msgstr "Selección: estabilizar a {name}. Izq./Der.: objetivo | Espacio: usar | Escape: cancelar"
 
-#: src/OpenGoldBox/combat_view.cpp:4607
+#: src/OpenGoldBox/combat_view.cpp:4836
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Selected: Throw at {name}. Left/Right: target | Space: use | Escape: cancel"
 msgstr "Selección: lanzar a {name}. Izq./Der.: objetivo | Espacio: usar | Escape: cancelar"
 
-#: src/OpenGoldBox/combat_view.cpp:4458
+#: src/OpenGoldBox/combat_view.cpp:4687
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Selected: {action}. Click a destination to move or an enemy to attack."
 msgstr "Selección: {action}. Haz clic en un destino para moverte o en un enemigo para atacar."
 
-#: src/OpenGoldBox/combat_view.cpp:4488
+#: src/OpenGoldBox/combat_view.cpp:4717
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Selected: {action}. Click a highlighted creature."
 msgstr "Selección: {action}. Haz clic en una criatura resaltada."
 
-#: src/OpenGoldBox/combat_view.cpp:4462
+#: src/OpenGoldBox/combat_view.cpp:4691
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Selected: {action}. Click a highlighted square to move or an enemy to attack."
 msgstr "Selección: {action}. Haz clic en una casilla marcada para moverte o en un enemigo para atacar."
 
-#: src/OpenGoldBox/combat_view.cpp:4478
+#: src/OpenGoldBox/combat_view.cpp:4707
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Selected: {action}. Hover to preview, left-click to cast."
 msgstr "Selección: {action}. Pasa el ratón para ver el área y haz clic izquierdo para lanzar."
 
-#: src/OpenGoldBox/combat_view.cpp:4468
+#: src/OpenGoldBox/combat_view.cpp:4697
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Selected: {action}. Hover to preview, left-click to target, right-click to cancel."
 msgstr "Selección: {action}. Pasa el ratón para ver el área. Clic izquierdo para apuntar, derecho para cancelar."
 
-#: src/OpenGoldBox/combat_view.cpp:4490
+#: src/OpenGoldBox/combat_view.cpp:4719
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Selected: {action}. Press Space to use it."
 msgstr "Selección: {action}. Pulsa Espacio para usarla."
@@ -14398,7 +14410,7 @@ msgstr "Combate espacial. Sí: sin nadie al timón, la nave esquiva una embestid
 msgid "Ship picture by range"
 msgstr "Imagen de la nave según la distancia"
 
-#: src/OpenGold.Rules.Original/src/spells.cpp:41 src/OpenGold.Rules.Srd5/src/effect_labels.h:34 src/OpenGoldBox/combat_view.cpp:3980 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
+#: src/OpenGold.Rules.Original/src/spells.cpp:41 src/OpenGold.Rules.Srd5/src/effect_labels.h:34 src/OpenGoldBox/combat_view.cpp:4298 src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 msgid "Shocking Grasp"
 msgstr "Toque electrizante"
 
@@ -14463,7 +14475,11 @@ msgstr "Mostrar movimientos disponibles"
 msgid "Show character sheet"
 msgstr "Ver hoja de personaje"
 
-#: src/OpenGoldBox/combat_view.cpp:4714
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:616
+msgid "Show the acting character's spells (C)."
+msgstr "Muestra los conjuros del personaje que tiene el turno (C)."
+
+#: src/OpenGoldBox/combat_view.cpp:4943
 msgid "Showing unarmed with the saved body."
 msgstr "Se muestra sin armas con el cuerpo guardado."
 
@@ -14596,11 +14612,11 @@ msgstr "Habilidades"
 msgid "Skip"
 msgstr "Omitir"
 
-#: src/OpenGoldBox/combat_view.cpp:4088
+#: src/OpenGoldBox/combat_view.cpp:4406
 msgid "Skip effect"
 msgstr "Omitir efecto"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:636
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:564
 msgid "Skip the offered reaction (Shift+E)."
 msgstr "Omite la reacción ofrecida (Shift+E)."
 
@@ -14649,11 +14665,11 @@ msgstr "Mente escurridiza"
 msgid "Slippery Mind: proficiency in Wisdom and Charisma saving throws.\nSneak Attack 8d6."
 msgstr "Mente escurridiza: competencia en las tiradas de salvación de Sabiduría y Carisma.\nAtaque furtivo 8d6."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:230
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:232
 msgid "Slot level 1"
 msgstr "Espacio de nivel 1"
 
-#: src/OpenGoldBox/combat_view.cpp:4373
+#: src/OpenGoldBox/combat_view.cpp:4597
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Slot level {level}"
 msgstr "Espacio de nivel {level}"
@@ -14687,7 +14703,7 @@ msgstr "Barrios bajos"
 msgid "Slums combat: original four-orc group, authored 5e conversion and arena"
 msgstr "Combate en los barrios bajos: grupo original de cuatro orcos, conversión a 5e y arena propia"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:98
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:100
 msgid "Slums event"
 msgstr "Evento de los barrios bajos"
 
@@ -15119,7 +15135,7 @@ msgstr "Velocidad reducida en 10 pies."
 msgid "Speed reduced by 15 feet."
 msgstr "Velocidad reducida en 15 pies."
 
-#: src/OpenGoldBox/character_sheet_text.cpp:151 src/OpenGoldBox/creation_class_page.cpp:1394 src/OpenGoldBox/creation_race_page.cpp:168 src/OpenGoldBox/godot/scenes/combat_demo.tscn:671
+#: src/OpenGoldBox/character_sheet_text.cpp:151 src/OpenGoldBox/creation_class_page.cpp:1394 src/OpenGoldBox/creation_race_page.cpp:168 src/OpenGoldBox/godot/scenes/combat_demo.tscn:672
 msgid "Spell"
 msgstr "Hechizo"
 
@@ -15138,6 +15154,14 @@ msgstr "Ataques de conjuro y CD de salvación de estos conjuros."
 #: src/OpenGoldBox/character_sheet_model.cpp:162
 msgid "Spell levels barred"
 msgstr "Niveles de conjuro vedados"
+
+#: src/OpenGoldBox/combat_view.cpp:2042
+msgid "Spell options"
+msgstr "Opciones del conjuro"
+
+#: src/OpenGoldBox/combat_view.cpp:4622
+msgid "Spell options (C)"
+msgstr "Opciones del conjuro (C)"
 
 #: src/OpenGold.Rules.Srd5/src/actor_state.cpp:92
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
@@ -15232,7 +15256,7 @@ msgstr "Ataque de Arma espiritual"
 msgid "Splint Armor"
 msgstr "Armadura de bandas"
 
-#: src/OpenGoldBox/combat_view.cpp:160
+#: src/OpenGoldBox/combat_view.cpp:167
 msgid "Sprint"
 msgstr "Esprintar"
 
@@ -15240,7 +15264,7 @@ msgstr "Esprintar"
 msgid "Sprinting"
 msgstr "Esprintando"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:734
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:735
 msgid "Stabilize"
 msgstr "Estabilizar"
 
@@ -15256,11 +15280,11 @@ msgstr "Tambaleante (Golpe tambaleante)"
 msgid "Staggered (Stunning Strike)"
 msgstr "Tambaleante (Golpe aturdidor)"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:727
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:728
 msgid "Stand up"
 msgstr "Levantarse"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:728
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:729
 msgid "Stand up from prone (Shift+H)."
 msgstr "Se levanta del suelo (Shift+H)."
 
@@ -15604,7 +15628,7 @@ msgstr "Barrido: cuando ataca a un enemigo de nivel 0 que está a su lado, y hay
 msgid "Swimming"
 msgstr "Nadar"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:231
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:233
 msgid "Switch the slot level used by Magic Missile, Cure Wounds and Healing Word (Z)."
 msgstr "Cambia el nivel del espacio de Proyectil mágico, Curar heridas y Palabra sanadora (Z)."
 
@@ -15632,7 +15656,7 @@ msgstr "Tab o números: elige quién toma"
 msgid "Tactical Master"
 msgstr "Maestro táctico"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:491
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:493
 msgid "Tactical Mind"
 msgstr "Mente táctica"
 
@@ -15657,11 +15681,11 @@ msgstr "Recoger todo"
 msgid "Take [Enter]"
 msgstr "Tomar [Enter]"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:561
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:577
 msgid "Take a defensive stance (G)."
 msgstr "Adopta una postura defensiva (G)."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:574
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:590
 msgid "Take control"
 msgstr "Tomar el control"
 
@@ -15673,7 +15697,7 @@ msgstr "Quitarse el escudo"
 msgid "Take the credits"
 msgstr "Tomar los créditos"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:628
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:556
 msgid "Take the offered opportunity attack (Shift+R)."
 msgstr "Realiza el ataque de oportunidad ofrecido (Shift+R)."
 
@@ -15768,11 +15792,11 @@ msgstr "Objetivo: {target}\nReduce su velocidad en 10 pies hasta el inicio de tu
 msgid "Taverns"
 msgstr "Tabernas"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:308
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:310
 msgid "Teal: party | Orange: enemies\nStone: obstacle | Brown: difficult terrain\nSaving is available in training combat."
 msgstr "Turquesa: grupo | Naranja: enemigos\nPiedra: obstáculo | Marrón: terreno difícil\nPuedes guardar en el combate de entrenamiento."
 
-#: src/OpenGoldBox/combat_view.cpp:1107
+#: src/OpenGoldBox/combat_view.cpp:1136
 msgid "Teal: party | Orange: enemies\nWheel: zoom | Shift+wheel: sideways\nMiddle-drag: pan | Scrollbars: navigate"
 msgstr "Turquesa: grupo | Naranja: enemigos\nRueda: zoom | Mayús+rueda: desplazar en horizontal\nArrastra con el botón central para mover la vista o usa las barras de desplazamiento."
 
@@ -15825,7 +15849,7 @@ msgstr "Templo de Tyr"
 msgid "Temples"
 msgstr "Templos"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:378
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:380
 msgid "Temporary HP"
 msgstr "PG temporales"
 
@@ -16046,7 +16070,7 @@ msgstr "El ácido se escurre."
 msgid "The air clears a little."
 msgstr "El aire se despeja un poco."
 
-#: src/OpenGoldBox/combat_view.cpp:4515
+#: src/OpenGoldBox/combat_view.cpp:4744
 msgid "The attack is fully deflected. Redirect it at the attacker for 1 Focus Point, or decline."
 msgstr "Has desviado todo el daño. ¿Quieres gastar 1 punto de concentración para redirigir el ataque contra quien te atacó?"
 
@@ -16517,7 +16541,7 @@ msgstr "El hedor del río os hace retroceder."
 msgid "The rules roll Open locks and Climb walls themselves; the other thief skills count only where an adventure asks for them."
 msgstr "Las reglas tiran por sí mismas Abrir cerraduras y Escalar muros; las demás habilidades de ladrón solo cuentan donde una aventura las pide."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:594
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:610
 msgid "The selected member's character sheet (V)."
 msgstr "La hoja de personaje del miembro elegido (V)."
 
@@ -16795,6 +16819,10 @@ msgstr "Esta armadura impone desventaja en las pruebas de Destreza (Sigilo)."
 msgid "This character carries no items."
 msgstr "Este personaje no lleva ningún objeto."
 
+#: src/OpenGoldBox/combat_view.cpp:2045
+msgid "This character has no spells to cast."
+msgstr "Este personaje no tiene conjuros para lanzar."
+
 #: src/OpenGold.Rules.Original/src/rules_module.cpp:2205
 msgid "This character is not ready to train"
 msgstr "Este personaje no está listo para entrenar"
@@ -16903,7 +16931,7 @@ msgstr "Tres piezas del Oráculo"
 msgid "Throw"
 msgstr "Lanzar"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:755
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:756
 msgid "Throw (T)"
 msgstr "Lanzar (T)"
 
@@ -16927,7 +16955,7 @@ msgstr "Lanza un proyectil con la acción mágica: estalla como una Bola de fueg
 msgid "Throw it into the air with the Utilize action: you and allies within 10 feet are Invisible for 2d4 minutes."
 msgstr "Lánzalo al aire con la acción de Usar: tú y los aliados a 10 pies o menos quedáis invisibles durante 2d4 minutos."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:743
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:744
 msgid "Thrown weapon"
 msgstr "Arma arrojadiza"
 
@@ -17083,7 +17111,7 @@ msgstr "Entrenar"
 msgid "Train {name}"
 msgstr "Entrenar a {name}"
 
-#: src/OpenGoldBox/character_creation_view.cpp:69 src/OpenGoldBox/creation_sheet.cpp:140 src/OpenGoldBox/godot/scenes/combat_demo.tscn:89 src/OpenGoldBox/godot/scenes/minimap_legend.gd:35 src/OpenGoldBox/rolf_tour_view.cpp:4145 src/OpenGoldBox/training_control.cpp:62
+#: src/OpenGoldBox/character_creation_view.cpp:69 src/OpenGoldBox/creation_sheet.cpp:140 src/OpenGoldBox/godot/scenes/combat_demo.tscn:91 src/OpenGoldBox/godot/scenes/minimap_legend.gd:35 src/OpenGoldBox/rolf_tour_view.cpp:4145 src/OpenGoldBox/training_control.cpp:62
 msgid "Training"
 msgstr "Entrenamiento"
 
@@ -17099,7 +17127,7 @@ msgstr "Arena de entrenamiento"
 msgid "Training choices pending"
 msgstr "Opciones de entrenamiento pendientes"
 
-#: src/OpenGoldBox/combat_view.cpp:1703
+#: src/OpenGoldBox/combat_view.cpp:1733
 msgid "Training combat saved."
 msgstr "Combate de entrenamiento guardado."
 
@@ -17290,7 +17318,7 @@ msgstr "Gira a la izquierda con la flecha izquierda o el 4 del teclado numérico
 msgid "Turn right with Right or numpad 6."
 msgstr "Gira a la derecha con la flecha derecha o el 6 del teclado numérico."
 
-#: src/OpenGoldBox/combat_view.cpp:142
+#: src/OpenGoldBox/combat_view.cpp:149
 msgid "Turn undead"
 msgstr "Expulsar muertos vivientes"
 
@@ -17408,7 +17436,7 @@ msgstr "Tyranthraxus, el vampiro"
 msgid "Unable to continue"
 msgstr "No se puede continuar"
 
-#: src/OpenGoldBox/combat_view.cpp:3837
+#: src/OpenGoldBox/combat_view.cpp:4155
 msgid "Unable to load rules"
 msgstr "No se pudieron cargar las reglas"
 
@@ -17468,7 +17496,7 @@ msgstr "Azote de muertos vivientes"
 msgid "Under the original rules, Normal plays as the original game did; the other levels change only the monsters' to-hit, Hit Points and Armor Class."
 msgstr "Con las reglas originales, Normal se juega como en el juego original; los demás niveles solo cambian el ataque, los puntos de golpe y la clase de armadura de los monstruos."
 
-#: src/OpenGoldBox/combat_view.cpp:141
+#: src/OpenGoldBox/combat_view.cpp:148
 msgid "Undo move"
 msgstr "Deshacer el movimiento"
 
@@ -17476,7 +17504,7 @@ msgstr "Deshacer el movimiento"
 msgid "Unequip"
 msgstr "Desequipar"
 
-#: src/OpenGoldBox/godot/scenes/party_inventory.gd:146 src/OpenGoldBox/godot/scenes/party_inventory.gd:154
+#: src/OpenGoldBox/combat_view.cpp:2343 src/OpenGoldBox/godot/scenes/party_inventory.gd:151 src/OpenGoldBox/godot/scenes/party_inventory.gd:160 src/OpenGoldBox/town_sheet_dialog.cpp:189
 msgid "Unequip selected"
 msgstr "Desequipar selección"
 
@@ -17648,11 +17676,7 @@ msgstr "Pueden usarlo"
 msgid "Use"
 msgstr "Usar"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:617
-msgid "Use (U)"
-msgstr "Usar (U)"
-
-#: src/OpenGoldBox/combat_weapon_controls.cpp:77 src/OpenGoldBox/godot/scenes/combat_demo.tscn:720
+#: src/OpenGoldBox/combat_weapon_controls.cpp:77 src/OpenGoldBox/godot/scenes/combat_demo.tscn:721
 msgid "Use Bonus Action"
 msgstr "Usar acción adicional"
 
@@ -17672,11 +17696,11 @@ msgstr "Usar objeto mágico: la carga no se gasta."
 msgid "Use Persistent Rage to regain every Rage use (once per Long Rest), or keep going. No turn has started yet."
 msgstr "Usa Furia persistente para recuperar todos los usos de Furia (una vez por descanso largo), o continúa. Aún no ha empezado ningún turno."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:233
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:235
 msgid "Use Second Wind (Shift+W)."
 msgstr "Usa Segundo aliento (Shift+W)."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:521
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:523
 msgid "Use Tactical Mind"
 msgstr "Usar Mente táctica"
 
@@ -17688,15 +17712,15 @@ msgstr "Usa Metabolismo asombroso para recuperar todos los puntos de concentraci
 msgid "Use it while exploring, a charge each time: it points out the nearest hidden secret door or trap within 60 feet. Each Long Rest gives back 1d3 charges, up to 3."
 msgstr "Úsala mientras exploráis, una carga cada vez: señala la puerta secreta oculta o la trampa más cercana a 60 pies o menos. Cada descanso largo le devuelve 1d3 cargas, hasta 3."
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:416
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:418
 msgid "Use new"
 msgstr "Usar nuevos"
 
-#: src/OpenGoldBox/combat_view.cpp:4536
+#: src/OpenGoldBox/combat_view.cpp:4765
 msgid "Use or decline the opportunity attack."
 msgstr "¿Quieres realizar el ataque de oportunidad?"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:721
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:722
 msgid "Use the selected Bonus Action (Shift+G)."
 msgstr "Usa la acción adicional seleccionada (Shift+G)."
 
@@ -17824,7 +17848,7 @@ msgstr "Hostigar ({source}): el siguiente ataque de la fuente contra esta criatu
 msgid "Vicious Mockery"
 msgstr "Burla cruel"
 
-#: src/OpenGoldBox/combat_view.cpp:3856
+#: src/OpenGoldBox/combat_view.cpp:4174
 msgid "Victory"
 msgstr "Victoria"
 
@@ -17836,7 +17860,7 @@ msgstr "Victoria."
 msgid "View"
 msgstr "Ver"
 
-#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:595
+#: src/OpenGoldBox/godot/scenes/combat_demo.tscn:611
 msgid "View (V)"
 msgstr "Ver (V)"
 
@@ -18112,7 +18136,7 @@ msgstr "Aquí no entrenamos esa clase."
 msgid "We only train conscious people."
 msgstr "Solo entrenamos a gente consciente."
 
-#: src/OpenGoldBox/character_creation_view.cpp:100 src/OpenGoldBox/character_sheet_data.cpp:211 src/OpenGoldBox/combat_weapon_controls.cpp:15 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/character_creation.tscn:697 src/OpenGoldBox/godot/scenes/combat_demo.tscn:692
+#: src/OpenGoldBox/character_creation_view.cpp:100 src/OpenGoldBox/character_sheet_data.cpp:211 src/OpenGoldBox/combat_weapon_controls.cpp:15 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/character_creation.tscn:697 src/OpenGoldBox/godot/scenes/combat_demo.tscn:693
 msgid "Weapon"
 msgstr "Arma"
 
@@ -18149,7 +18173,7 @@ msgstr "Especializaciones en armas"
 msgid "Weapon training"
 msgstr "Entrenamiento con armas"
 
-#: src/OpenGoldBox/combat_view.cpp:3752 src/OpenGoldBox/combat_view.cpp:4816 src/OpenGoldBox/rolf_tour_view.cpp:3992
+#: src/OpenGoldBox/combat_view.cpp:4070 src/OpenGoldBox/combat_view.cpp:5045 src/OpenGoldBox/rolf_tour_view.cpp:3992
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Weapon: {weapon}"
 msgstr "Arma: {weapon}"
@@ -18616,7 +18640,7 @@ msgstr "Yarash"
 msgid "Yartar"
 msgstr "Yartar"
 
-#: src/OpenGoldBox/combat_view.cpp:143
+#: src/OpenGoldBox/combat_view.cpp:150
 msgid "Yell"
 msgstr "Gritar"
 
@@ -18632,44 +18656,44 @@ msgstr "En amarillo: el grupo no puede pagarlo."
 msgid "Yes"
 msgstr "Sí"
 
-#: src/OpenGoldBox/combat_view.cpp:4510
+#: src/OpenGoldBox/combat_view.cpp:4739
 msgid "You are hit. Cast Shield (+5 AC) or decline."
 msgstr "Te han acertado. ¿Quieres lanzar Escudo (+5 a la CA)?"
 
-#: src/OpenGoldBox/combat_view.cpp:4512
+#: src/OpenGoldBox/combat_view.cpp:4741
 msgid "You are hit. Deflect the attack (1d10 + Dexterity + Monk level less damage) or decline."
 msgstr "Te han acertado. ¿Quieres desviar el ataque y reducir el daño en 1d10 + Destreza + tu nivel de monje?"
 
-#: src/OpenGoldBox/combat_view.cpp:4527
+#: src/OpenGoldBox/combat_view.cpp:4756
 msgid "You are hit. Halve the damage with Uncanny Dodge, or decline."
 msgstr "Te han acertado. ¿Quieres usar Esquiva asombrosa para reducir el daño a la mitad?"
 
-#: src/OpenGoldBox/combat_view.cpp:4529
+#: src/OpenGoldBox/combat_view.cpp:4758
 msgid "You are hit. Resist this damage type for the rest of the turn with Superior Hunter's Defense, or decline."
 msgstr "Te han acertado. ¿Quieres usar Defensa del cazador superior para obtener resistencia a este tipo de daño durante el resto del turno?"
 
-#: src/OpenGoldBox/combat_view.cpp:4521
+#: src/OpenGoldBox/combat_view.cpp:4750
 msgid "You are hit. Use Stone's Endurance (1d12 + Constitution modifier less damage), or decline."
 msgstr "Te han acertado. ¿Quieres usar Aguante de la piedra para reducir el daño en 1d12 + tu modificador de Constitución?"
 
-#: src/OpenGoldBox/combat_view.cpp:4506
+#: src/OpenGoldBox/combat_view.cpp:4735
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "You are hit: {total} against AC {ac}. Cast Shield (+5 AC) or decline."
 msgstr "El ataque te alcanza: {total} contra tu CA de {ac}. ¿Quieres lanzar Escudo (+5 a la CA)?"
 
-#: src/OpenGoldBox/combat_view.cpp:4518
+#: src/OpenGoldBox/combat_view.cpp:4747
 msgid "You are hurt. Cast Hellish Rebuke at the attacker, or decline."
 msgstr "Has recibido daño. ¿Quieres lanzar Reprensión infernal contra quien te atacó?"
 
-#: src/OpenGoldBox/combat_view.cpp:4532
+#: src/OpenGoldBox/combat_view.cpp:4761
 msgid "You are hurt. Strike back at the attacker with a melee attack (Retaliation), or decline."
 msgstr "Has recibido daño. ¿Quieres usar Represalia para responder con un ataque cuerpo a cuerpo contra quien te atacó?"
 
-#: src/OpenGoldBox/combat_view.cpp:4524
+#: src/OpenGoldBox/combat_view.cpp:4753
 msgid "You are hurt. Strike the attacker with Storm's Thunder (1d8 Thunder damage), or decline."
 msgstr "Has recibido daño. ¿Quieres responder con Trueno de la tormenta e infligir 1d8 de daño de trueno a quien te atacó?"
 
-#: src/OpenGoldBox/combat_view.cpp:2189
+#: src/OpenGoldBox/combat_view.cpp:2507
 msgid "You cannot run off the battlefield now: an enemy is faster, you have no movement left, or you must stay."
 msgstr "No puedes huir del campo de batalla ahora: un enemigo es más rápido, no te queda movimiento o debes quedarte."
 
@@ -18713,15 +18737,15 @@ msgstr "Has ganado."
 msgid "You left money in the shop. Go back and get it?"
 msgstr "Has dejado dinero en la tienda. ¿Quieres volver a recogerlo?"
 
-#: src/OpenGoldBox/combat_view.cpp:210
+#: src/OpenGoldBox/combat_view.cpp:231
 msgid "Your attack hit. Add Fire's Burn (1d10 Fire damage), or decline."
 msgstr "Has acertado. ¿Quieres usar Quemadura del fuego para infligir 1d10 de daño de fuego adicional?"
 
-#: src/OpenGoldBox/combat_view.cpp:202
+#: src/OpenGoldBox/combat_view.cpp:223
 msgid "Your attack hit. Add Frost's Chill (1d6 Cold damage, Speed 10 feet lower), or decline."
 msgstr "Has acertado. ¿Quieres usar Escalofrío de la escarcha para infligir 1d6 de daño de frío y reducir en 10 pies la velocidad del objetivo?"
 
-#: src/OpenGoldBox/combat_view.cpp:207
+#: src/OpenGoldBox/combat_view.cpp:228
 msgid "Your attack hit. Knock the target Prone with Hill's Tumble, or decline."
 msgstr "Has acertado. ¿Quieres usar Derribo de las colinas para derribar al objetivo?"
 
@@ -18757,7 +18781,7 @@ msgstr "¡Tienes las manos ocupadas!"
 msgid "Your melee weapon is your pact weapon: proficiency, Charisma for its attack and damage rolls, and Necrotic, Psychic or Radiant damage if you like."
 msgstr "Tu arma cuerpo a cuerpo es tu arma de pacto: competencia, Carisma para sus tiradas de ataque y daño, y daño necrótico, psíquico o radiante si quieres."
 
-#: src/OpenGoldBox/combat_view.cpp:3857 src/OpenGoldBox/rolf_tour_view.cpp:2903
+#: src/OpenGoldBox/combat_view.cpp:4175 src/OpenGoldBox/rolf_tour_view.cpp:2903
 msgid "Your party flees the battle."
 msgstr "Tu grupo huye de la batalla."
 
@@ -18765,7 +18789,7 @@ msgstr "Tu grupo huye de la batalla."
 msgid "Your party has been defeated."
 msgstr "Tu grupo ha sido derrotado."
 
-#: src/OpenGoldBox/combat_view.cpp:4537
+#: src/OpenGoldBox/combat_view.cpp:4766
 msgid "Your party is fleeing."
 msgstr "Tu grupo está huyendo."
 
@@ -19266,7 +19290,7 @@ msgstr "{ability} +{bonus}"
 msgid "{ability} {minimum}"
 msgstr "{ability} {minimum}"
 
-#: src/OpenGoldBox/combat_view.cpp:4248
+#: src/OpenGoldBox/combat_view.cpp:2328
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{action} ({count} left)"
 msgstr "{action} (quedan {count})"
@@ -19276,7 +19300,7 @@ msgstr "{action} (quedan {count})"
 msgid "{actor} -> {target}: d20 {roll} + {bonus} vs AC {ac}{disadvantage} misses."
 msgstr "{actor} -> {target}: d20 {roll} + {bonus} contra CA {ac}{disadvantage}: falla."
 
-#: src/OpenGoldBox/combat_view.cpp:3783
+#: src/OpenGoldBox/combat_view.cpp:4101
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{actor} -> {target}: d20 {roll} + {bonus} vs AC {ac}{disadvantage}{savage} {hit} for {damage} damage{grip} with {weapon_used}."
 msgstr "{actor} -> {target}: d20 {roll} + {bonus} contra CA {ac}{disadvantage}{savage}: {hit}, {damage} de daño{grip} con {weapon_used}."
@@ -19366,7 +19390,7 @@ msgstr "{attacker} golpea a uno de los duplicados de {name}, que se desvanece."
 msgid "{attacker} hits {name} for {damage}."
 msgstr "{attacker} golpea a {name}: {damage}."
 
-#: src/OpenGoldBox/combat_view.cpp:3784
+#: src/OpenGoldBox/combat_view.cpp:4102
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{attacker} hits {name} with {weapon_used} for {damage} damage."
 msgstr "{attacker} golpea a {name} con {weapon_used} e inflige {damage} de daño."
@@ -20517,7 +20541,7 @@ msgstr "{name} unta un arma con veneno básico."
 msgid "{name} collapses."
 msgstr "{name} se desploma."
 
-#: src/OpenGold.Rules.Srd5/src/session_commands.cpp:2315
+#: src/OpenGold.Rules.Srd5/src/session_commands.cpp:2335
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} compels the charmed to go {direction}."
 msgstr "{name} obliga a los hechizados a ir hacia el {direction}."
@@ -20772,7 +20796,7 @@ msgstr "{name} cae hacia arriba."
 msgid "{name} fights on with {hp} Hit Points (Relentless Rage)."
 msgstr "{name} sigue luchando con {hp} puntos de golpe (Furia implacable)."
 
-#: src/OpenGoldBox/combat_view.cpp:4500
+#: src/OpenGoldBox/combat_view.cpp:4729
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} fights under computer control (Quick). Space or Take control: play the party yourself."
 msgstr "{name} combate en modo automático. Pulsa Espacio o «Tomar el control» para volver a dirigir al grupo."
@@ -21492,7 +21516,7 @@ msgstr "{name} se pierde en un laberinto."
 msgid "{name} is no longer Blinded."
 msgstr "{name} recupera la vista."
 
-#: src/OpenGold.Rules.Srd5/src/session_commands.cpp:2378 src/OpenGold.Rules.Srd5/src/session_spells.cpp:544
+#: src/OpenGold.Rules.Srd5/src/session_commands.cpp:2398 src/OpenGold.Rules.Srd5/src/session_spells.cpp:544
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} is no longer Charmed."
 msgstr "{name} se libra del hechizo."
@@ -23182,7 +23206,7 @@ msgstr "{name} escribe un pergamino de {spell}."
 msgid "{name} yells a taunt."
 msgstr "{name} grita una burla."
 
-#: src/OpenGoldBox/party_preview.cpp:926 src/OpenGoldBox/town_sheet_dialog.cpp:232
+#: src/OpenGoldBox/combat_view.cpp:2358 src/OpenGoldBox/party_preview.cpp:926 src/OpenGoldBox/town_sheet_dialog.cpp:241
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} · Inventory"
 msgstr "{name} · Inventario"
@@ -23647,6 +23671,11 @@ msgstr "{spell} (espacio de nivel {level})"
 msgid "{spell} (scroll)"
 msgstr "{spell} (pergamino)"
 
+#: src/OpenGoldBox/combat_view.cpp:2005 src/OpenGoldBox/combat_view.cpp:2034
+#. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
+msgid "{spell} (unavailable)"
+msgstr "{spell} (no disponible)"
+
 #: src/OpenGoldBox/creation_class_page.cpp:910
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{spell} (with {ability} {score})"
@@ -23677,7 +23706,7 @@ msgstr "{spell} surte efecto en {name}."
 msgid "{spell} with {name}"
 msgstr "{spell} con {name}"
 
-#: src/OpenGoldBox/combat_view.cpp:4669
+#: src/OpenGoldBox/combat_view.cpp:4898
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{spell}: aim {left} more of {maximum}. Aimed at: {chosen}"
 msgstr "{spell}: disparos por asignar: {left} de {maximum}. Objetivos elegidos: {chosen}"
@@ -23702,7 +23731,7 @@ msgstr "{text}"
 msgid "{tons} tons · speed {speed}"
 msgstr "{tons} toneladas · velocidad {speed}"
 
-#: src/OpenGoldBox/combat_view.cpp:3744
+#: src/OpenGoldBox/combat_view.cpp:4062
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{type}\nAC {ac}  HP {hp}/{maximum}"
 msgstr "{type}\nCA {ac}  PG {hp}/{maximum}"

@@ -45,8 +45,27 @@ func run_checks() -> void:
                 DirAccess.make_dir_recursive_absolute(captures)
                 await RenderingServer.frame_post_draw
                 require(root.get_texture().get_image().save_png(captures.path_join("frost-" + locale + "-" + str(size.x) + ".png")) == OK, "Rendered controls captured")
-        cast.grab_focus(); await key(KEY_ENTER)
-        require(not cast.disabled, "Cast selects targets without spending the action")
+        await key(KEY_C)
+        var modal: Window = current_scene.get_node("CombatChoices")
+        var choices: ItemList = modal.get_node("%Choices")
+        var frost := spells.get_item_text(0)
+        var chosen := -1
+        for row in range(choices.item_count):
+            if choices.get_item_text(row) == frost and not choices.is_item_disabled(row):
+                chosen = row
+                break
+        require(modal.visible and chosen >= 0,
+                "C opens the acting Wizard's spells, including the localized cantrip: " +
+                str(range(choices.item_count).map(func(i): return choices.get_item_text(i))))
+        await key(KEY_ESCAPE)
+        require(not modal.visible and not cast.disabled, "Escape closes the spell list without spending the action")
+        current_scene.get_node("%Cast").pressed.emit()
+        await settle()
+        require(modal.visible, "The Cast button opens the same spell dialog")
+        choices.select(chosen)
+        choices.grab_focus()
+        await key(KEY_ENTER)
+        require(not modal.visible and not cast.disabled, "Enter chooses the spell without spending the action before targeting")
         var canvas: Control = current_scene.get_node("BattlefieldScroll/Canvas")
         var tile := canvas.get_combined_minimum_size().x / 20.0
         var point := canvas.get_global_transform_with_canvas() * (Vector2(3.5, 1.5) * tile)
@@ -59,6 +78,15 @@ func run_checks() -> void:
         require(current_scene.get_node("%Log").get_parsed_text().contains("slowed by Ray of Frost" if locale == "en" else "ralentizado por Rayo de escarcha"), "Actual hit reports the slow")
         cast.release_focus()
         await load_fixture("slow")
+        current_scene.get_node("%Cast").pressed.emit()
+        await settle()
+        var unavailable := false
+        for row in range(choices.item_count):
+            if choices.get_item_text(row).begins_with(frost) and choices.is_item_disabled(row):
+                unavailable = true
+        require(modal.visible and unavailable,
+                "The spent action leaves the known spell visible and unavailable")
+        await key(KEY_ESCAPE)
         require(cast.disabled and current_scene.get_node("StatusStack/Roster").get_parsed_text().contains("Ray of Frost" if locale == "en" else "Rayo de escarcha"), "Internal checkpoint retains spent action and visible sourced effect")
         require(not current_scene.get_node("Save").visible and not current_scene.get_node("Load").visible, "No player combat saving")
     restore_files()

@@ -2070,7 +2070,9 @@ None of these work with Ctrl held.
 | - / =, or numpad - / + | Decrease or increase battlefield zoom by 10 percentage points. Hold Shift for 100 points. |
 | F | Flee with the party. |
 | T | Choose a target for the selected thrown weapon. |
-| U | Use the selected item or begin targeting. |
+| C | Open the acting character's spell list. During an Original Rules cast, open its spell options. |
+| I | Open the selected character's inventory. |
+| U | Open the acting character's inventory. |
 | Shift+D / Shift+C | Dash or cast the selected cantrip. |
 | Shift+S / Shift+W / Shift+J | Action Surge, Second Wind, or Adrenaline Rush when offered. |
 | Shift+G / Shift+H / Shift+T | Use the selected Bonus Action, stand up, or stabilize an ally. |
@@ -2843,8 +2845,8 @@ gear.
      items through the rules seam (`CharacterProfile::record`,
      `Participant::character_record`, the inventory's names), and each
      monster's from its record and MONnITM items (`Content::gear`). On its
-     turn a member may ready an item or put one away on the combat screen's
-     Items list ("Ready" and "Put away"), as the original allows readying
+     turn a member may equip or unequip an item in the combat Inventory
+     dialog, as the original allows readying
      (the class's items, two hands, one in each place but two rings, one
      stack each of arrows and quarrels, a cursed item kept); it takes no
      action. The creature's numbers are worked out again from its record and
@@ -3274,7 +3276,7 @@ gear.
      (`ReadLuckyPaper`: its letters take the red, the green and the blue
      crystal in turn, and one whose crystal the party lacks shows as @) and
      shows a map whole (`ShowItemMap`); in a fight its bearer reads both from
-     the Items list on its own turn, at no cost. In a fight the jumping boots carry
+     the Inventory dialog on its own turn, at no cost. In a fight the jumping boots carry
      their wearer to a free square within 4, out of any hold
      (`UseJumpItem`). The potion of spell enhancing makes its drinker cast 3
      levels higher for 1d4 x 10 + 40 minutes, in a fight or a camp

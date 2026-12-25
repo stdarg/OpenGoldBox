@@ -382,6 +382,7 @@ std::vector<Command> Session::offered_commands() const
                 {
                     add(a.source.id, "weapon_select", "Select weapon");
                     commands.back().item = item.id;
+                    commands.back().inventory_id = item.inventory_id;
                 }
             }
         }
@@ -531,6 +532,19 @@ std::vector<Command> Session::offered_commands() const
     }
     const auto &d = def(a);
     const auto id = a.source.id;
+    const auto carried_id = [&](std::string_view base, bool equipped = false)
+    {
+        const auto &inventory = a.source.inventory;
+        const auto item =
+            std::ranges::find_if(inventory,
+                                 [&](const auto &entry)
+                                 {
+                                     return entry.quantity &&
+                                            (!equipped || entry.equipment_index >= 0) &&
+                                            parse_item_key(entry.definition).base == base;
+                                 });
+        return item == inventory.end() ? 0 : item->inventory_id;
+    };
     add(id, "end", "End turn");
     add_weapons(a, false);
     const int speed = a.aim_used ? 0 : std::max(0, d.speed - detail::speed_penalty(a.effects));
@@ -1838,6 +1852,7 @@ std::vector<Command> Session::offered_commands() const
         if (wields_equipment && feet <= 5 && carries(a, "torch") && !bound_to_cursed_item(a, true))
         {
             add(id, "torch", "Torch attack", other.source.id);
+            commands.back().inventory_id = carried_id("torch");
         }
         // A carried bow or crossbow is drawn as part of the attack, too.
         // A cursed weapon cannot be put down to draw it.
@@ -1848,6 +1863,7 @@ std::vector<Command> Session::offered_commands() const
             (!detail::weapon(bow)->loading || reloaded(a)))
         {
             add(id, "shoot", "Shoot", other.source.id);
+            commands.back().inventory_id = carried_id(parse_item_key(bow).base);
         }
         for (const auto &gear : detail::thrown_gear_items)
         {
@@ -1856,6 +1872,7 @@ std::vector<Command> Session::offered_commands() const
             {
                 add(id, "throw_" + std::string(gear.key), "Throw " + std::string(gear.label),
                     other.source.id);
+                commands.back().inventory_id = carried_id(gear.key);
             }
         }
         if (wields_equipment && physical_inventory_)
@@ -1877,6 +1894,7 @@ std::vector<Command> Session::offered_commands() const
                         {
                             add(id, "javelin_lightning", "Javelin of Lightning", other.source.id);
                             commands.back().item = item.id;
+                            commands.back().inventory_id = item.inventory_id;
                         }
                     }
                 }
@@ -2058,6 +2076,7 @@ std::vector<Command> Session::offered_commands() const
         if (shield_blocks_bow(a))
         {
             add(id, "doff_shield", "Take off shield");
+            commands.back().inventory_id = carried_id("shield", true);
         }
         if (a.burning)
         {
@@ -2111,6 +2130,7 @@ std::vector<Command> Session::offered_commands() const
         if (shield_blocks_bow(a))
         {
             add(id, "doff_shield", "Take off shield");
+            commands.back().inventory_id = carried_id("shield", true);
         }
         add(id, "disengage", "Disengage");
         if (!a.actions.extra_attacks)

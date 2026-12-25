@@ -15,18 +15,37 @@ func _initialize() -> void:
 func settle() -> void:
     for frame in range(4): await process_frame
 
+func start_choices(uncast: bool) -> Window:
+    var button: Button = current_scene.get_node("%CombatActions" if uncast else "%Cast")
+    var modal: Window = current_scene.get_node("CombatChoices")
+    if button.visible:
+        button.pressed.emit()
+    return modal
+
+
 func item_index(label: String) -> int:
-    var items: OptionButton = current_scene.get_node("%ItemAction")
+    var modal := start_choices(label == tr("Undo move"))
+    if not modal.visible:
+        return -1
+    var items: ItemList = modal.get_node("%Choices")
+    var index := -1
     for i in range(items.item_count):
-        if items.get_item_text(i) == label: return i
-    return -1
+        if items.get_item_text(i) == label:
+            index = i
+            break
+    modal.hide()
+    return index
+
 
 func use(label: String) -> void:
-    var items: OptionButton = current_scene.get_node("%ItemAction")
     var index := item_index(label)
-    require(index >= 0, label + " is listed under Items")
-    items.select(index); items.item_selected.emit(index); await settle()
-    current_scene.get_node("%UseItemAction").pressed.emit(); await settle()
+    require(index >= 0, label + " is offered in its combat dialog")
+    var modal := start_choices(label == tr("Undo move"))
+    var items: ItemList = modal.get_node("%Choices")
+    items.select(index)
+    items.item_activated.emit(index)
+    await settle()
+
 
 func tap(keycode: Key) -> void:
     var focus := root.gui_get_focus_owner()
@@ -155,6 +174,15 @@ func run_checks() -> void:
             require(item_index(undo) < 0, "Both Escape and the action undo the restored move")
         if locale == "en":
             await check_tactics()
+            require(not combat.has_node("%ItemAction"), "The mixed Items dropdown is removed")
+            tap(KEY_C)
+            await settle()
+            var empty_cast: Window = combat.get_node("CombatChoices")
+            require(empty_cast.visible and empty_cast.get_node("%Choices").item_count == 0,
+                    "C shows a clear empty spell list for a noncaster")
+            tap(KEY_ESCAPE)
+            await settle()
+            require(not empty_cast.visible, "Escape closes the Cast dialog")
     TranslationServer.set_locale("en")
     require(current_scene.load_original_check(fixtures.path_join("enemy_hit.save"), 0),
             "Load the combat log of an original enemy attack")

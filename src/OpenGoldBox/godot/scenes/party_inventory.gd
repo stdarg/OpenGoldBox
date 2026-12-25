@@ -22,7 +22,7 @@ func _ready() -> void:
     _action.theme_changed.connect(_fit_action, CONNECT_DEFERRED)
     _action.pressed.connect(_apply)
     %Use.pressed.connect(_use_selected)
-    %UseMenu.index_pressed.connect(_choose_use)
+    %UseMenu.id_pressed.connect(_confirm_combat_command)
     get_parent().visibility_changed.connect(_close_if_roster_hidden)
     get_tree().root.size_changed.connect(_resize_if_visible, CONNECT_DEFERRED)
 
@@ -118,8 +118,13 @@ func _close_if_roster_hidden() -> void:
 
 
 func _window_input(event: InputEvent) -> void:
+    if %UseMenu.visible:
+        return
     if event.is_action_pressed("ui_cancel"):
         close()
+        set_input_as_handled()
+    elif _combat and event.is_action_pressed("ui_accept") and _items.has_focus():
+        _open_combat_actions(true)
         set_input_as_handled()
 
 
@@ -151,7 +156,8 @@ func _fit_action() -> void:
 func _update_action() -> void:
     var row := _items.get_selected()
     var line: Dictionary = row.get_metadata(1) if row else {}
-    _action.text = tr("Unequip selected") if line.get("readied", false) else tr("Equip selected")
+    _action.text = line.get("equip_label",
+        tr("Unequip selected") if line.get("readied", false) else tr("Equip selected"))
     var explanation: String = line.get("reason", "")
     _action.disabled = not row or not explanation.is_empty() or (_combat and not line.has("ready_command"))
     %Use.disabled = line.get("uses", []).is_empty()
@@ -174,25 +180,32 @@ func _apply() -> void:
 
 
 func _use_selected() -> void:
-    var row := _items.get_selected()
-    if not row or %Use.disabled:
-        return
-    var uses: Array = row.get_metadata(1).uses
-    if uses.size() == 1:
-        _choose_use(0)
-        return
-    var menu: PopupMenu = %UseMenu
-    menu.clear()
-    for action: Dictionary in uses:
-        menu.add_item(action.label)
-    var button: Button = %Use
-    menu.popup(Rect2i(Vector2i(button.get_global_rect().position + Vector2(0, button.size.y)), Vector2i.ZERO))
+    _open_combat_actions(false)
 
 
-func _choose_use(index: int) -> void:
+func _open_combat_actions(include_equip: bool) -> void:
     var row := _items.get_selected()
     if not row:
         return
-    var uses: Array = row.get_metadata(1).get("uses", [])
-    if index >= 0 and index < uses.size():
-        combat_action_requested.emit(_member, row.get_metadata(0), uses[index].index)
+    var line: Dictionary = row.get_metadata(1)
+    var choices: Array = line.get("uses", []).duplicate()
+    if include_equip and not _action.disabled:
+        choices.push_front({"label": _action.text, "index": line.ready_command})
+    if choices.is_empty():
+        return
+    if choices.size() == 1:
+        _confirm_combat_command(choices[0].index)
+        return
+    var menu: PopupMenu = %UseMenu
+    menu.clear()
+    for action: Dictionary in choices:
+        menu.add_item(action.label, action.index)
+    var button: Button = %Use
+    menu.popup(Rect2i(Vector2i(button.get_global_rect().position + Vector2(0, button.size.y)), Vector2i.ZERO))
+    menu.grab_focus()
+
+
+func _confirm_combat_command(index: int) -> void:
+    var row := _items.get_selected()
+    if row:
+        combat_action_requested.emit(_member, row.get_metadata(0), index)

@@ -176,9 +176,18 @@ void TownSheetDialog::refresh_combat_inventory(Window &inventory, const CombatVi
             {
                 continue;
             }
-            if (command.verb == "ready" || command.verb == "unready")
+            if (command.verb == "ready" || command.verb == "unready" ||
+                command.verb == "weapon_select" || command.verb == "doff_shield")
             {
                 line["ready_command"] = static_cast<std::int64_t>(index);
+                if (command.verb == "weapon_select")
+                {
+                    line["equip_label"] = i18n::text(N_("Equip selected"));
+                }
+                else if (command.verb == "doff_shield")
+                {
+                    line["equip_label"] = i18n::text(N_("Unequip selected"));
+                }
             }
             else
             {
@@ -252,7 +261,8 @@ void TownSheetDialog::combat_inventory_action(std::int64_t member, std::int64_t 
     auto &inventory = required_node<Window>(from_record ? static_cast<Node &>(*this) : *combat,
                                             "CombatInventory");
     const auto &command = commands[index];
-    if (command.verb == "ready" || command.verb == "unready")
+    if (command.verb == "ready" || command.verb == "unready" || command.verb == "weapon_select" ||
+        command.verb == "doff_shield")
     {
         combat->use_inventory_command(command);
         refresh_combat_inventory(inventory, *combat, id);

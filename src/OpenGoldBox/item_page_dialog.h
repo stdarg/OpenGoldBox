@@ -18,6 +18,7 @@ struct ReadableItem
 {
     opengold::rules::EntityId bearer{};
     std::string name;
+    std::uint64_t inventory_id{};
     opengold::por::ItemPage page;
 };
 

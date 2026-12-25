@@ -149,16 +149,26 @@ func read_items() -> void:
 func fight() -> Node:
 	return node("CampaignCombat")
 
-# The places in the fight's Items list of what the acting member may read.
-func readable() -> Array[int]:
-	var found: Array[int] = []
-	var items: OptionButton = fight().get_node("%ItemAction")
-	for at in range(items.item_count):
-		if items.get_item_text(at).begins_with("Read "): found.append(at)
+# Only the acting member can read either item in combat.
+func readable() -> Array[TreeItem]:
+	var found: Array[TreeItem] = []
+	var window: Window = fight().get_node("CombatInventory")
+	var items: Tree = window.get_node("%Items")
+	for row in items.get_root().get_children():
+		var data: Dictionary = row.get_metadata(1)
+		if data.uses.any(func(action): return action.label == tr("Read")):
+			found.append(row)
 	return found
 
-# In a fight the fighter reads its paper and its map from the Items list, on
-# its own turn alone, and may read again and act after it (viewchar.pas, UseItem).
+func open_acting_inventory() -> Window:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_U
+		event.pressed = down
+		root.push_input(event)
+	await settle()
+	return fight().get_node("CombatInventory")
+
 func read_in_a_fight() -> bool:
 	var inputs := 0
 	while fight() == null and inputs < 80:
@@ -185,21 +195,23 @@ func read_in_a_fight() -> bool:
 			if slot >= 0 and String(rows[slot]["name"]).nocasecmp_to("Fighter") == 0:
 				fighter_turn = true
 				break
+			var other_inventory := await open_acting_inventory()
 			if not require(readable().is_empty(), "Only the fighter's turn offers the lucky paper and map"):
 				return false
+			other_inventory.call("close")
 			others += 1
 			end.pressed.emit()
 		await settle(4)
-	if not require(fighter_turn and readable().size() == 2, "The fighter's first turn offers both items"):
+	if not require(fighter_turn, "The fighter has a turn"):
 		return false
-	var items: OptionButton = fight().get_node("%ItemAction")
 	var page: AcceptDialog = fight().get_node("%ItemPage")
 	for n in range(2):
-		var at := readable()[n]
-		items.select(at)
-		items.item_selected.emit(at)
-		await settle()
-		await press("CampaignCombat/%UseItemAction")
+		var inventory := await open_acting_inventory()
+		var documents := readable()
+		if not require(documents.size() == 2, "Reading takes no action: both documents can still be read"):
+			return false
+		inventory.call("select_inventory_id", documents[n].get_metadata(0))
+		await press("CampaignCombat/CombatInventory/%Use")
 		var shows_map: bool = n == 1
 		if not require(page.visible and page.get_node("Rows/Map").visible == shows_map and page.get_node("Rows/Text").visible != shows_map,
 			"Use shows " + ("the map" if shows_map else "the lucky paper")):
@@ -211,8 +223,6 @@ func read_in_a_fight() -> bool:
 			root.get_texture().get_image().save_png(camp_save + (".map.png" if shows_map else ".paper.png"))
 		page.hide()
 		await settle()
-		if not require(readable().size() == 2, "Reading takes no action: the fighter's turn goes on"):
-			return false
 	return true
 
 func run_checks() -> void:

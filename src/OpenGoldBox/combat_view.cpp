@@ -4,6 +4,7 @@
 #include "opengold/original_combat.h"
 #include "opengold/original_content.h"
 #include "opengold/original_game.h"
+#include "opengold/original_spells.h"
 #include "opengold/original.h"
 #include "opengold/diagnostic_log.h"
 #include "opengold/encounter_formation.h"
@@ -73,6 +74,7 @@
 #include <fstream>
 #include <limits>
 #include <numbers>
+#include <tuple>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -110,16 +112,21 @@ constexpr std::array<std::pair<const char *, const char *>, 10> action_buttons{
      {"Dodge", "dodge"},
      {"Disengage", "disengage"}}};
 
-// The original rules' actions the Items list offers, by a key of their verb
-// and item (a spell's number, a choice's), and their names.
-constexpr std::string_view original_action_prefix = "original:";
-
-// An item the Items list reads, by its place among the fight's readable items.
-constexpr std::string_view read_prefix = "read:";
-
-std::string original_action_key(const Command &command)
+// Gear verbs from older profiles can lack a persistent inventory ID.
+bool is_inventory_action(const Command &command)
 {
-    return std::string(original_action_prefix) + command.verb + "#" + std::to_string(command.item);
+    const auto &verb = command.verb;
+    return command.inventory_id || verb == "ready" || verb == "unready" ||
+           verb == "weapon_select" || verb == "use" || verb == "torch" || verb == "shoot" ||
+           verb == "throw_oil" || verb == "throw_acid" || verb == "throw_alchemists_fire" ||
+           verb == "javelin_lightning" || verb == "doff_shield" || verb.ends_with("_item") ||
+           verb.find("_item_") != std::string::npos || verb.find("_scroll") != std::string::npos;
+}
+
+bool spell_follow_up(const Command &command)
+{
+    return command.verb == "flames" || command.verb == "blast_delay" ||
+           command.verb == "aim_done" || command.verb == "abort";
 }
 
 String original_action_label(const Command &command)
@@ -162,6 +169,20 @@ String buck_rogers_action_label(const Command &command)
                         : command.verb == "jetpack"    ? N_("Jetpack")
                                                        : nullptr;
     return label ? i18n::text(label) : String();
+}
+
+String combat_action_label(const Command &command, bool buck_rogers)
+{
+    if (is_inventory_action(command) || spell_follow_up(command) || command.verb == "cast")
+    {
+        return {};
+    }
+    auto label = original_action_label(command);
+    if (label.is_empty() && buck_rogers)
+    {
+        label = buck_rogers_action_label(command);
+    }
+    return label;
 }
 
 // The Buck Rogers commands aimed at a square of the field: a launch or
@@ -705,7 +726,7 @@ bool CombatView::command_key(Key key, bool shift)
     };
 
     static constexpr Binding bindings[]{
-        {Key::KEY_U, false, "%UseItemAction"},
+        {Key::KEY_C, false, "%Cast"},
         {Key::KEY_F, false, "%Flee"},
         {Key::KEY_T, false, "%Throw"},
         {Key::KEY_G, false, "%Guard"},
@@ -957,6 +978,11 @@ void CombatView::_ready()
             .connect("pressed",
                      presentation::guarded(this, &CombatView::select_mode).bind(String(verb)));
     }
+    required_node<Button>(*this, "%Cast")
+        .connect("pressed", presentation::guarded(this, &CombatView::open_cast));
+    required_node<Window>(*this, "CombatChoices")
+        .connect("choice_confirmed",
+                 presentation::guarded(this, &CombatView::confirm_combat_choice));
     required_node<OptionButton>(*this, "%ActionChoices/Spells/Cantrip")
         .connect("item_selected", presentation::guarded(this, &CombatView::cantrip_selected));
     required_node<Button>(*this, "%ActionChoices/Spells/CastCantrip")
@@ -974,10 +1000,13 @@ void CombatView::_ready()
         .connect("item_selected", presentation::guarded(this, &CombatView::thrown_selected));
     required_node<Button>(*this, "%Throw")
         .connect("pressed", presentation::guarded(this, &CombatView::begin_throw));
-    required_node<OptionButton>(*this, "%ItemAction")
-        .connect("item_selected", presentation::guarded(this, &CombatView::item_selected));
-    required_node<Button>(*this, "%UseItemAction")
-        .connect("pressed", presentation::guarded(this, &CombatView::use_item));
+    required_node<Button>(*this, "%Inventory")
+        .connect("pressed", presentation::guarded(this, &CombatView::open_inventory).bind(false));
+    required_node<Button>(*this, "%CombatActions")
+        .connect("pressed", presentation::guarded(this, &CombatView::open_combat_actions));
+    required_node<Window>(*this, "CombatGear")
+        .connect("combat_action_requested",
+                 presentation::guarded(this, &CombatView::standalone_inventory_action));
     required_node<Button>(*this, "%Guard")
         .connect("pressed", presentation::guarded(this, &CombatView::immediate).bind("guard"));
     required_node<Button>(*this, "%Delay")
@@ -1163,6 +1192,7 @@ void CombatView::refresh_encounter()
 {
     combat_log_history_.clear();
     seen_combat_log_entries_ = 0;
+    inventory_target_.reset();
     followed_.reset();
     layout();
     refresh();
@@ -1854,43 +1884,206 @@ std::vector<Command> CombatView::inventory_commands(rules::EntityId member) cons
             commands.push_back(command);
         }
     }
+    for (std::size_t index = 0; index < readable_items_.size(); ++index)
+    {
+        const auto &page = readable_items_[index];
+        if (page.bearer == member)
+        {
+            Command read{demo_.snapshot().revision,   member, 0, "read_page", "Read", {},
+                         static_cast<unsigned>(index)};
+            read.inventory_id = page.inventory_id;
+            commands.push_back(std::move(read));
+        }
+    }
     return commands;
 }
 
 void CombatView::use_inventory_command(const Command &command)
 {
+    if (command.verb == "read_page")
+    {
+        const auto &page = readable_items_.at(command.item);
+        presentation::show_item_page(*this, page.page, i18n::text(page.name));
+        return;
+    }
     const auto &offered = demo_.legal_commands();
     const bool needs_target =
         std::ranges::any_of(offered,
                             [&](const auto &option)
                             {
                                 return option.actor == command.actor &&
-                                       option.verb == command.verb &&
+                                       option.verb == command.verb && option.item == command.item &&
                                        option.inventory_id == command.inventory_id &&
                                        option.target && option.target != option.actor;
                             });
     if (needs_target)
     {
-        select_mode(gs(command.verb));
+        enter_command_mode(command.verb, command);
     }
     else
     {
+        select_acting_character();
         act(command);
     }
 }
 
 void CombatView::select_mode(const String &verb)
 {
+    enter_command_mode(spell_verb(verb.utf8().get_data(), spell_slot_));
+}
+
+void CombatView::enter_command_mode(std::string verb, std::optional<Command> item_target)
+{
     error_.clear();
     select_acting_character();
-    mode_ = spell_verb(verb.utf8().get_data(), spell_slot_);
+    mode_ = std::move(verb);
+    inventory_target_ = std::move(item_target);
     if (mode_ == "dash" || mode_ == "dodge" || mode_ == "disengage")
     {
-        immediate(verb);
+        immediate(gs(mode_));
         return;
     }
     required_node<ScrollContainer>(*this, "BattlefieldScroll").grab_focus();
     refresh();
+}
+
+void CombatView::open_cast()
+{
+    if (!demo_ || !demo_->has_combat())
+    {
+        return;
+    }
+    const auto &state = demo_.snapshot();
+    const auto active = std::ranges::find(state.combatants, state.actor, &CombatantView::id);
+    if (state.outcome != Outcome::ongoing || active == state.combatants.end() ||
+        active->side != rules::Side::party || quick_turn(state) || state.reaction_pending ||
+        state.free_movement || state.area_targeting || state.spell_targeting ||
+        state.effect_targeting)
+    {
+        return;
+    }
+    const auto &offered = demo_.legal_commands();
+    combat_choices_.clear();
+    Array entries;
+    const auto append = [&](const String &label, std::optional<Command> command)
+    {
+        Dictionary entry;
+        entry["label"] = label;
+        entry["available"] = command.has_value();
+        entries.push_back(entry);
+        combat_choices_.push_back(std::move(command));
+    };
+    const bool choosing = std::ranges::any_of(offered, spell_follow_up);
+    if (choosing)
+    {
+        for (const auto &command : offered)
+        {
+            if (spell_follow_up(command))
+            {
+                append(original_action_label(command), command);
+            }
+        }
+    }
+    else if (state.identity.module == original::identity().module)
+    {
+        const auto game = original::game_of(state.identity);
+        std::set<unsigned> spells;
+        for (const auto &command : offered)
+        {
+            if (command.verb == "cast" && spells.insert(command.item).second)
+            {
+                append(i18n::text(command.label), command);
+            }
+        }
+        if (const auto numbers = original::Combatant::decode(active->persistent.resources, game))
+        {
+            for (const int number : numbers->spells)
+            {
+                if (const auto *known = original::spell(number, game);
+                    known && spells.insert(static_cast<unsigned>(number)).second)
+                {
+                    append(i18n::format(N_("{spell} (unavailable)"),
+                                        {{"spell", i18n::text(known->name)}}),
+                           std::nullopt);
+                }
+            }
+        }
+    }
+    else
+    {
+        std::set<std::string> spells;
+        for (const auto &id : active->spells)
+        {
+            bool found = false;
+            for (const auto &command : offered)
+            {
+                if (command.actor != active->id || is_inventory_action(command) ||
+                    (command.verb != id && !command.verb.starts_with(id + "_")))
+                {
+                    continue;
+                }
+                found = true;
+                if (spells.insert(command.verb).second)
+                {
+                    append(i18n::text(command.label), command);
+                }
+            }
+            if (!found && spells.insert(id).second)
+            {
+                const auto label = srd5::spell_label(id);
+                append(i18n::format(N_("{spell} (unavailable)"),
+                                    {{"spell", i18n::text(label.empty() ? id : label)}}),
+                       std::nullopt);
+            }
+        }
+    }
+    required_node<Window>(*this, "CombatChoices")
+        .call("open_choices",
+              choosing ? i18n::text(N_("Spell options"))
+                       : i18n::format(N_("Cast · {name}"), {{"name", gs(active->name)}}),
+              choosing ? i18n::text(N_("Confirm")) : i18n::text(N_("Cast")),
+              i18n::text(N_("This character has no spells to cast.")), entries);
+}
+
+void CombatView::confirm_combat_choice(std::int64_t index)
+{
+    if (index < 0 || static_cast<std::size_t>(index) >= combat_choices_.size())
+    {
+        return;
+    }
+    const auto choice = combat_choices_[static_cast<std::size_t>(index)];
+    combat_choices_.clear();
+    if (!choice || !demo_ || !demo_->has_combat() || choice->revision != demo_.snapshot().revision)
+    {
+        return;
+    }
+    select_acting_character();
+    if (aims_square(choice->verb))
+    {
+        mode_ = choice->verb;
+        square_cell_ = first_square_cell(square_cells());
+        enter_command_mode(choice->verb);
+        return;
+    }
+    // Original Rules start their own pending cast. SRD commands already say
+    // whether they aim at a square, at a creature, or take effect immediately.
+    const bool targeted = std::ranges::any_of(demo_.legal_commands(),
+                                              [&](const auto &command)
+                                              {
+                                                  return command.actor == choice->actor &&
+                                                         command.verb == choice->verb &&
+                                                         command.item == choice->item &&
+                                                         command.target &&
+                                                         command.target != command.actor;
+                                              });
+    if (choice->verb != "cast" && !choice->aims_area && targeted)
+    {
+        enter_command_mode(choice->verb);
+    }
+    else
+    {
+        act(*choice);
+    }
 }
 
 void CombatView::cantrip_selected(std::int64_t index)
@@ -1908,6 +2101,12 @@ void CombatView::cantrip_selected(std::int64_t index)
 
 bool CombatView::matches_item(const Command &command) const
 {
+    if (inventory_target_ && inventory_target_->verb == mode_ && command.verb == mode_)
+    {
+        return command.actor == inventory_target_->actor &&
+               command.item == inventory_target_->item &&
+               command.inventory_id == inventory_target_->inventory_id;
+    }
     return (command.verb != "throw" || command.item == thrown_item_) &&
            ((!command.verb.starts_with("light_") && !command.verb.starts_with("nick_")) ||
             command.item == light_item_);
@@ -1986,77 +2185,196 @@ void CombatView::thrown_selected(std::int64_t index)
     refresh();
 }
 
-void CombatView::item_selected(std::int64_t index)
+void CombatView::open_combat_actions()
 {
-    if (index < 0 || index >= static_cast<std::int64_t>(item_verbs_.size()))
+    if (!demo_ || !demo_->has_combat())
     {
         return;
     }
-    item_verb_ = item_verbs_[static_cast<std::size_t>(index)];
-    mode_ = "move";
-    refresh();
+    const auto &state = demo_.snapshot();
+    if (state.outcome != Outcome::ongoing || quick_turn(state))
+    {
+        return;
+    }
+    const bool buck_rogers = is_buck_rogers(original::game_of(state.identity));
+    Array entries;
+    combat_choices_.clear();
+    std::set<std::pair<std::string, unsigned>> seen;
+    for (const auto &command : demo_.legal_commands())
+    {
+        auto label = combat_action_label(command, buck_rogers);
+        if (!label.is_empty() && seen.emplace(command.verb, command.item).second)
+        {
+            Dictionary entry;
+            entry["label"] = label;
+            entry["available"] = true;
+            entries.push_back(entry);
+            combat_choices_.push_back(command);
+        }
+    }
+    if (!entries.is_empty())
+    {
+        required_node<Window>(*this, "CombatChoices")
+            .call("open_choices", i18n::text(N_("Actions")), i18n::text(N_("Confirm")), String(),
+                  entries);
+    }
 }
 
-// A gear action aimed at a creature is selected for a click on its target; one
-// with no target (Take off shield) is used at once.
-void CombatView::use_item()
+void CombatView::open_inventory(bool acting)
 {
-    if (item_verb_.empty() || !demo_ || !demo_->has_combat())
+    if (!demo_ || !demo_->has_combat())
     {
         return;
     }
-    required_node<Button>(*this, "%UseItemAction").release_focus();
-    for (std::size_t n = 0; n < readable_items_.size(); ++n)
+    const auto &state = demo_.snapshot();
+    const EntityId member = acting || !selected_ ? state.actor : selected_;
+    const auto unit = std::ranges::find(state.combatants, member, &CombatantView::id);
+    if (unit == state.combatants.end() || unit->side != rules::Side::party)
     {
-        if (item_verb_ == std::string(read_prefix) + std::to_string(n))
-        {
-            presentation::show_item_page(*this, readable_items_[n].page,
-                                         i18n::text(readable_items_[n].name));
-            return;
-        }
-    }
-    const auto &offered = demo_.legal_commands();
-    if (item_verb_.starts_with(original_action_prefix))
-    {
-        const auto chosen = std::find_if(offered.begin(), offered.end(),
-                                         [&](const auto &c)
-                                         {
-                                             return original_action_key(c) == item_verb_;
-                                         });
-        if (chosen == offered.end())
-        {
-            return;
-        }
-        if (aims_square(chosen->verb))
-        {
-            // Each launch begins aimed at the nearest enemy, a landing below.
-            mode_ = chosen->verb;
-            square_cell_ = first_square_cell(square_cells());
-        }
-        if (chosen->verb == "bandage" || aims_square(chosen->verb))
-        {
-            // The dying member, or the square to launch at, is chosen on the
-            // battlefield.
-            select_mode(gs(chosen->verb));
-            return;
-        }
-        act(*chosen);
         return;
     }
-    const bool targeted =
-        std::any_of(offered.begin(), offered.end(),
-                    [&](const auto &c)
-                    {
-                        return c.verb == item_verb_ && c.target && c.target != c.actor;
-                    });
-    if (targeted)
+    const PartyMember *member_record = nullptr;
+    if (campaign_)
     {
-        select_mode(gs(item_verb_));
+        const auto &slots = campaign_->state().slots;
+        if (const auto slot = std::ranges::find(slots, member); slot != slots.end())
+        {
+            if (!get_signal_connection_list("inventory_requested").is_empty())
+            {
+                emit_signal("inventory_requested", static_cast<int>(slot - slots.begin()));
+                return;
+            }
+            const auto &record = campaign_->member(member);
+            if (record.character.sheet().name == unit->name)
+            {
+                member_record = &record;
+            }
+        }
+    }
+
+    // A demo or imported combat checkpoint may have no campaign member.
+    // Show its carried weapons and any additional gear the rules offer.
+    Array items;
+    standalone_inventory_.clear();
+    const auto append = [&](String label, bool equipped)
+    {
+        Dictionary line;
+        line["id"] = items.size() + 1;
+        line["name"] = label;
+        line["status"] = i18n::text(equipped ? N_("Equipped") : N_("Carried"));
+        line["readied"] = equipped;
+        line["reason"] = String();
+        line["uses"] = Array();
+        items.push_back(line);
+        return line;
+    };
+    std::map<unsigned, std::int64_t> held_rows;
+    std::map<std::uint64_t, std::int64_t> inventory_rows;
+    if (member_record)
+    {
+        for (const auto &item : member_record->character.inventory().items())
+        {
+            inventory_rows.emplace(item.id, items.size());
+            append(i18n::text(item.name), std::ranges::find(member_record->equipped, item.id) !=
+                                              member_record->equipped.end());
+        }
     }
     else
     {
-        immediate(gs(item_verb_));
+        for (const auto &held : state.held_items)
+        {
+            if (held.holder == member)
+            {
+                held_rows.emplace(held.id, items.size());
+                append(i18n::render(held.label), !held.stowed);
+            }
+        }
     }
+    if (state.actor == member && !quick_turn(state))
+    {
+        std::set<std::tuple<std::string, unsigned, std::uint64_t>> seen;
+        for (const auto &command : demo_.legal_commands())
+        {
+            if (!is_inventory_action(command) || command.actor != member ||
+                !seen.emplace(command.verb, command.item, command.inventory_id).second)
+            {
+                continue;
+            }
+            const auto index = static_cast<std::int64_t>(standalone_inventory_.size());
+            standalone_inventory_.push_back(command);
+            const bool equipment = command.verb == "ready" || command.verb == "unready" ||
+                                   command.verb == "weapon_select" || command.verb == "doff_shield";
+            Dictionary line;
+            if (const auto row = inventory_rows.find(command.inventory_id);
+                row != inventory_rows.end())
+            {
+                line = items[row->second];
+            }
+            else if (const auto held = held_rows.find(command.item);
+                     held != held_rows.end() && command.verb == "weapon_select")
+            {
+                line = items[held->second];
+            }
+            else
+            {
+                auto label = i18n::text(command.label);
+                if (command.verb.starts_with("throw_"))
+                {
+                    if (const auto count =
+                            std::ranges::find(unit->thrown_gear_left, command.verb.substr(6),
+                                              &std::pair<std::string, unsigned>::first);
+                        count != unit->thrown_gear_left.end())
+                    {
+                        label = i18n::format(N_("{action} ({count} left)"),
+                                             {{"action", label}, {"count", count->second}});
+                    }
+                }
+                line = append(label, command.verb == "unready" || command.verb == "doff_shield");
+            }
+            if (equipment)
+            {
+                line["ready_command"] = index;
+                if (command.verb == "weapon_select")
+                {
+                    line["equip_label"] = i18n::text(N_("Equip selected"));
+                }
+                else if (command.verb == "doff_shield")
+                {
+                    line["equip_label"] = i18n::text(N_("Unequip selected"));
+                }
+            }
+            else
+            {
+                Dictionary use;
+                use["index"] = index;
+                use["label"] = i18n::text(command.label);
+                Array uses = line["uses"];
+                uses.push_back(use);
+            }
+        }
+    }
+    auto &window = required_node<Window>(*this, "CombatGear");
+    window.call("show_inventory", static_cast<std::int64_t>(member),
+                i18n::format(N_("{name} · Inventory"), {{"name", gs(unit->name)}}), items,
+                Dictionary(), true);
+    window.call("open_inventory");
+}
+
+void CombatView::standalone_inventory_action(std::int64_t member, std::int64_t, std::int64_t index)
+{
+    if (index < 0 || static_cast<std::size_t>(index) >= standalone_inventory_.size() || !demo_ ||
+        !demo_->has_combat())
+    {
+        return;
+    }
+    const auto command = standalone_inventory_[static_cast<std::size_t>(index)];
+    if (command.revision != demo_.snapshot().revision ||
+        static_cast<std::int64_t>(command.actor) != member)
+    {
+        return;
+    }
+    required_node<Window>(*this, "CombatGear").call("close");
+    use_inventory_command(command);
 }
 
 void CombatView::begin_throw()
@@ -3003,6 +3321,7 @@ void CombatView::act(Command command)
                 play_effect(*effect_sound_, 10);
             }
             mode_ = "move";
+            inventory_target_.reset();
             effect_target_index_ = 0;
             ai_delay_ = 0;
             error_.clear();
@@ -3045,6 +3364,11 @@ void CombatView::_input(const Ref<InputEvent> &event)
 
 void CombatView::respond_to_input(const Ref<InputEvent> &event)
 {
+    if (required_node<Window>(*this, "CombatChoices").is_visible() ||
+        required_node<Window>(*this, "CombatGear").is_visible())
+    {
+        return;
+    }
     if (required_node<Window>(*this, "InitiativeChoice").is_visible())
     {
         return;
@@ -3067,15 +3391,20 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
         return;
     }
     const Ref<InputEventKey> key = event;
-    // Inspect the selected member on any turn.
+    // Inspection is available even when the selected character is not acting.
     if (key.is_valid() && key->is_pressed() && !key->is_echo() && !key->is_ctrl_pressed() &&
-        (key->get_keycode() == Key::KEY_V || key->get_keycode() == Key::KEY_I))
+        !key->is_meta_pressed() && !key->is_alt_pressed() && !key->is_shift_pressed())
     {
-        if (const auto slot = selected_member_slot())
+        const auto code = key->get_keycode();
+        if (code == Key::KEY_I || code == Key::KEY_U)
         {
-            emit_signal(key->get_keycode() == Key::KEY_I ? "inventory_requested"
-                                                         : "sheet_requested",
-                        static_cast<int>(*slot));
+            open_inventory(code == Key::KEY_U);
+            get_viewport()->set_input_as_handled();
+            return;
+        }
+        if (code == Key::KEY_V && selected_member_slot())
+        {
+            view_selected_member();
             get_viewport()->set_input_as_handled();
             return;
         }
@@ -3135,19 +3464,6 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
             get_viewport()->set_input_as_handled();
             return;
         }
-    }
-    // Let Items choose an action and Use activate it with the keyboard.
-    // These guards precede square targeting so Enter cannot launch while
-    // either control is focused.
-    if (key.is_valid() &&
-        ((required_node<OptionButton>(*this, "%ItemAction").has_focus() &&
-          key->get_keycode() != Key::KEY_U) ||
-         required_node<OptionButton>(*this, "%ItemAction").get_popup()->is_visible() ||
-         (required_node<Button>(*this, "%UseItemAction").has_focus() &&
-          (key->get_keycode() == Key::KEY_ENTER || key->get_keycode() == Key::KEY_KP_ENTER ||
-           key->get_keycode() == Key::KEY_SPACE))))
-    {
-        return;
     }
     if (key.is_valid() &&
         (required_node<OptionButton>(*this, "%ThrownWeapon").has_focus() ||
@@ -3331,10 +3647,11 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
             return;
         }
         if (key->get_keycode() == Key::KEY_ESCAPE &&
-            (mode_ == "stabilize" || mode_ == "throw" ||
+            (inventory_target_ || mode_ == "stabilize" || mode_ == "throw" ||
              (mode_.starts_with("light_") || mode_.starts_with("nick_"))))
         {
             mode_ = "move";
+            inventory_target_.reset();
             refresh();
             get_viewport()->set_input_as_handled();
             return;
@@ -3358,6 +3675,7 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
         }
         if (key->get_keycode() == Key::KEY_A)
         {
+            inventory_target_.reset();
             std::vector<std::string> actions;
             for (const auto &command : demo_.legal_commands())
             {
@@ -4218,117 +4536,23 @@ void CombatView::refresh()
                               });
     thrown->set_disabled(!enabled("throw"));
     required_node<Button>(*this, "%Throw").set_disabled(!can_throw);
-    // Items: the gear actions this character can take now (GEAR-1).
-    auto *items = &required_node<OptionButton>(*this, "%ItemAction");
-    presentation::SignalsBlocked items_quiet(*items);
-    items->clear();
-    item_verbs_.clear();
-    if (player && throwing != s.combatants.end())
-    {
-        for (const std::string_view verb : {"torch", "throw_oil", "throw_alchemists_fire",
-                                            "throw_acid", "shoot", "javelin_lightning"})
-        {
-            const auto command = std::find_if(offered.begin(), offered.end(),
-                                              [&](const auto &c)
-                                              {
-                                                  return c.verb == verb;
-                                              });
-            if (command == offered.end())
-            {
-                continue;
-            }
-            auto label = i18n::text(command->label);
-            if (verb.starts_with("throw_"))
-            {
-                for (const auto &[gear, left] : throwing->thrown_gear_left)
-                {
-                    if (gear == verb.substr(6))
-                    {
-                        label =
-                            i18n::format("{action} ({count} left)",
-                                         {{"action", label}, {"count", static_cast<int>(left)}});
-                    }
-                }
-            }
-            items->add_item(label, static_cast<int>(item_verbs_.size()));
-            item_verbs_.emplace_back(verb);
-        }
-        // Potions, wands, the necklace and dust (MAGIC-3), by the item's name,
-        // and the spells on scrolls (MAGIC-6).
-        for (const auto &command : offered)
-        {
-            const bool from_item = command.verb.ends_with("_item") ||
-                                   command.verb.find("_scroll") != std::string::npos;
-            if (command.actor == throwing->id && from_item &&
-                std::find(item_verbs_.begin(), item_verbs_.end(), command.verb) ==
-                    item_verbs_.end())
-            {
-                items->add_item(i18n::text(command.label), static_cast<int>(item_verbs_.size()));
-                item_verbs_.push_back(command.verb);
-            }
-        }
-        // The original rules' own actions (docs/CAMPAIGN-GUIDE.md): a spell to
-        // cast or an item's power to use, turning undead and
-        // bandaging, and what a spell asks as it goes off: Fire Shield's
-        // flames, a Delayed Blast Fireball's delay, Done and Abort; and the
-        // Buck Rogers games' own commands.
-        const bool buck_rogers = opengold::is_buck_rogers(opengold::original::game_of(s.identity));
-        for (const auto &command : offered)
-        {
-            auto label = original_action_label(command);
-            if (label.is_empty() && buck_rogers)
-            {
-                label = buck_rogers_action_label(command);
-            }
-            const auto key = original_action_key(command);
-            if (command.actor != throwing->id || label.is_empty() ||
-                std::find(item_verbs_.begin(), item_verbs_.end(), key) != item_verbs_.end())
-            {
-                continue;
-            }
-            items->add_item(label, static_cast<int>(item_verbs_.size()));
-            item_verbs_.push_back(key);
-        }
-        // Treasures' lucky papers and maps, read on their bearer's turn at no
-        // cost (viewchar.pas, UseItem).
-        for (std::size_t n = 0; n < readable_items_.size(); ++n)
-        {
-            const auto &readable = readable_items_[n];
-            if (readable.bearer == throwing->id)
-            {
-                items->add_item(
-                    i18n::format(N_("Read {item}"), {{"item", i18n::text(readable.name)}}),
-                    static_cast<int>(item_verbs_.size()));
-                item_verbs_.push_back(std::string(read_prefix) + std::to_string(n));
-            }
-        }
-        // Last, so that it is never what the list offers ahead of an item.
-        const auto doff = std::find_if(offered.begin(), offered.end(),
-                                       [](const auto &c)
-                                       {
-                                           return c.verb == "doff_shield";
-                                       });
-        if (doff != offered.end())
-        {
-            items->add_item(i18n::text(doff->label), static_cast<int>(item_verbs_.size()));
-            item_verbs_.emplace_back(doff->verb);
-        }
-    }
-    const auto chosen = std::find(item_verbs_.begin(), item_verbs_.end(), item_verb_);
-    item_verb_ = chosen != item_verbs_.end() ? *chosen
-                 : item_verbs_.empty()       ? std::string{}
-                                             : item_verbs_.front();
-    if (!item_verbs_.empty())
-    {
-        items->select(static_cast<int>(
-            std::find(item_verbs_.begin(), item_verbs_.end(), item_verb_) - item_verbs_.begin()));
-    }
-    items_quiet.unblock();
-    const bool show_items = s.outcome == Outcome::ongoing && !item_verbs_.empty();
-    for (const char *name : {"%Items", "%ItemActionLabel", "%ItemAction", "%UseItemAction"})
-    {
-        required_node<Control>(*this, name).set_visible(show_items);
-    }
+    const bool buck_rogers = is_buck_rogers(original::game_of(s.identity));
+    const bool has_actions =
+        player && !s.reaction_pending && s.outcome == Outcome::ongoing &&
+        std::ranges::any_of(offered,
+                            [buck_rogers](const auto &command)
+                            {
+                                return !combat_action_label(command, buck_rogers).is_empty();
+                            });
+    required_node<Button>(*this, "%CombatActions").set_visible(has_actions);
+    required_node<Button>(*this, "%Inventory")
+        .set_visible(loaded && !s.reaction_pending &&
+                     std::ranges::any_of(s.combatants,
+                                         [&](const auto &unit)
+                                         {
+                                             return unit.id == (selected_ ? selected_ : s.actor) &&
+                                                    unit.side == rules::Side::party;
+                                         }));
     for (const auto &[node, verb] : action_buttons)
     {
         required_node<Button>(*this, node).set_disabled(!enabled(spell_verb(verb, spell_slot_)));
@@ -4392,6 +4616,11 @@ void CombatView::refresh()
         const bool party_turn = loaded && s.outcome == Outcome::ongoing && player;
         const bool reaction =
             loaded && s.outcome == Outcome::ongoing && s.reaction_pending && player;
+        required_node<Button>(*this, "%Cast").set_visible(party_turn && !reaction && !flee_mode_);
+        required_node<Button>(*this, "%Cast")
+            .set_text(std::ranges::any_of(offered, spell_follow_up)
+                          ? i18n::text(N_("Spell options (C)"))
+                          : i18n::text(N_("Cast (C)")));
         required_node<Button>(*this, "%End").set_visible(party_turn && !reaction && !flee_mode_);
         required_node<Button>(*this, "%Quick").set_visible(party_turn && !reaction && !flee_mode_);
         required_node<Button>(*this, "%QuickAll")
@@ -5104,7 +5333,9 @@ Dictionary CombatView::battlefield_visuals()
 
 void CombatView::_process(double delta)
 {
-    if (Engine::get_singleton()->is_editor_hint())
+    if (Engine::get_singleton()->is_editor_hint() ||
+        required_node<Window>(*this, "CombatChoices").is_visible() ||
+        required_node<Window>(*this, "CombatGear").is_visible())
     {
         return;
     }
