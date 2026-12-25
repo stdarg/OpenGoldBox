@@ -731,7 +731,10 @@ void RolfTourView::prepare_view()
     }
     apply_sound_volume();
     setup_rest();
-    restart();
+    if (entry_ == Entry::new_campaign)
+    {
+        restart();
+    }
     if (embedded_party_)
     {
         required_node<Button>(*this, "%Restart").hide();
@@ -852,16 +855,6 @@ void RolfTourView::restart()
             {
                 campaign.campaign_party(campaign_);
                 campaign_->forget_spells_past_worn_slots(settings::ring_spells_forgotten(game));
-            }
-            for (unsigned i = 0; i < sprites_.size(); ++i)
-            {
-                const auto &source = campaign.sprites()[i];
-                // Only Rolf's tour has a guide to show (Curse's campaign has none).
-                if (source.width == 0 || source.height == 0)
-                {
-                    continue;
-                }
-                sprites_[i] = presentation::image_texture(source);
             }
         }
         rendered_pose_.reset();
@@ -3384,15 +3377,15 @@ void RolfTourView::refresh()
     }
     if (dax() && rendered_sprite_id_ != session_->snapshot().sprite_id)
     {
-        for (unsigned n = 0; n < 3; ++n)
+        for (unsigned n = 0; n < sprites_.size(); ++n)
         {
             const auto &source = dax()->sprites()[n];
             // Only Rolf's tour has a guide to show (Curse's campaign has none).
-            if (source.width == 0 || source.height == 0)
+            sprites_[n].unref();
+            if (source.width && source.height)
             {
-                continue;
+                sprites_[n] = presentation::image_texture(source);
             }
-            sprites_[n] = presentation::image_texture(source);
         }
         rendered_sprite_id_ = session_->snapshot().sprite_id;
     }
@@ -3572,11 +3565,12 @@ void RolfTourView::refresh()
     }
     const auto resource =
         "por/area/" + std::to_string(s.area_id) + "/script/" + std::to_string(s.script_id);
+    const bool following_rolf = game == opengold::GoldBoxGame::pool_of_radiance && !s.tour_finished;
     String passage =
         faulted ? (loaded ? i18n::text(s.diagnostic) : error_)
         : s.dialogue.empty() && s.host_dialogue.empty() && s.secret_door_searches.empty() &&
                 s.loot_taken.empty() && s.door_checks.empty() && s.payments.empty()
-            ? (s.tour_finished ? String() : i18n::text("Following Rolf..."))
+            ? (following_rolf ? i18n::text("Following Rolf...") : String())
             : event_dialogue(resource + "/dialogue", s, game,
                              campaign_ ? campaign_->coin_rates() : opengold::srd_coin_rates);
     required_node<Button>(*this, "%Continue")

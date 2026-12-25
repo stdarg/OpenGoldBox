@@ -125,6 +125,11 @@ struct TourAccess
         town.treasure_service_.add_to_pile(std::move(item));
     }
 
+    static void set_dialogue(por::RolfTourSession &town, std::string dialogue)
+    {
+        town.snapshot_.dialogue = std::move(dialogue);
+    }
+
     // A copy of the script machine, to try dice on without touching the session.
     static por::EclMachine machine(const por::RolfTourSession &town)
     {

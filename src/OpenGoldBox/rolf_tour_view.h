@@ -44,11 +44,19 @@ class RolfTourView : public godot::Control
     void _process(double delta) override;
     void _input(const godot::Ref<godot::InputEvent> &event) override;
 
-    void campaign_party(std::shared_ptr<opengold::CampaignParty> party)
+    enum class Entry
+    {
+        new_campaign,
+        saved_campaign
+    };
+
+    void campaign_party(std::shared_ptr<opengold::CampaignParty> party,
+                        Entry entry = Entry::new_campaign)
     {
         loot_search_.reset();
         campaign_ = std::move(party);
         embedded_party_ = true;
+        entry_ = entry;
     }
 
     [[nodiscard]] bool can_leave() const
@@ -309,6 +317,7 @@ class RolfTourView : public godot::Control
     // The rest checks' command-line flags, read once.
     bool rest_check_{}, mastery_rest_check_{};
     bool town_check_{}, embedded_party_{};
+    Entry entry_{Entry::new_campaign};
     unsigned shop_check_stage_{};
     // At a treasure: Leave was pressed once with items still in the pile; the
     // next press leaves them behind.

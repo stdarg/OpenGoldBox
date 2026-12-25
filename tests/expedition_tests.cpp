@@ -7604,6 +7604,9 @@ void write_strong_fixture(const std::filesystem::path &save, const std::filesyst
 void write_loot_fixture(const std::filesystem::path &folder, const std::filesystem::path &directory)
 {
     auto [party, town] = load_expedition(folder / "orcs-strong.ogs", directory);
+    opengold::test::TourAccess::set_dialogue(town, "The watchman points toward the gate.");
+    write_campaign_file(folder / "orcs-with-dialogue.ogs",
+                        encode_campaign(*party, &town, campaign_asset_identity(directory)));
     por::Equipment parcel;
     parcel.stored.type = 250;
     parcel.stored.stored_name = "Loot parcel";

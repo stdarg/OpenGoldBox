@@ -3,6 +3,13 @@ extends "weapon_set_tests.gd"
 const BEFORE = "Before taking loot"
 const AFTER = "After taking loot"
 const MIXED = "Mixed loot fixture"
+const WITH_DIALOGUE = "Saved exploration dialogue"
+const SAVED_PASSAGE = "The watchman points toward the gate."
+
+func require_no_rolf_history() -> void:
+    var dialogue: RichTextLabel = town().get_node("%Dialogue")
+    require("Following Rolf..." not in dialogue.get_parsed_text(),
+            "A post-tour save does not introduce Rolf into the dialogue history")
 
 func mixed_loot_fixture() -> String:
     for arg in OS.get_cmdline_user_args():
@@ -90,7 +97,7 @@ func run_checks() -> void:
     require(FileAccess.file_exists(mixed), "--mixed-loot-fixture required")
     var path := slot_path(SLOT)
     DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-    for slot in [SLOT, BEFORE, AFTER, MIXED, "Quick save"]:
+    for slot in [SLOT, BEFORE, AFTER, MIXED, WITH_DIALOGUE, "Quick save"]:
         for suffix in ["", ".bak"]:
             var saved: String = slot_path(slot) + suffix
             originals[saved] = FileAccess.get_file_as_bytes(saved) if FileAccess.file_exists(saved) else null
@@ -102,16 +109,34 @@ func run_checks() -> void:
     file = FileAccess.open(slot_path(MIXED), FileAccess.WRITE)
     file.store_buffer(FileAccess.get_file_as_bytes(mixed))
     file.close()
+    var dialogue_fixture := fixture.get_base_dir().path_join("orcs-with-dialogue.ogs")
+    require(FileAccess.file_exists(dialogue_fixture), "The saved-dialogue fixture is required")
+    file = FileAccess.open(slot_path(WITH_DIALOGUE), FileAccess.WRITE)
+    file.store_buffer(FileAccess.get_file_as_bytes(dialogue_fixture))
+    file.close()
     root.gui_embed_subwindows = true
     TranslationServer.set_locale("en")
     Engine.time_scale = 8.0
+    var intro: Control = load("res://scenes/rolf_tour.tscn").instantiate()
+    root.add_child(intro)
+    var intro_dialogue: RichTextLabel = intro.get_node("%Dialogue")
+    require("Following Rolf..." in intro_dialogue.get_parsed_text(),
+            "The guide status still appears during new-game tour startup")
+    intro.free()
+    await reload_loot(WITH_DIALOGUE)
+    var passage: RichTextLabel = town().get_node("%Dialogue")
+    require(passage.call("current_passage") == SAVED_PASSAGE and passage.get_parsed_text() == SAVED_PASSAGE,
+            "A cold load shows the exact passage stored in the save")
+    require_no_rolf_history()
     change_scene_to_file("res://scenes/character_creation.tscn")
     await settle()
     await press("Party")
     await load_fixture_slot(SLOT)
     if not town().visible:
         await press("PartyPanel/ActionRow2/Explore")
+    require_no_rolf_history()
     await start_the_fight()
+    require_no_rolf_history()
     var combat := current_scene.get_node("CampaignCombat")
     combat.set_process(false)
     var quick_save := InputEventKey.new()
@@ -137,6 +162,7 @@ func run_checks() -> void:
                     break
         await settle()
     require(leave.is_visible_in_tree() and not in_combat(), "The party reaches its post-battle loot")
+    require_no_rolf_history()
     var loot: Tree = town().get_node("%LootItems")
     require(loot.call("item_count") > 0, "The defeated orcs leave equipment")
     require(loot.columns == 3 and loot.get_column_title(1) == "Estimated Sale Value" and

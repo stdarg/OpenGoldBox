@@ -30,6 +30,7 @@
 #include <godot_cpp/classes/packed_scene.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
+#include <godot_cpp/classes/rich_text_label.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/item_list.hpp>
 #include <godot_cpp/classes/line_edit.hpp>
@@ -418,7 +419,7 @@ void CharacterCreationView::load_campaign_bytes(const std::string &bytes)
         }
         town->set_name("CampaignTown");
         town->hide();
-        town->campaign_party(replacement);
+        town->campaign_party(replacement, RolfTourView::Entry::saved_campaign);
         auto *sheet = &required_node<TownSheetDialog>(*this, "TownSheet");
         town->connect("party_member_selected",
                       presentation::guarded(sheet, &TownSheetDialog::show_member));
@@ -534,6 +535,8 @@ void RolfTourView::restore_campaign(std::shared_ptr<CampaignParty> party,
 
 void RolfTourView::show_restored_session()
 {
+    required_node<RichTextLabel>(*this, "%Dialogue").call("reset_history");
+    displayed_ticket_ = 0;
     shown_revision_ = 0;
     rendered_pose_.reset();
     rendered_sprite_id_ = 999;
