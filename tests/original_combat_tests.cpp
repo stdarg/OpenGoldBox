@@ -3534,6 +3534,8 @@ void bless_waits_for_its_turn()
     check(session.submit(*cast_command(session, 1)), "The cleric casts Bless");
     check(logged(session, "{name} begins casting {spell}.") == 1 && actor_name(session) != "Cleric",
           "It begins casting, and its turn passes");
+    check(left_by_fight(session, "Cleric").spells == std::vector<int>{1},
+          "A pending spell remains memorized until it resolves");
     play_until(
         session,
         [&](const std::string &)
@@ -3546,7 +3548,16 @@ void bless_waits_for_its_turn()
         });
     check(session.snapshot().round == round && aim_at_cell(session, {1, 3}).has_value(),
           "Later in the round it aims Bless");
-    session.submit(*aim_at_cell(session, {1, 3}));
+    check(!offered(session, "move") && !offered(session, "melee") && !offered(session, "end"),
+          "Returning at the reduced initiative only allows spell targeting");
+    check(left_by_fight(session, "Cleric").spells == std::vector<int>{1} &&
+              logged(session, "{name} casts {spell}.") == 0 &&
+              logged(session, "{name} loses a spell.") == 0,
+          "The spell is still memorized when the unharmed caster begins aiming");
+    check(session.submit(*aim_at_cell(session, {1, 3})), "The cleric finishes casting Bless");
+    check(logged(session, "{name} casts {spell}.") == 1 &&
+              (actor_name(session) != "Cleric" || session.snapshot().round != round),
+          "The cast is logged and ends the caster's actions in that round");
     const auto blessed = [&](std::string_view name)
     {
         const auto numbers = left_by_fight(session, name);
@@ -4293,6 +4304,68 @@ void fireball_burns_all_around()
     const int foe_lost = 100 - view_of(state, "Foe").hit_points;
     check(friend_lost >= 5 && friend_lost <= 30 && friend_lost == foe_lost,
           "Friend and foe take the same 5d6, neither saving but on a 20");
+}
+
+void mage_returns_to_finish_its_spell()
+{
+    using original::ClassSlot;
+    constexpr auto spell_number = 47;
+    const std::vector<Placed> formation{
+        {"Mage", rules::Side::party, {0, 0}, caster(ClassSlot::magic_user, 5, {spell_number})},
+        {"Vanguard", rules::Side::party, {5, 4}, victim(100)},
+        {"Second", rules::Side::party, {1, 0}, victim(100)},
+        {"Third", rules::Side::party, {1, 1}, victim(100)},
+        {"Orc", rules::Side::opposition, {6, 4}, creature(100, 5)}};
+    auto fight = arrange(formation, 16);
+    auto &session = *fight.session;
+    check(actor_name(session) == "Mage", "The Mage begins the round");
+    const auto round = session.snapshot().round;
+    const auto cast = cast_command(session, spell_number);
+    check(cast && session.submit(*cast), "The Mage begins Fireball");
+    unsigned allies = 0;
+    bool orc_attacked = false;
+    play_until(
+        session,
+        [&](const std::string &actor)
+        {
+            if (actor == "Orc")
+            {
+                const auto attack = offered(session, "melee", "Vanguard");
+                if (attack)
+                {
+                    orc_attacked = true;
+                    return *attack;
+                }
+            }
+            else
+            {
+                ++allies;
+            }
+            return order(session, "end");
+        },
+        [&]
+        {
+            return actor_name(session) == "Mage" || session.snapshot().round != round;
+        });
+    check(orc_attacked && allies > 0 && allies < 3 && session.snapshot().round == round,
+          "The Orc and some of the Mage's allies act during the casting delay");
+    check(actor_name(session) == "Mage" && view_of(session.snapshot(), "Mage").hit_points == 30,
+          "The unharmed Mage returns at its casting initiative before the party finishes");
+    const auto aim = aim_at_cell(session, {6, 4});
+    check(aim && !offered(session, "move") && !offered(session, "end"),
+          "The pending Fireball only permits targeting");
+    auto movement = *aim;
+    movement.verb = "move";
+    movement.item = 0;
+    movement.destination = {0, 1};
+    check(!session.submit(movement), "An explicit move command is rejected while aiming");
+    check(left_by_fight(session, "Mage").spells == std::vector<int>{spell_number} &&
+              logged(session, "{name} casts {spell}.") == 0 &&
+              logged(session, "{name} loses a spell.") == 0,
+          "An attack on an ally does not spend or interrupt Fireball");
+    check(session.submit(*aim) && logged(session, "{name} casts {spell}.") == 1 &&
+              left_by_fight(session, "Mage").spells.empty() && actor_name(session) != "Mage",
+          "Only completing the cast spends the memorized Fireball and ends its turn");
 }
 
 // Gateway's underwater fight, the squid tank's (its cell 4CF7h): no one
@@ -14366,6 +14439,7 @@ int main()
         treasures_spell_table();
         treasures_creatures_join_late();
         fireball_burns_all_around();
+        mage_returns_to_finish_its_spell();
         gateway_water_stops_missiles_and_fireballs();
         haste_doubles_attacks();
         original_effect_strengths();
