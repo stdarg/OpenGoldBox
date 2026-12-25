@@ -652,23 +652,31 @@ void CombatDemo::encounter(CampaignEncounter encounter, std::uint64_t seed)
         ally.side = Side::party;
         participants.push_back(std::move(ally));
     }
+    // Compare the formations' horizontal medians after all positions are set.
+    // Doubling keeps a center between two columns exact.
+    const auto doubled_median_x = [](const std::vector<Participant> &side)
+    {
+        std::vector<int> columns;
+        columns.reserve(side.size());
+        for (const auto &member : side)
+        {
+            columns.push_back(member.cell.x);
+        }
+        std::ranges::sort(columns);
+        return columns[(columns.size() - 1) / 2] + columns[columns.size() / 2];
+    };
+    const auto party_center = doubled_median_x(participants);
+    const auto enemy_center =
+        encounter.enemies.empty() ? party_center : doubled_median_x(encounter.enemies);
     // Mutual surprise cancels out: Surprise::both marks neither side. The
     // party's side takes the difficulty's to-hit (party_to_hit).
     for (auto &participant : participants)
     {
         participant.surprised = encounter.surprise == Surprise::party;
         participant.original_strength.to_hit += encounter.party_to_hit;
-        // Orient the sprite from the actual starting squares, including a
-        // small horizontal offset in a mostly north or south encounter.
-        const auto nearest_enemy =
-            std::ranges::min_element(encounter.enemies, {},
-                                     [&](const Participant &enemy)
-                                     {
-                                         return distance(participant.cell, enemy.cell);
-                                     });
-        if (nearest_enemy != encounter.enemies.end() && nearest_enemy->cell.x != participant.cell.x)
+        if (enemy_center != party_center)
         {
-            participant.facing_left = nearest_enemy->cell.x < participant.cell.x;
+            participant.facing_left = enemy_center < party_center;
         }
     }
     for (auto &enemy : encounter.enemies)

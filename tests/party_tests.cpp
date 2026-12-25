@@ -1292,24 +1292,35 @@ CampaignEncounter bandit_encounter()
 void combat_start_facing()
 {
     auto party = std::make_shared<CampaignParty>(module(), GoldBoxGame::pool_of_radiance);
-    const auto left = party->add_pc(character("fighter", "Left"));
-    const auto right = party->add_pc(character("fighter", "Right"));
-    const auto aligned = party->add_pc(character("fighter", "Aligned"));
-    auto encounter = bandit_encounter();
-    encounter.positions = {{3, 6}, {5, 6}, {4, 6}, {4, 1}};
-    CombatDemo fight(module());
-    fight.campaign_party(party);
-    fight.encounter(std::move(encounter), 42);
-    const auto state = fight.combat().snapshot();
-    const auto faces_left = [&](EntityId id)
+    party->add_pc(character("fighter", "Front"));
+    party->add_pc(character("cleric", "Rear"));
+    const auto original = party->participants();
+    // The nearby outlier pulls the mean to the wrong side as well.
+    const std::array<Cell, 3> left{{{4, 1}, {5, 2}, {10, 6}}};
+    const std::array<Cell, 3> right{{{8, 1}, {7, 2}, {2, 6}}};
+    const std::array<Cell, 3> aligned{{{3, 6}, {6, 1}, {10, 2}}};
+    const auto check_formation = [&](const auto &enemies, std::optional<bool> facing_left)
     {
-        const auto actor = std::ranges::find(state.combatants, id, &CombatantView::id);
-        check(actor != state.combatants.end(), "Party member appears at combat start");
-        return actor->facing_left;
+        auto encounter = bandit_encounter();
+        encounter.enemies.push_back({1001, "bandit", "Second", Side::opposition, {}});
+        encounter.enemies.push_back({1002, "bandit", "Third", Side::opposition, {}});
+        encounter.positions = {{5, 7}, {7, 7}};
+        encounter.positions.insert(encounter.positions.end(), enemies.begin(), enemies.end());
+        CombatDemo fight(module());
+        fight.campaign_party(party);
+        fight.encounter(std::move(encounter), 42);
+        const auto state = fight.combat().snapshot();
+        for (const auto &member : original)
+        {
+            const auto actor = std::ranges::find(state.combatants, member.id, &CombatantView::id);
+            check(actor != state.combatants.end(), "Party member appears at combat start");
+            check(actor->facing_left == facing_left.value_or(member.facing_left),
+                  "Initial party facing follows the enemy median even with a nearer outlier");
+        }
     };
-    check(!faces_left(left), "An enemy one column to the right makes the sprite face right");
-    check(faces_left(right), "An enemy one column to the left makes the sprite face left");
-    check(!faces_left(aligned), "A same-column enemy leaves the sprite's default facing");
+    check_formation(left, true);
+    check_formation(right, false);
+    check_formation(aligned, std::nullopt);
 }
 
 void finish(CombatDemo &fight)
