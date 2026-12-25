@@ -58,6 +58,7 @@
             "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g1 -DNDEBUG",
                 "OPENGOLD_BUILD_GAME": "ON",
                 "BUILD_TESTING": "ON"
             }
@@ -68,6 +69,7 @@
             "inherits": "linux",
             "binaryDir": "${sourceDir}/build/linux-release",
             "cacheVariables": {
+                "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g -DNDEBUG",
                 "OPENGOLD_MAX_GLIBC": "2.28"
             }
         }
