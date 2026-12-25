@@ -5,14 +5,17 @@
 #include "training.h"
 #include "worn_items.h"
 #include "opengold/item_key.h"
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cmath>
 #include <iomanip>
 #include <iterator>
 #include <limits>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_map>
 
 // The SRD campaign rules module: training, advancement, equipment, rests
 // and temples; srd5.cpp reads the rules content it is built from.
@@ -4397,8 +4400,37 @@ class Module final : public RulesModule, public RestResourceRules
         return {die, die + modifier.total};
     }
 
+    // The same few characters are asked about again and again, outside combat
+    // and in it, so a profile is kept by the sheet and gear it was worked out
+    // from. A sheet that is refused is not kept, so it is refused every time.
     CharacterProfile character_profile(const CharacterSheet &sheet,
                                        std::span<const std::string> gear) const override
+    {
+        const auto fingerprint = profile_fingerprint(sheet, gear);
+        {
+            const std::scoped_lock lock(profiles_mutex_);
+            const auto [first, last] = profiles_.equal_range(fingerprint);
+            for (auto at = first; at != last; ++at)
+            {
+                if (at->second.sheet == sheet && std::ranges::equal(at->second.gear, gear))
+                {
+                    return at->second.profile;
+                }
+            }
+        }
+        auto profile = build_character_profile(sheet, gear);
+        const std::scoped_lock lock(profiles_mutex_);
+        // A long game with many changes of gear keeps the cache bounded.
+        if (profiles_.size() >= max_kept_profiles)
+        {
+            profiles_.clear();
+        }
+        profiles_.emplace(fingerprint, KeptProfile{sheet, {gear.begin(), gear.end()}, profile});
+        return profile;
+    }
+
+    CharacterProfile build_character_profile(const CharacterSheet &sheet,
+                                             std::span<const std::string> gear) const
     {
         if (sheet.identity != detail::creation_rules().identity() || sheet.level < 1)
         {
@@ -5011,6 +5043,38 @@ class Module final : public RulesModule, public RestResourceRules
   private:
     std::shared_ptr<const Content> content_;
     std::string bytes_;
+
+    // A profile with the sheet and gear it came from. The fingerprint only
+    // narrows the search: a match is the sheet itself, compared whole.
+    struct KeptProfile
+    {
+        CharacterSheet sheet;
+        std::vector<std::string> gear;
+        CharacterProfile profile;
+    };
+
+    static constexpr std::size_t max_kept_profiles = 512;
+    mutable std::mutex profiles_mutex_;
+    mutable std::unordered_multimap<std::size_t, KeptProfile> profiles_;
+
+    [[nodiscard]] static std::size_t profile_fingerprint(const CharacterSheet &sheet,
+                                                         std::span<const std::string> gear)
+    {
+        const std::hash<std::string> hash_text;
+        auto fingerprint = hash_text(sheet.name);
+        const auto mix = [&fingerprint](std::size_t value)
+        {
+            fingerprint ^= value + 0x9e3779b97f4a7c15ULL + (fingerprint << 6) + (fingerprint >> 2);
+        };
+        mix(static_cast<std::size_t>(sheet.level));
+        mix(static_cast<std::size_t>(sheet.hit_points));
+        mix(sheet.grants.size());
+        for (const auto &item : gear)
+        {
+            mix(hash_text(item));
+        }
+        return fingerprint;
+    }
 
     // The Weapon Mastery kinds learned after level 1, through the sheet's level.
     static std::vector<TrainingChoiceGroup>

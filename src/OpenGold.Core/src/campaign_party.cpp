@@ -4470,6 +4470,9 @@ CampaignParty::Elapsed CampaignParty::elapsed(const PartyState &state,
                    state.random_state,
                    state.time_minutes + minutes,
                    static_cast<unsigned>(remainder % 60000)};
+    // The profile only feeds the rules' elapse, which changes nothing when no
+    // time passes. A fight asks after every command, mostly with none.
+    const bool time_passes = elapsed != std::chrono::milliseconds::zero();
     std::vector<rules::Participant> participants;
     for (const auto &member : state.roster)
     {
@@ -4477,17 +4480,25 @@ CampaignParty::Elapsed CampaignParty::elapsed(const PartyState &state,
         {
             continue;
         }
-        auto profile =
-            rules_->character_profile(member.character.sheet(), equipped_definitions(member));
+        std::string profile_data;
+        if (time_passes)
+        {
+            profile_data =
+                rules_->character_profile(member.character.sheet(), equipped_definitions(member))
+                    .data;
+        }
         participants.push_back({member.id,
                                 "campaign-character",
                                 member.character.sheet().name,
                                 rules::Side::party,
                                 {},
-                                std::move(profile.data),
+                                std::move(profile_data),
                                 member.vitals});
     }
-    rules_->elapse(participants, elapsed, result.random);
+    if (time_passes)
+    {
+        rules_->elapse(participants, elapsed, result.random);
+    }
     for (auto &participant : participants)
     {
         auto &vitals = *participant.state;
