@@ -5562,16 +5562,12 @@ const std::vector<RouteBeat> &darkness_route()
         route.push_back(to_myth_drannor);
         // Princess Nacacia asks the party into the ruins with her knights
         // (YES), joins it and offers six items against the rakshasas: the
-        // ranger takes and readies her light crossbow and blessed bolts, which
-        // slay a rakshasa they hit (effect 82), and keeps her quarrels +4. It passes through the
+        // ranger readies her blessed crossbow, which slays a rakshasa on hit
+        // (effect 82). The party passes through the
         // broken gate into Myth Drannor (map 66, script 66).
         RouteBeat into_myth_drannor{17, 0, 0, D::north, {"YES", "YES"}};
         into_myth_drannor.area_steps = {C::south};
-        // The gifts are unidentified: her quarrels +4 come before her
-        // blessed bolts, which the ranger readies last in their place.
-        into_myth_drannor.take_items = {{"Crossbow", "ranger 3"}, {"Bolt", "ranger 3"},
-                                        {"Bolt", "ranger 3"},     {"Bolt", "ranger 3"},
-                                        {"Bolt", "ranger 3"},     {"Bolt", "ranger 3"}};
+        into_myth_drannor.take_items = {{"Crossbow", "ranger 3"}};
         route.push_back(into_myth_drannor);
         // Myth Drannor's walks make no camp but in the ruined houses (the
         // script's events 16 and up; the cluebook's locations 17): elsewhere
@@ -5590,10 +5586,8 @@ const std::vector<RouteBeat> &darkness_route()
         // In the ruins (map 66) the party walks south and east to the room of
         // smashed artifacts (15,9, the cluebook's 6), entered by its door
         // facing east in search mode, where it finds a stash of archery
-        // supplies: a light crossbow +3, quarrels +4 and four stacks of
-        // blessed bolts, which the second paladin takes and readies (the
-        // quarrels first, the blessed bolts in their place), so that two
-        // members shoot the rakshasas the bolts slay.
+        // supplies. The second paladin readies the blessed crossbow +3 so
+        // two members can slay rakshasas from range.
         walk_ruins_unrested({{15, 4, D::south},
                              {15, 5, D::south},
                              {15, 6, D::west},
@@ -5605,9 +5599,7 @@ const std::vector<RouteBeat> &darkness_route()
         auto archery = step_beat(66, 14, 9, D::east);
         archery.camp_broken = true;
         archery.searching = true;
-        archery.take_items = {{"Crossbow", "paladin 2"}, {"Bolt", "paladin 2"},
-                              {"Bolt", "paladin 2"},     {"Bolt", "paladin 2"},
-                              {"Bolt", "paladin 2"},     {"Bolt", "paladin 2"}};
+        archery.take_items = {{"Crossbow", "paladin 2"}};
         route.push_back(archery);
         // Back out by the narrow passage, single file (CONTINUE? YES).
         auto searched = step_beat(66, 15, 9, D::west, {"YES"});
@@ -5616,13 +5608,11 @@ const std::vector<RouteBeat> &darkness_route()
         searched.searching = false;
         route.push_back(searched);
         // Back west, and along the street north of the knights the
-        // rakshasas drain (the cluebook's 9, left alone: its fight would
-        // spend the bolts the temple needs), to the spectres' room (3,10, the
+        // rakshasas drain (the cluebook's 9, left alone), to the spectres' room (3,10, the
         // cluebook's 11), entered by its door facing west. Beaten, they leave
         // an elf's remains, whose armor the party takes (YES), and with it a
-        // light crossbow +2, quarrels +4 and two stacks of blessed bolts,
-        // which the first paladin takes and readies, so three members shoot
-        // the bolts.
+        // blessed crossbow +2. The first paladin readies it, so three
+        // members can slay rakshasas from range.
         walk_ruins_unrested({{14, 9, D::west},
                              {13, 9, D::west},
                              {12, 9, D::west},
@@ -5636,10 +5626,7 @@ const std::vector<RouteBeat> &darkness_route()
                              {5, 10, D::west}});
         auto grave = step_beat(66, 4, 10, D::west, {"YES"});
         grave.camp_broken = true;
-        grave.take_items = {{"Crossbow", "paladin 1"},
-                            {"Bolt", "paladin 1"},
-                            {"Bolt", "paladin 1"},
-                            {"Bolt", "paladin 1"}};
+        grave.take_items = {{"Crossbow", "paladin 1"}};
         route.push_back(grave);
         // South to the ruined houses (6,13), where it rests, the spectres'
         // drains given back.

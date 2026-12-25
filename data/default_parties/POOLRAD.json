@@ -61,8 +61,7 @@
           {"name": "Long Sword", "type": 36, "readied": true},
           {"name": "Chain Mail", "type": 55, "readied": true},
           {"name": "Shield", "type": 59, "readied": true},
-          {"name": "Long Bow", "type": 43, "readied": false},
-          {"name": "Arrows", "type": 73, "quantity": 40, "readied": false}
+          {"name": "Long Bow", "type": 43, "readied": false}
         ],
         "spells": []
       },
@@ -216,8 +215,7 @@
         "scores": [16, 17, 13, 16, 10, 12],
         "items": [
           {"name": "Long Sword", "type": 36, "readied": true},
-          {"name": "Short Bow", "type": 44, "readied": false},
-          {"name": "Arrows", "type": 73, "quantity": 40, "readied": false}
+          {"name": "Short Bow", "type": 44, "readied": false}
         ],
         "spells": ["magic_user:sleep"]
       },

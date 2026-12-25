@@ -5,6 +5,7 @@
 // (installed_games.h); a game whose files are not here is skipped. The SRD parties need no game
 // files; Gateway, Pools of Darkness, Treasures, the Krynn games and the Buck
 // Rogers games have none.
+#include "opengold/authored_items.h"
 #include "opengold/buck_rogers_creation.h"
 #include "opengold/campaign_party.h"
 #include "opengold/character_art.h"
@@ -249,7 +250,13 @@ void original_party(GoldBoxGame game, const opengold::por::CharacterArt *art)
     opengold::CampaignParty party(
         opengold::original::rules_module(opengold::load_original_content(folder, game)),
         opengold::original::character_rules(opengold::original::default_aging, game));
-    opengold::add_default_party(party, file);
+    auto input = file;
+    if (game == GoldBoxGame::pool_of_radiance)
+    {
+        input.front().original.items.push_back(
+            {.type = opengold::original_item::arrows, .name = "Arrows", .quantity = 40});
+    }
+    opengold::add_default_party(party, input);
     const auto what = std::string(opengold::game_title(game)) + "'s original party";
     check_party(party, file, what, art);
     const auto ids = members_of(party);

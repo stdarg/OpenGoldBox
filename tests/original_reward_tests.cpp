@@ -1,5 +1,6 @@
 #include "../src/OpenGold.Core/src/dark_queen_campaign.h"
 #include "installed_games.h"
+#include "opengold/authored_items.h"
 #include "opengold/campaign_save.h"
 #include "opengold/campaign_session.h"
 #include "opengold/creature_art.h"
@@ -22,8 +23,9 @@ using test::check;
 
 // Five native entry jumps to the same event. The isolated opening starts at
 // the END immediately before the event, just as in the Pool reward fixtures.
-std::shared_ptr<const por::EclProgram>
-reward_script(GoldBoxGame game, std::optional<unsigned> monster, unsigned icon, bool jewelry)
+std::shared_ptr<const por::EclProgram> reward_script(GoldBoxGame game,
+                                                     std::optional<unsigned> monster, unsigned icon,
+                                                     bool jewelry, bool mixed_reward = false)
 {
     const auto memory = por::ecl_memory(game);
     const auto target = memory.origin + 21;
@@ -45,10 +47,19 @@ reward_script(GoldBoxGame game, std::optional<unsigned> monster, unsigned icon, 
         if (later_ecl_commands(game))
         {
             bytes.insert(bytes.end(), {0, 0, 0, 0, 0, 1, 0, 0});
+            if (mixed_reward)
+            {
+                bytes.back() = 2;
+                bytes.insert(bytes.end(), {0, 249, 0, 250});
+            }
         }
         else
         {
             bytes.insert(bytes.end(), {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 255});
+            if (mixed_reward)
+            {
+                bytes.back() = 124;
+            }
         }
     }
     bytes.insert(bytes.end(), {36, 0});
@@ -127,14 +138,18 @@ void recipients_and_coins(GoldBoxGame game, const std::shared_ptr<CampaignParty>
     party->restore(initial);
     auto all_down = initial;
     for (auto &member : all_down.roster)
+    {
         member.vitals.hit_points = 0;
+    }
     party->restore(std::move(all_down));
     rules::Snapshot victory;
     victory.outcome = rules::Outcome::victory;
     test::TourAccess::battle_award(site, 301, "test:no-survivors", victory);
     for (const auto &member : initial.roster)
+    {
         check(party->member(member.id).experience == member.experience,
               "With no eligible survivors the award has no divisor or recipient");
+    }
     party->restore(initial);
     por::PendingLoot wealth;
     const bool early = game == GoldBoxGame::pool_of_radiance ||
@@ -180,9 +195,13 @@ void web_dimension_reward(const std::shared_ptr<CampaignParty> &party, const Par
     site.campaign_party(party);
     test::TourAccess::inspect_instruction(site, 83, 0x9292);
     for (unsigned n = 0; n < 100 && site.snapshot().phase == por::TourPhase::running; ++n)
+    {
         site.advance(.5);
+    }
     if (site.monster_picture())
+    {
         check(site.start_encounter(), "Dismiss the Web Dimension close-up");
+    }
     check(site.pending_encounter() && !site.pending_encounter()->enemies.empty(),
           "The installed Web Dimension spider fight starts: " + site.snapshot().dialogue);
     rules::Snapshot result;
@@ -191,7 +210,9 @@ void web_dimension_reward(const std::shared_ptr<CampaignParty> &party, const Par
     for (const auto id : party->state().slots)
     {
         if (!id)
+        {
             continue;
+        }
         const auto &member = party->member(id);
         result.combatants.push_back({.id = id,
                                      .side = rules::Side::party,
@@ -200,16 +221,23 @@ void web_dimension_reward(const std::shared_ptr<CampaignParty> &party, const Par
                                      .persistent = member.vitals});
     }
     for (const auto &enemy : site.pending_encounter()->enemies)
+    {
         result.combatants.push_back({.id = enemy.id,
                                      .side = rules::Side::opposition,
                                      .hit_points = 0,
                                      .max_hit_points = 12,
                                      .dead = true});
+    }
     check(site.resolve_combat(result), "The installed Web Dimension fight awards its loot");
     const auto &pile = site.treasure_pile();
-    const std::array<unsigned, 4> ids{110, 110, 130, 149};
-    check(pile.size() >= ids.size() && site.snapshot().phase == por::TourPhase::treasure,
-          "The treasure interface shows all four Web Dimension grants");
+    const std::array<unsigned, 2> ids{130, 149};
+    check(pile.size() >= ids.size() && site.snapshot().phase == por::TourPhase::treasure &&
+              std::ranges::none_of(pile,
+                                   [game](const auto &item)
+                                   {
+                                       return original_item::is_ammunition(game, item.stored.type);
+                                   }),
+          "The Web Dimension grants the cloak and javelins without arrow stacks");
     for (std::size_t n = 0; n < ids.size(); ++n)
     {
         const auto &item = pile[pile.size() - ids.size() + n];
@@ -218,38 +246,85 @@ void web_dimension_reward(const std::shared_ptr<CampaignParty> &party, const Par
                   item.stored.name_components == expected.stored.name_components &&
                   item.stored.magic_bonus == expected.stored.magic_bonus &&
                   item.stored.value == expected.stored.value,
-              "The Web Dimension pile preserves the order of two arrow stacks, a cloak and javelins");
+              "The Web Dimension pile preserves the order of the cloak and javelins");
     }
-    // postcbt.pas takes each item through Shop.GiveItemCopyToCreature,
-    // which joins the two bundles of ten arrows into one carried stack.
     const auto quantities = [&]
     {
         std::array<unsigned, 3> result{};
         const std::array<unsigned, 3> definitions{110, 130, 149};
         for (const auto &[id, carried] : party->member(party->selected()).item_sources)
+        {
             for (std::size_t n = 0; n < definitions.size(); ++n)
             {
                 const auto &expected = world.resources()->item_definitions.at(definitions[n]).stored;
                 if (carried.stored.type == expected.type &&
                     carried.stored.name_components == expected.name_components &&
                     carried.stored.magic_bonus == expected.magic_bonus)
+                {
                     result[n] += std::max<unsigned>(1, carried.stored.stack_size);
+                }
             }
+        }
         return result;
     };
     auto expected = quantities();
-    expected[0] += 20;
     expected[1] += 1;
     expected[2] += 2;
-    for (unsigned n = 0; n < 4; ++n)
+    for (std::size_t n = 0; n < ids.size(); ++n)
+    {
         check(site.take_treasure(site.snapshot().continue_ticket, site.treasure_pile().size() - 1),
               "The selected member can collect the Web Dimension item");
-    check(quantities() == expected, "The party holds all twenty arrows, the cloak and two javelins");
+    }
+    check(quantities() == expected,
+          "The party holds the cloak and two javelins without the old arrows");
     const auto saved = encode_campaign(*party, nullptr, "web", game);
     party->restore(
         decode_campaign(saved, *party->character_rules(), party->rule_module(), "web", nullptr)
             .party);
     check(quantities() == expected, "The recovered Web Dimension equipment survives reload");
+}
+
+void myth_drannor_preserves_the_crossbow_blessing(const std::shared_ptr<CampaignParty> &party,
+                                                  const PartyState &initial,
+                                                  const por::RolfTourSession &world)
+{
+    auto site = world.detached_copy();
+    site.campaign_party(party);
+    // An installed Myth Drannor gift: TREASURE then COMBAT with no monsters.
+    test::TourAccess::inspect_instruction(site, 66, 0x8f1e);
+    for (int n = 0; n < 100 && site.snapshot().phase == por::TourPhase::running; ++n)
+    {
+        site.advance(.5);
+    }
+    const auto &pile = site.treasure_pile();
+    const auto weapon = std::ranges::find_if(pile,
+                                             [](const auto &item)
+                                             {
+                                                 return item.label().starts_with("Blessed ");
+                                             });
+    check(weapon != pile.end() && std::ranges::none_of(pile,
+                                                       [](const auto &item)
+                                                       {
+                                                           return original_item::is_ammunition(
+                                                               GoldBoxGame::pools_of_darkness,
+                                                               item.stored);
+                                                       }),
+          "The Myth Drannor gift transfers its blessing to the crossbow and leaves no bolts");
+    const auto member = party->selected();
+    const auto row = static_cast<std::size_t>(weapon - pile.begin());
+    check(site.take_treasure(site.snapshot().continue_ticket, row), "The party takes the crossbow");
+    const auto id = party->member(member).character.inventory().items().back().id;
+    (void)party->equip(member, id);
+    const auto save =
+        encode_campaign(*party, nullptr, "Myth Drannor", GoldBoxGame::pools_of_darkness);
+    party->restore(decode_campaign(save, *party->character_rules(), party->rule_module(),
+                                   "Myth Drannor", nullptr)
+                       .party);
+    const auto numbers = original::Combatant::decode(party->profile(member).data);
+    check(numbers && numbers->missile && numbers->missile->needs_no_ammunition &&
+              numbers->striker && numbers->striker->blessed_bolt,
+          "The reloaded crossbow retains the property that slays rakshasas without ammunition");
+    party->restore(initial);
 }
 
 // Successive VGA TREASURE commands add their money and push each item
@@ -268,12 +343,15 @@ void accumulated_vga_grants(GoldBoxGame game, const std::shared_ptr<CampaignPart
         party->restore(std::move(start));
         std::vector<std::uint8_t> bytes(memory.record_header_size, 0);
         for (int n = 0; n < 5; ++n)
+        {
             bytes.insert(bytes.end(), {1, 1, static_cast<std::uint8_t>(target),
                                        static_cast<std::uint8_t>(target >> 8)});
+        }
         bytes.push_back(0);
         const auto &defs = world.resources()->item_definitions;
         std::vector<unsigned> keys;
         for (const auto &[key, item] : defs)
+        {
             if (key < 255 && item.stored.type != 30 && item.stored.type != 12 &&
                 item.stored.type != 74 &&
                 std::ranges::none_of(
@@ -285,13 +363,18 @@ void accumulated_vga_grants(GoldBoxGame game, const std::shared_ptr<CampaignPart
             {
                 keys.push_back(key);
                 if (keys.size() == 3)
+                {
                     break;
+                }
             }
+        }
         check(keys.size() == 3, "Three different installed item templates fit the VGA test");
         bytes.insert(bytes.end(),
                      {39, 0, 1, 0, 2, 0, 3, 0, 1, 0, static_cast<std::uint8_t>(keys[0])});
         if (clear)
+        {
             bytes.push_back(28);
+        }
         bytes.insert(bytes.end(),
                      {39, 0, 2, 0, 3, 0, 4, 0, 2, 0, static_cast<std::uint8_t>(keys[1]), 0,
                       static_cast<std::uint8_t>(keys[2]), 36, 0});
@@ -305,7 +388,9 @@ void accumulated_vga_grants(GoldBoxGame game, const std::shared_ptr<CampaignPart
         const auto advance = [](por::RolfTourSession &town)
         {
             for (unsigned n = 0; n < 100 && town.snapshot().phase == por::TourPhase::running; ++n)
+            {
                 town.advance(.5);
+            }
         };
         advance(site);
         check(site.explore(por::ExplorationCommand::look), "The party triggers two VGA grants");
@@ -336,13 +421,17 @@ void accumulated_vga_grants(GoldBoxGame game, const std::shared_ptr<CampaignPart
         check(!claimed.empty() && claimed.front().items.size() == (clear ? 2u : 3u),
               "Returning with room grants every stored item from the earlier event");
         for (std::size_t n = 0; n < claimed.front().items.size(); ++n)
+        {
             check(claimed.front().items[n] == defs.at(keys[2 - n]).label(),
                   "The saved items retain native list order");
+        }
         check(restored.treasure_pile().size() == (clear ? 2u : 3u),
               "Each surviving treasure entry appears once after reloading");
         for (unsigned n = 0; n < restored.treasure_pile().size(); ++n)
+        {
             check(restored.treasure_pile()[n].label() == defs.at(keys[2 - n]).label(),
                   "VGA items are shown in native list order");
+        }
     }
 }
 
@@ -369,16 +458,23 @@ void play_rewards(GoldBoxGame game)
         const auto id = party->add_pc(creator.create_character());
         auto draft = party->member(id).character.creation_data();
         while (creation->ability_score(draft, rules::Ability::strength).value() > 15)
+        {
             draft = creation->modified(draft, rules::ModifyRow::strength, rules::ModifyStep::lower);
+        }
         party->modify(id, draft);
     }
     const auto initial = party->checkpoint();
     recipients_and_coins(game, party, initial, world);
     if (game == GoldBoxGame::pools_of_darkness)
+    {
         web_dimension_reward(party, initial, world);
+        myth_drannor_preserves_the_crossbow_blessing(party, initial, world);
+    }
     if (game == GoldBoxGame::pools_of_darkness ||
         game == GoldBoxGame::treasures_of_the_savage_frontier)
+    {
         accumulated_vga_grants(game, party, initial, world);
+    }
     auto resources = world.resources();
     unsigned indoor_map = 0;
     if (krynn_game(game))
@@ -389,7 +485,9 @@ void play_rewards(GoldBoxGame game)
                      : game == GoldBoxGame::death_knights_of_krynn ? 36U
                      : resources->districts.upper_bound(0)->first;
         if (game != GoldBoxGame::dark_queen_of_krynn)
+        {
             resources = resources->districts.at(indoor_map);
+        }
     }
     if (resources->encounter_creatures.empty())
     {
@@ -420,7 +518,9 @@ void play_rewards(GoldBoxGame game)
         !(enemies->dark_queen
               ? enemies->dark_queen->icons.icon(icon, {}).has_value()
               : por::creature_art(enemies->combat_archive, icon, nullptr, false, game).has_value()))
+    {
         ++icon;
+    }
     check(icon < 255, "The area has a native combat icon");
     auto &monster = found->second;
     monster.stored.base_xp_award = 31;
@@ -435,9 +535,13 @@ void play_rewards(GoldBoxGame game)
         root = std::make_shared<por::PhlanResources>(*world.resources());
         root->opening_script.reset();
         if (game == GoldBoxGame::dark_queen_of_krynn)
+        {
             root->encounter_creatures = enemies->encounter_creatures;
+        }
         else
+        {
             root->districts[indoor_map] = enemies;
+        }
     }
     if (vga_engine(game))
     {
@@ -496,6 +600,27 @@ void play_rewards(GoldBoxGame game)
             "Repeated settlement and loading a raised member preserve the purse and empty inventory");
         party->restore(initial);
     }
+    const bool check_ammunition =
+        game == GoldBoxGame::pool_of_radiance || game == GoldBoxGame::dark_queen_of_krynn;
+    if (check_ammunition)
+    {
+        por::Equipment ammunition;
+        ammunition.stored.type = game == GoldBoxGame::pool_of_radiance ? 73 : 30;
+        ammunition.stored.magic_bonus = 2;
+        ammunition.stored.stack_size = 24;
+        ammunition.stored.stored_name = "Packed enchanted arrows";
+        ammunition.stored.write_item_fields();
+        ammunition.base = root->item_templates.at(ammunition.stored.type);
+        por::Equipment reward;
+        reward.stored.type = game == GoldBoxGame::pool_of_radiance ? 36 : 18;
+        reward.stored.stored_name = "Scripted weapon";
+        reward.stored.write_item_fields();
+        reward.base = root->item_templates.at(reward.stored.type);
+        root->encounter_creatures.at(found->first).equipment = {ammunition};
+        root->treasure[124] = {ammunition, reward};
+        root->item_definitions[249] = ammunition;
+        root->item_definitions[250] = reward;
+    }
     for (const auto &[with_monster, with_jewel, flight] :
          {std::tuple{true, true, false}, std::tuple{true, false, false},
           std::tuple{false, true, false}, std::tuple{true, true, true}})
@@ -505,15 +630,19 @@ void play_rewards(GoldBoxGame game)
         party->restore(std::move(start));
         const auto script =
             reward_script(game, with_monster ? std::optional<unsigned>(found->first) : std::nullopt,
-                          icon, with_jewel);
+                          icon, with_jewel, check_ammunition);
         por::RolfTourSession site({}, script, {}, por::ecl_memory(game).origin + 20, {}, root);
         site.campaign_party(party);
         if (game == GoldBoxGame::dark_queen_of_krynn)
+        {
             test::TourAccess::dark_queen_combat_set(site, 1);
+        }
         const auto advance = [&]
         {
             for (int n = 0; n < 100 && site.snapshot().phase == por::TourPhase::running; ++n)
+            {
                 site.advance(.5);
+            }
         };
         advance();
         if (indoor_map)
@@ -527,7 +656,9 @@ void play_rewards(GoldBoxGame game)
         if (with_monster)
         {
             if (site.monster_picture())
+            {
                 check(site.start_encounter(), "Dismiss the monster close-up");
+            }
             check(site.pending_encounter().has_value(),
                   std::string(game_title(game)) + " starts the fight, phase " +
                       std::to_string(static_cast<int>(site.snapshot().phase)) + " " +
@@ -538,7 +669,9 @@ void play_rewards(GoldBoxGame game)
             for (const auto id : party->state().slots)
             {
                 if (!id)
+                {
                     continue;
+                }
                 const auto &member = party->member(id);
                 result.combatants.push_back({.id = id,
                                              .side = rules::Side::party,
@@ -552,6 +685,20 @@ void play_rewards(GoldBoxGame game)
             check(site.resolve_combat(result),
                   std::string(game_title(game)) +
                       " accepts the encounter result: " + site.snapshot().diagnostic);
+        }
+        if (check_ammunition && !flight)
+        {
+            check(site.treasure_pile().size() == (with_jewel ? 1u : 0u) &&
+                      std::ranges::none_of(site.treasure_pile(),
+                                           [game](const auto &item)
+                                           {
+                                               return original_item::is_ammunition(
+                                                   game, item.stored.type);
+                                           }),
+                  std::string(game_title(game)) + " filters scripted and monster ammo: " +
+                      std::to_string(site.treasure_pile().size()) + " items, jewelry=" +
+                      std::to_string(with_jewel) + ", monster=" + std::to_string(with_monster) +
+                      ", dialogue=" + site.snapshot().dialogue);
         }
         const unsigned share = flight ? 0 : ((with_monster ? 31 : 0) + (with_jewel ? 2200 : 0)) / 2;
         for (std::size_t n = 0; n < 2; ++n)
@@ -575,8 +722,12 @@ int main()
     try
     {
         for (const auto game : gold_box_games)
+        {
             if (realms_game(game) || krynn_game(game))
+            {
                 play_rewards(game);
+            }
+        }
     }
     catch (const std::exception &error)
     {

@@ -2462,8 +2462,7 @@ void the_town_serves_the_party(const std::filesystem::path &kit)
     check(player.heard("THEY SAY THE MAYOR HIDES GOLD."), "The tavern tells its tale");
     visit(2, 1, {"Fight"});
     check(player.fights == 1, "The brawl is the tavern's fight");
-    // What the member carries, counting each of a stack (bought arrows join
-    // those it has).
+    // Count each item in a stack when checking purchases.
     const auto pieces = [&party, first]
     {
         unsigned count = 0;
@@ -2508,10 +2507,25 @@ void the_town_serves_the_party(const std::filesystem::path &kit)
             party->take_item(first, filler);
         }
         const auto held = party->state().wealth;
-        visit(3, 1, {"Buy"});
-        check(player.heard("overloaded") && party->state().wealth == held &&
+        party->select(opengold::PartySlot{0});
+        session.place(7, 3, 1, MapDirection::north);
+        session.look();
+        choose_choice(session, "Buy");
+        check(std::ranges::none_of(session.snapshot().choices,
+                                   [](const auto &choice)
+                                   {
+                                       return choice.find("Arrow") != std::string::npos;
+                                   }),
+              "The kit's shop omits arrows from the listed wares");
+        const auto first_offer = session.snapshot().choices.front();
+        choose_choice(session, first_offer);
+        check(session.snapshot().dialogue.find("overloaded") != std::string::npos &&
+                  party->state().wealth == held &&
                   party->member(first).character.inventory().items().size() == 16,
-              "Refused UA stock leaves the full pack and platinum untouched");
+              "Refused UA stock leaves the full pack and platinum untouched: " + first_offer +
+                  " / " + session.snapshot().dialogue);
+        player.answers = {"Back"};
+        player.play();
         party->restore(before);
     }
     {

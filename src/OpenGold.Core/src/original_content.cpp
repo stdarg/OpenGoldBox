@@ -1,4 +1,5 @@
 #include "opengold/original_content.h"
+#include "opengold/authored_items.h"
 
 #include "area_loading.h"
 #include "dark_queen_campaign.h"
@@ -349,12 +350,12 @@ void outfit_original_character(CampaignParty &party, MemberId id,
     {
         return;
     }
+    const auto game = original::game_of(sheet.identity);
     const auto starting = original::starting_items(sheet);
     for (const auto &wanted : starting)
     {
-        const auto item =
-            starting_equipment_item(wanted, definitions, original::game_of(sheet.identity));
-        if (!item)
+        const auto item = starting_equipment_item(wanted, definitions, game);
+        if (!item || original_item::is_ammunition(game, item->stored))
         {
             continue;
         }

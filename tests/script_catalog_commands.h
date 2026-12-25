@@ -10,6 +10,7 @@
 // ecl_tests covers the machine's operand forms in more depth on Pool of
 // Radiance's machine, and script_effect_efficacy_tests DAMAGE's saves and dice.
 
+#include "opengold/authored_items.h"
 #include "script_catalog_stage.h"
 #include "script_catalog_static.h"
 
@@ -1345,7 +1346,8 @@ inline por::Equipment some_item(const Bench &bench)
     {
         for (const auto &item : creature.equipment)
         {
-            if (item.stored.type != 0 && item.stored.name_components[2] != 0)
+            if (item.stored.type != 0 && item.stored.name_components[2] != 0 &&
+                !original_item::is_ammunition(bench.game(), item.stored))
             {
                 return item;
             }

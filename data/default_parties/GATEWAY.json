@@ -21,8 +21,7 @@
         "items": [
           {"name": "Long Sword", "type": 36, "readied": true},
           {"name": "Scale Mail", "type": 54, "readied": true},
-          {"name": "Long Bow", "type": 43, "readied": false},
-          {"name": "Arrows", "type": 73, "quantity": 40, "readied": false}
+          {"name": "Long Bow", "type": 43, "readied": false}
         ],
         "spells": []
       }

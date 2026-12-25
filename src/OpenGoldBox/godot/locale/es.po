@@ -23943,7 +23943,7 @@ msgctxt "ship weapons"
 msgid "Up"
 msgstr "Listas"
 
-#: src/OpenGold.Core/src/game_vault.cpp:277
+#: src/OpenGold.Core/src/game_vault.cpp:283
 msgctxt "vault"
 msgid "Withdraw"
 msgstr "Retirar"

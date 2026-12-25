@@ -1,6 +1,7 @@
 // The 256-color engine's script commands the session answers where its numbers
 // mean other commands in the other games (docs/PROJECT-REFERENCE.md, Scripts).
 #include "opengold/rolf_tour.h"
+#include "opengold/authored_items.h"
 #include "opengold/ecl_party_host.h"
 #include "opengold/original_combat.h"
 #include "area_loading.h"
@@ -155,10 +156,30 @@ void VgaHost::stage_vga_treasure(TourHost &tour, const EclRequest &request)
     {
         if (auto item = vga_item(tour, number(4 + n), request.id))
         {
-            item->index = loot.items.size();
             loot.items.push_back(std::move(*item));
         }
     }
+    // Myth Drannor's gifts pair blessed bolts with three light crossbows
+    // (ECL1:66, 82F0h, 8F1Eh, 90FCh). Move the slaying effect onto the
+    // crossbows so the quest retains its counter to the rakshasas.
+    constexpr std::uint8_t blessed_bolt = 74;
+    if (tour.game() == GoldBoxGame::pools_of_darkness && tour.plays_original_records() &&
+        std::ranges::any_of(loot.items,
+                            [](const Equipment &item)
+                            {
+                                return item.stored.type == blessed_bolt;
+                            }))
+    {
+        for (auto &item : loot.items)
+        {
+            (void)original::bless_crossbow(item.stored, item.base, item.label());
+        }
+    }
+    std::erase_if(loot.items,
+                  [&tour](const auto &item)
+                  {
+                      return original_item::is_ammunition(tour.game(), item.stored);
+                  });
     if (tour.plays_original_records() &&
         (tour.game() == GoldBoxGame::pools_of_darkness ||
          tour.game() == GoldBoxGame::treasures_of_the_savage_frontier))
@@ -177,10 +198,10 @@ void VgaHost::stage_vga_treasure(TourHost &tour, const EclRequest &request)
 
             std::ranges::move(prior.items, std::back_inserter(loot.items));
         }
-        for (std::size_t n = 0; n < loot.items.size(); ++n)
-        {
-            loot.items[n].index = n;
-        }
+    }
+    for (std::size_t n = 0; n < loot.items.size(); ++n)
+    {
+        loot.items[n].index = n;
     }
     tour.treasure_service().stage(std::move(loot));
 }

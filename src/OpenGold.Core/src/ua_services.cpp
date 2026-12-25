@@ -4,6 +4,7 @@
 // snapshot carries as host messages for the view to translate; the
 // designer's texts are shown as written.
 #include "opengold/ua_session.h"
+#include "opengold/authored_items.h"
 
 #include "opengold/coin_purse.h"
 #include "opengold/original_rules.h"
@@ -686,7 +687,7 @@ void UaSession::shop_buy(const EventRecord &event, const ServiceEnd &end)
     for (const auto number : shop_stock_)
     {
         auto item = number == 0xFF ? random_scroll() : design_item(items_, number, true);
-        if (!item)
+        if (!item || original_item::is_ammunition(GoldBoxGame::unlimited_adventures, item->stored))
         {
             continue;
         }

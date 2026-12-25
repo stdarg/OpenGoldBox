@@ -486,10 +486,15 @@ counts and item prices are taken from those records, not copied from the guide.
 
 ### Ammunition in Original Rules
 
-OpenGoldBox departs from the original ammunition rules in Pool of Radiance
-and the Krynn campaigns. Bows, crossbows, and slings use unlimited ammunition,
-and shops omit arrows, quarrels, and sling shot. Thrown weapons still use the
-weapon from the character's inventory.
+OpenGoldBox deliberately departs from the original ammunition rules across
+its fantasy campaigns. Bows, crossbows, and slings have unlimited ammunition.
+Standalone arrows, quarrels, bolts, and sling shot, including enchanted
+variants, are absent from shops, rewards, and playable inventories. Loading
+or importing an older save removes those items and preserves the launchers.
+In *Pools of Darkness*, the Myth Drannor quest crossbows carry the blessing
+that lets their shots slay rakshasas.
+Thrown weapons such as darts and javelins still come from inventory. Buck
+Rogers uses its own firearm and ship ammunition rules.
 
 <a id="phlan-coin-payments"></a>
 ### Coin payments
@@ -4217,12 +4222,9 @@ its win for `opengold_winner_bank_matrix_from_countdown`.
 
 A campaign save (`.ogs`) starts with its format version, followed by the
 checksum of the body. The current writer uses version 66. Versions 59 through 66 load for every game.
-When loading a pre-62 Original Dark Queen save, each owner of an ordinary bow
-or crossbow receives one native starter bundle of forty +2 arrows or bolts if
-that owner has none of the matching ammunition. If the matching launcher is
-readied, the new bundle is readied. Existing matching stacks retain their counts.
-The migrated save uses version 62 or later, so spending the last missile does not grant
-another bundle on reload.
+All readable versions remove obsolete launcher ammunition on load. The
+launcher keeps its inventory ID and equipped state, including in Original
+Dark Queen saves written before the version 62 ammunition migration.
 Version 63 preserves the individual native records inside linked scroll bundles in
 campaigns and vaults. Earlier saves retain the equipment they recorded. When a
 pre-63 Original save counted spells on an ordinary slot-10 scroll as wand charges,

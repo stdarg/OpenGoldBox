@@ -1,6 +1,7 @@
 #ifndef OPENGOLD_AUTHORED_ITEMS_H
 #define OPENGOLD_AUTHORED_ITEMS_H
 #include "opengold/gold_box_game.h"
+#include "opengold/pool_radiance.h"
 #include <cstdint>
 
 namespace opengold
@@ -16,16 +17,35 @@ inline constexpr std::uint8_t renumbered_quarrels = 12, renumbered_arrows = 30;
 // the flask (its nameParts, gdconsts.pas).
 inline constexpr std::uint8_t treasures_fire_flask = 87, treasures_oil_word = 169;
 
-// Arrows and quarrels, plain, silver or magic, by the game's own item types.
-// Used to filter supplies in games and rulesets that abstract ammunition.
+// Standalone launcher ammunition, including silver and enchanted stacks.
+// Slings and hoopaks use no standalone item in the native tables.
 [[nodiscard]] inline constexpr bool is_ammunition(GoldBoxGame game, std::uint8_t type) noexcept
 {
-    if (renumbers_item_types(game) || game == GoldBoxGame::dark_queen_of_krynn)
+    if (is_buck_rogers(game))
     {
-        return type == renumbered_quarrels || type == renumbered_arrows ||
-               (game == GoldBoxGame::dark_queen_of_krynn && type == 74);
+        return false;
+    }
+    if (type == 74 &&
+        (game == GoldBoxGame::dark_queen_of_krynn || game == GoldBoxGame::pools_of_darkness ||
+         game == GoldBoxGame::treasures_of_the_savage_frontier ||
+         game == GoldBoxGame::unlimited_adventures))
+    {
+        return true;
+    }
+    if (renumbers_item_types(game) || game == GoldBoxGame::dark_queen_of_krynn ||
+        game == GoldBoxGame::unlimited_adventures)
+    {
+        return type == renumbered_quarrels || type == renumbered_arrows;
     }
     return type == quarrels || type == arrows;
+}
+
+[[nodiscard]] inline bool is_ammunition(GoldBoxGame game, const por::ItemRecord &item) noexcept
+{
+    // Pool's Bag of Holding uses the arrow type with different name words
+    // (gdconsts.pas, magic item template 18).
+    static constexpr std::array<std::uint8_t, 3> bag_of_holding{186, 167, 73};
+    return item.name_components != bag_of_holding && is_ammunition(game, item.type);
 }
 
 // Gateway's monster weapons that never drop after a fight (postcbt.pas,

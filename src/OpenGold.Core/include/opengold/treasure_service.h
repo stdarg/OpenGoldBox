@@ -122,9 +122,10 @@ class TreasureService
     // one (campaign_save.cpp). Loot from creature records is read back as
     // `encounter_loot` makes it from them.
     template <class Codec, class Treasure, class EncounterLoot>
-    static void save(Codec &codec, Treasure &treasure, const EncounterLoot &encounter_loot);
+    static void save(Codec &codec, Treasure &treasure, GoldBoxGame game,
+                     const EncounterLoot &encounter_loot);
     template <class Codec, class Treasure>
-    static std::uint64_t save_open_pile(Codec &codec, Treasure &treasure);
+    static std::uint64_t save_open_pile(Codec &codec, Treasure &treasure, GoldBoxGame game);
 
   private:
     std::vector<PendingLoot> pending_loot_;

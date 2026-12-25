@@ -110,12 +110,12 @@ void joining()
 {
     CampaignParty party(module(), GoldBoxGame::pool_of_radiance);
     const auto id = party.add_pc(fighter());
-    constexpr std::uint8_t arrows = 73;
+    constexpr std::uint8_t darts = 9;
     check(party.award_loot({},
-                           {original(arrows, 0, 0, 10), original(79, 23, 88),
-                            original(arrows, 0, 0, 12), original(arrows, 0, 0, 5)},
+                           {original(darts, 0, 0, 10), original(79, 23, 88),
+                            original(darts, 0, 0, 12), original(darts, 0, 0, 5)},
                            "test:join"),
-          "Collect three stacks of arrows and a wand");
+          "Collect three stacks of darts and a wand");
     const auto before = party.member(id).character.inventory().items();
     const auto first = before[before.size() - 4].id, wand = before[before.size() - 3].id;
     party.join_like_items(id, first);
@@ -123,7 +123,7 @@ void joining()
     check(after.size() == before.size() - 2 &&
               party.member(id).character.inventory().find(first)->get().quantity == 27 &&
               party.member(id).character.inventory().find(wand)->get().quantity == 23,
-          "The arrows join into one stack of 27; the wand keeps its charges");
+          "The darts join into one stack of 27; the wand keeps its charges");
     bool refused = false;
     try
     {

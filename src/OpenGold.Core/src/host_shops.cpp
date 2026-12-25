@@ -74,7 +74,7 @@ Equipment authored_offering(const opengold::ShopOffering &offering)
 } // namespace
 
 void ShopService::shops(const PhlanResources *town, std::vector<opengold::ShopSite> sites,
-                        opengold::ShopStock kept, bool pool_ammunition)
+                        opengold::ShopStock kept)
 {
     const bool original = kept == opengold::ShopStock::original;
     if (original)
@@ -91,24 +91,20 @@ void ShopService::shops(const PhlanResources *town, std::vector<opengold::ShopSi
         auto &stock = stocks.emplace_back();
         for (const auto &offering : site.offerings)
         {
-            if (!pool_ammunition && offering.item_type < 128 &&
-                opengold::original_item::is_ammunition(
-                    opengold::GoldBoxGame::pool_of_radiance,
-                    static_cast<std::uint8_t>(offering.item_type)))
-            {
-                continue;
-            }
             // The original sold neither OpenGoldBox's gear nor enchanted items.
             if (original && (offering.archive.empty() || offering.magic_bonus != 0))
             {
                 continue;
             }
-            stock.push_back(offering.archive.empty() ? authored_offering(offering)
-                                                     : original_offering(*town, offering, kept));
-            stock.back().index = stock.size() - 1;
+            auto item = offering.archive.empty() ? authored_offering(offering)
+                                                 : original_offering(*town, offering, kept);
+            if (original_item::is_ammunition(GoldBoxGame::pool_of_radiance, item.stored))
+            {
+                continue;
+            }
+            item.index = stock.size();
             // A shop says what it sells: the Rogue's Shop's magic weapons and
             // dust are known by their full names (SECRET-1).
-            auto &item = stock.back();
             item.identify();
             // A plain item's stored shop name includes its bundle count.
             // Rebuilding it from just the name words drops that count.
@@ -117,6 +113,7 @@ void ShopService::shops(const PhlanResources *town, std::vector<opengold::ShopSi
             {
                 item.stored.stored_name = item.decoded_name;
             }
+            stock.push_back(std::move(item));
         }
     }
     kept_ = kept;
@@ -127,15 +124,11 @@ void ShopService::shops(const PhlanResources *town, std::vector<opengold::ShopSi
 void ShopService::enter_shop(TownServiceHost &host, std::uint64_t request,
                              std::optional<std::uint16_t> price_level)
 {
-    if (opengold::original::unlimited_launcher_ammunition(host.game()))
-    {
-        const auto game = host.game();
-        std::erase_if(treasure_,
-                      [game](const Equipment &item)
-                      {
-                          return opengold::original_item::is_ammunition(game, item.stored.type);
-                      });
-    }
+    std::erase_if(treasure_,
+                  [&host](const Equipment &item)
+                  {
+                      return original_item::is_ammunition(host.game(), item.stored);
+                  });
     // Pool's ShopBuyMenu prepares every zero-value row at one gold before purchase.
     if (host.uses_original_pool_rules())
     {

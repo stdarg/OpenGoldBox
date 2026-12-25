@@ -59,12 +59,6 @@ class TownServiceHost
     // The difficulty the game is played at.
     [[nodiscard]] virtual Difficulty played_difficulty() const noexcept = 0;
 
-    [[nodiscard]] bool keeps_native_ammunition() const noexcept
-    {
-        return (game() == GoldBoxGame::pool_of_radiance || game() == GoldBoxGame::dark_queen_of_krynn) &&
-               campaign() && campaign()->rule_module().plays_original_records();
-    }
-
     [[nodiscard]] bool uses_original_pool_rules() const noexcept
     {
         return game() == GoldBoxGame::pool_of_radiance && campaign() &&

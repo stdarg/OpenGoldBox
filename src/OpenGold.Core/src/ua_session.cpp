@@ -1,4 +1,5 @@
 #include "opengold/ua_session.h"
+#include "opengold/authored_items.h"
 
 #include "archive_io.h"
 #include "ua_event_fields.h"
@@ -554,12 +555,12 @@ void outfit_new_character(CampaignParty &party, MemberId id, const DesignFiles &
     for (const auto number : starting_items(game->start_equipment, sheet))
     {
         auto item = design_item(items, number, true);
-        if (!item)
+        if (!item || original_item::is_ammunition(GoldBoxGame::unlimited_adventures, item->stored))
         {
             continue;
         }
-        // Arrows, bolts and darts come forty to a bundle (create.c, gear_add).
-        if (number == 0x50 || number == 0x56 || number == 0x5B)
+        // Darts come forty to a bundle (create.c, gear_add).
+        if (number == 0x56)
         {
             item->stored.stack_size = 40;
         }
@@ -1207,6 +1208,12 @@ void UaSession::offer_treasure()
         }
     }
     pile_items_.insert(pile_items_.end(), loot_.begin(), loot_.end());
+    std::erase_if(pile_items_,
+                  [](const auto &item)
+                  {
+                      return original_item::is_ammunition(GoldBoxGame::unlimited_adventures,
+                                                          item.stored);
+                  });
     treasure_wealth_ = {};
     treasure_items_.clear();
     loot_.clear();

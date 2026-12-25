@@ -2233,13 +2233,13 @@ void readied_missiles_count()
     const auto shooting = original::combatant_from_record(record, archer);
     check(shooting.missile && shooting.missile->range == 7 &&
               shooting.missile->rate_per_two_rounds == 4 && shooting.missile->loaded &&
-              shooting.missile->quantity == 10 && !shooting.missile->thrown,
-          "A bow reaches its range less 1, fires twice a round and has its 10 arrows");
+              shooting.missile->needs_no_ammunition && !shooting.missile->thrown,
+          "A bow reaches its range less 1 and fires twice a round without using the old stack");
     check(original::Combatant::decode(shooting.encode()) == shooting,
           "A missile weapon survives the profile's encoding");
     const std::vector<original::CarriedItem> bow_alone{{bow, bow_type}};
-    check(!original::combatant_from_record(record, bow_alone).missile->loaded,
-          "A bow without arrows readied has nothing to shoot");
+    check(original::combatant_from_record(record, bow_alone).missile->loaded,
+          "A bow without arrows readied can shoot");
     auto sling_type = bow_type;
     sling_type.properties = bit::dexterity_missile | bit::fires_ammunition;
     sling_type.rate_of_fire = 0;
@@ -2321,7 +2321,7 @@ void missiles_shoot_what_they_see()
           "With a kobold next to it the archer neither shoots nor strikes");
 }
 
-void installed_launchers_use_their_titles_ammunition(GoldBoxGame game)
+void installed_launchers_fire_without_ammunition(GoldBoxGame game)
 {
     namespace bit = por::item_property;
     const auto folder = test::installed_game_folder(game);
@@ -2394,51 +2394,36 @@ void installed_launchers_use_their_titles_ammunition(GoldBoxGame game)
                   items.contains(kind == arrows ? bolts : arrows),
               std::string(game_title(game)) + " native launcher and ammunition type " +
                   std::to_string(kind));
-        auto weapon = launcher->second, ammo = items.at(kind),
-             wrong = items.at(kind == arrows ? bolts : arrows);
-        weapon.readied_raw = ammo.readied_raw = wrong.readied_raw = 1;
-        ammo.stack_size = 1;
+        auto weapon = launcher->second;
+        weapon.readied_raw = 1;
         auto record = kobold_record();
         record.game = game;
         record.max_hit_points = 40;
-        const original::CarriedItem held{weapon, content.item_types.at(weapon.type)};
-        const auto profile = [&](const por::ItemRecord &shot)
-        {
-            const std::array<original::CarriedItem, 2> gear{
-                held, original::CarriedItem{shot, content.item_types.at(shot.type)}};
-            return original::combatant_from_record(record, gear);
-        };
-        const auto loaded = profile(ammo);
-        const bool unlimited = original::unlimited_launcher_ammunition(game);
-        check(loaded.missile && loaded.missile->loaded &&
-                  loaded.missile->needs_no_ammunition == unlimited &&
-                  profile(wrong).missile->loaded == unlimited,
-              "Only ammunition-dependent launchers need the matching missile");
-        ammo.readied_raw = 0;
-        check(profile(ammo).missile->loaded == unlimited,
-              "An unreadied stack does not supply ammunition");
+        const std::array gear{original::CarriedItem{weapon, content.item_types.at(weapon.type)}};
+        const auto loaded = original::combatant_from_record(record, gear);
+        check(loaded.missile && loaded.missile->loaded && loaded.missile->needs_no_ammunition,
+              "The launcher is legal with only the weapon in the pack");
         auto supply = [&](rules::Encounter &encounter)
         {
             encounter.participants.front().inventory = {
-                {101, por::original_item_key(weapon), 1, 0, "Launcher"},
-                {102, por::original_item_key(ammo), 1, 1, "Missile"}};
+                {101, por::original_item_key(weapon), 1, 0, "Launcher"}};
         };
         auto fight = arrange({{"Archer", rules::Side::party, {0, 3}, loaded},
                               {"Ogre", rules::Side::opposition, {2, 3}, creature(999, 0)}},
                              23, {}, 100, game, false, false, supply, content.item_types);
         auto &session = *fight.session;
-        until_turn_of(session, "Archer");
-        const auto shot = offered(session, "ranged", "Ogre");
-        check(shot && session.submit(*shot), "The native launcher offers a legal shot");
-        check(session.submit(order(session, "end")), "The archer can end the turn");
-        until_turn_of(session, "Archer");
-        const auto next = session.snapshot();
-        const auto &remaining = view_of(next, "Archer").item_uses_left;
-        const bool spent =
-            std::ranges::find(remaining, std::pair<std::uint64_t, unsigned>{102, 0}) !=
-            remaining.end();
-        check(offered(session, "ranged", "Ogre").has_value() == unlimited && spent != unlimited,
-              "Only ammunition-dependent launchers spend the matching stack");
+        for (int round = 0; round < 3; ++round)
+        {
+            until_turn_of(session, "Archer");
+            const auto shot = offered(session, "ranged", "Ogre");
+            check(shot && session.submit(*shot), "Each round the native launcher can shoot");
+            if (actor_name(session) == "Archer")
+            {
+                check(session.submit(order(session, "end")), "The archer can end the turn");
+            }
+        }
+        check(view_of(session.snapshot(), "Archer").item_uses_left.empty(),
+              "The weapon stays in hand and no equipment is spent");
     }
 }
 
@@ -14595,7 +14580,7 @@ int main()
               GoldBoxGame::treasures_of_the_savage_frontier, GoldBoxGame::pool_of_radiance,
               GoldBoxGame::gateway_to_the_savage_frontier, GoldBoxGame::dark_queen_of_krynn})
         {
-            installed_launchers_use_their_titles_ammunition(title);
+            installed_launchers_fire_without_ammunition(title);
         }
         missiles_shoot_what_they_see();
         shots_spend_ammunition();

@@ -1294,8 +1294,7 @@ void bows_show_their_available_shots()
         }
         std::cout << game_title(game) << ": " << bows << " bows on the default party's sheets\n";
     }
-    // Champions' party has no archer: a fighter given its long bow (type 24)
-    // and arrows (30).
+    // Give a Champions fighter its native long bow (type 24).
     if (auto champions = party_of(GoldBoxGame::champions_of_krynn, "Champions"))
     {
         std::ifstream file(files_of(GoldBoxGame::champions_of_krynn).original_game / "ITEMS",
@@ -1305,17 +1304,16 @@ void bows_show_their_available_shots()
         auto archer = fighter(original::Race::krynn_human, 1, 0);
         const auto id = champions->add_pc(test::sheet_character(*champions, archer));
         test::give(*champions, id, test::sheet_item(types, 24));
-        test::give(*champions, id, test::sheet_item(types, 30));
         const auto line = member_sheet(*champions, champions->member(id)).weapons.lines.at(1);
         check(english(line.attacks) == "2" && english(line.status) == "Carried",
-              "Champions: a long bow with its arrows shoots twice a round: " + weapon_text(line));
+              "Champions: a long bow without arrows shoots twice a round: " + weapon_text(line));
     }
 
     // The sheet forecasts an unlimited Pool of Radiance bow both carried
     // and readied, even when the character has no arrow stack.
     auto party = pool_party();
     const auto types = pool_items();
-    constexpr std::uint8_t pool_long_bow = 43, pool_arrows = 73;
+    constexpr std::uint8_t pool_long_bow = 43;
     const auto id =
         party->add_pc(test::sheet_character(*party, fighter(original::Race::human, 1, 0)));
     const auto bow = test::give(*party, id, test::sheet_item(types, pool_long_bow));
@@ -1324,12 +1322,6 @@ void bows_show_their_available_shots()
               english(empty.range) == "21",
           "An unlimited bow shows a firing rate and range with no arrows: " + weapon_text(empty) +
               " " + english(empty.range));
-    test::give(*party, id, test::sheet_item(types, pool_arrows));
-    const auto loaded = weapon_named(member_sheet(*party, party->member(id)), "Long bow");
-    check(english(loaded.status) == "Carried" && english(loaded.attacks) == "2" &&
-              english(loaded.range) == "21",
-          "With arrows carried the bow shoots twice a round: " + weapon_text(loaded) + " " +
-              english(loaded.range));
     party->equip(id, bow, rules::EquipmentOperation::equip);
     const auto readied = member_sheet(*party, party->member(id)).weapons.lines.at(0);
     check(english(readied.status) == "Readied" && english(readied.attacks) == "2" &&
@@ -1345,13 +1337,12 @@ void strength_only_where_the_weapon_takes_it()
 {
     auto party = pool_party();
     const auto types = pool_items();
-    constexpr std::uint8_t pool_long_bow = 43, pool_arrows = 73;
+    constexpr std::uint8_t pool_long_bow = 43;
     const auto id =
         party->add_pc(test::sheet_character(*party, fighter(original::Race::human, 1, 0)));
     const auto sword = test::give(*party, id, test::sheet_item(types, test::pool_long_sword));
     party->equip(id, sword, rules::EquipmentOperation::equip);
     test::give(*party, id, test::sheet_item(types, pool_long_bow));
-    test::give(*party, id, test::sheet_item(types, pool_arrows));
     const auto sheet = member_sheet(*party, party->member(id));
     check(english(sheet.weapons.note) ==
                   "Damage rolls include the weapon bonus and +1 from Strength" &&
@@ -1458,10 +1449,9 @@ void write_view_fixture(const std::filesystem::path &folder)
     constexpr std::uint8_t pool_two_handed_sword = 38;
     (void)test::give(*party, second, test::sheet_item(types, pool_two_handed_sword));
     (void)test::give(*party, second, cursed_item(types, test::pool_short_sword));
-    // A long bow and its arrows carried, so the weapons show their range.
-    constexpr std::uint8_t pool_long_bow = 43, pool_arrows = 73;
+    // A carried long bow so the weapons table also shows its range.
+    constexpr std::uint8_t pool_long_bow = 43;
     (void)test::give(*party, second, test::sheet_item(types, pool_long_bow));
-    (void)test::give(*party, second, test::sheet_item(types, pool_arrows));
     party->add_coins(Coin::gold, 42);
     std::filesystem::create_directories(folder);
     write_campaign_file(

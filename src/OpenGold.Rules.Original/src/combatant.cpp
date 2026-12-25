@@ -663,6 +663,8 @@ Missile missile_of(const por::CharacterRecord &record, std::span<const CarriedIt
     return m;
 }
 
+constexpr std::string_view blessed_crossbow_prefix = "Blessed ";
+
 // The item a creature's blows land with: a thrown weapon itself, the arrows
 // or quarrels a launcher fires, else the readied weapon (charhlp.pas,
 // FindDamagingRangedWeapon); none without a weapon.
@@ -687,12 +689,15 @@ std::optional<StrikingItem> striker_of(std::span<const CarriedItem> carried,
     // Name word 177 is "Silver", in the item's third name part; a quarrel
     // with word 135 there banishes a rakshasa.
     const auto &words = strikes->item.name_components;
+    const bool blessed_crossbow = game == GoldBoxGame::pools_of_darkness &&
+                                  weapon->type.has(bit::fires_quarrels) &&
+                                  weapon->item.stored_name.starts_with(blessed_crossbow_prefix);
     return StrikingItem{strikes->item.magic_bonus,
                         words[2] == 177,
                         strikes->type.damage_type,
                         strikes->item.type == ammunition.quarrels && words[2] == 135,
-                        ammunition.blessed_bolts != 0 &&
-                            strikes->item.type == ammunition.blessed_bolts,
+                        blessed_crossbow || (ammunition.blessed_bolts != 0 &&
+                                             strikes->item.type == ammunition.blessed_bolts),
                         strikes->type.has(bit::thrown)};
 }
 
@@ -2136,6 +2141,27 @@ std::array<int, 9> magic_user_slots_with_items(std::array<int, 9> slots,
         }
     }
     return slots;
+}
+
+bool bless_crossbow(por::ItemRecord &item, const por::ItemTemplate &type, std::string_view name)
+{
+    namespace bit = por::item_property;
+    if (type.worn_location != 0 || !type.has(bit::fires_ammunition) ||
+        !type.has(bit::fires_quarrels) || type.has(bit::thrown))
+    {
+        return false;
+    }
+    if (!item.stored_name.starts_with(blessed_crossbow_prefix))
+    {
+        item.stored_name = std::string(blessed_crossbow_prefix) + std::string(name);
+        // The original-item key carries the name bytes into combat and saves.
+        constexpr std::size_t max_name = 45;
+        item.stored_name.resize(std::min(item.stored_name.size(), max_name));
+        item.raw[0] = static_cast<std::uint8_t>(item.stored_name.size());
+        std::ranges::fill(std::span(item.raw).subspan(1, max_name), 0);
+        std::ranges::copy(item.stored_name, item.raw.begin() + 1);
+    }
+    return true;
 }
 
 AmmunitionTypes ammunition_types(GoldBoxGame game) noexcept

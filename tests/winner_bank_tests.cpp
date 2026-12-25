@@ -111,7 +111,7 @@ MemberId join_npc(opengold::CampaignParty &party, const Game &game, unsigned ban
                       opengold::Character(*game.creation, *draft, {}), 90);
     for (const auto &item : creature.equipment)
     {
-        party.take_item(id, item);
+        party.take_item(id, item, opengold::ItemAcquisition::native_import);
     }
     return id;
 }

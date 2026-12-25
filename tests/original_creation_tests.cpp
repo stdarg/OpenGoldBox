@@ -1757,7 +1757,7 @@ void the_pool_offers_original_characters()
     }
 }
 
-void pool_archers_keep_legacy_arrows()
+void pool_archers_omit_legacy_arrows()
 {
     const auto game =
         opengold::test::installed_game_folder(opengold::GoldBoxGame::pool_of_radiance);
@@ -1785,11 +1785,10 @@ void pool_archers_keep_legacy_arrows()
     auto quiver = original_item(types, arrows, 1);
     quiver.stored.stack_size = 5;
     quiver.stored.raw[57] = 5;
-    const auto shafts = carried(party, archer, quiver);
-    check(party.member(archer).character.inventory().find(shafts)->get().quantity == 5,
-          "A stack of five arrows is five in the inventory");
+    party.take_item(archer, quiver, ItemAcquisition::native_import);
+    check(party.member(archer).character.inventory().items().size() == 1,
+          "A native import skips the quiver");
     party.equip(archer, bow, rules::EquipmentOperation::equip);
-    party.equip(archer, shafts, rules::EquipmentOperation::equip);
 
     const auto module = original::rules_module(content);
     rules::Encounter encounter;
@@ -1825,14 +1824,12 @@ void pool_archers_keep_legacy_arrows()
     }
     const auto snapshot = session->snapshot();
     const auto &view = *std::ranges::find(snapshot.combatants, archer, &rules::CombatantView::id);
-    const auto reported =
-        std::ranges::find(view.item_uses_left, shafts, &std::pair<std::uint64_t, unsigned>::first);
-    check(shots > 0 && (reported == view.item_uses_left.end() || reported->second == 5),
-          "A launch does not spend legacy arrows");
+    check(shots > 0 && view.item_uses_left.empty(), "The bow shoots without spending an item");
     party.apply_combat(snapshot);
     party.end_combat();
-    check(party.member(archer).character.inventory().find(shafts)->get().quantity == 5,
-          "Existing saves keep their stack of arrows after firing");
+    check(party.member(archer).equipped == std::vector{bow} &&
+              party.member(archer).character.inventory().items().size() == 1,
+          "Combat keeps the readied bow as the only item");
 }
 
 // A magic-user's magic under the original rules: it knows Detect Magic, Read
@@ -3329,11 +3326,9 @@ void darkness_characters_start_equipped()
     outfit_original_character(party, fighter, definitions);
     const auto &warrior = party.member(fighter);
     const auto &carried = warrior.character.inventory().items();
-    check(carried.size() == 5 && carried.front().name == "Long Sword +3" &&
-              carried.back().quantity == 50,
-          "A fighter carries five items, known for what they are, 50 arrows among them: " +
-              carried.front().name);
-    check(warrior.equipped.size() == 4 &&
+    check(carried.size() == 4 && carried.front().name == "Long Sword +3",
+          "A fighter carries four identified items: " + carried.front().name);
+    check(warrior.equipped.size() == 3 &&
               std::ranges::find(warrior.equipped, carried[3].id) == warrior.equipped.end(),
           "It readies all but the bow");
     check(party.profile(fighter).armor_class < unarmed.armor_class - 8,
@@ -3390,11 +3385,9 @@ void treasures_characters_start_equipped()
     outfit_original_character(party, fighter, definitions);
     const auto &warrior = party.member(fighter);
     const auto &carried = warrior.character.inventory().items();
-    check(carried.size() == 5 && carried.front().name == "Long Sword +1" &&
-              carried.back().quantity == 50 && warrior.equipped.empty(),
-          "A fighter carries five items, known for what they are, 50 arrows among them, none "
-          "readied: " +
-              carried.front().name);
+    check(carried.size() == 4 && carried.front().name == "Long Sword +1" &&
+              warrior.equipped.empty(),
+          "A fighter carries four identified items, none readied: " + carried.front().name);
     const auto cleric = member_with(party, creation, "cleric", "Ilsa");
     outfit_original_character(party, cleric, definitions);
     check(party.member(cleric).character.inventory().items().size() == 4,
@@ -5727,8 +5720,8 @@ void readied_weapons_survive_entering_combat()
 void items_are_readied_mid_fight()
 {
     std::vector<por::ItemTemplate> types(256);
-    constexpr std::uint8_t sword = 36, bow = 41, arrows = 73, shield = 59, ring = 69;
-    for (const auto type : {sword, bow, arrows, shield, ring})
+    constexpr std::uint8_t sword = 36, bow = 41, shield = 59, ring = 69;
+    for (const auto type : {sword, bow, shield, ring})
     {
         types[type].class_restrictions = 0xFF;
     }
@@ -5741,7 +5734,6 @@ void items_are_readied_mid_fight()
     types[bow].small_medium_damage = {1, 6, 0};
     namespace bit = por::item_property;
     types[bow].properties = bit::fires_arrows | bit::fires_ammunition | bit::dexterity_missile;
-    types[arrows].worn_location = 10;
     types[shield].worn_location = 1;
     types[shield].hands = 1;
     types[shield].protection_raw = 0x81;
@@ -5769,10 +5761,6 @@ void items_are_readied_mid_fight()
     const auto archer = member_with(party, creation, "fighter", "Robin");
     const auto blade = carried(party, archer, original_item(types, sword, 60));
     const auto longbow = carried(party, archer, original_item(types, bow, 30));
-    auto quiver = original_item(types, arrows, 1);
-    quiver.stored.stack_size = 5;
-    quiver.stored.raw[57] = 5;
-    const auto shafts = carried(party, archer, quiver);
     // A Ring of Fire Resistance: its special byte's handler 129 lays effect
     // 61, the fight's 661.
     auto fire_ring = original_item(types, ring, 1);
@@ -5781,7 +5769,6 @@ void items_are_readied_mid_fight()
     fire_ring.stored.raw[62] = 0x81;
     const auto ring_id = carried(party, archer, fire_ring);
     party.equip(archer, blade, rules::EquipmentOperation::equip);
-    party.equip(archer, shafts, rules::EquipmentOperation::equip);
     const auto &names = party.member(archer).character.inventory();
     const auto sword_name = names.find(blade)->get().name;
     const auto bow_name = names.find(longbow)->get().name;
@@ -5923,8 +5910,8 @@ void items_are_readied_mid_fight()
     }
     const auto snapshot = session->snapshot();
     const auto &view = *std::ranges::find(snapshot.combatants, archer, &rules::CombatantView::id);
-    check(view.readied_items && view.readied_items->size() == 2,
-          "The fight reports the bow and arrows readied");
+    check(view.readied_items && *view.readied_items == std::vector{longbow},
+          "The fight reports the bow readied");
     const auto &monster =
         *std::ranges::find(snapshot.combatants, rules::EntityId{1000}, &rules::CombatantView::id);
     check(monster.armor_class == kobold_ac - 1, "The kobold readied its shield on its turn");
@@ -5932,7 +5919,6 @@ void items_are_readied_mid_fight()
     party.end_combat();
     const auto &equipped = party.member(archer).equipped;
     check(std::ranges::find(equipped, longbow) != equipped.end() &&
-              std::ranges::find(equipped, shafts) != equipped.end() &&
               std::ranges::find(equipped, blade) == equipped.end(),
           "The inventory keeps the bow readied and the sword put away");
 }
@@ -7899,7 +7885,7 @@ int main(int argc, char **argv)
         secret_filters_the_curse_spellbook();
         pool_and_shops_by_game();
         the_pool_offers_original_characters();
-        pool_archers_keep_legacy_arrows();
+        pool_archers_omit_legacy_arrows();
         a_magic_user_memorizes_and_learns();
         a_magic_user_scribes_a_scroll();
         scroll_identification_and_scribing();

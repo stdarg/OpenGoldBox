@@ -30,12 +30,7 @@ class ShopService
     // The shops data/shops describes, each selling its record's items at its
     // prices from the original lists of `town`; see RolfTourSession::shops.
     void shops(const PhlanResources *town, std::vector<opengold::ShopSite> sites,
-               opengold::ShopStock stock, bool pool_ammunition);
-
-    [[nodiscard]] opengold::ShopStock configured_stock() const noexcept
-    {
-        return kept_;
-    }
+               opengold::ShopStock stock);
 
     [[nodiscard]] const std::vector<opengold::ShopSite> &shops() const noexcept
     {

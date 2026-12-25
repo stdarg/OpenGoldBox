@@ -144,8 +144,10 @@ void a_readied_bag_holds_pools_packed_gear()
     const auto bag_id = party->member(id).character.inventory().items().back().id;
     const auto item = [&](unsigned weight)
     {
-        auto result = bag;
-        result.stored.name_components[0] = 0;
+        por::Equipment result;
+        result.stored.type = 36;
+        result.stored.name_components[2] = 36;
+        result.base = world.resources()->item_templates.at(result.stored.type);
         result.stored.weight = static_cast<std::uint16_t>(weight);
         result.stored.write_item_fields();
         return result;

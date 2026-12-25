@@ -5,6 +5,7 @@
 #include "installed_games.h"
 #include "line_walk.h"
 #include "opengold/campaign_save.h"
+#include "opengold/authored_items.h"
 #include "opengold/campaign_session.h"
 #include "opengold/character_creator.h"
 #include "opengold/combat_demo.h"
@@ -2342,80 +2343,23 @@ void installed_records_decode()
     {
         party->unequip(hero, id);
     }
-    const auto held_items = party->member(hero).character.inventory().items();
-    for (const auto &item : std::vector(held_items.begin(), held_items.end()))
+    const auto no_ammunition = [](const opengold::PartyMember &member)
     {
-        if (item.original_type == 30 || item.original_type == 12 || item.original_type == 74)
-        {
-            party->drop(hero, item.id);
-        }
-    }
+        return std::ranges::none_of(member.character.inventory().items(),
+                                    [](const auto &item)
+                                    {
+                                        return item.original_type >= 0 &&
+                                               opengold::original_item::is_ammunition(
+                                                   game,
+                                                   static_cast<std::uint8_t>(item.original_type));
+                                    });
+    };
+    check(no_ammunition(party->member(hero)), "Dark Queen starting equipment omits ammunition");
     (void)party->equip(hero, bow);
-    auto archer = opengold::original::Combatant::decode(party->profile(hero).data);
+    const auto archer = opengold::original::Combatant::decode(party->profile(hero).data);
     check(archer && archer->missile && archer->missile->loaded &&
               archer->missile->needs_no_ammunition,
           "A Dark Queen bow works without a ready arrow stack");
-    const auto pre_migration =
-        opengold::encode_campaign(*party, nullptr, "Original ammunition", game);
-    const auto old_save = [&](const std::string &save, unsigned version)
-    {
-        return std::string("OPENGOLD-CAMPAIGN ") + std::to_string(version) +
-               save.substr(save.find('\n'));
-    };
-    for (const auto version : {60, 61})
-    {
-        auto restored =
-            opengold::decode_campaign(old_save(pre_migration, version), *creation,
-                                      party->rule_module(), "Original ammunition", nullptr);
-        const auto &member = restored.party.roster.front();
-        auto arrows = std::ranges::find_if(member.item_sources,
-                                           [](const auto &it)
-                                           {
-                                               return it.second.stored.type == 30;
-                                           });
-        check(arrows != member.item_sources.end(),
-              "Earlier Dark Queen saves recover the missing arrow supply");
-        const auto &ammo = arrows->second;
-        auto expected = definitions.at(80);
-        expected.stored.hidden_name_words = 0;
-        expected.stored.stack_size = 40;
-        expected.stored.write_item_fields();
-        check(ammo.stored.raw == expected.stored.raw && ammo.base.raw == expected.base.raw &&
-                  ammo.decoded_name == expected.decoded_name &&
-                  std::ranges::find(member.equipped, arrows->first) != member.equipped.end(),
-              "The migration recreates and readies the actual forty +2 arrows");
-        auto migrated = std::make_shared<opengold::CampaignParty>(
-            opengold::original::rules_module(content), creation);
-        const auto ident = arrows->first;
-        migrated->restore(std::move(restored.party));
-        migrated->unequip(hero, ident);
-        migrated->drop(hero, ident);
-        auto current = opengold::encode_campaign(*migrated, nullptr, "Original ammunition", game);
-        auto spent = opengold::decode_campaign(current, *creation, migrated->rule_module(),
-                                               "Original ammunition", nullptr);
-        auto &final = spent.party.roster.front();
-        check(std::ranges::none_of(final.item_sources,
-                                   [](const auto &it)
-                                   {
-                                       return it.second.stored.type == 30;
-                                   }),
-              "Reloading a current save leaves the exhausted stack empty");
-    }
-    party->take_item(hero, definitions.at(91));
-    auto bolts = party->member(hero).character.inventory().items().back().id;
-    (void)party->equip(hero, bolts);
-    check(opengold::original::Combatant::decode(party->profile(hero).data)->missile->loaded,
-          "Quarrels cannot prevent the bow from firing with unlimited ammunition");
-    party->unequip(hero, bolts);
-    party->take_item(hero, definitions.at(80));
-    auto arrows = party->member(hero).character.inventory().items().back().id;
-    (void)party->equip(hero, arrows);
-    archer = opengold::original::Combatant::decode(party->profile(hero).data);
-    check(archer && archer->missile && archer->missile->loaded &&
-              archer->missile->needs_no_ammunition,
-          "Readying legacy +2 arrows leaves the bow usable with unlimited ammunition");
-    // The old-save migration restores the native crossbow's former matching stock.
-    // An existing arrow stack keeps its identity and count.
     const auto crossbow =
         std::ranges::find_if(definitions,
                              [](const auto &entry)
@@ -2426,37 +2370,53 @@ void installed_records_decode()
                                         base.has(opengold::por::item_property::fires_ammunition);
                              });
     check(crossbow != definitions.end(), "Find an authentic native crossbow");
-    party->drop(hero, bolts);
     party->take_item(hero, crossbow->second);
-    const auto carried = opengold::encode_campaign(*party, nullptr, "Original ammunition", game);
-    const auto migrated = opengold::decode_campaign(
-        old_save(carried, 61), *creation, party->rule_module(), "Original ammunition", nullptr);
-    const auto &member = migrated.party.roster.front();
-    unsigned recovered_bolts = 0, kept_arrows = 0;
-    for (const auto &[id, source] : member.item_sources)
+    const auto crossbow_id = party->member(hero).character.inventory().items().back().id;
+    const auto modern = party->checkpoint();
+    auto legacy = modern;
+    auto &old_member = legacy.roster.front();
+    for (const auto number : {80, 91})
     {
-        if (source.stored.type == 30)
+        const auto &ammo = definitions.at(number);
+        const auto id = old_member.character.add_item(
+            {.definition_id = opengold::por::original_item_key(ammo.stored),
+             .name = ammo.label(),
+             .quantity = 40,
+             .original_type = ammo.stored.type});
+        old_member.item_sources.emplace(id, ammo);
+        old_member.equipped.push_back(id);
+    }
+    for (const auto &saved_party : {modern, legacy})
+    {
+        party->restore(saved_party);
+        const auto bytes = opengold::encode_campaign(*party, nullptr, "Original ammunition", game);
+        const std::array saves{bytes, std::string("OPENGOLD-CAMPAIGN 61") +
+                                          bytes.substr(bytes.find('\n'))};
+        for (const auto &save : saves)
         {
-            ++kept_arrows;
-            check(id == arrows && source.stored.stack_size == definitions.at(80).stored.stack_size,
-                  "An existing arrow stack keeps its identity and quantity");
-        }
-        if (source.stored.type == 12)
-        {
-            auto expected = definitions.at(91);
-            expected.stored.hidden_name_words = 0;
-            expected.stored.stack_size = 40;
-            expected.stored.write_item_fields();
-            check(source.stored.raw == expected.stored.raw &&
-                      source.base.raw == expected.base.raw &&
-                      source.decoded_name == expected.decoded_name &&
-                      std::ranges::find(member.equipped, id) == member.equipped.end(),
-                  "An unready crossbow gains the actual native +2 bolts as carried stock");
-            ++recovered_bolts;
+            auto restored = opengold::decode_campaign(save, *creation, party->rule_module(),
+                                                      "Original ammunition", nullptr);
+            const auto &member = restored.party.roster.front();
+            check(
+                no_ammunition(member) && member.equipped == std::vector{bow} &&
+                    member.item_sources.contains(bow) &&
+                    member.item_sources.contains(crossbow_id) &&
+                    member.item_sources.size() == modern.roster.front().item_sources.size(),
+                "Old and current saves keep both launchers and their equipped state without ammo");
         }
     }
-    check(kept_arrows == 1 && recovered_bolts == 1,
-          "A native loadout with mixed launchers gains only the missing matching stack");
+    party->restore(modern);
+    for (const auto number : {80, 91})
+    {
+        party->take_item(hero, definitions.at(number), opengold::ItemAcquisition::native_import);
+    }
+    check(no_ammunition(party->member(hero)), "Native imports cannot restore old stacks");
+    world.campaign_party(party);
+    opengold::test::TourAccess::offer_shop_stock(
+        world, {definitions.at(80), definitions.at(91), crossbow->second});
+    check(world.shop_stock().size() == 1 &&
+              world.shop_stock().front().stored.type == crossbow->second.stored.type,
+          "The live Dark Queen shop keeps the crossbow and omits enchanted ammunition");
     // Every installed creature must construct a real Original Rules combat
     // session with its counted equipment and abilities. This is a fixture
     // audit, not a claim that those encounters have been won.

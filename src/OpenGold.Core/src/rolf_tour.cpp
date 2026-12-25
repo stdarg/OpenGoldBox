@@ -716,7 +716,7 @@ RolfTourSession RolfTourSession::detached_copy() const
 
 void RolfTourSession::shops(std::vector<opengold::ShopSite> sites, opengold::ShopStock kept)
 {
-    shop_service_.shops(town_.get(), std::move(sites), kept, uses_original_pool_rules());
+    shop_service_.shops(town_.get(), std::move(sites), kept);
     doors_.apply_entrances(*this);
 }
 

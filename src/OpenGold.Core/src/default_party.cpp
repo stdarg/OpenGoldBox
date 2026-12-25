@@ -1,4 +1,6 @@
 #include "opengold/default_party.h"
+
+#include "opengold/authored_items.h"
 #include "json_document.h"
 #include "opengold/buck_rogers_creation.h"
 #include "opengold/diagnostic_log.h"
@@ -587,7 +589,12 @@ MemberId add_original_member(CampaignParty &party, const DefaultPartyMember &mem
     party.add_coins(Coin::platinum, static_cast<std::uint32_t>(numbers.platinum), id);
     for (const auto &item : chosen.items)
     {
-        party.purchase(id, original_item(item)); // It has no value: it costs nothing.
+        const auto equipment = original_item(item);
+        if (original_item::is_ammunition(game, equipment.stored))
+        {
+            continue; // Default party files from older installations can still list ammunition.
+        }
+        party.purchase(id, equipment); // It has no value: it costs nothing.
         if (item.readied)
         {
             (void)party.equip(id, party.member(id).character.inventory().items().back().id);

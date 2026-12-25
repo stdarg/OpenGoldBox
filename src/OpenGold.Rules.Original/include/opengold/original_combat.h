@@ -59,6 +59,10 @@ struct Missile
     bool operator==(const Missile &) const = default;
 };
 
+// A Pools of Darkness quest crossbow carries the blessing formerly on its bolts.
+[[nodiscard]] bool bless_crossbow(por::ItemRecord &item, const por::ItemTemplate &type,
+                                  std::string_view name);
+
 // The item a creature's blows land with, as defenses weigh it: its magic,
 // whether it is silver, and its weapon class (ItemTemplate::damage_type: 0
 // slashing, bit 0x01 piercing, bit 0x80 bludgeoning).

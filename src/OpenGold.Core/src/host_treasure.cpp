@@ -55,6 +55,11 @@ void TreasureService::claim_loot(TownServiceHost &host)
             it = pending_loot_.erase(it);
             continue;
         }
+        std::erase_if(it->items,
+                      [&host](const auto &item)
+                      {
+                          return original_item::is_ammunition(host.game(), item.stored);
+                      });
         const auto before = host.held_items();
         if (campaign->award_loot(it->wealth, it->items, it->reward_id))
         {
@@ -84,6 +89,11 @@ void TreasureService::pile_loot(TownServiceHost &host)
     }
     for (auto it = pending_loot_.begin(); it != pending_loot_.end();)
     {
+        std::erase_if(it->items,
+                      [&host](const auto &item)
+                      {
+                          return original_item::is_ammunition(host.game(), item.stored);
+                      });
         const auto &claimed = campaign->state().claimed_rewards;
         const bool repeat =
             std::find(claimed.begin(), claimed.end(), it->reward_id) != claimed.end();
@@ -350,9 +360,7 @@ PendingLoot RolfTourSession::encounter_loot(unsigned area, std::vector<unsigned>
         }
         for (auto &item : gear)
         {
-            if (item &&
-                (keeps_native_ammunition() ||
-                 !opengold::original_item::is_ammunition(game(), item->stored.type)) &&
+            if (item && !original_item::is_ammunition(game(), item->stored) &&
                 !opengold::original_item::never_left_as_loot(game(), item->stored.type))
             {
                 loot.items.push_back(std::move(*item));
@@ -414,8 +422,7 @@ void RolfTourSession::stage_treasure(const EclRequest &request)
         }
         for (auto item : found->second)
         {
-            if (!keeps_native_ammunition() &&
-                opengold::original_item::is_ammunition(game(), item.stored.type))
+            if (original_item::is_ammunition(game(), item.stored))
             {
                 continue;
             }
@@ -432,8 +439,7 @@ void RolfTourSession::stage_treasure(const EclRequest &request)
         };
         for (auto &item : random_treasure(
                  game(), items - 128, roll, town_->item_templates, town_->item_words,
-                 uses_original_pool_rules() ? PoolTreasure::as_curse : PoolTreasure::own,
-                 uses_original_pool_rules()))
+                 uses_original_pool_rules() ? PoolTreasure::as_curse : PoolTreasure::own))
         {
             item.index = loot.items.size();
             loot.items.push_back(std::move(item));

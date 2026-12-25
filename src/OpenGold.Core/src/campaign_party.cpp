@@ -1,4 +1,5 @@
 #include "opengold/campaign_party.h"
+#include "opengold/authored_items.h"
 #include "opengold/appraisal_service.h"
 #include "opengold/buck_rogers_characters.h"
 #include "opengold/original_game.h"
@@ -2453,7 +2454,15 @@ void CampaignParty::take_item(MemberId id, const por::Equipment &item, ItemAcqui
 void CampaignParty::take_into(PartyState &state, MemberId id, const por::Equipment &item,
                               ItemAcquisition acquisition) const
 {
-    const auto game = original::game_of(rules_->identity());
+    const auto game = this->game();
+    if (original_item::is_ammunition(game, item.stored))
+    {
+        if (acquisition == ItemAcquisition::native_import)
+        {
+            return;
+        }
+        throw std::runtime_error("This ammunition is no longer used");
+    }
     const bool original_pack = rules_->plays_original_records() && !is_buck_rogers(game);
     if (!item.bundle_scrolls.empty() &&
         (item.stored.type != 73 || item.bundle_scrolls.size() != item.stored.stack_size ||
@@ -3713,6 +3722,10 @@ bool CampaignParty::award_loot(const std::array<unsigned, 7> &wealth,
     reconcile_wealth(next);
     for (const auto &item : items)
     {
+        if (original_item::is_ammunition(game(), item.stored))
+        {
+            continue;
+        }
         const auto recipient =
             *std::min_element(recipients.begin(), recipients.end(),
                               [&](auto a, auto b)

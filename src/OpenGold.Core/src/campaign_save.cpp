@@ -1,4 +1,5 @@
 #include "opengold/campaign_save.h"
+#include "opengold/authored_items.h"
 #include "opengold/buck_rogers_combat.h"
 #include "opengold/diagnostic_log.h"
 #include "opengold/original_combat.h"
@@ -1023,7 +1024,7 @@ template <bool Reading> struct SaveCodec
 namespace por
 {
 template <class Codec, class Treasure>
-std::uint64_t TreasureService::save_open_pile(Codec &codec, Treasure &treasure)
+std::uint64_t TreasureService::save_open_pile(Codec &codec, Treasure &treasure, GoldBoxGame game)
 {
     codec.fields(treasure.treasure_pile_, treasure.treasure_request_,
                  treasure.treasure_conditions_);
@@ -1038,6 +1039,11 @@ std::uint64_t TreasureService::save_open_pile(Codec &codec, Treasure &treasure)
     codec.field(writes);
     if constexpr (Codec::reading)
     {
+        std::erase_if(treasure.treasure_pile_,
+                      [game](const auto &item)
+                      {
+                          return original_item::is_ammunition(game, item.stored);
+                      });
         treasure.treasure_writes_.clear();
         for (const auto &[address, value] : writes)
         {
@@ -1059,7 +1065,8 @@ template <class Codec, class Vault> void VaultService::save_vault(Codec &codec, 
 }
 
 template <class Codec, class Treasure, class EncounterLoot>
-void TreasureService::save(Codec &codec, Treasure &treasure, const EncounterLoot &encounter_loot)
+void TreasureService::save(Codec &codec, Treasure &treasure, GoldBoxGame game,
+                           const EncounterLoot &encounter_loot)
 {
     std::uint64_t pending = treasure.pending_loot_.size();
     // Describing a save's layout, one entry stands for all.
@@ -1103,6 +1110,14 @@ void TreasureService::save(Codec &codec, Treasure &treasure, const EncounterLoot
             saved_items = treasure.pending_loot_[index].items;
         }
         codec.field(saved_items);
+        if constexpr (Codec::reading)
+        {
+            std::erase_if(saved_items,
+                          [game](const auto &item)
+                          {
+                              return original_item::is_ammunition(game, item.stored);
+                          });
+        }
         if (records.empty())
         {
             if constexpr (Codec::reading)
@@ -1313,7 +1328,7 @@ template <class Codec, class Tour> void RolfTourSession::save(Codec &codec, Tour
         tour.doors_.apply_entrances(tour);
     }
     TreasureService::save(
-        codec, tour.treasure_service_,
+        codec, tour.treasure_service_, tour.game(),
         [&tour](unsigned area, std::vector<unsigned> records, std::string reward, bool items)
         {
             return tour.encounter_loot(area, std::move(records), std::move(reward), items);
@@ -1541,7 +1556,8 @@ template <class Codec, class Tour> void RolfTourSession::save(Codec &codec, Tour
             }
         }
         codec.fields(ticket, stage, movement, tour.transition_, tour.event_searched_);
-        const auto request = TreasureService::save_open_pile(codec, tour.treasure_service_);
+        const auto request =
+            TreasureService::save_open_pile(codec, tour.treasure_service_, tour.game());
         codec.machine_loot_continuation(tour.machine_, request);
         if constexpr (Codec::reading)
         {
@@ -1709,73 +1725,6 @@ CheckedSave checked_save(std::string_view bytes)
     return {body, *supported};
 }
 
-// Older Dark Queen campaigns omitted these supplies. The migration can run on
-// a party-room save with no adventure assets open, so retain the two native
-// starter records' gameplay values here and verify them against ITEM.DAT.
-por::Equipment dark_queen_legacy_missiles(bool arrows)
-{
-    por::Equipment equipment;
-    auto &item = equipment.stored;
-    item.type = arrows ? 30 : 12;
-    item.name_components = {0, 112, item.type};
-    item.magic_bonus = 2;
-    item.weight = arrows ? 2 : 1;
-    item.value = arrows ? 1500 : 500;
-    item.stack_size = 40;
-    item.write_item_fields();
-    static constexpr std::array<std::uint8_t, 16> arrow_type{10, 0, 1, 6, 0,  2,   0,  1,
-                                                      0,  1, 6, 0, 22, 252, 18, 0};
-    static constexpr std::array<std::uint8_t, 16> bolt_type{10,  0, 1, 4, 0, 1,   0,  1,
-                                                     128, 1, 4, 0, 0, 248, 18, 0};
-    equipment.base = por::decode_item_templates(arrows ? arrow_type : bolt_type,
-                                                GoldBoxGame::dark_queen_of_krynn)
-                         ->front();
-    equipment.bonuses = por::equipment_bonuses(item, equipment.base);
-    equipment.decoded_name = arrows ? "Arrow +2" : "Bolt +2";
-    equipment.unidentified_name = arrows ? "Arrow" : "Bolt";
-    return equipment;
-}
-
-void migrate_dark_queen_launchers(PartyMember &member)
-{
-    namespace bit = por::item_property;
-    for (const bool arrows : {true, false})
-    {
-        bool equipped_launcher = false, owns_launcher = false, has_missiles = false;
-        for (const auto &[id, source] : member.item_sources)
-        {
-            const auto &type = source.base;
-            if (arrows ? source.stored.type == 30
-                       : source.stored.type == 12 || source.stored.type == 74)
-            {
-                has_missiles = true;
-            }
-            if (type.worn_location != 0 || !type.has(bit::fires_ammunition) ||
-                !type.has(arrows ? bit::fires_arrows : bit::fires_quarrels))
-            {
-                continue;
-            }
-            owns_launcher = true;
-            equipped_launcher |= std::ranges::find(member.equipped, id) != member.equipped.end();
-        }
-        if (!owns_launcher || has_missiles)
-        {
-            continue;
-        }
-        const auto ammo = dark_queen_legacy_missiles(arrows);
-        const auto id =
-            member.character.add_item({.definition_id = por::original_item_key(ammo.stored),
-                                       .name = ammo.label(),
-                                       .quantity = 40,
-                                       .original_type = ammo.stored.type});
-        member.item_sources.emplace(id, ammo);
-        if (equipped_launcher)
-        {
-            member.equipped.push_back(id);
-        }
-    }
-}
-
 // Version 59 stored one active Original Friends spell on the entire party.
 void migrate_party(unsigned version, GoldBoxGame game, const rules::Identity &identity,
                    PartyState &party)
@@ -1805,13 +1754,54 @@ void migrate_party(unsigned version, GoldBoxGame game, const rules::Identity &id
             member.character.replace_inventory(std::move(inventory));
         }
     }
-    if (version < 62 && game == GoldBoxGame::dark_queen_of_krynn &&
-        identity.module == "opengold.original")
+    // Keep IDs for the remaining gear so saved equipment order is preserved.
+    for (auto &member : party.roster)
     {
-        for (auto &member : party.roster)
+        auto inventory = member.character.inventory();
+        if (game == GoldBoxGame::pools_of_darkness && identity.module == "opengold.original" &&
+            std::ranges::any_of(member.item_sources,
+                                [](const auto &entry)
+                                {
+                                    return entry.second.stored.type == 74;
+                                }))
         {
-            migrate_dark_queen_launchers(member);
+            const auto bless = [&](std::uint64_t id)
+            {
+                auto source = member.item_sources.find(id);
+                if (source == member.item_sources.end())
+                {
+                    return false;
+                }
+                auto &weapon = source->second;
+                if (!original::bless_crossbow(weapon.stored, weapon.base, weapon.label()))
+                {
+                    return false;
+                }
+                inventory.rename(id, weapon.label());
+                inventory.redefine(id, por::original_item_key(weapon.stored));
+                return true;
+            };
+            if (!std::ranges::any_of(member.equipped, bless))
+            {
+                (void)std::ranges::any_of(member.item_sources,
+                                          [&](const auto &entry)
+                                          {
+                                              return bless(entry.first);
+                                          });
+            }
         }
+        for (const auto &item : member.character.inventory().items())
+        {
+            const auto source = member.item_sources.find(item.id);
+            if (source != member.item_sources.end() &&
+                original_item::is_ammunition(game, source->second.stored))
+            {
+                inventory.remove(item.id, item.quantity);
+                std::erase(member.equipped, item.id);
+                member.item_sources.erase(item.id);
+            }
+        }
+        member.character.replace_inventory(std::move(inventory));
     }
     if (version < 61 && game == GoldBoxGame::champions_of_krynn &&
         identity.module == "opengold.original")

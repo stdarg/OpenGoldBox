@@ -49,14 +49,15 @@ enum class Race : unsigned
     lowlander
 };
 
-// Each value is the gender byte OpenGoldBox writes into the original's
-// records for its scripts. The originals themselves know only male and female.
-// OpenGoldBox's launcher ammunition is abstracted in these Original campaigns.
+// Fantasy launchers have unlimited ammunition. Buck Rogers uses its own
+// firearm and ship ordnance rules.
 [[nodiscard]] constexpr bool unlimited_launcher_ammunition(GoldBoxGame game) noexcept
 {
-    return game == GoldBoxGame::pool_of_radiance || krynn_game(game);
+    return !is_buck_rogers(game);
 }
 
+// Each value is the gender byte OpenGoldBox writes into the original's
+// records for its scripts. The originals themselves know only male and female.
 enum class Gender : unsigned
 {
     male,

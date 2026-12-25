@@ -1,4 +1,5 @@
 #include "opengold/town_service_host.h"
+#include "opengold/authored_items.h"
 #include "opengold/vault_service.h"
 
 #include <algorithm>
@@ -181,6 +182,11 @@ void VaultService::open_vault(TownServiceHost &host, std::uint64_t request, EclA
     try
     {
         vault_visit_->contents = file ? read_vault_file(*file) : saved_vault_;
+        std::erase_if(vault_visit_->contents.items,
+                      [&host](const auto &item)
+                      {
+                          return original_item::is_ammunition(host.game(), item.stored);
+                      });
     }
     catch (const std::exception &error)
     {
