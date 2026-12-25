@@ -23671,6 +23671,12 @@ bool CensusWalk::run(GoldBoxGame game) const
                             {
                                 beat_reloads = static_cast<unsigned>(std::stoul(sample_seed));
                             }
+                            else if (finale && reload == 0)
+                            {
+                                // The earned party has won with combat stream 11 and the
+                                // first encounter script roll. A later reload changes both.
+                                beat_reloads += 11;
+                            }
                             auto before_step =
                                 reloading ? std::optional(session.detached_copy()) : std::nullopt;
                             const auto party_before = party->state();
