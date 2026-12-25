@@ -446,6 +446,13 @@ class RolfTourView : public godot::Control
     void confirm_wait();
     void close_wait();
     void wait_input(const godot::Ref<godot::InputEvent> &event);
+    void setup_inn_rest();
+    void show_inn_rest();
+    void update_inn_rest();
+    void confirm_inn_rest();
+    void close_inn_rest();
+    void inn_rest_input(const godot::Ref<godot::InputEvent> &event);
+    [[nodiscard]] opengold::InnRestRequest inn_rest_request() const;
     // The camp dialog, once the camp's opening is done (camp()).
     void show_camp_dialog();
     void setup_rest();
@@ -514,7 +521,7 @@ class RolfTourView : public godot::Control
     double note_seconds_{};
     // The event whose camp offer the camp dialog last answered, and the one
     // that last opened Treasures' camp menu.
-    unsigned camp_offer_run_{}, camp_menu_run_{};
+    unsigned camp_offer_run_{}, camp_menu_run_{}, inn_offer_run_{};
     // The Menu button asks the host for the in-game menu.
     void request_menu();
     void inventory();

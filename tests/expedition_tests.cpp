@@ -9,6 +9,7 @@
 #include "opengold/campaign_save.h"
 #include "opengold/character_creator.h"
 #include "opengold/coin_purse.h"
+#include "opengold/default_party.h"
 #include "opengold/directions.h"
 #include "opengold/ecl_party_host.h"
 #include "opengold/combat_demo.h"
@@ -3281,23 +3282,60 @@ void original_inn(const std::filesystem::path &directory)
     step(town, party, 2, inn_answer(true, 5, confirmations));
     auto paid = before.wealth;
     coins(paid, Coin::gold) -= 5;
-    check(confirmations == 3 && town.snapshot().camp_offered && party->state().wealth == paid &&
+    check(confirmations == 3 && town.snapshot().inn_rest_offered && party->state().wealth == paid &&
               party->state().selected_slot == selected &&
               party->state().time_minutes - before.time_minutes < 60,
           "Under the original rules the 5 gp inn stay opens the camp");
-    for (const auto days : {3, 2})
-    {
-        const auto rested = party->checkpoint();
-        check(town.camp(std::chrono::hours{24 * days}), "The paid room's camp rests any length");
-        settle(town, party);
-        check(party->state().time_minutes - rested.time_minutes >=
-                      static_cast<std::uint64_t>(24 * 60 * days) &&
-                  town.snapshot().dialogue.find("interrupted") == std::string::npos &&
-                  party->state().roster.front().vitals.hit_points ==
-                      rested.roster.front().vitals.hit_points + days,
-              "The inn's rest is never interrupted and heals a Hit Point a day");
-    }
+    const auto rested = party->checkpoint();
+    check(town.start_inn_rest({.duration = std::chrono::hours{72}}),
+          "The paid room offers a time selected by the player");
+    settle(town, party);
+    check(party->state().time_minutes == rested.time_minutes + 72 * 60 &&
+              !town.snapshot().inn_rest_offered &&
+              party->state().roster.front().vitals.hit_points ==
+                  rested.roster.front().vitals.hit_points + 3,
+          "The inn completes a timed stay and naturally heals a Hit Point per day");
     check(party->state().wealth == paid, "The inn's long stay costs 5 gp");
+}
+
+void original_inn_memorization()
+{
+    using namespace std::chrono_literals;
+    auto party =
+        new_campaign_party({GameRules::Set::original, original::default_aging}, rules_files());
+    const auto roster = load_default_party(std::filesystem::path(OPENGOLD_SOURCE_DIR) /
+                                           "data/default_parties/POOLRAD.json");
+    add_default_party(*party, roster);
+    const auto healer = std::ranges::find_if(
+        party->state().slots,
+        [&](MemberId id)
+        {
+            return id &&
+                   std::ranges::any_of(party->camp_actions(id), &rules::CampAction::healing_spell);
+        });
+    check(healer != party->state().slots.end(),
+          "The default party has a cleric with healing spells");
+    const auto caster = *healer;
+    const auto patient = party->state().slots.front();
+    const auto prepared = party->memorized_spells(caster);
+    auto state = party->checkpoint();
+    state.roster.front().vitals.hit_points = 1;
+    party->restore(std::move(state));
+    party->use_camp_action(caster, patient, "cast:cleric:cure_light_wounds");
+    auto injured = party->checkpoint();
+    injured.roster.front().vitals.hit_points = 1;
+    party->restore(injured);
+    check(party->memorized_spells(caster).size() + 1 == prepared.size(),
+          "The cleric begins the inn visit with one spent spell");
+    const InnRestRequest request{.until_healed = true, .use_healing_spells = true};
+    const auto preview = party->preview_inn_rest(request, 8 * 60);
+    check(preview.healing_spells == 1 && party->state().time_minutes == injured.time_minutes &&
+              party->member(patient).vitals.hit_points == 1,
+          "Preview predicts using the remaining Cure Light Wounds without changing the party");
+    const auto result = party->rest_at_inn(request, 8 * 60);
+    check(result.duration == preview.duration && result.recovered && !result.injured &&
+              party->memorized_spells(caster) == prepared && !party->state().spell_rest,
+          "The original rules restore used copies and keep the same memorized selection");
 }
 
 void wait_for_time_gated_shop()
@@ -3530,6 +3568,9 @@ void rest_at_inn(Expedition &trip)
               payments[0].coins.paid == Coins{0, 0, 0, 10, 0} &&
               payments[0].coins.change == Coins{},
           "The exchange is reported to the player");
+    check(town.snapshot().inn_rest_offered && town.start_inn_rest({}),
+          "SRD lodging offers the same rest controls after payment");
+    settle(town, party);
     check(party->state().time_minutes >= before.time_minutes + 480,
           "The long rest advances the clock eight hours");
     for (const auto &member : party->state().roster)
@@ -3542,6 +3583,8 @@ void rest_at_inn(Expedition &trip)
     // A second night within a day passes with no Long Rest's benefits (SRD 5.2.1).
     const auto rested = party->checkpoint();
     step(town, party, 2, inn_answer(true, 10, confirmations));
+    check(town.start_inn_rest({}), "The inn accepts a second stay");
+    settle(town, party);
     check(town.snapshot().dialogue.find("no one can benefit from another Long Rest") !=
                   std::string::npos &&
               party->state().time_minutes >= rested.time_minutes + 480 &&
@@ -8448,23 +8491,17 @@ void stay_at_inn(Expedition &trip)
     step(town, party, 2, inn_answer(true, fee, confirmations));
     check(confirmations == 1, "The inn asks once whether to stay");
     keep_rest_choices(*party);
+    InnRestRequest stay;
     if (earned_campaign)
     {
-        // Under the original rules the paid room opens the camp, where the
-        // party rests as long as it likes: a day, the camp's Long Rest.
-        check(town.snapshot().camp_offered && route_camp(town, RestKind::long_rest),
-              "The party rests a day in its paid room");
-        settle(town, party);
+        stay.duration = std::chrono::hours{24};
+        if (town.script_variable(por::ecl_clock_hour) >= 14)
+        {
+            stay.wake_minute = 6 * 60;
+        }
     }
-    if (earned_campaign && town.script_variable(por::ecl_clock_hour) >= 14)
-    {
-        // A day's rest leaves the hall shut at the same hour: the party
-        // rests on in its paid room until six in the morning.
-        const auto hour = static_cast<int>(town.script_variable(por::ecl_clock_hour));
-        check(town.camp(std::chrono::hours{24 + 6 - hour}),
-              "The party rests until morning in its paid room");
-        settle(town, party);
-    }
+    check(town.start_inn_rest(stay), "The party rests in its paid room");
+    settle(town, party);
     if (earned_campaign)
     {
         recover(town, party);
@@ -10769,6 +10806,7 @@ int main(int argc, char **argv)
             post_battle_loot_save(directory);
             original_script_treasure_experience();
             original_inn(directory);
+            original_inn_memorization();
             wait_for_time_gated_shop();
             flight_experience(directory);
             npc_treasure_share(directory);

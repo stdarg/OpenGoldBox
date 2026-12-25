@@ -142,6 +142,8 @@ struct TourSnapshot
     // The script opened the camp menu (PROGRAM 9 outside an inn): the party
     // may camp now, and the view shows its camp dialog.
     bool camp_offered{};
+    bool inn_rest_offered{};
+    std::optional<unsigned> inn_shop_open_minute;
     // Treasures' camp menu is open (open_camp): its map's camp entry and the
     // romance's scene are done, and the view shows the camp dialog.
     bool camp_menu_open{};

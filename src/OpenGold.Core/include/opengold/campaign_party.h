@@ -90,6 +90,22 @@ struct RestResult
     std::optional<RestTicket> spending;
 };
 
+struct InnRestRequest
+{
+    std::chrono::minutes duration{std::chrono::hours{8}};
+    bool until_healed{};
+    bool use_healing_spells{};
+    std::optional<unsigned> wake_minute; // minutes since local midnight
+};
+
+struct InnRestResult
+{
+    std::chrono::minutes duration{};
+    unsigned healing_spells{};
+    bool recovered{};
+    bool injured{};
+};
+
 // How the party tries a locked door: Bash is Strength (Athletics) by anyone
 // conscious; Pick is Dexterity (Sleight of Hand) by a conscious Rogue, whose
 // Thieves' Tools double the chance (LOCK-1) and Magic Lock Picks give
@@ -786,6 +802,8 @@ class CampaignParty
     [[nodiscard]] std::chrono::minutes proposed_rest() const;
     // Whole days required by the members able to regain hit points by resting.
     [[nodiscard]] std::chrono::minutes proposed_healing_rest() const;
+    InnRestResult preview_inn_rest(const InnRestRequest &request, unsigned minute_of_day);
+    InnRestResult rest_at_inn(const InnRestRequest &request, unsigned minute_of_day);
 
     // How long, from its start, the last rest whose spells were chosen went
     // on for them (rests_any_length), so a camp rolls its encounters over
@@ -1142,6 +1160,8 @@ class CampaignParty
                                                            std::uint64_t rested_minutes) const;
     [[nodiscard]] std::optional<RestResult> rest_for(RestKind kind,
                                                      std::optional<std::chrono::minutes> length);
+    InnRestResult prepare_inn_rest(const InnRestRequest &request, unsigned minute_of_day);
+    unsigned cast_inn_healing_spells();
     // The member's preparation for its scribing (pending_scribing) and its
     // memorizing of `choices`, for rules that rest any length.
     [[nodiscard]] std::chrono::minutes preparation(const PartyMember &member,

@@ -534,6 +534,7 @@ struct CampAction
     std::string id;
     Message label;
     bool whole_party{}; // affects several members at once; no target is chosen
+    bool healing_spell{}; // restores Hit Points to living members
 };
 
 // A spell a member can write on a scroll (MAGIC-6), and whether the scroll is

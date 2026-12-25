@@ -4820,10 +4820,16 @@ std::vector<CampAction> OriginalModule::camp_actions(const CharacterSheet &sheet
     {
         if (std::ranges::find(left, number) != left.end())
         {
+            const bool healing =
+                number == cure_light_wounds || number == cure_serious_wounds ||
+                number == cure_critical_wounds || number == druid_cure_light_wounds ||
+                number == heal ||
+                (number == barkskin && barkskin_spell_effect(game_of(sheet.identity)) == 0);
             actions.push_back(
                 {std::string(cast_prefix) + spell_id(number),
                  {"Cast {spell}", {{"spell", std::string(spell(number)->name), true}}},
-                 false});
+                 false,
+                 healing});
         }
     }
     // The spells whose effects carry into the next fight, those the game's

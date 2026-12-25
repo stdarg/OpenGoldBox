@@ -228,6 +228,54 @@ void goodberry_checks()
           "Goodberry heals only what is missing and spends a slot each time");
 }
 
+void inn_rest_checks()
+{
+    using namespace std::chrono_literals;
+    CampaignParty party(module());
+    const auto cleric = party.add_pc(
+        created("cleric", "Cleric", {"cure_wounds", "healing_word", "bless", "shield_of_faith"}));
+    const auto fighter = party.add_pc(created("fighter", "Fighter", {}));
+    wound(party, fighter, 1);
+    party.use_camp_action(cleric, fighter, "cure_wounds");
+    hurt(party, fighter, 1);
+    const auto selected = party.member(cleric).character.sheet().prepared_spells;
+    const auto start = party.checkpoint();
+    const auto original = saved(party);
+    for (const bool full_heal : {false, true})
+    {
+        for (const bool use_spells : {false, true})
+        {
+            party.restore(start);
+            const InnRestRequest request{.duration = 2h,
+                                         .until_healed = full_heal,
+                                         .use_healing_spells = use_spells,
+                                         .wake_minute = 60};
+            const auto plan = party.preview_inn_rest(request, 20 * 60);
+            check(plan.duration == (full_heal ? 29h : 5h) &&
+                      plan.healing_spells == static_cast<unsigned>(use_spells) &&
+                      saved(party) == original,
+                  "Preview handles midnight and leaves wounds, spell slots and dice unchanged");
+            const auto rested = party.rest_at_inn(request, 20 * 60);
+            check(rested.duration == plan.duration &&
+                      rested.healing_spells == plan.healing_spells && rested.recovered &&
+                      !rested.injured && remaining(party, cleric, "spell_slot:1") == 2 &&
+                      party.member(cleric).character.sheet().prepared_spells == selected &&
+                      !party.state().spell_rest,
+                  "The stay restores spent and healing slots and preserves the prepared spells");
+        }
+    }
+    party.restore(start);
+    party.use_camp_action(cleric, fighter, "cure_wounds");
+    hurt(party, fighter, 1);
+    const InnRestRequest afternoon{
+        .duration = 2h, .use_healing_spells = true, .wake_minute = 16 * 60};
+    const auto without_spells = party.rest_at_inn(afternoon, 12 * 60);
+    check(without_spells.duration == 4h && without_spells.healing_spells == 0 &&
+              without_spells.recovered && !without_spells.injured &&
+              remaining(party, cleric, "spell_slot:1") == 2,
+          "A same-day wake override works when the healer is out of spells");
+}
+
 void prayer_of_healing_checks()
 {
     CampaignParty party(module());
@@ -404,6 +452,7 @@ int main()
         lay_on_hands_checks();
         lay_on_hands_cure_checks();
         spell_checks();
+        inn_rest_checks();
         goodberry_checks();
         prayer_of_healing_checks();
         aid_checks();

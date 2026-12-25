@@ -121,14 +121,23 @@ inline void answer_the_kit(KitRun &run, const original::Content &content, const 
     for (int answered = 0; answered < most_answers; ++answered)
     {
         const auto &view = run.session.snapshot();
+        if (view.inn_rest_offered)
+        {
+            run.session.decline_inn_rest();
+            continue;
+        }
         switch (view.phase)
         {
         case por::TourPhase::awaiting_continue:
         {
-            const auto last = view.choices.empty() ? 0 : view.choices.size() - 1;
+            const bool menu = !view.choices.empty();
+            const auto last = menu ? view.choices.size() - 1 : 0;
             check(run.session.choose(view.continue_ticket, std::min(choice, last)),
                   what + ": the answer is taken");
-            choice = view.choices.empty() ? choice : last + most_answers;
+            if (menu)
+            {
+                choice = last + most_answers;
+            }
             break;
         }
         case por::TourPhase::awaiting_input:

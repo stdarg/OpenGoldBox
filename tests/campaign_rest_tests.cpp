@@ -703,6 +703,53 @@ void watch_interruption_and_rollback()
     }
 }
 
+void inn_interruption_leaves_resources_spent()
+{
+    // Match the installed New Phlan offer at A1AD; the synthetic inn has
+    // an encounter on the first five-minute check, unlike the paid rooms.
+    constexpr std::uint16_t town_entry = 0x9915, inn_offer = 0xA1AD;
+    Bytes bytes{0, 0};
+    for (const auto entry :
+         std::array{town_entry, inn_offer, static_cast<std::uint16_t>(town_entry + 1), town_entry,
+                    town_entry})
+    {
+        bytes.insert(bytes.end(), {1, 1, static_cast<std::uint8_t>(entry),
+                                   static_cast<std::uint8_t>(entry >> 8)});
+    }
+    bytes.insert(bytes.end(), {0, 0, 9, 0, 1, 1, 0xd2, 0x6d, 9, 0, 100, 1, 0xd3, 0x6d, 0});
+    bytes.resize(inn_offer - por::EclProgram::origin + 2, 0);
+    bytes.insert(bytes.end(), {56, 0, 9, 0});
+    const auto script =
+        std::make_shared<const por::EclProgram>(por::EclProgram::decode(bytes, "interrupted inn"));
+    auto resources = std::make_shared<por::PhlanResources>();
+    resources->programs[0] = script;
+    auto party = std::make_shared<CampaignParty>(module());
+    const auto id = party->add_pc(hero());
+    auto initial = party->checkpoint();
+    initial.roster.front().vitals = {1, false, spent_resources("Fighter")};
+    party->restore(std::move(initial));
+    por::RolfTourSession town({}, script, {}, 0x9914, {}, resources);
+    town.campaign_party(party);
+    settle(town);
+    check(town.explore(por::ExplorationCommand::look), "The lodging event starts");
+    settle(town);
+    check(town.snapshot().inn_rest_offered, "The event offers an inn rest");
+    const auto before = saved(*party);
+    town.decline_inn_rest();
+    check(saved(*party) == before && !town.snapshot().inn_rest_offered,
+          "Canceling lodging leaves HP, resources and time untouched");
+    check(town.explore(por::ExplorationCommand::look), "The party can enter lodging again");
+    settle(town);
+    const auto start = party->state().time_minutes;
+    check(town.start_inn_rest({.use_healing_spells = true}), "Start the offered inn rest");
+    settle(town);
+    check(party->state().time_minutes == start + 5 &&
+              town.snapshot().dialogue.find("The rest was interrupted.") != std::string::npos &&
+              party->member(id).vitals.hit_points == 1 && winds(party->member(id)) == 0 &&
+              !party->state().spell_rest,
+          "An interrupted stay advances only to the break and grants no completion recovery");
+}
+
 // Every entry but the interruption (entry 3) sets the camp profile, as the
 // original pre-camp entry does; entry 3 runs the given interruption code.
 std::shared_ptr<const por::EclProgram> camp_script(std::uint8_t interval, std::uint8_t chance,
@@ -1015,6 +1062,7 @@ int main()
         effects_once();
         campaign_services();
         watch_interruption_and_rollback();
+        inn_interruption_leaves_resources_spent();
         safe_camp_profile();
         slums_street_profile();
         camp_interruptions_survive_reload();

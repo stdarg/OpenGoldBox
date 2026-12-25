@@ -919,6 +919,7 @@ void RolfTourSession::reset_run()
     temple_square_.reset();
     seen_areas_.clear();
     camp_service_.restart();
+    inn_rest_.reset();
     const auto revision = snapshot_.revision + 1;
     snapshot_ = {};
     snapshot_.revision = revision;
@@ -1024,6 +1025,7 @@ void RolfTourSession::start_opening()
 
 void RolfTourSession::fail(std::string diagnostic)
 {
+    inn_rest_.reset();
     if (snapshot_.tour_finished && event_checkpoint_ && !closed_way_.empty())
     {
         auto message = std::exchange(closed_way_, {});
@@ -1572,6 +1574,10 @@ void RolfTourSession::advance(double seconds)
             auto &request = *result.request;
             if (request.kind == EclRequestKind::text)
             {
+                if (game() == GoldBoxGame::gateway_to_the_savage_frontier && request.instruction)
+                {
+                    offer_inn_rest(request.instruction->address);
+                }
                 // Cleared text keeps a rune scroll on screen until the next
                 // pause, as the original drew its runes above the text.
                 if (campaign_ && request.instruction)
@@ -2015,6 +2021,45 @@ bool RolfTourSession::camp(std::chrono::minutes length, bool automatic_healing)
 {
     return campaign_ && campaign_->rule_module().rests_any_length() &&
            start_camp(RestKind::long_rest, length, automatic_healing);
+}
+
+bool RolfTourSession::start_inn_rest(const InnRestRequest &request)
+{
+    if (!snapshot_.inn_rest_offered || !can_camp())
+    {
+        return false;
+    }
+    inn_rest_ = request;
+    log_player("rests at an inn");
+    snapshot_.dialogue.clear();
+    if (game() == GoldBoxGame::pool_of_radiance && picture_)
+    {
+        picture_.reset();
+        picture_animation_id_.reset();
+        ++snapshot_.picture_revision;
+    }
+    begin_event(EventTrigger::camp);
+    advance(0);
+    return true;
+}
+
+void RolfTourSession::decline_inn_rest()
+{
+    if (!snapshot_.inn_rest_offered)
+    {
+        return;
+    }
+    snapshot_.inn_rest_offered = false;
+    snapshot_.inn_shop_open_minute.reset();
+    decline_camp();
+    snapshot_.camp_offered = false;
+    if (game() == GoldBoxGame::pool_of_radiance && picture_)
+    {
+        picture_.reset();
+        picture_animation_id_.reset();
+        ++snapshot_.picture_revision;
+    }
+    ++snapshot_.revision;
 }
 
 bool RolfTourSession::open_camp()

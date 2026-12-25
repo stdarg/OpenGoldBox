@@ -414,6 +414,12 @@ inline std::optional<RunEnd> Player::step()
     auto &session = *stage_.session;
     const auto &now = session.snapshot();
     const auto ticket = now.continue_ticket;
+    if (now.inn_rest_offered)
+    {
+        ++answers_;
+        session.decline_inn_rest();
+        return std::nullopt;
+    }
     if (now.phase == por::TourPhase::running)
     {
         return run_script();

@@ -301,6 +301,8 @@ class RolfTourSession final : private TourHost
     // The party leaves a camp a script offered without resting. In Curse's
     // wilderness its menu returns, as the original runs the script again.
     void decline_camp();
+    bool start_inn_rest(const InnRestRequest &request);
+    void decline_inn_rest();
     // New dice for the script, as a reload above Easy gives (reseed_after_load).
     void reseed_dice(std::uint32_t seed);
     // A percentage of the SRD's Moderate XP budget, 0-200. Original encounters
@@ -611,6 +613,8 @@ class RolfTourSession final : private TourHost
     // offered (Pools of Darkness's captain and inn); rests in that camp keep
     // it, and a save keeps it.
     std::optional<std::uint32_t> script_after_camp_;
+    std::optional<InnRestRequest> inn_rest_;
+    void offer_inn_rest(unsigned address);
     bool start_camp(RestKind kind, std::optional<std::chrono::minutes> length,
                     bool automatic_healing = false);
     // The party is idle where it may camp, out of a fight and any rest.

@@ -732,6 +732,7 @@ void RolfTourView::prepare_view()
     }
     apply_sound_volume();
     setup_rest();
+    setup_inn_rest();
     setup_wait();
     if (entry_ == Entry::new_campaign)
     {
@@ -2713,6 +2714,11 @@ void RolfTourView::respond_to_input(const Ref<InputEvent> &event)
         wait_input(event);
         return;
     }
+    if (required_node<Window>(*this, "InnRestDialog").is_visible())
+    {
+        inn_rest_input(event);
+        return;
+    }
     if (required_node<Window>(*this, "RestDialog").is_visible())
     {
         return;
@@ -3574,7 +3580,12 @@ void RolfTourView::refresh()
     const bool completed = loaded && s.phase == TourPhase::completed;
     // A script that opens the camp menu (the nomads' lodging) shows the camp
     // dialog once for that event.
-    if (completed && s.camp_offered && camp_offer_run_ != s.event_runs)
+    if (completed && s.inn_rest_offered && inn_offer_run_ != s.event_runs)
+    {
+        inn_offer_run_ = s.event_runs;
+        show_inn_rest();
+    }
+    else if (completed && !s.inn_rest_offered && s.camp_offered && camp_offer_run_ != s.event_runs)
     {
         camp_offer_run_ = s.event_runs;
         camp();

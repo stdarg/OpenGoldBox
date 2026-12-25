@@ -60,6 +60,9 @@ class ExplorationSession
     }
     // The player left the camp without resting.
     virtual void decline_camp() = 0;
+    [[nodiscard]] virtual unsigned inn_clock_minute() const = 0;
+    virtual bool start_inn_rest(const InnRestRequest &request) = 0;
+    virtual void decline_inn_rest() = 0;
 
     // Where the overhead map's 16 by 16 squares start in the area: an
     // adventure with larger areas shows the window around the party.
@@ -188,6 +191,22 @@ class DaxExplorationSession final : public ExplorationSession
     void decline_camp() override
     {
         session_.decline_camp();
+    }
+
+    [[nodiscard]] unsigned inn_clock_minute() const override
+    {
+        const auto clock = session_.game_clock();
+        return 60 * clock.hour + clock.minute;
+    }
+
+    bool start_inn_rest(const InnRestRequest &request) override
+    {
+        return session_.start_inn_rest(request);
+    }
+
+    void decline_inn_rest() override
+    {
+        session_.decline_inn_rest();
     }
 
     [[nodiscard]] bool can_leave() const override

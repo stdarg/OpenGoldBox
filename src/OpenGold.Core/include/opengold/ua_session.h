@@ -238,6 +238,10 @@ class UaSession final : public ExplorationSession
     {
     }
 
+    [[nodiscard]] unsigned inn_clock_minute() const override;
+    bool start_inn_rest(const InnRestRequest &request) override;
+    void decline_inn_rest() override;
+
     // The kit's camp menu (ua_camp.cpp): Rest for a time the player sets,
     // Alter and Fix, through the snapshot's choices.
     bool camp_menu() override;
@@ -246,7 +250,7 @@ class UaSession final : public ExplorationSession
 
     [[nodiscard]] bool can_leave() const override
     {
-        return snapshot_.phase == por::TourPhase::completed;
+        return snapshot_.phase == por::TourPhase::completed && !snapshot_.inn_rest_offered;
     }
 
     // While nothing waits, and at the treasure and camp menus, which act for
@@ -358,6 +362,7 @@ class UaSession final : public ExplorationSession
         choice,
         typing,
         combat,
+        inn,
     };
 
     struct Pending
@@ -433,7 +438,6 @@ class UaSession final : public ExplorationSession
     void foresee_rest_encounter();
     // The rest is over: its encounter comes, or it ends in peace.
     void end_rest(std::optional<unsigned> event);
-    void rest_in_service();
     void alter_menu();
     void order_menu();
     void drop_member();

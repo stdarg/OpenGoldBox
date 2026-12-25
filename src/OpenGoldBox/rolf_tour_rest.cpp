@@ -1,6 +1,7 @@
 // The Rest dialog: a short or long rest, or under the original rules a camp
 // rest of a set time, with the spell and training choices a rest allows.
 #include "rolf_tour_view.h"
+#include "application_settings.h"
 #include "game_resources.h"
 #include "game_rules.h"
 #include "godot_keys.h"
@@ -17,8 +18,10 @@
 #include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/item_list.hpp>
 #include <godot_cpp/classes/label.hpp>
+#include <godot_cpp/classes/line_edit.hpp>
 #include <godot_cpp/classes/option_button.hpp>
 #include <godot_cpp/classes/popup_menu.hpp>
+#include <godot_cpp/classes/range.hpp>
 #include <godot_cpp/classes/rich_text_label.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/viewport_texture.hpp>
@@ -66,6 +69,199 @@ String gateway_quest_lines(const GatewayCampQuest &quest)
 }
 
 } // namespace
+
+void RolfTourView::setup_inn_rest()
+{
+    using presentation::required_node;
+    auto &window = *presentation::attach_modal_dialog(*this, "InnRestDialog");
+    window.set_title(i18n::text(N_("Rest at the inn")));
+    window.connect("close_requested", presentation::guarded(this, &RolfTourView::close_inn_rest));
+    window.connect("window_input", presentation::guarded(this, &RolfTourView::inn_rest_input));
+    auto &content = required_node<Control>(window, "Content");
+    const auto update = presentation::guarded(this, &RolfTourView::update_inn_rest).unbind(1);
+    auto &mode = required_node<OptionButton>(content, "Mode");
+    mode.add_item(i18n::text(N_("Rest time")));
+    mode.add_item(i18n::text(N_("Rest until fully healed")));
+    mode.connect("item_selected", update);
+    for (const auto &[path, label] : {std::pair{"Duration/DaysLabel", N_("Days")},
+                                      {"Duration/HoursLabel", N_("Hours")},
+                                      {"Duration/MinutesLabel", N_("Minutes")}})
+    {
+        required_node<Label>(content, path).set_text(i18n::text(label));
+    }
+    for (const auto *path :
+         {"Duration/Days", "Duration/Hours", "Duration/Minutes", "WakeTime/Minute"})
+    {
+        required_node<Range>(content, path).connect("value_changed", update);
+    }
+    for (const auto &[path, label] :
+         {std::pair{"Heal", N_("Use spells for healing")}, {"WakeTime/Wake", N_("Wake at")}})
+    {
+        auto &check = required_node<CheckBox>(content, path);
+        check.set_text(i18n::text(label));
+        check.connect("toggled", update);
+    }
+    required_node<OptionButton>(content, "WakeTime/Hour").connect("item_selected", update);
+    auto &cancel = required_node<Button>(content, "Actions/Cancel");
+    cancel.set_text(i18n::text(N_("Cancel")));
+    cancel.connect("pressed", presentation::guarded(this, &RolfTourView::close_inn_rest));
+    auto &confirm = required_node<Button>(content, "Actions/Confirm");
+    confirm.set_text(i18n::text(N_("Rest")));
+    confirm.connect("pressed", presentation::guarded(this, &RolfTourView::confirm_inn_rest));
+}
+
+void RolfTourView::show_inn_rest()
+{
+    using presentation::required_node;
+    auto &window = required_node<Window>(*this, "InnRestDialog");
+    auto &content = required_node<Control>(window, "Content");
+    auto &mode = required_node<OptionButton>(content, "Mode");
+    mode.select(0);
+    const auto set_number = [&](const char *name, std::int64_t value)
+    {
+        auto &field = required_node<Range>(content, name);
+        field.set_value_no_signal(static_cast<double>(value));
+        // SpinBox formats its LineEdit on a later frame. A confirmation
+        // before then must still apply the new default instead of stale text.
+        Object *editor = field.call("get_line_edit");
+        if (auto *line = Object::cast_to<LineEdit>(editor))
+        {
+            line->set_text(String::num_int64(value));
+        }
+    };
+    constexpr std::int64_t day = 24 * 60;
+    const auto native_rest =
+        std::clamp<std::int64_t>(campaign_->proposed_rest().count(), 5, 100 * day - 5);
+    const auto duration =
+        campaign_->rule_module().rests_any_length() ? (native_rest + 4) / 5 * 5 : 8 * 60;
+    set_number("Duration/Days", duration / day);
+    set_number("Duration/Hours", duration % day / 60);
+    set_number("Duration/Minutes", duration % 60);
+    required_node<CheckBox>(content, "Heal").set_pressed_no_signal(false);
+    required_node<CheckBox>(content, "WakeTime/Wake").set_pressed_no_signal(false);
+    auto &hours = required_node<OptionButton>(content, "WakeTime/Hour");
+    hours.clear();
+    const auto format = settings::adventure_clock_format();
+    const auto game = campaign_->game();
+    for (unsigned hour = 0; hour < 24; ++hour)
+    {
+        const auto time = format_adventure_clock(hour, 0, format, game);
+        hours.add_item(String(time.c_str()));
+    }
+    const auto opening = session_->snapshot().inn_shop_open_minute;
+    const auto morning = opening.value_or(8U * 60);
+    hours.select(static_cast<int>(morning / 60));
+    set_number("WakeTime/Minute", morning % 60);
+    const auto time = format_adventure_clock(morning / 60, morning % 60, format, game);
+    required_node<Label>(content, "Opening")
+        .set_text(i18n::format(opening ? N_("Shops open at {time}.")
+                                       : N_("Default wake time: {time} (no shop schedule)."),
+                               {{"time", String(time.c_str())}}));
+    update_inn_rest();
+    window.popup_centered();
+    mode.grab_focus();
+}
+
+opengold::InnRestRequest RolfTourView::inn_rest_request() const
+{
+    using presentation::required_node;
+    const NodePath path{"InnRestDialog/Content"};
+    const auto &content = required_node<Control>(*this, path);
+    const auto value = [&](const char *path)
+    {
+        return static_cast<unsigned>(required_node<Range>(content, path).get_value());
+    };
+    opengold::InnRestRequest request{
+        .duration = std::chrono::minutes{24 * 60 * value("Duration/Days") +
+                                         60 * value("Duration/Hours") + value("Duration/Minutes")},
+        .until_healed = required_node<OptionButton>(content, "Mode").get_selected() == 1,
+        .use_healing_spells = required_node<CheckBox>(content, "Heal").is_pressed()};
+    if (required_node<CheckBox>(content, "WakeTime/Wake").is_pressed())
+    {
+        const auto hour = required_node<OptionButton>(content, "WakeTime/Hour").get_selected();
+        request.wake_minute = 60 * static_cast<unsigned>(hour) + value("WakeTime/Minute");
+    }
+    return request;
+}
+
+void RolfTourView::update_inn_rest()
+{
+    if (!session_ || !campaign_ || !session_->snapshot().inn_rest_offered)
+    {
+        return;
+    }
+    using presentation::required_node;
+    auto &content = required_node<Control>(*this, "InnRestDialog/Content");
+    const auto request = inn_rest_request();
+    required_node<Control>(content, "Duration").set_visible(!request.until_healed);
+    required_node<OptionButton>(content, "WakeTime/Hour").set_disabled(!request.wake_minute);
+    required_node<Range>(content, "WakeTime/Minute")
+        .call("set_editable", request.wake_minute.has_value());
+    auto &confirm = required_node<Button>(content, "Actions/Confirm");
+    auto &preview = required_node<Label>(content, "Projected");
+    const auto now = session_->inn_clock_minute();
+    const auto formatted = [&](unsigned minute)
+    {
+        const auto time = format_adventure_clock(
+            minute / 60 % 24, minute % 60, settings::adventure_clock_format(), campaign_->game());
+        return String(time.c_str());
+    };
+    required_node<Label>(content, "Current")
+        .set_text(i18n::format(N_("Current time: {time}"), {{"time", formatted(now)}}));
+    if (!request.until_healed && request.duration < std::chrono::minutes{5})
+    {
+        confirm.set_disabled(true);
+        preview.set_text(i18n::text(N_("Choose at least five minutes of rest.")));
+        return;
+    }
+    const auto plan = campaign_->preview_inn_rest(request, now);
+    const auto finish = now + static_cast<unsigned>(plan.duration.count());
+    const auto days = finish / (24 * 60);
+    confirm.set_disabled(false);
+    preview.set_text(
+        i18n::format(days == 0   ? N_("Wake at {time} today")
+                     : days == 1 ? N_("Wake at {time} tomorrow")
+                                 : N_("Wake at {time} in {days} days"),
+                     {{"time", formatted(finish)}, {"days", String::num_uint64(days)}}));
+}
+
+void RolfTourView::confirm_inn_rest()
+{
+    using presentation::required_node;
+    auto &window = required_node<Window>(*this, "InnRestDialog");
+    for (const auto *path : {"Content/Duration/Days", "Content/Duration/Hours",
+                             "Content/Duration/Minutes", "Content/WakeTime/Minute"})
+    {
+        required_node<Range>(window, path).call("apply");
+    }
+    const auto request = inn_rest_request();
+    if ((request.until_healed || request.duration >= std::chrono::minutes{5}) && session_ &&
+        session_->start_inn_rest(request))
+    {
+        window.hide();
+        refresh();
+    }
+}
+
+void RolfTourView::close_inn_rest()
+{
+    presentation::required_node<Window>(*this, "InnRestDialog").hide();
+    if (session_)
+    {
+        session_->decline_inn_rest();
+        refresh();
+    }
+}
+
+void RolfTourView::inn_rest_input(const Ref<InputEvent> &event)
+{
+    if (event->is_action_pressed("ui_cancel"))
+    {
+        presentation::required_node<Window>(*this, "InnRestDialog").set_input_as_handled();
+        get_viewport()->set_input_as_handled();
+        close_inn_rest();
+    }
+}
 
 void RolfTourView::setup_rest()
 {

@@ -1446,6 +1446,42 @@ void a_picture_takes_a_color_records_colors()
           "Another picture than cell 4Eh's keeps its own colors");
 }
 
+void port_llast_inn_uses_the_markets_opening_hour()
+{
+    const auto folder = treasures_folder();
+    if (folder.empty())
+    {
+        return;
+    }
+    using opengold::por::EclAddress;
+    using opengold::test::TourAccess;
+    auto town = opengold::load_campaign(folder, treasures_game);
+    auto party = treasures_party(folder);
+    town.campaign_party(party);
+    const auto settle = [&]
+    {
+        for (unsigned n = 0; n < 250 && town.snapshot().phase != TourPhase::completed; ++n)
+        {
+            if (town.snapshot().phase == TourPhase::awaiting_continue)
+            {
+                check(town.choose(town.snapshot().continue_ticket, 0), "Continue the town event");
+            }
+            town.advance(1.0);
+        }
+        check(town.can_leave(), "The town event runs to completion");
+    };
+    settle();
+    // Port Llast sets its day flag from the clock at 81C9, then its food
+    // market tests that flag at 9780. Start at the lodging's paid admission.
+    TourAccess::run_from(town, 29, 0x8937);
+    settle();
+    check(town.snapshot().inn_rest_offered && town.snapshot().inn_shop_open_minute == 6 * 60,
+          "The Port Llast lodging defaults to the authored market opening at 06:00");
+    town.decline_inn_rest();
+    settle();
+    check(!town.snapshot().inn_rest_offered, "Closing lodging returns to its town script");
+}
+
 } // namespace
 
 int main()
@@ -1456,6 +1492,7 @@ int main()
         the_camp_fixes_the_party();
         the_camp_tells_the_romance();
         the_camp_menu_tells_the_romance_as_it_opens();
+        port_llast_inn_uses_the_markets_opening_hour();
         a_picture_takes_a_color_records_colors();
         the_fix_restores_and_cures_feeblemind();
         the_overland_is_drawn_from_above();

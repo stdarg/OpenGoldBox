@@ -671,6 +671,7 @@ struct Player
     std::vector<std::string> typed;
     std::vector<std::string> said;
     unsigned fights{}, victories{};
+    bool decline_inns{};
 
     void play()
     {
@@ -681,6 +682,11 @@ struct Player
             if (!s.dialogue.empty() && (said.empty() || said.back() != s.dialogue))
             {
                 said.push_back(s.dialogue);
+            }
+            if (decline_inns && s.inn_rest_offered)
+            {
+                session.decline_inn_rest();
+                continue;
             }
             switch (s.phase)
             {
@@ -2962,9 +2968,19 @@ void the_town_serves_the_party(const std::filesystem::path &kit)
     returning.play();
     check(pieces() == unappraised + 1 && kept_jewel() >= 100,
           "A saved game's vault gives the item back");
-    visit(6, 1, {"Rest", "Rest"});
-    check(player.heard("The party makes camp.") && player.heard("The party rests."),
-          "The inn opens the kit's camp menu, where the party rests");
+    visit(6, 1, {});
+    check(session.snapshot().inn_rest_offered && !session.can_leave(),
+          "A design's inn pauses its event for the lodging dialog");
+    const auto before_inn = party->state().time_minutes;
+    session.decline_inn_rest();
+    check(session.can_leave() && party->state().time_minutes == before_inn,
+          "Cancel closes the inn service without advancing time");
+    visit(6, 1, {});
+    const auto arriving = party->state().time_minutes;
+    check(session.start_inn_rest({.duration = std::chrono::hours{8}}) &&
+              party->state().time_minutes == arriving + 8 * 60 &&
+              !session.snapshot().inn_rest_offered && session.can_leave(),
+          "A completed stay rests and returns to the design's event flow");
     visit(7, 1, {"Pub", "Talk", "Leave", "Leave"});
     check(player.heard("THE TOWN SQUARE.") && player.heard("The party enters a tavern.") &&
               player.heard("THEY SAY THE MAYOR HIDES GOLD."),
@@ -4008,6 +4024,7 @@ bool walk_every_square(const std::filesystem::path &kit)
     auto party = new_party(content);
     session.campaign_party(party);
     Player player{session, party, content};
+    player.decline_inns = true;
     player.play();
     std::vector<unsigned> areas;
     for (const auto &entry : std::filesystem::directory_iterator(design))

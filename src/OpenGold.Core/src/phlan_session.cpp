@@ -48,6 +48,68 @@ namespace opengold::por
 {
 using namespace host_services;
 
+namespace
+{
+// Match the authored sites where the script has accepted the party's stay.
+// PROGRAM 9 elsewhere can be a camp, quest scene or forced rest. Gateway
+// tells the party the room is ready in a print instruction and then exits.
+bool is_inn_offer(GoldBoxGame game, unsigned script, unsigned address)
+{
+    using Site = std::pair<unsigned, unsigned>;
+    const Site site{script, address};
+    switch (game)
+    {
+    case GoldBoxGame::pool_of_radiance:
+        return site == Site{0, 0xA1AD};
+    case GoldBoxGame::curse_of_the_azure_bonds:
+        return site == Site{80, 0x879B} || site == Site{81, 0x85DB} || site == Site{32, 0x96B0};
+    case GoldBoxGame::pools_of_darkness:
+        return site == Site{27, 0x80D4};
+    case GoldBoxGame::gateway_to_the_savage_frontier:
+    {
+        static constexpr std::array inns{Site{1, 0x896F},  Site{3, 0x8873},  Site{5, 0x8794},
+                                         Site{6, 0x8DE3},  Site{7, 0x841A},  Site{8, 0x85C6},
+                                         Site{10, 0x873F}, Site{14, 0x8468}, Site{15, 0x8542},
+                                         Site{16, 0x8A51}};
+        return std::ranges::find(inns, site) != inns.end();
+    }
+    case GoldBoxGame::treasures_of_the_savage_frontier:
+    {
+        static constexpr std::array inns{Site{16, 0x8D09}, Site{18, 0x8925}, Site{19, 0x82B8},
+                                         Site{20, 0x8B30}, Site{21, 0x916E}, Site{23, 0x84F7},
+                                         Site{24, 0x89DD}, Site{25, 0x847F}, Site{26, 0x8E9D},
+                                         Site{27, 0x8F80}, Site{28, 0x8E3A}, Site{29, 0x8937},
+                                         Site{30, 0x88DC}, Site{31, 0x8D82}, Site{32, 0x8CE3},
+                                         Site{33, 0x9396}, Site{35, 0x881D}, Site{39, 0x8D96}};
+        return std::ranges::find(inns, site) != inns.end();
+    }
+    case GoldBoxGame::champions_of_krynn:
+        return site == Site{17, 0x876E};
+    case GoldBoxGame::dark_queen_of_krynn:
+        return site == Site{4, 0x8605} || site == Site{5, 0x9D83} || site == Site{18, 0x8A9C} ||
+               site == Site{59, 0x9EA4};
+    default:
+        return false;
+    }
+}
+} // namespace
+
+void RolfTourSession::offer_inn_rest(unsigned address)
+{
+    if (!campaign_ || !is_inn_offer(game(), current_script_, address))
+    {
+        return;
+    }
+    snapshot_.inn_rest_offered = true;
+    if (game() == GoldBoxGame::treasures_of_the_savage_frontier &&
+        (current_script_ == 25 || current_script_ == 29))
+    {
+        // Longsaddle's market tests hour >= 6 at 8973. Port Llast's
+        // food market uses the day flag set at 81C9–81DD.
+        snapshot_.inn_shop_open_minute = 6 * 60;
+    }
+}
+
 // The 256-color engine's PLAY SOUND, a host command only there
 // (docs/PROJECT-REFERENCE.md, Scripts).
 constexpr std::uint8_t vga_play_sound_command = 0x2C;
@@ -1567,6 +1629,8 @@ void RolfTourSession::begin_event(EventTrigger trigger, std::optional<std::size_
     snapshot_.secret_door_searches.clear();
     snapshot_.secret_door_found = false;
     snapshot_.camp_offered = false;
+    snapshot_.inn_rest_offered = false;
+    snapshot_.inn_shop_open_minute.reset();
     // Only a rest in the camp keeps the script waiting for the party to leave it.
     if (trigger != EventTrigger::camp)
     {
@@ -2355,6 +2419,42 @@ void RolfTourSession::finish_event()
             }
             synchronize_clock();
         }
+        else if (inn_rest_)
+        {
+            const auto clock = game_clock();
+            const auto minute = 60 * clock.hour + clock.minute;
+            const auto plan = campaign_->preview_inn_rest(*inn_rest_, minute);
+            const auto broken = camp_service_.rest_interruption(
+                interval, chance, static_cast<unsigned>(plan.duration.count()),
+                [this](unsigned sides)
+                {
+                    return machine_.engine_random(sides);
+                });
+            if (broken)
+            {
+                campaign_->advance_time(std::chrono::minutes{*broken});
+                synchronize_clock();
+                interrupt_camp();
+                return;
+            }
+            const auto result = campaign_->rest_at_inn(*inn_rest_, minute);
+            const rules::Message line =
+                !result.recovered
+                    ? rules::
+                          Message{"The party rests, but no one can benefit from another Long Rest.",
+                                  {}}
+                : result.injured
+                    ? rules::Message{"Inn rest complete. Some party members still need healing.",
+                                     {}}
+                    : rules::Message{"Inn rest complete. The party is fully healed.", {}};
+            add_camp_line(rules::english(line));
+            snapshot_.host_dialogue.push_back(line);
+            for (const auto &write : character_reply(selected_character_).writes)
+            {
+                machine_.bind_variable(write.address, write.value);
+            }
+            synchronize_clock();
+        }
         else
         {
             const bool any_length = campaign_->rule_module().rests_any_length();
@@ -2412,16 +2512,22 @@ void RolfTourSession::finish_event()
             synchronize_clock();
         }
     }
+    const bool ending_inn_rest =
+        (event_stage_ == EventStage::pre_camp || event_stage_ == EventStage::camp_interrupted) &&
+        std::exchange(inn_rest_, std::nullopt).has_value();
     encounters_.end_meeting(snapshot_);
     if (event_stage_ == EventStage::camp_interrupted && rest_warded_)
     {
         rest_warded_ = false;
         snapshot_.dialogue += (snapshot_.dialogue.empty() ? "" : "\n") +
                               std::string("The Magic Circle keeps the creatures away.");
-        if (const auto rested = camp_service_.camp_rest(*this))
+        if (!ending_inn_rest)
         {
-            snapshot_.dialogue +=
-                "\n" + rest_complete_line(*rested, campaign_->rule_module().rests_any_length());
+            if (const auto rested = camp_service_.camp_rest(*this))
+            {
+                snapshot_.dialogue +=
+                    "\n" + rest_complete_line(*rested, campaign_->rule_module().rests_any_length());
+            }
         }
         synchronize_clock();
     }
@@ -2472,7 +2578,7 @@ void RolfTourSession::finish_event()
     if ((in_champions_story_rest() || script_after_camp_) &&
         (event_stage_ == EventStage::pre_camp || event_stage_ == EventStage::camp_interrupted))
     {
-        snapshot_.camp_offered = true;
+        snapshot_.camp_offered = !ending_inn_rest;
     }
     // After a camp in Curse's wilderness, its menu returns.
     else if (in_curse_wilderness() &&
@@ -2508,6 +2614,11 @@ void RolfTourSession::finish_event()
     snapshot_.choices.clear();
     snapshot_.continue_ticket = 0;
     ++snapshot_.revision;
+    if (ending_inn_rest && script_after_camp_)
+    {
+        begin_event(EventTrigger::look, std::nullopt, {}, std::exchange(script_after_camp_, {}));
+        return;
+    }
     if (event_stage_ == EventStage::search && !overland())
     {
         doors_.search_for_secret_door(*this);
@@ -4637,6 +4748,23 @@ bool RolfTourSession::handle_town_host(const EclRequest &request)
         }
         // The original inn invokes its pre-camp subroutine before PROGRAM 9.
         read_character();
+        if (request.instruction)
+        {
+            offer_inn_rest(request.instruction->address);
+        }
+        if (snapshot_.inn_rest_offered)
+        {
+            // The VGA ports resume the script's menu or exit instructions
+            // when it runs in the 3D view.
+            if (vga_engine(game()) && machine_.variable(EclAddress{0x24}) != 1)
+            {
+                script_after_camp_ = machine_.address();
+            }
+            snapshot_.camp_offered = true;
+            reply = character_reply(selected_character_);
+            reply.exit = true;
+            break;
+        }
         // Pools of Darkness's PROGRAM 9 opens the camp, and ends the script
         // after it only while the map pane is on (cell 24h); elsewhere the
         // script goes on once the party leaves the camp (eclvm.pas,

@@ -1015,6 +1015,20 @@ void RolfTourView::check_recovery()
         recovery_before_ = campaign_->checkpoint();
         recovery_stage_ = 5;
     }
+    if (recovery_stage_ == 5 && s.inn_rest_offered)
+    {
+        auto &inn = required_node<Window>(*this, "InnRestDialog");
+        const String shown =
+            required_node<RichTextLabel>(*this, "%Dialogue").call("current_passage");
+        if (!inn.is_visible() || s.payments.size() != 1 ||
+            s.payments[0].coins.paid != opengold::Coins{0, 0, 0, 10, 0} ||
+            !shown.contains(payment_notice(s.payments[0], campaign_->coin_rates())))
+        {
+            throw std::runtime_error("The inn must show its gold payment and offer a rest");
+        }
+        required_node<Button>(inn, "Content/Actions/Confirm").emit_signal("pressed");
+        return;
+    }
     // Walking to the inn now consumes game time. Detect completion using the
     // persisted rest timestamp; the route's travel time is additional to 8 hours.
     if (recovery_stage_ == 5 && member.last_rest_minutes &&
@@ -1027,24 +1041,9 @@ void RolfTourView::check_recovery()
         {
             throw std::runtime_error("Original inn payment and full recovery must persist");
         }
-        const auto &payments = s.payments;
-        const String shown =
-            required_node<RichTextLabel>(*this, "%Dialogue").call("current_passage");
-        if (payments.size() != 1 || payments[0].coins.paid != opengold::Coins{0, 0, 0, 10, 0} ||
-            !shown.contains(payment_notice(payments[0], campaign_->coin_rates())))
+        if (campaign_->state().training_rest || campaign_->state().spell_rest)
         {
-            throw std::runtime_error("The inn's change-making payment must be shown");
-        }
-        // The Fighter's inn rest offers an optional mastery replacement; keep the
-        // current set so the rested party is saved at an editable boundary.
-        if (!campaign_->state().training_rest)
-        {
-            throw std::runtime_error("The inn rest must offer the Fighter's mastery choice");
-        }
-        required_node<Button>(*this, "RestTraining/Cancel").emit_signal("pressed");
-        if (campaign_->state().training_rest)
-        {
-            throw std::runtime_error("Keeping the mastery set must finish the rest choices");
+            throw std::runtime_error("The inn must retain the party's choices and finish resting");
         }
         if (save_check_)
         {

@@ -920,6 +920,46 @@ func use_service(service: String, party: String) -> void:
 func asks_to_stay() -> bool:
 	return choices().has("YES") and choices().has("NO") and dialogue().contains("10 gp")
 
+func inn_dialog() -> Window:
+	return town().get_node("InnRestDialog")
+
+func check_inn_controls() -> void:
+	var window := inn_dialog()
+	if not window.visible or not window.exclusive or town().get_node("RestDialog").visible:
+		bug("lodging does not open its own modal rest dialog", dialogue())
+		return
+	# The only choices the inn presents apply to the party as a whole.
+	for control in ["Members", "Cast", "Use"]:
+		if window.find_child(control, true, false):
+			bug("lodging exposes per-character camp controls", control)
+	var mode: OptionButton = window.get_node("Content/Mode")
+	if mode.get_item_text(1) != "Rest until fully healed":
+		bug("the inn lacks the full-healing option", mode.get_item_text(1))
+	mode.select(1)
+	mode.item_selected.emit(1)
+	await settle()
+	if window.get_node("Content/Duration").visible:
+		bug("the full-healing option leaves duration fields visible", dialogue())
+	var spells: CheckBox = window.get_node("Content/Heal")
+	spells.button_pressed = true
+	await settle()
+	var wake: CheckBox = window.get_node("Content/WakeTime/Wake")
+	var hours: OptionButton = window.get_node("Content/WakeTime/Hour")
+	if not hours.disabled or hours.get_selected_id() != 8 or not window.get_node("Content/Opening").text.contains("no shop schedule"):
+		bug("the wake control lacks the labeled New Phlan fallback", window.get_node("Content/Opening").text)
+	wake.button_pressed = true
+	hours.select(3)
+	hours.item_selected.emit(3)
+	await settle()
+	var preview: String = window.get_node("Content/Projected").text
+	if hours.disabled or not preview.contains("03:00"):
+		bug("the wake preview ignores the player override", preview)
+	wake.button_pressed = false
+	spells.button_pressed = false
+	mode.select(0)
+	mode.item_selected.emit(0)
+	await settle()
+
 func check_inn(x: int, y: int, party: String) -> void:
 	place = Vector2i(x, y)
 	var gold := party_gold()
@@ -943,6 +983,8 @@ func check_inn(x: int, y: int, party: String) -> void:
 		bug("the inn cannot be entered again after declining", "at " + town().get_node("%Coordinates").text + " '" + dialogue() + "'")
 		return
 	await choose("YES")
+	await check_inn_controls()
+	await press("CampaignTown/InnRestDialog/Content/Actions/Confirm")
 	await answer_until_street()
 	var rested := member_hp()
 	for name in rested:
@@ -956,11 +998,19 @@ func check_inn(x: int, y: int, party: String) -> void:
 		bug("the inn cannot be entered again after a night", "at " + town().get_node("%Coordinates").text + " '" + dialogue() + "'")
 		return
 	await choose("YES")
+	await press("CampaignTown/InnRestDialog/Content/Actions/Confirm")
 	await answer_until_street()
 	if party_gold() != paid - 10:
 		bug("a second night at the inn charges more or less than 10 gp", str(paid) + " -> " + str(party_gold()))
 	if not trail.any(func(t): return t.contains("Long Rest")) and not seen_text.contains("another Long Rest"):
 		bug("a second night does not say it gives no Long Rest", "'" + dialogue() + "'")
+	if party == "wounded" and await enter_inn():
+		await choose("YES")
+		var hp_before_cancel := member_hp()
+		var location_before_cancel: String = town().get_node("%Coordinates").text
+		await press("CampaignTown/InnRestDialog/Content/Actions/Cancel")
+		if inn_dialog().visible or member_hp() != hp_before_cancel or town().get_node("%Coordinates").text != location_before_cancel:
+			bug("canceling the inn dialog changes the party or clock", dialogue())
 	print(context, ": gold ", gold, " -> ", paid, " -> ", party_gold(), ", rested ", rested)
 
 var place := Vector2i()

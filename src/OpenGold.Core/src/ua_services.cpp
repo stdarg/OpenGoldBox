@@ -1421,14 +1421,49 @@ void UaSession::inn_event(const EventRecord &event, bool in_town, const ServiceE
         end(0);
         return;
     }
-    // The kit's camp menu, safe from rest encounters, back to the event after.
+    // Lodging is safe from rest encounters and returns to the enclosing event.
     camp_end_ = [end]
     {
         end(0);
     };
-    rest_minutes_ = 24 * 60;
-    rest_unit_ = RestUnit::hours;
-    kit_camp_menu();
+    snapshot_.inn_rest_offered = true;
+    pending_.wait = Wait::inn;
+    snapshot_.phase = por::TourPhase::completed;
+    snapshot_.choices.clear();
+    snapshot_.host_choices.clear();
+    snapshot_.continue_ticket = 0;
+}
+
+unsigned UaSession::inn_clock_minute() const
+{
+    return static_cast<unsigned>((party_ ? party_->state().time_minutes : clock_minutes_) %
+                                 (24 * 60));
+}
+
+bool UaSession::start_inn_rest(const InnRestRequest &request)
+{
+    if (!snapshot_.inn_rest_offered || !party_)
+    {
+        return false;
+    }
+    const auto result = party_->rest_at_inn(request, inn_clock_minute());
+    say_kit(result.injured
+                ? Message{"Inn rest complete. Some party members still need healing.", {}}
+                : Message{"Inn rest complete. The party is fully healed.", {}});
+    decline_inn_rest();
+    return true;
+}
+
+void UaSession::decline_inn_rest()
+{
+    snapshot_.inn_rest_offered = false;
+    if (camp_end_)
+    {
+        auto end = std::exchange(camp_end_, {});
+        pending_ = {};
+        end();
+        pump();
+    }
 }
 
 // Kind 22: a small town's services, each built from the town's own bytes

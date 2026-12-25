@@ -3033,18 +3033,21 @@ class Module final : public RulesModule, public RestResourceRules
                     {"simulacrum_repair", {"Repair a simulacrum (100 gp per Hit Point)", {}}});
             }
             const bool party = spell.instances > 1;
+            const bool healing =
+                spell.pattern == detail::SpellPattern::heal || spell.id == "prayer_of_healing";
             for (const unsigned level : cast_levels(actor, spell))
             {
                 auto [verb, label] =
                     cast_at(spell, level, std::string(spell.id), std::string(spell.label));
-                actions.push_back({std::move(verb), {std::move(label), {}}, party});
+                actions.push_back({std::move(verb), {std::move(label), {}}, party, healing});
             }
             const std::string label(spell.label);
             if (actor.initiate_casts & initiate_bit(d, spell.id))
             {
                 actions.push_back({std::string(spell.id) + std::string(detail::initiate_suffix),
                                    {label + " (Magic Initiate)", {}},
-                                   party});
+                                   party,
+                                   healing});
             }
         }
         return actions;
