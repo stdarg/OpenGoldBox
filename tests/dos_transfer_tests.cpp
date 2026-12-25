@@ -16,6 +16,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <optional>
 
 namespace
 {
@@ -381,21 +382,34 @@ void verify(const fs::path &root, const fs::path &source, const fs::path &destin
     std::ofstream names(root / game_folder(link.earlier) / "names.txt", std::ios::binary);
     names << first.name << '\n' << second.name << '\n';
     if (link.earlier == countdown_to_doomsday)
+    {
         names << "Ally\n";
+    }
     std::cout << "Verified DOS transfer: " << game_folder(link.earlier) << " -> "
               << game_folder(link.sequel) << '\n';
 }
 
 struct TemporaryDirectory
 {
-    const fs::path path =
-        fs::temp_directory_path() /
-        ("opengold-dos-transfer-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::path path;
 
     TemporaryDirectory()
     {
-        check(fs::create_directory(path), "Create an isolated fixture folder");
+        const auto prefix =
+            fs::temp_directory_path() /
+            ("opengold-dos-transfer-" +
+             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        // Parallel processes can read the same clock tick. Claim a directory
+        // atomically and retry with another name if it already exists.
+        for (unsigned suffix = 0;; ++suffix)
+        {
+            path = prefix;
+            path += "-" + std::to_string(suffix);
+            if (fs::create_directory(path))
+            {
+                break;
+            }
+        }
     }
 
     ~TemporaryDirectory()
@@ -411,12 +425,14 @@ int main(int argc, char **argv)
 {
     try
     {
-        TemporaryDirectory temporary;
-        const auto root = argc >= 2 ? fs::path(argv[1]) : temporary.path;
+        std::optional<TemporaryDirectory> temporary;
+        const auto root = argc >= 2 ? fs::path(argv[1]) : temporary.emplace().path;
         for (const auto &link : links)
         {
             if (argc == 3 && game_folder(link.earlier) != argv[2])
+            {
                 continue;
+            }
             const auto source = test::installed_game_folder(link.earlier);
             const auto destination = test::installed_game_folder(link.sequel);
             if (source.empty() || destination.empty())
