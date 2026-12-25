@@ -20,7 +20,9 @@
 #include <set>
 #include <tuple>
 #include <functional>
+#include <future>
 #include <exception>
+#include <stop_token>
 #include <vector>
 
 namespace opengold::ua
@@ -44,6 +46,7 @@ class RolfTourView : public godot::Control
 
     void campaign_party(std::shared_ptr<opengold::CampaignParty> party)
     {
+        loot_search_.reset();
         campaign_ = std::move(party);
         embedded_party_ = true;
     }
@@ -313,6 +316,19 @@ class RolfTourView : public godot::Control
     // What the last take at a treasure gave, shown under the pile.
     godot::String treasure_notice_;
 
+    struct LootSearch
+    {
+        LootSearch(std::uint64_t ticket, std::string party, opengold::LootPlanner plan);
+        ~LootSearch();
+
+        std::uint64_t ticket;
+        std::string party;
+        std::stop_source stop;
+        std::future<std::vector<opengold::LootPickup>> result;
+    };
+
+    std::optional<LootSearch> loot_search_;
+
     // In the inventory: Sell or Drop was pressed once for this item; the next
     // press of the same button gives it up (SELL-1).
     struct GiveUpWarning
@@ -543,6 +559,7 @@ class RolfTourView : public godot::Control
     // highlighted).
     void take_treasure(std::int64_t item);
     void take_all_treasure();
+    void finish_treasure_search();
     void show_loot_items(bool retain_selection);
     // At a treasure: the selected member casts its Detect Magic, which marks
     // the pile's magic items.

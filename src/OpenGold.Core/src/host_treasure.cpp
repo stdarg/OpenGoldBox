@@ -186,8 +186,8 @@ bool TreasureService::leave_treasure(TownServiceHost &host, std::uint64_t ticket
     return true;
 }
 
-std::size_t TreasureService::take_all(TownServiceHost &host, std::uint64_t ticket,
-                                      const SaleMarket &market, bool eligible_only)
+std::size_t TreasureService::collect(TownServiceHost &host, std::uint64_t ticket,
+                                     std::span<const LootPickup> pickups)
 {
     auto *campaign = host.campaign();
     if (!campaign || !post_combat_loot() || host.screen().phase != TourPhase::treasure || !ticket ||
@@ -196,7 +196,7 @@ std::size_t TreasureService::take_all(TownServiceHost &host, std::uint64_t ticke
         return 0;
     }
     const auto before = host.held_items();
-    auto taken = campaign->take_all_loot(treasure_pile_, market, eligible_only);
+    auto taken = campaign->collect_loot(treasure_pile_, pickups);
     if (taken.empty())
     {
         return 0;
@@ -227,9 +227,15 @@ LootAppraisal RolfTourSession::appraise_treasure(std::size_t item) const
                      : LootAppraisal{};
 }
 
-std::size_t RolfTourSession::take_all_treasure(std::uint64_t ticket, bool eligible_only)
+LootPlanner RolfTourSession::plan_treasure_pickup(bool eligible_only) const
 {
-    return treasure_service_.take_all(*this, ticket, {.town = town_stock()}, eligible_only);
+    return campaign_->plan_loot(treasure_pile(), {.town = town_stock()}, eligible_only);
+}
+
+std::size_t RolfTourSession::collect_treasure(std::uint64_t ticket,
+                                              std::span<const LootPickup> pickups)
+{
+    return treasure_service_.collect(*this, ticket, pickups);
 }
 
 namespace

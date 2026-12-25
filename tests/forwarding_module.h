@@ -20,6 +20,11 @@ class ForwardingModule : public rules::RulesModule, public rules::RestResourceRu
     {
     }
 
+    std::unique_ptr<rules::RulesModule> clone() const override
+    {
+        return rules_->clone();
+    }
+
     const rules::RestResourceRules *rest_resources() const override
     {
         return rules_->rest_resources() ? this : nullptr;

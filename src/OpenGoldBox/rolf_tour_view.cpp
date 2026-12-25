@@ -39,6 +39,7 @@
 #include "monster_picture_timing.h"
 #include "close_up_art.h"
 #include "unloadable_art.h"
+#include <chrono>
 #include <godot_cpp/classes/accept_dialog.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/audio_stream_player.hpp>
@@ -773,6 +774,7 @@ String RolfTourView::member_name(opengold::MemberId id) const
 
 void RolfTourView::restart()
 {
+    loot_search_.reset();
     bool loading_campaign = false;
     forget_monster_picture();
     try
@@ -1203,6 +1205,11 @@ void RolfTourView::leave_shop()
         refresh();
         return;
     }
+    if (loot_search_)
+    {
+        loot_search_.reset();
+        treasure_notice_ = String();
+    }
     // As in the original, leaving with items in the pile asks first.
     if (!dax_session().treasure_pile().empty() && !treasure_leave_warned_)
     {
@@ -1241,7 +1248,7 @@ std::optional<std::string> detect_magic_action(const opengold::CampaignParty &ca
 
 void RolfTourView::detect_treasure_magic()
 {
-    if (!campaign_ || !campaign_->selected())
+    if (loot_search_ || !campaign_ || !campaign_->selected())
     {
         return;
     }
@@ -1265,8 +1272,9 @@ void RolfTourView::detect_treasure_magic()
 void RolfTourView::take_treasure(std::int64_t item)
 {
     const auto &s = session_->snapshot();
-    if (item < 0 || item >= static_cast<std::int64_t>(dax_session().treasure_pile().size()) ||
-        !campaign_ || !campaign_->selected())
+    if (loot_search_ || item < 0 ||
+        item >= static_cast<std::int64_t>(dax_session().treasure_pile().size()) || !campaign_ ||
+        !campaign_->selected())
     {
         return;
     }
@@ -1286,15 +1294,76 @@ void RolfTourView::take_treasure(std::int64_t item)
     }
 }
 
+RolfTourView::LootSearch::LootSearch(std::uint64_t request_ticket, std::string party_before,
+                                     opengold::LootPlanner plan)
+    : ticket(request_ticket), party(std::move(party_before)),
+      result(std::async(std::launch::async, std::move(plan), stop.get_token()))
+{
+}
+
+RolfTourView::LootSearch::~LootSearch()
+{
+    stop.request_stop();
+}
+
 void RolfTourView::take_all_treasure()
 {
-    if (!dax() || !dax()->collecting_combat_loot())
+    auto *town = dax();
+    if (loot_search_ || !campaign_ || !town || !town->collecting_combat_loot() ||
+        town->treasure_pile().empty())
     {
         return;
     }
     const auto ticket = session_->snapshot().continue_ticket;
     const auto strict = required_node<Button>(*this, "%LootEligibleOnly").is_pressed();
-    const auto count = dax()->take_all_treasure(ticket, strict);
+    // The worker plans against the current party. Compare the saved party
+    // fields before applying that plan to the live packs.
+    loot_search_.emplace(ticket, opengold::encode_campaign(*campaign_, nullptr, {}, town->game()),
+                         town->plan_treasure_pickup(strict));
+    treasure_leave_warned_ = false;
+    treasure_notice_ = i18n::text(N_("Finding what the party can carry..."));
+    refresh();
+}
+
+void RolfTourView::finish_treasure_search()
+{
+    if (!loot_search_)
+    {
+        return;
+    }
+    auto *town = dax();
+    if (!town || !campaign_ || !town->collecting_combat_loot() ||
+        session_->snapshot().continue_ticket != loot_search_->ticket)
+    {
+        loot_search_.reset();
+        treasure_notice_ = String();
+        return;
+    }
+    if (loot_search_->result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    {
+        return;
+    }
+    const auto ticket = loot_search_->ticket;
+    const auto party_before = std::move(loot_search_->party);
+    auto result = std::move(loot_search_->result);
+    loot_search_.reset();
+    if (party_before != opengold::encode_campaign(*campaign_, nullptr, {}, town->game()))
+    {
+        treasure_notice_ = i18n::text(N_("The party changed. Choose Take All again."));
+        refresh();
+        return;
+    }
+    std::size_t count{};
+    try
+    {
+        count = town->collect_treasure(ticket, result.get());
+    }
+    catch (const std::exception &)
+    {
+        treasure_notice_ = i18n::text(N_("Could not collect the loot. Try again."));
+        refresh();
+        throw;
+    }
     if (count)
     {
         treasure_leave_warned_ = false;
@@ -2739,6 +2808,7 @@ void RolfTourView::advance_frame(double delta)
     {
         return;
     }
+    finish_treasure_search();
     if (rest_save_open_)
     {
         auto *save = Object::cast_to<Window>(get_parent()->get_node_or_null("SaveSlots"));
@@ -3511,7 +3581,7 @@ void RolfTourView::refresh()
                              campaign_ ? campaign_->coin_rates() : opengold::srd_coin_rates);
     required_node<Button>(*this, "%Continue")
         .set_disabled(fight_waits_on_picture_ || (!waiting && !shopping && !answer) ||
-                      (combat_loot && !loot_available));
+                      (combat_loot && (!loot_available || loot_search_)));
     required_node<Button>(*this, "%Continue")
         .set_text(i18n::text(treasure   ? N_("Take [Enter]")
                              : shopping ? N_("Buy [Enter]")
@@ -3546,7 +3616,8 @@ void RolfTourView::refresh()
     required_node<Control>(*this, "%LootOptions").set_visible(loot_available);
     auto &take_all = required_node<Button>(*this, "%TakeAll");
     take_all.set_visible(combat_loot);
-    take_all.set_disabled(!loot_available);
+    take_all.set_disabled(!loot_available || loot_search_);
+    required_node<Button>(*this, "%LootEligibleOnly").set_disabled(loot_search_.has_value());
     if (!combat_loot)
     {
         required_node<Button>(*this, "%LootEligibleOnly").set_pressed_no_signal(false);
@@ -3555,6 +3626,7 @@ void RolfTourView::refresh()
         .set_visible(treasure && campaign_ && campaign_->selected() &&
                      !dax_session().treasure_pile().empty() &&
                      detect_magic_action(*campaign_, campaign_->selected()));
+    required_node<Button>(*this, "%DetectMagic").set_disabled(loot_search_.has_value());
     required_node<Button>(*this, "%LeaveShop")
         .set_text(i18n::text(!treasure                ? N_("Leave shop")
                              : treasure_leave_warned_ ? N_("Leave it behind")

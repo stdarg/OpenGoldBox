@@ -13,6 +13,7 @@
 #include <initializer_list>
 #include <limits>
 #include <span>
+#include <stop_token>
 
 namespace opengold::por
 {
@@ -297,6 +298,14 @@ struct LootAppraisal
     std::vector<MemberId> eligible;
 };
 
+struct LootPickup
+{
+    std::size_t item;
+    MemberId recipient;
+};
+
+using LootPlanner = std::function<std::vector<LootPickup>(std::stop_token)>;
+
 // One shared campaign value store. Sessions share this owner, never separate PCs.
 // While combat owns mutable vitals, roster/equipment/script mutations are barred.
 class CampaignParty
@@ -511,6 +520,11 @@ class CampaignParty
                    ItemAcquisition acquisition = ItemAcquisition::separate);
     [[nodiscard]] LootAppraisal appraise_loot(const por::Equipment &item,
                                               const SaleMarket &market) const;
+    // Capture everything the search reads before handing it to a worker.
+    [[nodiscard]] LootPlanner plan_loot(std::span<const por::Equipment> items,
+                                        const SaleMarket &market, bool eligible_only) const;
+    [[nodiscard]] std::vector<std::size_t> collect_loot(std::span<const por::Equipment> items,
+                                                        std::span<const LootPickup> pickups);
     // The indices actually assigned. Existing inventory and selection remain in place.
     [[nodiscard]] std::vector<std::size_t> take_all_loot(std::span<const por::Equipment> items,
                                                          const SaleMarket &market,

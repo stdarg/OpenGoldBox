@@ -2851,8 +2851,8 @@ LootAppraisal CampaignParty::appraise_loot(const por::Equipment &item,
     return appraisal;
 }
 
-std::vector<std::size_t> CampaignParty::take_all_loot(std::span<const por::Equipment> items,
-                                                      const SaleMarket &market, bool eligible_only)
+LootPlanner CampaignParty::plan_loot(std::span<const por::Equipment> items,
+                                     const SaleMarket &market, bool eligible_only) const
 {
     editable();
     std::vector<MemberId> ids;
@@ -2894,52 +2894,96 @@ std::vector<std::size_t> CampaignParty::take_all_loot(std::span<const por::Equip
         candidates.push_back({weight, appraisal.value, mask, appraisal.restricted});
     }
 
-    auto packed = state_;
-    // Native stack merges can free a pack record or change the running weight.
-    // Try those placements in a copy with the ordinary pickup rules.
-    std::vector<std::pair<MemberId, PartyMember>> undo;
-    const LootPacking packing{.place =
-                                  [&](LootPlacement placement)
-                              {
-                                  const auto id = ids[placement.carrier];
-                                  undo.emplace_back(id, member_in(packed, id));
-                                  try
-                                  {
-                                      take_into(packed, id, items[placement.item],
-                                                ItemAcquisition::shop_or_loot);
-                                  }
-                                  catch (const std::runtime_error &)
-                                  {
-                                      undo.pop_back();
-                                      return false;
-                                  }
-                                  return true;
-                              },
-                              .undo =
-                                  [&]
-                              {
-                                  auto &previous = undo.back();
-                                  member_in(packed, previous.first) = std::move(previous.second);
-                                  undo.pop_back();
-                              }};
     const auto stacking = native_pack && shop_joins_stacks(game()) &&
                           std::ranges::any_of(items,
                                               [](const por::Equipment &item)
                                               {
                                                   return item.stored.stack_size != 0;
                                               });
-    const auto assignments =
-        assign_loot(candidates, carriers, eligible_only, stacking ? &packing : nullptr);
-    std::vector<std::size_t> taken;
-    taken.reserve(assignments.size());
-    for (const auto &placement : assignments)
+    std::shared_ptr<const CampaignParty> packing_party;
+    std::vector<por::Equipment> loot;
+    if (stacking)
     {
-        take_into(packed, ids[placement.carrier], items[placement.item],
-                  ItemAcquisition::shop_or_loot);
-        taken.push_back(placement.item);
+        auto worker_party = std::make_shared<CampaignParty>(rules_->clone(), game());
+        worker_party->state_ = state_;
+        packing_party = std::move(worker_party);
+        loot.assign(items.begin(), items.end());
+    }
+    return [packing_party = std::move(packing_party), loot = std::move(loot), ids = std::move(ids),
+            carriers = std::move(carriers), candidates = std::move(candidates),
+            eligible_only](std::stop_token stop)
+    {
+        auto packed = packing_party ? packing_party->state_ : PartyState{};
+        // Native stack merges can free a pack record or change the running weight.
+        // Try those placements in a copy with the ordinary pickup rules.
+        std::vector<std::pair<MemberId, PartyMember>> undo;
+        const LootPacking packing{.place =
+                                      [&](LootPlacement placement)
+                                  {
+                                      const auto id = ids[placement.carrier];
+                                      undo.emplace_back(id, member_in(packed, id));
+                                      try
+                                      {
+                                          packing_party->take_into(packed, id, loot[placement.item],
+                                                                   ItemAcquisition::shop_or_loot);
+                                      }
+                                      catch (const std::runtime_error &)
+                                      {
+                                          undo.pop_back();
+                                          return false;
+                                      }
+                                      return true;
+                                  },
+                                  .undo =
+                                      [&]
+                                  {
+                                      auto &previous = undo.back();
+                                      member_in(packed, previous.first) =
+                                          std::move(previous.second);
+                                      undo.pop_back();
+                                  }};
+        auto placements = assign_loot(candidates, carriers, eligible_only,
+                                      packing_party ? &packing : nullptr, std::move(stop));
+        std::vector<LootPickup> pickups;
+        pickups.reserve(placements.size());
+        for (const auto &placement : placements)
+        {
+            pickups.push_back({placement.item, ids[placement.carrier]});
+        }
+        return pickups;
+    };
+}
+
+std::vector<std::size_t> CampaignParty::collect_loot(std::span<const por::Equipment> items,
+                                                     std::span<const LootPickup> pickups)
+{
+    editable();
+    if (pickups.empty())
+    {
+        return {};
+    }
+    auto packed = state_;
+    std::vector<bool> assigned(items.size());
+    std::vector<std::size_t> taken;
+    taken.reserve(pickups.size());
+    for (const auto &pickup : pickups)
+    {
+        if (pickup.item >= items.size() || assigned[pickup.item])
+        {
+            throw std::logic_error("Invalid loot assignment");
+        }
+        take_into(packed, pickup.recipient, items[pickup.item], ItemAcquisition::shop_or_loot);
+        assigned[pickup.item] = true;
+        taken.push_back(pickup.item);
     }
     state_ = std::move(packed);
     return taken;
+}
+
+std::vector<std::size_t> CampaignParty::take_all_loot(std::span<const por::Equipment> items,
+                                                      const SaleMarket &market, bool eligible_only)
+{
+    return collect_loot(items, plan_loot(items, market, eligible_only)({}));
 }
 
 unsigned CampaignParty::sell(MemberId id, std::uint64_t item, const SaleMarket &market)

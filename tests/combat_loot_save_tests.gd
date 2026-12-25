@@ -2,6 +2,13 @@ extends "weapon_set_tests.gd"
 
 const BEFORE = "Before taking loot"
 const AFTER = "After taking loot"
+const MIXED = "Mixed loot fixture"
+
+func mixed_loot_fixture() -> String:
+    for arg in OS.get_cmdline_user_args():
+        if arg.begins_with("--mixed-loot-fixture="):
+            return arg.trim_prefix("--mixed-loot-fixture=")
+    return ""
 
 func save_at_loot(label: String) -> void:
     await press("CampaignTown/%Menu")
@@ -12,11 +19,78 @@ func save_at_loot(label: String) -> void:
     await press("SaveSlots/Action")
     require(FileAccess.file_exists(slot_path(label)), "Loot save was written: " + label)
 
+func count_rows(loot: Tree, item: String) -> int:
+    var count := 0
+    for row in loot.get_root().get_children():
+        if row.get_text(0) == item:
+            count += 1
+    return count
+
+func complete_take_all() -> void:
+    var restriction: CheckBox = town().get_node("%LootEligibleOnly")
+    var deadline := Time.get_ticks_msec() + 30000
+    while restriction.disabled and Time.get_ticks_msec() < deadline:
+        await process_frame
+    require(not restriction.disabled, "The pending Take All search completes")
+
+func check_take_all(strict: bool, total: int) -> void:
+    var loot: Tree = town().get_node("%LootItems")
+    var take_all: Button = town().get_node("%TakeAll")
+    var restriction: CheckBox = town().get_node("%LootEligibleOnly")
+    var leave: Button = town().get_node("%LeaveShop")
+    var expected := 0
+    for row in loot.get_root().get_children():
+        if row.get_text(0) == "Heavy ballast" or (strict and row.get_text(2) == "No party member"):
+            expected += 1
+    restriction.button_pressed = strict
+    # Keep publication paused while other controls process events. This works
+    # even if the worker returns before the next frame on a fast machine.
+    town().set_process(false)
+    take_all.pressed.emit()
+    require(take_all.disabled and restriction.disabled and loot.call("item_count") == total,
+            "Take All returns with the loot transaction still pending")
+    take_all.pressed.emit()
+    loot.call("select_row", total - 1)
+    await press("CampaignTown/%Menu")
+    var menu: Control = current_scene.get_node("GameMenu")
+    require(menu.is_visible_in_tree() and loot.call("selected_index") == total - 1,
+            "Menu and item selection respond while the loot transaction is pending")
+    await press("GameMenu/Menu/Resume")
+    require(not menu.is_visible_in_tree() and loot.call("item_count") == total,
+            "The pending loot batch has not assigned or removed items early")
+    town().set_process(true)
+    await complete_take_all()
+    require(leave.is_visible_in_tree() and loot.call("item_count") == expected,
+            "Exactly one valid batch is collected and the loot dialog remains open (%d/%d remaining)" %
+            [loot.call("item_count"), expected])
+    require(count_rows(loot, "Heavy ballast") == 14 and
+            count_rows(loot, "Fireball scroll") == (1 if strict else 0),
+            "The result leaves the overweight items and respects the class restriction")
+    await press("CampaignTown/%TakeAll")
+    await complete_take_all()
+    var notice: RichTextLabel = town().get_node("%Dialogue")
+    require(loot.call("item_count") == expected and
+            "No loot fits" in str(notice.call("current_passage")),
+            "A pile with no valid pickup stays intact and displays the result")
+    await press("CampaignTown/%LeaveShop")
+    await press("CampaignTown/%LeaveShop")
+    require(not leave.is_visible_in_tree(), "The party can finish looting normally")
+
+func reload_loot(label: String) -> void:
+    change_scene_to_file("res://scenes/character_creation.tscn")
+    await settle()
+    await press("Party")
+    await load_fixture_slot(label)
+    if not town().visible:
+        await press("PartyPanel/ActionRow2/Explore")
+
 func run_checks() -> void:
     require(not fixture.is_empty(), "--slums-fixture required")
+    var mixed := mixed_loot_fixture()
+    require(FileAccess.file_exists(mixed), "--mixed-loot-fixture required")
     var path := slot_path(SLOT)
     DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-    for slot in [SLOT, BEFORE, AFTER, "Quick save"]:
+    for slot in [SLOT, BEFORE, AFTER, MIXED, "Quick save"]:
         for suffix in ["", ".bak"]:
             var saved: String = slot_path(slot) + suffix
             originals[saved] = FileAccess.get_file_as_bytes(saved) if FileAccess.file_exists(saved) else null
@@ -24,6 +98,9 @@ func run_checks() -> void:
                 DirAccess.remove_absolute(saved)
     var file := FileAccess.open(path, FileAccess.WRITE)
     file.store_buffer(FileAccess.get_file_as_bytes(fixture))
+    file.close()
+    file = FileAccess.open(slot_path(MIXED), FileAccess.WRITE)
+    file.store_buffer(FileAccess.get_file_as_bytes(mixed))
     file.close()
     root.gui_embed_subwindows = true
     TranslationServer.set_locale("en")
@@ -61,7 +138,7 @@ func run_checks() -> void:
         await settle()
     require(leave.is_visible_in_tree() and not in_combat(), "The party reaches its post-battle loot")
     var loot: Tree = town().get_node("%LootItems")
-    require(loot.call("item_count") > 0, "A defeated orc leaves equipment")
+    require(loot.call("item_count") > 0, "The defeated orcs leave equipment")
     require(loot.columns == 3 and loot.get_column_title(1) == "Estimated Sale Value" and
             loot.get_column_title(2) == "Usable by", "The loot table has the approved columns")
     var strict: CheckBox = town().get_node("%LootEligibleOnly")
@@ -74,25 +151,33 @@ func run_checks() -> void:
     await press("CampaignTown/%Continue")
     require(loot.call("item_count") == total - 1, "The party collected an item")
     await save_at_loot(AFTER)
-    change_scene_to_file("res://scenes/character_creation.tscn")
-    await settle()
-    await press("Party")
-    await load_fixture_slot(AFTER)
-    if not town().visible:
-        await press("PartyPanel/ActionRow2/Explore")
+    await reload_loot(AFTER)
     loot = town().get_node("%LootItems")
     require(not in_combat() and loot.call("item_count") == total - 1, "Reloading restores exactly the remaining loot")
-    change_scene_to_file("res://scenes/character_creation.tscn")
-    await settle()
-    await press("Party")
-    await load_fixture_slot(BEFORE)
-    if not town().visible:
-        await press("PartyPanel/ActionRow2/Explore")
+    for restrict in [false, true]:
+        await reload_loot(BEFORE)
+        loot = town().get_node("%LootItems")
+        require(loot.call("item_count") == total, "The original post-combat pile reloads")
+        town().get_node("%LootEligibleOnly").button_pressed = restrict
+        await press("CampaignTown/%TakeAll")
+        await complete_take_all()
+        require(loot.call("item_count") < total and town().get_node("%LeaveShop").is_visible_in_tree(),
+                "The orcs' loot can be collected in either mode after a real fight")
+    await reload_loot(MIXED)
     loot = town().get_node("%LootItems")
-    require(loot.call("item_count") == total, "The original post-combat pile reloads")
+    total = loot.call("item_count")
+    require(count_rows(loot, "Heavy ballast") == 14 and count_rows(loot, "Fireball scroll") == 1 and
+            count_rows(loot, "Loot parcel") == 18 and total > 33,
+            "The saved combat loot includes both orc equipment and the mixed-capacity pile")
+    town().set_process(false)
     await press("CampaignTown/%TakeAll")
-    require(loot.call("item_count") < total and town().get_node("%LeaveShop").is_visible_in_tree(),
-            "Take All collects items and leaves the loot screen open")
+    await press("CampaignTown/%LeaveShop")
+    town().set_process(true)
+    require(loot.call("item_count") == total and not town().get_node("%TakeAll").disabled,
+            "Finish Looting cancels a pending search and leaves the pile intact before confirmation")
+    await check_take_all(false, total)
+    await reload_loot(MIXED)
+    await check_take_all(true, total)
     restore_files()
     print("Loot save UI passed")
     quit(0)

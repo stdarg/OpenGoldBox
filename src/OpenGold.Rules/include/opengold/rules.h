@@ -2583,6 +2583,13 @@ class RulesModule : public CombatRules,
   public:
     ~RulesModule() override = default;
 
+    // Rules that combine native loot stacks can copy themselves for a search
+    // over independent copies of the party's packs.
+    [[nodiscard]] virtual std::unique_ptr<RulesModule> clone() const
+    {
+        return {};
+    }
+
     // The rest resources the module offers, or null for rules without them
     // (the original rules); the campaign tests the pointer instead of catching
     // an exception.

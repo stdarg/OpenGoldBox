@@ -7601,6 +7601,77 @@ void write_strong_fixture(const std::filesystem::path &save, const std::filesyst
                         encode_campaign(party, &trip.town, campaign_asset_identity(directory)));
 }
 
+void write_loot_fixture(const std::filesystem::path &folder, const std::filesystem::path &directory)
+{
+    auto [party, town] = load_expedition(folder / "orcs-strong.ogs", directory);
+    por::Equipment parcel;
+    parcel.stored.type = 250;
+    parcel.stored.stored_name = "Loot parcel";
+    parcel.stored.weight = 250;
+    parcel.stored.value = 200;
+    auto blocking = parcel;
+    blocking.stored.stored_name = "Heavy ballast";
+    blocking.stored.weight = 9500;
+    blocking.stored.value = 2;
+    // The supplies' contents are unknown, so any member may carry them.
+    parcel.stored.name_components[1] = 0xa2;
+    parcel.stored.hidden_name_words = 2;
+    auto load = parcel;
+    load.stored.stored_name = "Expedition supplies";
+    for (unsigned slot = 0; slot < 6; ++slot)
+    {
+        load.stored.weight = static_cast<std::uint16_t>(200U + 33U * slot);
+        party->take_item(party->state().slots.at(slot), load);
+    }
+    por::Equipment scroll;
+    scroll.stored.type = 61;
+    scroll.stored.stored_name = "Fireball scroll";
+    scroll.stored.effect_codes = {47, 0, 0}; // Pool of Radiance's Fireball.
+    scroll.stored.value = 1000;
+    const auto approval = party->appraise_loot(scroll, {});
+    check(approval.known && approval.restricted && approval.eligible.empty(),
+          "No fighter in the loot fixture can use the known Fireball scroll");
+    check(!party->appraise_loot(parcel, {}).restricted,
+          "The unknown parcels are available to every carrier");
+
+    for (unsigned step = 0; step < 60 && !town.pending_encounter(); ++step)
+    {
+        const auto &snapshot = town.snapshot();
+        if (snapshot.phase == por::TourPhase::completed)
+        {
+            check(town.explore(por::ExplorationCommand::forward), "Approach the orcs");
+        }
+        else if (snapshot.phase == por::TourPhase::awaiting_continue)
+        {
+            const auto attack = std::ranges::find(snapshot.choices, "Fight");
+            check(town.choose(snapshot.continue_ticket,
+                              attack == snapshot.choices.end()
+                                  ? 0U
+                                  : std::size_t(attack - snapshot.choices.begin())),
+                  "Choose to fight the orcs");
+        }
+        else
+        {
+            town.advance(.5);
+        }
+    }
+    fight(town, party);
+    check(town.collecting_combat_loot() && !town.treasure_pile().empty(),
+          "The victorious party can collect the orcs' equipment");
+
+    for (unsigned index = 0; index < 18; ++index)
+    {
+        opengold::test::TourAccess::add_pile_item(town, parcel);
+    }
+    for (unsigned index = 0; index < 14; ++index)
+    {
+        opengold::test::TourAccess::add_pile_item(town, blocking);
+    }
+    opengold::test::TourAccess::add_pile_item(town, std::move(scroll));
+    write_campaign_file(folder / "orcs-mixed-loot.ogs",
+                        encode_campaign(*party, &town, campaign_asset_identity(directory)));
+}
+
 // Saves for tests/playtest_slums.gd: the party in the Slums beside the
 // arguing hobgoblins, beside the monster leaders and south of the trolls' room.
 void write_slums_fixtures(const std::filesystem::path &save, const std::filesystem::path &folder,
@@ -7681,6 +7752,7 @@ void write_slums_fixtures(const std::filesystem::path &save, const std::filesyst
     {
         write_strong_fixture(folder / name, directory);
     }
+    write_loot_fixture(folder, directory);
 }
 
 // Monsters meet the party at a distance only where it can see that far: turns

@@ -218,7 +218,8 @@ class RolfTourSession final : private TourHost
     bool take_treasure(std::uint64_t ticket, std::size_t item);
     [[nodiscard]] bool collecting_combat_loot() const noexcept;
     [[nodiscard]] LootAppraisal appraise_treasure(std::size_t item) const;
-    std::size_t take_all_treasure(std::uint64_t ticket, bool eligible_only);
+    [[nodiscard]] LootPlanner plan_treasure_pickup(bool eligible_only) const;
+    std::size_t collect_treasure(std::uint64_t ticket, std::span<const LootPickup> pickups);
     // Leaves what is still in the pile behind for good; the script goes on.
     bool leave_treasure(std::uint64_t ticket);
     // The Buck Rogers games' solar map, the body the rocket orbits and the

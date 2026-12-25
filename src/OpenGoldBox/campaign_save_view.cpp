@@ -506,6 +506,9 @@ void CharacterCreationView::load_campaign_bytes(const std::string &bytes)
 void RolfTourView::restore_campaign(std::shared_ptr<CampaignParty> party,
                                     por::RolfTourSession session)
 {
+    loot_search_.reset();
+    treasure_notice_ = String();
+    treasure_leave_warned_ = false;
     rest_result_ = String();
     rest_member_ = 0;
     // Keeps the Rest dialog from popping up while the restored party is shown,

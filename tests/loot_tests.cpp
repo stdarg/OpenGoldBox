@@ -3,12 +3,14 @@
 #include "opengold/srd5.h"
 #include "test_support.h"
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <functional>
 #include <iostream>
 #include <iterator>
 #include <optional>
 #include <random>
+#include <stop_token>
 #include <tuple>
 using namespace opengold;
 using namespace opengold::rules;
@@ -197,6 +199,51 @@ void over_capacity_pile()
     }
     check_assignment(false, 3813, 23);
 }
+
+void individually_uncollectable_loot()
+{
+    std::vector<LootCandidate> items(18, {2500, 100, 0xff, false});
+    items.insert(items.end(), 14, {95000, 1, 0x1, true});
+    const std::vector<LootCarrier> carriers = {{46000, 13}, {46100, 12}, {46300, 10},
+                                               {46500, 9},  {46700, 8},  {47000, 7}};
+
+    for (const bool strict : {false, true})
+    {
+        std::vector<std::optional<std::size_t>> chosen(items.size());
+        for (const auto &placement : assign_loot(items, carriers, strict))
+        {
+            check(!chosen.at(placement.item), "Take All assigns each item at most once");
+            chosen[placement.item] = placement.carrier;
+        }
+        check(score(carriers, items, chosen, strict) == std::tuple{true, 1800U, false, 0U, 18U},
+              "Take All collects every item that fits and leaves items too heavy for any pack");
+    }
+}
+
+void cancelled_packing_search()
+{
+    const std::array items{LootCandidate{100, 10, 0xff, false},
+                           LootCandidate{200, 20, 0xff, false}};
+    const std::array carriers{LootCarrier{300, 2}, LootCarrier{400, 2}};
+    std::stop_source stop;
+    unsigned tried = 0, held = 0;
+    const LootPacking packing{.place =
+                                  [&](LootPlacement)
+                              {
+                                  ++tried;
+                                  ++held;
+                                  stop.request_stop();
+                                  return true;
+                              },
+                              .undo =
+                                  [&]
+                              {
+                                  --held;
+                              }};
+    check(assign_loot(items, carriers, false, &packing, stop.get_token()).empty() && tried == 1 &&
+              held == 0,
+          "Stopping a running search undoes the trial pickup and returns no partial result");
+}
 } // namespace
 
 int main()
@@ -205,6 +252,8 @@ int main()
     {
         compare_to_exhaustive_search();
         over_capacity_pile();
+        individually_uncollectable_loot();
+        cancelled_packing_search();
         campaign_loot();
         return 0;
     }

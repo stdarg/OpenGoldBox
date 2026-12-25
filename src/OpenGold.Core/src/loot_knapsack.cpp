@@ -30,13 +30,34 @@ class LootSearch
 {
   public:
     LootSearch(std::span<const LootCandidate> items, std::span<const LootCarrier> carriers,
-               bool eligible_only, const LootPacking *packing)
+               bool eligible_only, const LootPacking *packing, std::stop_token stop)
         : items_(items), remaining_(carriers.begin(), carriers.end()), order_(items.size()),
           remaining_restrictions_(items.size() + 1), remaining_value_(items.size() + 1),
-          strict_(eligible_only), packing_(packing)
+          strict_(eligible_only), packing_(packing), stop_(std::move(stop))
     {
         assert(carriers.size() <= 8);
         std::iota(order_.begin(), order_.end(), std::size_t{});
+        if (!packing_)
+        {
+            // An item that fits no eligible pack now cannot fit after any pickup.
+            // Keep it in items_ so the score still measures the whole loot pile.
+            std::erase_if(
+                order_,
+                [&](std::size_t index)
+                {
+                    const auto &item = items_[index];
+                    for (std::size_t carrier = 0; carrier < remaining_.size(); ++carrier)
+                    {
+                        const auto &space = remaining_[carrier];
+                        if (space.pack_slots && item.weight <= space.weight &&
+                            (!strict_ || !item.class_restricted || eligible(item, carrier)))
+                        {
+                            return false;
+                        }
+                    }
+                    return true;
+                });
+        }
         std::ranges::stable_sort(order_,
                                  [items](auto left, auto right)
                                  {
@@ -59,11 +80,19 @@ class LootSearch
 
     std::vector<LootPlacement> solve()
     {
+        if (stop_.stop_requested())
+        {
+            return {};
+        }
         if (!packing_ && prove_relaxed_optimum())
         {
             return std::move(assignment_);
         }
         search(0, {});
+        if (stop_.stop_requested())
+        {
+            return {};
+        }
         return std::move(best_);
     }
 
@@ -76,6 +105,7 @@ class LootSearch
     {
         std::vector<std::uint8_t> recipients(items_.size());
         std::uint64_t item_weight = 0, capacity = 0;
+        unsigned weight_unit = 0;
         for (const auto &space : remaining_)
         {
             capacity += space.pack_slots ? space.weight : 0;
@@ -95,9 +125,16 @@ class LootSearch
             const auto eligible_fits = static_cast<std::uint8_t>(fits & item.eligible);
             recipients[index] =
                 item.class_restricted && (strict_ || eligible_fits) ? eligible_fits : fits;
-            item_weight += recipients[index] ? item.weight : 0;
+            if (recipients[index])
+            {
+                item_weight += item.weight;
+                weight_unit = std::gcd(weight_unit, item.weight);
+            }
         }
-        const auto width = std::min(item_weight, capacity) + 1;
+        // Items in these records usually weigh whole pounds or tenths of a
+        // pound. Only exact multiples of their common unit are attainable.
+        weight_unit = std::max(weight_unit, 1U);
+        const auto width = std::min(item_weight, capacity) / weight_unit + 1;
         if (width > 1'000'000 / (items_.size() + 1))
         {
             return false;
@@ -112,16 +149,20 @@ class LootSearch
         };
         for (auto row = items_.size(); row > 0; --row)
         {
+            if (stop_.stop_requested())
+            {
+                return false;
+            }
             const auto index = row - 1;
             const auto &item = items_[index];
+            const auto scaled = item.weight / weight_unit;
             for (std::size_t weight = 0; weight < stride; ++weight)
             {
                 const auto suffix = row * stride;
                 auto score = table[suffix + weight];
-                if (recipients[index] && item.weight <= weight)
+                if (recipients[index] && scaled <= weight)
                 {
-                    const auto taken =
-                        table[suffix + weight - item.weight].with(item, matches(index));
+                    const auto taken = table[suffix + weight - scaled].with(item, matches(index));
                     if (taken.rank(items_.size()) > score.rank(items_.size()))
                     {
                         score = taken;
@@ -136,13 +177,14 @@ class LootSearch
         for (std::size_t index = 0; index < items_.size(); ++index)
         {
             const auto &item = items_[index];
-            if (recipients[index] && item.weight <= weight &&
-                table[(index + 1) * stride + weight - item.weight]
+            const auto scaled = item.weight / weight_unit;
+            if (recipients[index] && scaled <= weight &&
+                table[(index + 1) * stride + weight - scaled]
                         .with(item, matches(index))
                         .rank(items_.size()) == table[index * stride + weight].rank(items_.size()))
             {
                 selected.push_back(index);
-                weight -= item.weight;
+                weight -= scaled;
             }
         }
         std::ranges::stable_sort(selected,
@@ -162,7 +204,7 @@ class LootSearch
         {
             return true;
         }
-        if (!probes)
+        if (!probes || stop_.stop_requested())
         {
             return false;
         }
@@ -247,6 +289,10 @@ class LootSearch
 
     void search(std::size_t next, Score score)
     {
+        if (stop_.stop_requested())
+        {
+            return;
+        }
         if (score.rank(items_.size()) > best_score_.rank(items_.size()))
         {
             best_score_ = score;
@@ -265,6 +311,10 @@ class LootSearch
         const auto &item = items_[item_index];
         for (std::size_t carrier = 0; carrier < remaining_.size(); ++carrier)
         {
+            if (stop_.stop_requested())
+            {
+                return;
+            }
             auto &space = remaining_[carrier];
             const bool match = !item.class_restricted || eligible(item, carrier);
             if ((!match && strict_) ||
@@ -313,13 +363,14 @@ class LootSearch
     Score best_score_{};
     bool strict_;
     const LootPacking *packing_;
+    std::stop_token stop_;
 };
 } // namespace
 
 std::vector<LootPlacement> assign_loot(std::span<const LootCandidate> items,
                                        std::span<const LootCarrier> carriers, bool eligible_only,
-                                       const LootPacking *packing)
+                                       const LootPacking *packing, std::stop_token stop)
 {
-    return LootSearch(items, carriers, eligible_only, packing).solve();
+    return LootSearch(items, carriers, eligible_only, packing, std::move(stop)).solve();
 }
 } // namespace opengold

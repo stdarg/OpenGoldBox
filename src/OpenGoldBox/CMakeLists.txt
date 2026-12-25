@@ -753,7 +753,7 @@ if(OPENGOLD_BUILD_TESTS)
         FIXTURES_REQUIRED "godot_project;mastery_rest_fixture")
     opengold_original_check(combat_loot_save "Loot save UI passed"
         -DSCRIPT=combat_loot_save_tests
-        "-DARGS=--slums-fixture=${CMAKE_BINARY_DIR}/expedition-fixtures/slums/orcs-strong.ogs")
+        "-DARGS=--slums-fixture=${CMAKE_BINARY_DIR}/expedition-fixtures/slums/orcs-strong.ogs\;--mixed-loot-fixture=${CMAKE_BINARY_DIR}/expedition-fixtures/slums/orcs-mixed-loot.ogs")
     set_tests_properties(opengold_godot_combat_loot_save PROPERTIES
         FIXTURES_REQUIRED "godot_project;expedition_fixtures")
     # The combat demo's heroes and Kobolds use art decoded from the original

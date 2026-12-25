@@ -3,15 +3,20 @@
 
 #include "opengold/ecl_machine.h"
 #include "opengold/equipment.h"
-#include "opengold/shop_sale.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace opengold
+{
+struct LootPickup;
+}
 
 namespace opengold::por
 {
@@ -108,8 +113,8 @@ class TreasureService
     // At a treasure: the selected member takes the pile's `item`. False, with
     // the reason in the diagnostic, when the member can carry no more.
     bool take_treasure(TownServiceHost &host, std::uint64_t ticket, std::size_t item);
-    std::size_t take_all(TownServiceHost &host, std::uint64_t ticket, const SaleMarket &market,
-                         bool eligible_only);
+    std::size_t collect(TownServiceHost &host, std::uint64_t ticket,
+                        std::span<const LootPickup> pickups);
     // Leaves what is still in the pile behind for good; the script goes on.
     bool leave_treasure(TownServiceHost &host, std::uint64_t ticket);
 

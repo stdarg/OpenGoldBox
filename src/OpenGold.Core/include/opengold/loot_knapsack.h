@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <stop_token>
 #include <vector>
 
 namespace opengold
@@ -40,10 +41,9 @@ struct LootPacking
 
 // Pickups in executable order. The default packs use additive weight and
 // record limits. A custom pack tests admission against its own rules.
-[[nodiscard]] std::vector<LootPlacement> assign_loot(std::span<const LootCandidate> items,
-                                                     std::span<const LootCarrier> carriers,
-                                                     bool eligible_only,
-                                                     const LootPacking *packing = nullptr);
+[[nodiscard]] std::vector<LootPlacement>
+assign_loot(std::span<const LootCandidate> items, std::span<const LootCarrier> carriers,
+            bool eligible_only, const LootPacking *packing = nullptr, std::stop_token stop = {});
 } // namespace opengold
 
 #endif

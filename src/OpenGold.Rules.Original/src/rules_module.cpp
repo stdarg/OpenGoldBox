@@ -784,6 +784,11 @@ class OriginalModule final : public RulesModule, public SheetDisplayRules
     {
     }
 
+    [[nodiscard]] std::unique_ptr<RulesModule> clone() const override
+    {
+        return std::make_unique<OriginalModule>(*this);
+    }
+
     [[nodiscard]] Identity identity() const override;
     [[nodiscard]] std::unique_ptr<CombatSession> create(Encounter encounter,
                                                         std::uint64_t seed) const override;
