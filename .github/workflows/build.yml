@@ -13,6 +13,7 @@ permissions:
   contents: read
 
 env:
+  # .github/godot-sha512.txt holds this version's checksums.
   GODOT_VERSION: 4.7.2
   GODOT_RELEASE: https://github.com/godotengine/godot/releases/download/4.7.2-stable
 
@@ -22,7 +23,7 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
       - name: Install Godot
@@ -32,6 +33,7 @@ jobs:
           cd "$RUNNER_TEMP/godot"
           curl -sSfLO "$GODOT_RELEASE/Godot_v${GODOT_VERSION}-stable_win64.exe.zip"
           curl -sSfLO "$GODOT_RELEASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          sha512sum --check --strict --ignore-missing "$GITHUB_WORKSPACE/.github/godot-sha512.txt"
           # CMake reads ZIP files even when the Windows runner has no unzip.
           cmake -E tar xf "Godot_v${GODOT_VERSION}-stable_win64.exe.zip"
           # The console launcher starts the executable named as itself without _console.
@@ -69,6 +71,7 @@ jobs:
           cd "$RUNNER_TEMP"
           curl -sSfLO "$GODOT_RELEASE/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
           curl -sSfLO "$GODOT_RELEASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          shasum -a 512 --check --strict --ignore-missing "$GITHUB_WORKSPACE/.github/godot-sha512.txt"
           unzip -q "Godot_v${GODOT_VERSION}-stable_macos.universal.zip" -d /Applications
           templates="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
           mkdir -p "$templates"
@@ -113,6 +116,7 @@ jobs:
           cd "$RUNNER_TEMP"
           curl -sSfLO "$GODOT_RELEASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           curl -sSfLO "$GODOT_RELEASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          sha512sum --check --strict --ignore-missing "$GITHUB_WORKSPACE/.github/godot-sha512.txt"
           unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           install -m 755 "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
           templates="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"

@@ -49,6 +49,7 @@ jobs:
           archive="Godot_v${GODOT_VERSION}-stable_macos.universal"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive.zip" \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/$archive.zip"
+          (cd "$RUNNER_TEMP" && shasum -a 512 --check --strict --ignore-missing "$GITHUB_WORKSPACE/.github/godot-sha512.txt")
           unzip -q "$RUNNER_TEMP/$archive.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/Godot.app/Contents/MacOS" >> "$GITHUB_PATH"
       - uses: actions/cache@v5

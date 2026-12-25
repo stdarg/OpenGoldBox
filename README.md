@@ -58,6 +58,10 @@ folder. See [first-run configuration](docs/CAMPAIGN-GUIDE.md#docs-configuration)
 - [SRD content reference](docs/SRD-CONTENT-REFERENCE.md): content inventories and approved decisions.
 - [Gold Box Easter eggs](docs/EASTER_EGGS.md): hidden content and debug commands in the DOS games (spoilers).
 
+## Security
+
+Report vulnerabilities privately, as the [security policy](SECURITY.md) describes.
+
 ## Contributing
 
 Read [contributor guidance](AGENTS.md), [development installation](docs/PROJECT-REFERENCE.md#docs-install)

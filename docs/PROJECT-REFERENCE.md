@@ -1153,6 +1153,10 @@ Change both to the new version, which must be one Godot publishes on
 the same as the Godot used for local builds, so CI checks what players get. Then
 start a run by hand to check it before tagging a release.
 
+The workflows check each Godot download against `.github/godot-sha512.txt` and
+stop if it differs. Replace its four lines with the same files' lines from the new
+release's `SHA512-SUMS.txt`.
+
 The packages are not signed. macOS refuses the downloaded app until the player
 chooses **Open Anyway**, as described under [the macOS package](PROJECT-REFERENCE.md#docs-build-the-package-for-players-1),
 and Windows SmartScreen warns before the first start.
