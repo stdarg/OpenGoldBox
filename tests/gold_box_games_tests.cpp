@@ -7918,6 +7918,14 @@ std::vector<RouteBeat> gateway_earned_route()
             // Retry the guarded pearl so both clerics reach Loudwater.
             beat.reloads = 1;
         }
+        else if (beat.map == 26 && beat.x == 4 && beat.y == 10)
+        {
+            // The west approach to Loudwater is exposed to wandering snakes
+            // and ettins. Keep moving to the gate after the Secomber crossing;
+            // repeated camps here can exhaust even a healthy party.
+            beat.rest_first = false;
+            beat.camp_broken = true;
+        }
         else if (beat.map == 15)
         {
             // Loudwater's patrols attack every camp in the street (ECL3:15
