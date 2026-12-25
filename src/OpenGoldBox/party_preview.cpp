@@ -167,16 +167,20 @@ void CharacterCreationView::setup_party()
                 return action == Action::gear_available || action == Action::trade_available ||
                        town->open_crew_menu(member, page, RolfTourView::OpenedFrom::sheet);
             },
-            [this](opengold::MemberId member) -> Ref<Texture2D>
+            [this](const opengold::PartyMember &member, por::IconPose pose) -> Ref<Texture2D>
             {
                 if (!art_)
                 {
                     return {};
                 }
-                return presentation::image_texture(
-                    por::party_combat_icons(campaign_->member(member), *art_,
-                                            looks_or_none(body_catalog_))
-                        .ready);
+                const auto frames =
+                    por::party_combat_icons(member, *art_, looks_or_none(body_catalog_));
+                return presentation::image_texture(pose == por::IconPose::ready ? frames.ready
+                                                                                : frames.action);
+            },
+            [this]() -> const por::CharacterArt *
+            {
+                return art_ ? &*art_ : nullptr;
             });
     required_node<TownSheetDialog>(*this, "TownSheet")
         .connect_inventory(

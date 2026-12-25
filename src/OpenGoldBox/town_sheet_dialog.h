@@ -11,6 +11,7 @@
 #include <exception>
 #include <functional>
 #include <optional>
+#include <vector>
 
 class CombatView;
 
@@ -38,12 +39,15 @@ class TownSheetDialog : public godot::Window
     };
     using CrewMenu = std::function<bool(opengold::MemberId, CrewAction)>;
     // A member's combat icon as the party shows it, or null where it has none.
-    using CombatIcon = std::function<godot::Ref<godot::Texture2D>(opengold::MemberId)>;
+    using CombatIcon = std::function<godot::Ref<godot::Texture2D>(const opengold::PartyMember &,
+                                                                  opengold::por::IconPose)>;
     // The host's campaign, read at each use because loading a save replaces
     // it; what follows a change of leader or portrait; where a failed handler
     // is shown; the crew's menu; and the combat icons. All are required.
+    using CombatArt = std::function<const opengold::por::CharacterArt *()>;
     void connect_host(CampaignAccess campaign, std::function<void()> party_changed,
-                      FailureReport report, CrewMenu crew_menu, CombatIcon combat_icon);
+                      FailureReport report, CrewMenu crew_menu, CombatIcon combat_icon,
+                      CombatArt combat_art);
     // Whether a member may level up where the party is now, and how the host
     // opens the level-up window for one, running `closed` once it closes.
     // The text sheet's Level up button shows only while the first allows.
@@ -100,6 +104,22 @@ class TownSheetDialog : public godot::Window
     std::function<void()> party_changed_;
     FailureReport report_;
     CombatIcon combat_icon_;
+    opengold::por::IconPose combat_pose_{opengold::por::IconPose::ready};
+    void toggle_combat_pose();
+    CombatArt combat_art_;
+    std::optional<opengold::por::CharacterAppearance> combat_draft_;
+    std::vector<std::vector<unsigned>> combat_body_groups_;
+    void setup_combat_appearance();
+    void open_combat_appearance();
+    void refresh_combat_appearance();
+    void change_combat_part(int part, int direction);
+    void change_combat_size(std::int64_t size);
+    void change_combat_color_target(std::int64_t index);
+    void change_combat_color(int index);
+    void save_combat_appearance();
+    void close_combat_appearance();
+    void combat_appearance_input(const godot::Ref<godot::InputEvent> &event);
+    [[nodiscard]] std::size_t combat_body_group() const;
     opengold::MemberId member_{};
     // The sheet is shown to read only (view_member).
     bool read_only_{};

@@ -111,10 +111,10 @@ func click_item(item_name: String) -> void:
 # A click of the mouse on a control of the sheet's page. Press and release go
 # in together: in a frame between them a real mouse move, which Windows sends
 # when another window opens under the cursor, would cancel the click.
-func click(control: Control) -> void:
+func click(control: Control, button := MOUSE_BUTTON_LEFT) -> void:
 	for pressed in [true, false]:
 		var event := InputEventMouseButton.new()
-		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_index = button
 		event.pressed = pressed
 		event.position = root.get_final_transform() * (Vector2(dialog().position) + control.get_global_rect().get_center())
 		event.global_position = event.position
@@ -442,6 +442,87 @@ func check_portrait() -> void:
 		portraits.hide(); await settle()
 	dialog().get_node("Close").grab_focus(); await settle()
 
+func combat_icon() -> TextureButton:
+	return section("Identity").find_child("CombatIcon", true, false)
+
+func icon_pixels(texture: Texture2D) -> PackedByteArray:
+	return texture.get_image().get_data()
+
+func check_combat_icon() -> void:
+	await open(1)
+	var other := icon_pixels(combat_icon().texture_normal)
+	await close()
+	await open(0)
+	var ready := icon_pixels(combat_icon().texture_normal)
+	await click(combat_icon())
+	var action := icon_pixels(combat_icon().texture_normal)
+	require(action != ready, "A left click shows the Action pose")
+	await click(combat_icon())
+	require(icon_pixels(combat_icon().texture_normal) == ready, "A second left click restores Ready")
+	await click(combat_icon())
+	await close()
+	await open(0)
+	require(icon_pixels(combat_icon().texture_normal) == ready, "Every record opens in Ready")
+	var editor: Window = dialog().get_node("CombatAppearanceDialog")
+	await click(combat_icon(), MOUSE_BUTTON_RIGHT)
+	require(editor.visible and editor.exclusive, "A right click opens the combat appearance editor")
+	var fields := editor.get_node("Content/Scroll/Fields")
+	var ready_preview: TextureRect = fields.get_node("Poses/Ready/Picture")
+	var action_preview: TextureRect = fields.get_node("Poses/Action/Picture")
+	require(icon_pixels(ready_preview.texture) == ready and icon_pixels(action_preview.texture) == action,
+		"The editor previews both current poses")
+	fields.get_node("Shape/Head/Next").pressed.emit()
+	fields.get_node("Swatches/Color12").pressed.emit()
+	await settle()
+	require(icon_pixels(ready_preview.texture) != ready and icon_pixels(action_preview.texture) != action,
+		"Changing the head and color refreshes both previews")
+	editor.get_node("Content/Actions/Cancel").pressed.emit()
+	await settle()
+	require(not editor.visible and icon_pixels(combat_icon().texture_normal) == ready,
+		"Cancel leaves the character's appearance intact")
+	await click(combat_icon(), MOUSE_BUTTON_RIGHT)
+	fields.get_node("Shape/Head/Next").pressed.emit()
+	var changed := icon_pixels(ready_preview.texture)
+	editor.get_node("Content/Actions/Apply").pressed.emit()
+	await settle()
+	require(not editor.visible and changed != ready and icon_pixels(combat_icon().texture_normal) == changed,
+		"Save shows the edited sprite on the character record")
+	await close()
+	await open(1)
+	require(icon_pixels(combat_icon().texture_normal) == other, "Only the edited member changes")
+	await close()
+	var town := current_scene.get_node("CampaignTown")
+	var proceed: Button = town.get_node("%Continue")
+	var choices: ItemList = town.get_node("%Choices")
+	var save: Button = current_scene.get_node("GameMenu/Menu/QuickSave")
+	# The rest of the test holds Rolf's opening at its first passage. Finish
+	# the escort before saving the edited sprite through the normal game UI.
+	var deadline := Time.get_ticks_msec() + 30_000
+	await press("CampaignTown/%Menu")
+	while save.disabled and Time.get_ticks_msec() < deadline:
+		await press("GameMenu/Menu/Resume")
+		if proceed.is_visible_in_tree() and not proceed.disabled:
+			if choices.is_visible_in_tree() and choices.item_count == 2:
+				choices.select(1)
+				choices.item_selected.emit(1)
+			proceed.pressed.emit()
+		await settle()
+		await press("CampaignTown/%Menu")
+	var quick := ProjectSettings.globalize_path("user://saves/" + "Quick save".to_utf8_buffer().hex_encode() + ".ogs")
+	originals[quick] = FileAccess.get_file_as_bytes(quick) if FileAccess.file_exists(quick) else null
+	require(not save.disabled, "Rolf's introduction must release exploration before saving")
+	await press("GameMenu/Menu/QuickSave")
+	require(FileAccess.file_exists(quick), "The edited party can be saved: "
+		+ town.get_node("%Movement").text)
+	if not current_scene.get_node("GameMenu").visible:
+		await press("CampaignTown/%Menu")
+	await press("GameMenu/Menu/QuickLoad")
+	await press("QuickLoad/Load")
+	await press("PartyPanel/ActionRow2/Explore")
+	await open(0)
+	require(icon_pixels(combat_icon().texture_normal) == changed, "The edited sprite survives save and reload")
+	await close()
+
 func check_town_card_health() -> void:
 	for slot in [0, 1]:
 		var text: RichTextLabel = member(slot).get("_large_text")
@@ -659,7 +740,8 @@ func run_checks() -> void:
 	await open_inventory()
 	require(item_status("Shield") == "Equipped" and item_status("Long sword") == "Equipped"
 		and item_status("Short sword") == "Not equipped" and item_status(TWO_HANDED) == "Not equipped"
-		and items().item_count == 6, "The second member has their own inventory")
+		and item_status("Long bow") == "Not equipped" and items().item_count == 5,
+		"The second member has their own inventory")
 	await close_inventory()
 	# At 1120 x 800 the weapons stay a table, the range's heading on two lines.
 	await resize(1120, 800)
@@ -754,6 +836,7 @@ func run_checks() -> void:
 	await resize(1920, 1080)
 	await check_hands()
 	await check_cursed()
+	await check_combat_icon()
 	restore_files()
 	print("Town sheet view passed")
 	quit(0)

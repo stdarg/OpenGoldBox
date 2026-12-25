@@ -42,6 +42,8 @@ const STRIP_ROWS := 5
 signal item_activated(item: int)
 # The portrait was clicked, where the host offers another (data.portrait_action).
 signal portrait_activated
+signal combat_icon_activated
+signal combat_icon_edit_requested
 # Another auto-equip strategy was chosen, by its index in
 # data.inventory.auto_equip.choices, where the host offers them.
 signal strategy_chosen(index: int)
@@ -619,9 +621,13 @@ func _art(top: Control) -> void:
     for entry in [["CombatIcon", _data.combat_icon, 0.52], ["Portrait", _data.portrait, 1.0]]:
         if entry[1] == null:
             continue
-        var action: String = _data.get("portrait_action", "") if entry[0] == "Portrait" else ""
-        var art: Control = _art_button(entry[1], action) if not action.is_empty() else _picture(entry[1])
+        var portrait: bool = entry[0] == "Portrait"
+        var action: String = _data.get("portrait_action" if portrait else "combat_icon_action", "")
+        var activate: Callable = portrait_activated.emit if portrait else combat_icon_activated.emit
+        var art: Control = _art_button(entry[1], action, activate) if not action.is_empty() else _picture(entry[1])
         art.name = entry[0]
+        if not portrait and _data.get("combat_icon_editable", false):
+            art.gui_input.connect(_combat_icon_input.bind(art))
         art.custom_minimum_size = Vector2(side, side) * entry[2]
         art.size_flags_vertical = SIZE_SHRINK_BEGIN if entry[2] == 1.0 else SIZE_SHRINK_CENTER
         top.add_child(art)
@@ -638,7 +644,7 @@ func _picture(texture: Texture2D) -> TextureRect:
 
 # A picture that is a command: a click, Enter or Space asks the host for
 # `action`, which its tooltip names; the keyboard on it shows as on a button.
-func _art_button(texture: Texture2D, action: String) -> TextureButton:
+func _art_button(texture: Texture2D, action: String, activate: Callable) -> TextureButton:
     var art := TextureButton.new()
     art.texture_normal = texture
     art.ignore_texture_size = true
@@ -646,13 +652,28 @@ func _art_button(texture: Texture2D, action: String) -> TextureButton:
     art.tooltip_text = action
     art.mouse_default_cursor_shape = CURSOR_POINTING_HAND
     art.focus_mode = FOCUS_ALL
-    art.pressed.connect(func(): portrait_activated.emit())
+    art.pressed.connect(activate)
     art.draw.connect(func():
         if art.has_focus():
             art.draw_style_box(get_theme_stylebox("focus", "Button"), Rect2(Vector2.ZERO, art.size)))
     art.focus_entered.connect(art.queue_redraw)
     art.focus_exited.connect(art.queue_redraw)
     return art
+
+
+func _combat_icon_input(event: InputEvent, art: Control) -> void:
+    var right_click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT         and event.pressed
+    var keyboard: bool = event is InputEventKey and event.pressed and not event.echo         and event.keycode == KEY_ENTER and event.shift_pressed
+    if right_click or keyboard:
+        art.accept_event()
+        combat_icon_edit_requested.emit()
+
+
+func show_combat_pose(texture: Texture2D) -> void:
+    _data.combat_icon = texture
+    var icon := find_child("CombatIcon", true, false) as TextureButton
+    if icon:
+        icon.texture_normal = texture
 
 
 func _glance() -> Array:

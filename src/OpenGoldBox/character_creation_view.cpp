@@ -8,6 +8,7 @@
 #include "game_lifecycle.h"
 #include <godot_cpp/classes/texture_rect.hpp>
 #include "character_creation_view.h"
+#include "combat_icon_palette.h"
 #include "character_sheet_data.h"
 #include "character_sheet_model.h"
 #include "character_sheet_text.h"
@@ -92,13 +93,8 @@ CreationField choice_field(CreationStep step)
     }
 }
 
-constexpr std::array<const char *, 16> colors{
-    N_("Black"),     N_("Blue"),       N_("Green"),       N_("Cyan"),
-    N_("Red"),       N_("Magenta"),    N_("Brown"),       N_("Light gray"),
-    N_("Dark gray"), N_("Light blue"), N_("Light green"), N_("Light cyan"),
-    N_("Light red"), N_("Pink"),       N_("Yellow"),      N_("White")};
-constexpr std::array<const char *, 6> parts{N_("Weapon"), N_("Body"), N_("Hair / Face"),
-                                            N_("Shield"), N_("Arms"), N_("Legs")};
+using presentation::combat_palette::colors;
+using presentation::combat_palette::parts;
 
 std::string selection(const CharacterDraft &d, CreationField f)
 {
@@ -1084,8 +1080,9 @@ void CharacterCreationView::refresh()
     refresh_portraits();
     // Counted as the portrait page counts its heads and bodies.
     required_node<Label>(*this, "CombatHeadLabel")
-        .set_text(i18n::format(N_("Head {number} of {count}"),
-                               {{"number", a.combat_head + 1}, {"count", 14}}));
+        .set_text(i18n::format(
+            N_("Head {number} of {count}"),
+            {{"number", a.combat_head + 1}, {"count", presentation::combat_palette::head_count}}));
     const auto body_group = combat_body_group(a.combat_body);
     required_node<Label>(*this, "BodyLabel")
         .set_text(i18n::format(N_("Body {number} of {count}"),
@@ -1797,7 +1794,7 @@ void CharacterCreationView::combat_part(int part, int direction)
             auto a = creator_->appearance();
             if (part == 0)
             {
-                constexpr int heads = 14;
+                constexpr auto heads = presentation::combat_palette::head_count;
                 a.combat_head = static_cast<unsigned>(
                     (static_cast<int>(a.combat_head) + direction + heads) % heads);
             }

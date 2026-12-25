@@ -1,5 +1,6 @@
 #include "town_sheet_dialog.h"
 #include "application_settings.h"
+#include "combat_icon_palette.h"
 #include "combat_view.h"
 #include "game_lifecycle.h"
 #include "game_resources.h"
@@ -7,6 +8,7 @@
 #include "character_sheet_model.h"
 #include "character_sheet_text.h"
 #include "godot_nodes.h"
+#include "godot_keys.h"
 #include "guarded_handlers.h"
 #include "inventory_label.h"
 #include "localization.h"
@@ -19,6 +21,7 @@
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/classes/label.hpp>
+#include <godot_cpp/classes/texture_rect.hpp>
 #include <godot_cpp/classes/option_button.hpp>
 #include <godot_cpp/classes/rich_text_label.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
@@ -68,20 +71,26 @@ void TownSheetDialog::connect_controls()
     sheet.connect("item_activated", presentation::guarded(this, &TownSheetDialog::toggle_item));
     sheet.connect("portrait_activated",
                   presentation::guarded(this, &TownSheetDialog::change_portrait));
+    sheet.connect("combat_icon_activated",
+                  presentation::guarded(this, &TownSheetDialog::toggle_combat_pose));
+    sheet.connect("combat_icon_edit_requested",
+                  presentation::guarded(this, &TownSheetDialog::open_combat_appearance));
+    setup_combat_appearance();
     sheet.connect("strategy_chosen",
                   presentation::guarded(this, &TownSheetDialog::gear_preference_selected));
 }
 
 void TownSheetDialog::connect_host(CampaignAccess campaign, std::function<void()> party_changed,
-                                   FailureReport report, CrewMenu crew_menu,
-                                   CombatIcon combat_icon)
+                                   FailureReport report, CrewMenu crew_menu, CombatIcon combat_icon,
+                                   CombatArt combat_art)
 {
-    if (!campaign || !party_changed || !report || !crew_menu || !combat_icon)
+    if (!campaign || !party_changed || !report || !crew_menu || !combat_icon || !combat_art)
     {
         throw std::logic_error("The town sheet needs its campaign, a follow-up and a report");
     }
     crew_menu_ = std::move(crew_menu);
     combat_icon_ = std::move(combat_icon);
+    combat_art_ = std::move(combat_art);
     campaign_ = std::move(campaign);
     party_changed_ = std::move(party_changed);
     report_ = std::move(report);
@@ -318,7 +327,14 @@ void TownSheetDialog::_unhandled_input(const Ref<InputEvent> &event)
                               [&]
                               {
                                   set_input_as_handled();
-                                  close();
+                                  if (combat_draft_)
+                                  {
+                                      close_combat_appearance();
+                                  }
+                                  else
+                                  {
+                                      close();
+                                  }
                               });
 }
 
@@ -340,6 +356,7 @@ void TownSheetDialog::open_member(std::int64_t slot, bool read_only)
         return;
     }
     member_ = campaign.state().slots[slot];
+    combat_pose_ = opengold::por::IconPose::ready;
     read_only_ = read_only;
     if (const auto *parent = get_parent())
     {
@@ -348,6 +365,237 @@ void TownSheetDialog::open_member(std::int64_t slot, bool read_only)
     }
     show_sheet();
     present();
+}
+
+void TownSheetDialog::toggle_combat_pose()
+{
+    if (!member_)
+    {
+        return;
+    }
+    using opengold::por::IconPose;
+    combat_pose_ = combat_pose_ == IconPose::ready ? IconPose::action : IconPose::ready;
+    required_node<Control>(*this, "Sheet")
+        .call("show_combat_pose", combat_icon_(campaign_().member(member_), combat_pose_));
+}
+
+void TownSheetDialog::setup_combat_appearance()
+{
+    auto &window = *presentation::attach_modal_dialog(*this, "CombatAppearanceDialog");
+    window.set_title(i18n::text(N_("Combat Icon")));
+    window.connect("close_requested",
+                   presentation::guarded(this, &TownSheetDialog::close_combat_appearance));
+    window.connect("window_input",
+                   presentation::guarded(this, &TownSheetDialog::combat_appearance_input));
+    constexpr auto fields = "Content/Scroll/Fields/";
+    for (int part = 0; part < 2; ++part)
+    {
+        const String shape = String(fields) + (part == 0 ? "Shape/Head/" : "Shape/Body/");
+        required_node<Button>(window, shape + String("Previous"))
+            .connect(
+                "pressed",
+                presentation::guarded(this, &TownSheetDialog::change_combat_part).bind(part, -1));
+        required_node<Button>(window, shape + String("Next"))
+            .connect(
+                "pressed",
+                presentation::guarded(this, &TownSheetDialog::change_combat_part).bind(part, 1));
+    }
+    auto &size = required_node<OptionButton>(window, String(fields) + "Shape/Size");
+    for (const auto *label : {N_("Size: Short"), N_("Size: Regular"), N_("Size: Large")})
+    {
+        size.add_item(i18n::text(label));
+    }
+    size.connect("item_selected",
+                 presentation::guarded(this, &TownSheetDialog::change_combat_size));
+    auto &part = required_node<OptionButton>(window, String(fields) + "Colors/Part");
+    for (const auto *label : presentation::combat_palette::parts)
+    {
+        part.add_item(i18n::text(label));
+    }
+    part.connect("item_selected",
+                 presentation::guarded(this, &TownSheetDialog::change_combat_color_target));
+    auto &bank = required_node<OptionButton>(window, String(fields) + "Colors/Bank");
+    bank.add_item(i18n::text(N_("Color-1")));
+    bank.add_item(i18n::text(N_("Color-2")));
+    bank.connect("item_selected",
+                 presentation::guarded(this, &TownSheetDialog::change_combat_color_target));
+    for (int index = 0; index < 16; ++index)
+    {
+        auto &color = required_node<Button>(window, String(fields) + "Swatches/Color" +
+                                                        String::num_int64(index));
+        color.set_tooltip_text(i18n::text(presentation::combat_palette::colors[index]));
+        color.connect(
+            "pressed",
+            presentation::guarded(this, &TownSheetDialog::change_combat_color).bind(index));
+    }
+    required_node<Button>(window, "Content/Actions/Cancel")
+        .connect("pressed", presentation::guarded(this, &TownSheetDialog::close_combat_appearance));
+    required_node<Button>(window, "Content/Actions/Apply")
+        .connect("pressed", presentation::guarded(this, &TownSheetDialog::save_combat_appearance));
+}
+
+void TownSheetDialog::open_combat_appearance()
+{
+    if (!member_ || read_only_ || !combat_art_())
+    {
+        return;
+    }
+    const auto &member = campaign_().member(member_);
+    combat_draft_ = member.character.appearance();
+    combat_body_groups_ = combat_art_()->combat_body_groups();
+    auto &window = required_node<Window>(*this, "CombatAppearanceDialog");
+    required_node<OptionButton>(window, "Content/Scroll/Fields/Colors/Bank").select(0);
+    required_node<OptionButton>(window, "Content/Scroll/Fields/Colors/Part").select(0);
+    refresh_combat_appearance();
+    window.popup_centered();
+    required_node<Button>(window, "Content/Scroll/Fields/Shape/Head/Previous").grab_focus();
+}
+
+std::size_t TownSheetDialog::combat_body_group() const
+{
+    const auto group = std::ranges::find_if(
+        combat_body_groups_,
+        [this](const auto &bodies)
+        {
+            return std::ranges::find(bodies, combat_draft_->combat_body) != bodies.end();
+        });
+    if (group == combat_body_groups_.end())
+    {
+        throw std::runtime_error("Unknown combat body");
+    }
+    return static_cast<std::size_t>(group - combat_body_groups_.begin());
+}
+
+void TownSheetDialog::refresh_combat_appearance()
+{
+    if (!combat_draft_)
+    {
+        return;
+    }
+    using namespace opengold::por;
+    auto &window = required_node<Window>(*this, "CombatAppearanceDialog");
+    constexpr auto fields = "Content/Scroll/Fields/";
+    auto preview = campaign_().member(member_);
+    preview.character.appearance(*combat_draft_);
+    required_node<TextureRect>(window, String(fields) + "Poses/Ready/Picture")
+        .set_texture(combat_icon_(preview, IconPose::ready));
+    required_node<TextureRect>(window, String(fields) + "Poses/Action/Picture")
+        .set_texture(combat_icon_(preview, IconPose::action));
+    required_node<Label>(window, String(fields) + "Shape/Head/Count")
+        .set_text(i18n::format(N_("Head {number} of {count}"),
+                               {{"number", combat_draft_->combat_head + 1},
+                                {"count", presentation::combat_palette::head_count}}));
+    required_node<Label>(window, String(fields) + "Shape/Body/Count")
+        .set_text(
+            i18n::format(N_("Body {number} of {count}"),
+                         {{"number", static_cast<std::uint64_t>(combat_body_group() + 1)},
+                          {"count", static_cast<std::uint64_t>(combat_body_groups_.size())}}));
+    required_node<OptionButton>(window, String(fields) + "Shape/Size")
+        .select(static_cast<int>(combat_draft_->icon_size));
+    auto &part = required_node<OptionButton>(window, String(fields) + "Colors/Part");
+    const auto bank = static_cast<unsigned>(
+        required_node<OptionButton>(window, String(fields) + "Colors/Bank").get_selected());
+    const auto usage = combat_art_()->color_usage(*combat_draft_);
+    for (int index = 0; index < part.get_item_count(); ++index)
+    {
+        // Weapon and shield colors apply when the character equips those parts.
+        part.set_item_disabled(index, index != 0 && index != 3 &&
+                                          !usage.contains(bank, static_cast<unsigned>(index)));
+    }
+    if (part.is_item_disabled(part.get_selected()))
+    {
+        part.select(0);
+    }
+    const auto selected = combat_draft_->colors[bank][part.get_selected()];
+    for (int index = 0; index < 16; ++index)
+    {
+        auto &swatch = required_node<Button>(window, String(fields) + "Swatches/Color" +
+                                                         String::num_int64(index));
+        swatch.call("configure_part_index", index, static_cast<unsigned>(index) == selected);
+    }
+}
+
+void TownSheetDialog::change_combat_part(int part, int direction)
+{
+    if (!combat_draft_)
+    {
+        return;
+    }
+    if (part == 0)
+    {
+        const auto count = presentation::combat_palette::head_count;
+        combat_draft_->combat_head = static_cast<unsigned>(
+            (static_cast<int>(combat_draft_->combat_head) + direction + count) % count);
+    }
+    else
+    {
+        const auto count = static_cast<int>(combat_body_groups_.size());
+        const auto next = (static_cast<int>(combat_body_group()) + direction + count) % count;
+        combat_draft_->combat_body = combat_body_groups_[static_cast<std::size_t>(next)].front();
+    }
+    refresh_combat_appearance();
+}
+
+void TownSheetDialog::change_combat_size(std::int64_t size)
+{
+    if (combat_draft_)
+    {
+        combat_draft_->icon_size = static_cast<opengold::por::IconSize>(size);
+        refresh_combat_appearance();
+    }
+}
+
+void TownSheetDialog::change_combat_color_target(std::int64_t)
+{
+    refresh_combat_appearance();
+}
+
+void TownSheetDialog::change_combat_color(int index)
+{
+    if (!combat_draft_)
+    {
+        return;
+    }
+    auto &window = required_node<Window>(*this, "CombatAppearanceDialog");
+    const auto bank =
+        required_node<OptionButton>(window, "Content/Scroll/Fields/Colors/Bank").get_selected();
+    const auto part =
+        required_node<OptionButton>(window, "Content/Scroll/Fields/Colors/Part").get_selected();
+    combat_draft_->colors[bank][part] = static_cast<unsigned>(index);
+    refresh_combat_appearance();
+}
+
+void TownSheetDialog::save_combat_appearance()
+{
+    if (!combat_draft_ || !member_ || read_only_)
+    {
+        return;
+    }
+    campaign_().set_appearance(member_, *combat_draft_);
+    close_combat_appearance();
+    show_sheet();
+    party_changed_();
+}
+
+void TownSheetDialog::close_combat_appearance()
+{
+    required_node<Window>(*this, "CombatAppearanceDialog").hide();
+    combat_draft_.reset();
+    if (auto *icon = Object::cast_to<Control>(
+            required_node<Control>(*this, "Sheet").find_child("CombatIcon", true, false)))
+    {
+        icon->grab_focus();
+    }
+}
+
+void TownSheetDialog::combat_appearance_input(const Ref<InputEvent> &event)
+{
+    const Ref<InputEventKey> key = event;
+    if (key.is_valid() && key->is_pressed() && key->get_keycode() == Key::KEY_ESCAPE)
+    {
+        required_node<Window>(*this, "CombatAppearanceDialog").set_input_as_handled();
+        close_combat_appearance();
+    }
 }
 
 void TownSheetDialog::present()
@@ -436,7 +684,14 @@ void TownSheetDialog::show_sheet(const presentation::ItemNotice &notice)
                 line.refusal = {};
             }
         }
-        auto data = presentation::character_sheet_data(contents, portrait, combat_icon_(member_));
+        auto data =
+            presentation::character_sheet_data(contents, portrait, combat_icon_(m, combat_pose_));
+        const bool can_edit_icon = !read_only_ && combat_art_() && !native;
+        data["combat_icon_action"] =
+            can_edit_icon
+                ? i18n::text(N_("Toggle Ready and Action. Right-click or Shift+Enter to edit."))
+                : i18n::text(N_("Toggle between Ready and Action"));
+        data["combat_icon_editable"] = can_edit_icon;
         if (!read_only_)
         {
             data["portrait_action"] = i18n::text(N_("Change portrait"));
@@ -542,6 +797,10 @@ void TownSheetDialog::gear_preference_selected(std::int64_t index)
 
 void TownSheetDialog::close()
 {
+    if (combat_draft_)
+    {
+        close_combat_appearance();
+    }
     hide();
     if (auto *opener = Object::cast_to<Control>(ObjectDB::get_instance(opener_));
         opener && opener->is_visible_in_tree())
