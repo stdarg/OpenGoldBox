@@ -30,10 +30,10 @@ class LootSearch
 {
   public:
     LootSearch(std::span<const LootCandidate> items, std::span<const LootCarrier> carriers,
-               bool eligible_only, const LootPacking *packing, std::stop_token stop)
+               bool eligible_only, const LootPacking *packing, const std::atomic_bool *stop)
         : items_(items), remaining_(carriers.begin(), carriers.end()), order_(items.size()),
           remaining_restrictions_(items.size() + 1), remaining_value_(items.size() + 1),
-          strict_(eligible_only), packing_(packing), stop_(std::move(stop))
+          strict_(eligible_only), packing_(packing), stop_(stop)
     {
         assert(carriers.size() <= 8);
         std::iota(order_.begin(), order_.end(), std::size_t{});
@@ -80,7 +80,7 @@ class LootSearch
 
     std::vector<LootPlacement> solve()
     {
-        if (stop_.stop_requested())
+        if (stop_requested())
         {
             return {};
         }
@@ -89,7 +89,7 @@ class LootSearch
             return std::move(assignment_);
         }
         search(0, {});
-        if (stop_.stop_requested())
+        if (stop_requested())
         {
             return {};
         }
@@ -149,7 +149,7 @@ class LootSearch
         };
         for (auto row = items_.size(); row > 0; --row)
         {
-            if (stop_.stop_requested())
+            if (stop_requested())
             {
                 return false;
             }
@@ -204,7 +204,7 @@ class LootSearch
         {
             return true;
         }
-        if (!probes || stop_.stop_requested())
+        if (!probes || stop_requested())
         {
             return false;
         }
@@ -289,7 +289,7 @@ class LootSearch
 
     void search(std::size_t next, Score score)
     {
-        if (stop_.stop_requested())
+        if (stop_requested())
         {
             return;
         }
@@ -311,7 +311,7 @@ class LootSearch
         const auto &item = items_[item_index];
         for (std::size_t carrier = 0; carrier < remaining_.size(); ++carrier)
         {
-            if (stop_.stop_requested())
+            if (stop_requested())
             {
                 return;
             }
@@ -354,6 +354,11 @@ class LootSearch
         search(next + 1, score);
     }
 
+    bool stop_requested() const noexcept
+    {
+        return stop_ && stop_->load(std::memory_order_relaxed);
+    }
+
     std::span<const LootCandidate> items_;
     std::vector<LootCarrier> remaining_;
     std::vector<std::size_t> order_;
@@ -363,14 +368,14 @@ class LootSearch
     Score best_score_{};
     bool strict_;
     const LootPacking *packing_;
-    std::stop_token stop_;
+    const std::atomic_bool *stop_;
 };
 } // namespace
 
 std::vector<LootPlacement> assign_loot(std::span<const LootCandidate> items,
                                        std::span<const LootCarrier> carriers, bool eligible_only,
-                                       const LootPacking *packing, std::stop_token stop)
+                                       const LootPacking *packing, const std::atomic_bool *stop)
 {
-    return LootSearch(items, carriers, eligible_only, packing, std::move(stop)).solve();
+    return LootSearch(items, carriers, eligible_only, packing, stop).solve();
 }
 } // namespace opengold

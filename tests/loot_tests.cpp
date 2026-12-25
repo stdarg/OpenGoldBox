@@ -2,6 +2,7 @@
 #include "opengold/campaign_party.h"
 #include "opengold/srd5.h"
 #include "test_support.h"
+#include <atomic>
 #include <algorithm>
 #include <array>
 #include <fstream>
@@ -10,7 +11,6 @@
 #include <iterator>
 #include <optional>
 #include <random>
-#include <stop_token>
 #include <tuple>
 using namespace opengold;
 using namespace opengold::rules;
@@ -225,14 +225,14 @@ void cancelled_packing_search()
     const std::array items{LootCandidate{100, 10, 0xff, false},
                            LootCandidate{200, 20, 0xff, false}};
     const std::array carriers{LootCarrier{300, 2}, LootCarrier{400, 2}};
-    std::stop_source stop;
+    std::atomic_bool stop{false};
     unsigned tried = 0, held = 0;
     const LootPacking packing{.place =
                                   [&](LootPlacement)
                               {
                                   ++tried;
                                   ++held;
-                                  stop.request_stop();
+                                  stop.store(true, std::memory_order_relaxed);
                                   return true;
                               },
                               .undo =
@@ -240,8 +240,7 @@ void cancelled_packing_search()
                               {
                                   --held;
                               }};
-    check(assign_loot(items, carriers, false, &packing, stop.get_token()).empty() && tried == 1 &&
-              held == 0,
+    check(assign_loot(items, carriers, false, &packing, &stop).empty() && tried == 1 && held == 0,
           "Stopping a running search undoes the trial pickup and returns no partial result");
 }
 } // namespace

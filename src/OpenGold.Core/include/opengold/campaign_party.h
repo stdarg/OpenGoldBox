@@ -7,13 +7,13 @@
 #include "opengold/item_conversion.h"
 #include "opengold/shop_sale.h"
 #include "opengold/training_hall.h"
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <functional>
 #include <initializer_list>
 #include <limits>
 #include <span>
-#include <stop_token>
 
 namespace opengold::por
 {
@@ -320,7 +320,7 @@ struct LootPickup
     MemberId recipient;
 };
 
-using LootPlanner = std::function<std::vector<LootPickup>(std::stop_token)>;
+using LootPlanner = std::function<std::vector<LootPickup>(const std::atomic_bool *)>;
 
 // One shared campaign value store. Sessions share this owner, never separate PCs.
 // While combat owns mutable vitals, roster/equipment/script mutations are barred.

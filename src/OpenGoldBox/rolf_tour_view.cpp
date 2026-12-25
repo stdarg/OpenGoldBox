@@ -1403,13 +1403,13 @@ void RolfTourView::take_treasure(std::int64_t item)
 RolfTourView::LootSearch::LootSearch(std::uint64_t request_ticket, std::string party_before,
                                      opengold::LootPlanner plan)
     : ticket(request_ticket), party(std::move(party_before)),
-      result(std::async(std::launch::async, std::move(plan), stop.get_token()))
+      result(std::async(std::launch::async, std::move(plan), &stop))
 {
 }
 
 RolfTourView::LootSearch::~LootSearch()
 {
-    stop.request_stop();
+    stop.store(true, std::memory_order_relaxed);
 }
 
 void RolfTourView::take_all_treasure()

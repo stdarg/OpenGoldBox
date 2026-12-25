@@ -14,6 +14,7 @@
 #include <godot_cpp/classes/image_texture.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/classes/audio_stream_wav.hpp>
+#include <atomic>
 #include <map>
 #include <memory>
 #include <optional>
@@ -22,7 +23,6 @@
 #include <functional>
 #include <future>
 #include <exception>
-#include <stop_token>
 #include <vector>
 
 namespace opengold::ua
@@ -332,7 +332,8 @@ class RolfTourView : public godot::Control
 
         std::uint64_t ticket;
         std::string party;
-        std::stop_source stop;
+        // Declared before result so its worker finishes before the flag is destroyed.
+        std::atomic_bool stop{false};
         std::future<std::vector<opengold::LootPickup>> result;
     };
 

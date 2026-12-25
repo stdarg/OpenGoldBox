@@ -2920,7 +2920,7 @@ LootPlanner CampaignParty::plan_loot(std::span<const por::Equipment> items,
     }
     return [packing_party = std::move(packing_party), loot = std::move(loot), ids = std::move(ids),
             carriers = std::move(carriers), candidates = std::move(candidates),
-            eligible_only](std::stop_token stop)
+            eligible_only](const std::atomic_bool *stop)
     {
         auto packed = packing_party ? packing_party->state_ : PartyState{};
         // Native stack merges can free a pack record or change the running weight.
@@ -2952,7 +2952,7 @@ LootPlanner CampaignParty::plan_loot(std::span<const por::Equipment> items,
                                       undo.pop_back();
                                   }};
         auto placements = assign_loot(candidates, carriers, eligible_only,
-                                      packing_party ? &packing : nullptr, std::move(stop));
+                                      packing_party ? &packing : nullptr, stop);
         std::vector<LootPickup> pickups;
         pickups.reserve(placements.size());
         for (const auto &placement : placements)
@@ -2992,7 +2992,7 @@ std::vector<std::size_t> CampaignParty::collect_loot(std::span<const por::Equipm
 std::vector<std::size_t> CampaignParty::take_all_loot(std::span<const por::Equipment> items,
                                                       const SaleMarket &market, bool eligible_only)
 {
-    return collect_loot(items, plan_loot(items, market, eligible_only)({}));
+    return collect_loot(items, plan_loot(items, market, eligible_only)(nullptr));
 }
 
 unsigned CampaignParty::sell(MemberId id, std::uint64_t item, const SaleMarket &market)
