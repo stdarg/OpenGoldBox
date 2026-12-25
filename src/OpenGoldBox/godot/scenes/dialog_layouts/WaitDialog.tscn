@@ -1,0 +1,55 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/dialog_window_size.gd" id="1_window_size"]
+
+[node name="WaitDialog" type="Control"]
+script = ExtResource("1_window_size")
+offset_right = 524.0
+offset_bottom = 252.0
+
+[node name="Content" type="VBoxContainer" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = 18.0
+offset_right = -20.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 10
+
+[node name="Current" type="Label" parent="Content"]
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Duration" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="Content/Duration"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Hours" type="SpinBox" parent="Content/Duration"]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+min_value = 1.0
+value = 1.0
+
+[node name="Projected" type="Label" parent="Content"]
+layout_mode = 2
+autowrap_mode = 3
+size_flags_vertical = 3
+
+[node name="Actions" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 12
+
+[node name="Cancel" type="Button" parent="Content/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(110, 0)
+
+[node name="Confirm" type="Button" parent="Content/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(110, 0)

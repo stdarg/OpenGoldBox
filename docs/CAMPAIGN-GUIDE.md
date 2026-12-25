@@ -1986,6 +1986,7 @@ under the Original rules ([Modify Character](#docs-original-rules-legacy-modify-
 | F5 | Quick save: save the game to its quick save at once, replacing the last one. Also on the party screen; only where Save game is allowed; elsewhere, in a fight too, the screen says the game cannot be saved now. |
 | F9 | Quick load: load the game's quick save, after asking. Also on the party screen; only where Load game is allowed; elsewhere, in a fight too, the screen says the game cannot be loaded now. |
 | C | Camp: rest, and use Cast / Use. |
+| T | Wait: choose how many hours to spend in place. The dialog shows the current time and when the wait will end. |
 | M | Cast menu: cast a spell or use a feature outside combat (the original's Magic menu). |
 | I | *The Dark Queen of Krynn* only: show the party's quest items, as the **Quest items** button does. |
 | V | View: open the selected member's character sheet. Escape or Close returns to exploring. |
@@ -1993,6 +1994,11 @@ under the Original rules ([Modify Character](#docs-original-rules-legacy-modify-
 | J, at a training hall's menu, with `--sting` | Train each member for nothing for the rest of the visit ([`--sting`](#docs-configuration)). |
 | Enter | The bottom-right button: Continue, Choose, Submit, Buy or Leave temple. |
 | Any key | Leave the monster close-up and start the fight. |
+
+Wait is an OpenGoldBox convenience. The original DOS *Pool of Radiance*
+advanced time through Encamp → Rest. Waiting uses the adventure clock, so
+services see the new time. It leaves the party in place without healing or
+refreshing spells.
 
 <a id="docs-keyboard-on-the-wilderness-map"></a>
 #### On the wilderness map

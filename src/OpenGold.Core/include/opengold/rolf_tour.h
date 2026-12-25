@@ -115,6 +115,8 @@ class RolfTourSession final : private TourHost
         return snapshot_.phase == TourPhase::completed;
     }
 
+    bool wait_for(std::chrono::hours duration);
+
     [[nodiscard]] bool can_save() const
     {
         return can_leave() ||

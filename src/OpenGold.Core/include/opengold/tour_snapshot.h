@@ -69,6 +69,11 @@ enum class AdventureClockFormat
     twenty_four_hour
 };
 
+inline constexpr int max_exploration_wait_hours = 24 * 7;
+
+[[nodiscard]] std::string format_adventure_clock(unsigned hour, unsigned minute,
+                                                 AdventureClockFormat format, GoldBoxGame game);
+
 // How long a forward step on a dungeon or town map takes, and a step in Search
 // mode. The defaults are every Gold Box original's and Unlimited Adventures':
 // a minute, ten searching (explore.pas MovePartyForward3D, AdvanceTime(1, 1)

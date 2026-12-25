@@ -242,6 +242,8 @@ class UaSession final : public ExplorationSession
     // Alter and Fix, through the snapshot's choices.
     bool camp_menu() override;
 
+    bool wait_for(std::chrono::hours duration) override;
+
     [[nodiscard]] bool can_leave() const override
     {
         return snapshot_.phase == por::TourPhase::completed;

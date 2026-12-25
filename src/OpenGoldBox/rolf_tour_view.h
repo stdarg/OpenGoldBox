@@ -439,6 +439,13 @@ class RolfTourView : public godot::Control
     // The original's Search mode: each step searches, and takes longer.
     void toggle_search();
     void camp();
+    void setup_wait();
+    [[nodiscard]] bool can_wait() const;
+    void show_wait();
+    void update_wait(double value);
+    void confirm_wait();
+    void close_wait();
+    void wait_input(const godot::Ref<godot::InputEvent> &event);
     // The camp dialog, once the camp's opening is done (camp()).
     void show_camp_dialog();
     void setup_rest();

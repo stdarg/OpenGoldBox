@@ -36,6 +36,8 @@ class ExplorationSession
     virtual void advance(double seconds) = 0;
     // A step, a turn or a look; false while an event waits or the way is shut.
     virtual bool explore(por::ExplorationCommand command) = 0;
+    // Pass game time in place while no event is waiting.
+    virtual bool wait_for(std::chrono::hours duration) = 0;
     // An answer to what waits, with the snapshot's ticket: the choice made
     // (0 goes on from words), or the words typed.
     virtual bool choose(std::uint64_t ticket, std::size_t choice) = 0;
@@ -146,6 +148,11 @@ class DaxExplorationSession final : public ExplorationSession
     bool explore(por::ExplorationCommand command) override
     {
         return session_.explore(command);
+    }
+
+    bool wait_for(std::chrono::hours duration) override
+    {
+        return session_.wait_for(duration);
     }
 
     bool choose(std::uint64_t ticket, std::size_t choice) override

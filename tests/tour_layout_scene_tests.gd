@@ -139,7 +139,7 @@ func run_checks() -> void:
                 return fail("Movement controls are off center between the 3D view and actions at %s: %s %s %s" %
                     [dimensions, view, turns, action_row])
             var preceding := Rect2()
-            for action in ["Cast", "Search", "Look", "Camp", "Menu"]:
+            for action in ["Cast", "Search", "Look", "Camp", "Wait", "Menu"]:
                 if (scene.get_node("%" + action) as Button).get_parent() != toolbar:
                     return fail("%s is outside the exploration toolbar" % action)
                 var bounds := rect(scene, action)
@@ -220,7 +220,7 @@ func run_checks() -> void:
             display.set_text_size(200)
             await settle()
             var controls: Rect2 = scene.get_node("%ExplorationActions").get_global_rect()
-            for name in ["Cast", "Search", "Look", "Camp", "Menu"]:
+            for name in ["Cast", "Search", "Look", "Camp", "Wait", "Menu"]:
                 if not scene.get_node("%" + name).is_visible_in_tree() or not controls.grow(1).encloses(rect(scene, name)) \
                         or not root.get_visible_rect().encloses(rect(scene, name)) \
                         or not rect(scene, name).size.is_equal_approx(rect(scene, "Cast").size):

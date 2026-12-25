@@ -1031,6 +1031,18 @@ std::uint8_t UaSession::quest_flag(unsigned number) const
     return quest_flags_.at(number);
 }
 
+bool UaSession::wait_for(std::chrono::hours duration)
+{
+    if (!party_ || !can_leave() || party_->in_combat() || duration.count() < 1 ||
+        duration.count() > por::max_exploration_wait_hours)
+    {
+        return false;
+    }
+    advance_time(duration);
+    ++snapshot_.revision;
+    return true;
+}
+
 void UaSession::advance_minutes(unsigned minutes)
 {
     advance_time(std::chrono::minutes(minutes));

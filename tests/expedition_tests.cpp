@@ -3300,6 +3300,47 @@ void original_inn(const std::filesystem::path &directory)
     check(party->state().wealth == paid, "The inn's long stay costs 5 gp");
 }
 
+void wait_for_time_gated_shop()
+{
+    const auto party = std::make_shared<CampaignParty>(module(), GoldBoxGame::pool_of_radiance);
+    (void)party->add_pc(character("Arden"));
+    const auto resources = std::make_shared<por::PhlanResources>();
+    // A native ECL shop that closes at 14:00. Its gate reads the same clock
+    // cell as New Phlan's services, and a successful visit enters the shop host.
+    const auto service = program({3, 1, 0xC9, 0x49, 0, 14, 27, 0, 9, 0, 1, 1, 0x6C, 0x6E, 36, 0});
+    por::RolfTourSession town({}, service, {}, 0x9914, {}, resources);
+    town.campaign_party(party);
+    settle_synthetic(town);
+    check(town.game_clock().hour == 12 && town.wait_for(std::chrono::hours{9}),
+          "Wait advances a new party's clock from noon to evening");
+    check(town.explore(por::ExplorationCommand::look), "Visit the shop in the evening");
+    settle_synthetic(town);
+    const auto outside = town.snapshot().pose;
+    auto wounded = party->checkpoint();
+    wounded.roster.front().vitals.hit_points = 1;
+    party->restore(wounded);
+    check(!town.wait_for(std::chrono::hours{0}) &&
+              !town.wait_for(std::chrono::hours{por::max_exploration_wait_hours + 1}) &&
+              party->state().time_minutes == wounded.time_minutes,
+          "An out of range wait does not pass time");
+    check(town.wait_for(std::chrono::hours{9}) && town.snapshot().pose == outside &&
+              party->state().time_minutes == wounded.time_minutes + 9 * 60 &&
+              town.script_variable(por::ecl_clock_hour) == 6 &&
+              party->state().roster.front().vitals.hit_points == 1,
+          "Waiting crosses midnight without moving or healing and updates the script clock");
+    check(town.explore(por::ExplorationCommand::look), "Visit the same shop in the morning");
+    for (unsigned n = 0; n < 100 && town.snapshot().phase == por::TourPhase::running; ++n)
+    {
+        town.advance(.5);
+    }
+    check(town.snapshot().phase == por::TourPhase::shopping,
+          "The morning visit opens the shop: " + town.snapshot().diagnostic + " / " +
+              town.snapshot().dialogue);
+    const auto shopping_time = party->state().time_minutes;
+    check(!town.wait_for(std::chrono::hours{1}) && party->state().time_minutes == shopping_time,
+          "A wait cannot run while shopping");
+}
+
 // A party that flees earns nothing under the original rules, though it
 // killed a monster on the way out (postcbt.pas, DetermineCombatResults pays
 // only a fight won); the SRD's flight pays for the monsters killed (FLEE-1).
@@ -10728,6 +10769,7 @@ int main(int argc, char **argv)
             post_battle_loot_save(directory);
             original_script_treasure_experience();
             original_inn(directory);
+            wait_for_time_gated_shop();
             flight_experience(directory);
             npc_treasure_share(directory);
             trap_door_glance_stones_on_a_failed_save(directory);

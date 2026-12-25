@@ -48,6 +48,7 @@
 #include <godot_cpp/classes/canvas_layer.hpp>
 #include <godot_cpp/classes/color_rect.hpp>
 #include <godot_cpp/classes/option_button.hpp>
+#include <godot_cpp/classes/range.hpp>
 #include <godot_cpp/classes/menu_button.hpp>
 #include <godot_cpp/classes/popup_menu.hpp>
 #include <godot_cpp/classes/font.hpp>
@@ -731,6 +732,7 @@ void RolfTourView::prepare_view()
     }
     apply_sound_volume();
     setup_rest();
+    setup_wait();
     if (entry_ == Entry::new_campaign)
     {
         restart();
@@ -1046,6 +1048,116 @@ void RolfTourView::forward()
 void RolfTourView::turn_around()
 {
     movement(on_overland() ? ExplorationCommand::south : ExplorationCommand::turn_around);
+}
+
+void RolfTourView::setup_wait()
+{
+    auto &window = *presentation::attach_modal_dialog(*this, "WaitDialog");
+    window.set_title(i18n::text(N_("Wait")));
+    window.connect("close_requested", presentation::guarded(this, &RolfTourView::close_wait));
+    window.connect("window_input", presentation::guarded(this, &RolfTourView::wait_input));
+    required_node<Label>(window, "Content/Duration/Label")
+        .set_text(i18n::text(N_("Hours to wait")));
+    auto &hours = required_node<Range>(window, "Content/Duration/Hours");
+    hours.set_max(max_exploration_wait_hours);
+    hours.connect("value_changed", presentation::guarded(this, &RolfTourView::update_wait));
+    auto &cancel = required_node<Button>(window, "Content/Actions/Cancel");
+    cancel.set_text(i18n::text(N_("Cancel")));
+    cancel.connect("pressed", presentation::guarded(this, &RolfTourView::close_wait));
+    auto &confirm = required_node<Button>(window, "Content/Actions/Confirm");
+    confirm.set_text(i18n::text(N_("Wait")));
+    confirm.connect("pressed", presentation::guarded(this, &RolfTourView::confirm_wait));
+    required_node<Button>(*this, "%Wait")
+        .connect("pressed", presentation::guarded(this, &RolfTourView::show_wait));
+}
+
+bool RolfTourView::can_wait() const
+{
+    return campaign_ && session_ && session_->can_leave() && !campaign_->in_combat() &&
+           !on_solar_map() && !campaign_->state().spell_rest && !campaign_->state().training_rest;
+}
+
+void RolfTourView::show_wait()
+{
+    if (!can_wait())
+    {
+        return;
+    }
+    auto &window = required_node<Window>(*this, "WaitDialog");
+    auto &hours = required_node<Range>(window, "Content/Duration/Hours");
+    hours.set_value_no_signal(1);
+    update_wait(1);
+    window.popup_centered();
+    // SpinBox is omitted from the extension build profile. Its editor is a LineEdit.
+    Object *editor = hours.call("get_line_edit");
+    if (auto *line = Object::cast_to<LineEdit>(editor))
+    {
+        line->grab_focus();
+        line->select_all();
+    }
+}
+
+void RolfTourView::update_wait(double duration)
+{
+    auto &window = required_node<Window>(*this, "WaitDialog");
+    const auto design_minutes = static_cast<unsigned>(campaign_->state().time_minutes % 1440);
+    const auto clock = dax()
+                           ? dax()->game_clock()
+                           : GameClock{.hour = design_minutes / 60, .minute = design_minutes % 60};
+    const auto game = campaign_->game();
+    const auto format = settings::adventure_clock_format();
+    const auto formatted = [&](unsigned hour)
+    {
+        const auto time = format_adventure_clock(hour, clock.minute, format, game);
+        return String(time.c_str());
+    };
+    const auto future = clock.hour + static_cast<unsigned>(duration);
+    const auto days = future / 24;
+    required_node<Label>(window, "Content/Current")
+        .set_text(i18n::format(N_("Current time: {time}"), {{"time", formatted(clock.hour)}}));
+    required_node<Label>(window, "Content/Projected")
+        .set_text(
+            i18n::format(days == 0   ? N_("Wait until {time} today")
+                         : days == 1 ? N_("Wait until {time} tomorrow")
+                                     : N_("Wait until {time} in {days} days"),
+                         {{"time", formatted(future % 24)}, {"days", String::num_uint64(days)}}));
+}
+
+void RolfTourView::confirm_wait()
+{
+    if (!can_wait())
+    {
+        close_wait();
+        return;
+    }
+    auto &window = required_node<Window>(*this, "WaitDialog");
+    auto &hours = required_node<Range>(window, "Content/Duration/Hours");
+    hours.call("apply");
+    if (session_->wait_for(std::chrono::hours{static_cast<int>(hours.get_value())}))
+    {
+        close_wait();
+        refresh();
+    }
+}
+
+void RolfTourView::close_wait()
+{
+    required_node<Window>(*this, "WaitDialog").hide();
+    auto &opener = required_node<Button>(*this, "%Wait");
+    if (opener.is_visible_in_tree() && !opener.is_disabled())
+    {
+        opener.grab_focus();
+    }
+}
+
+void RolfTourView::wait_input(const Ref<InputEvent> &event)
+{
+    const Ref<InputEventKey> key = event;
+    if (key.is_valid() && key->is_pressed() && key->get_keycode() == Key::KEY_ESCAPE)
+    {
+        close_wait();
+        get_viewport()->set_input_as_handled();
+    }
 }
 
 void RolfTourView::toggle_search()
@@ -2596,6 +2708,11 @@ void RolfTourView::respond_to_input(const Ref<InputEvent> &event)
         get_viewport()->set_input_as_handled();
         return;
     }
+    if (required_node<Window>(*this, "WaitDialog").is_visible())
+    {
+        wait_input(event);
+        return;
+    }
     if (required_node<Window>(*this, "RestDialog").is_visible())
     {
         return;
@@ -2761,6 +2878,14 @@ void RolfTourView::respond_to_input(const Ref<InputEvent> &event)
         break;
     case Key::KEY_C:
         camp();
+        break;
+    case Key::KEY_T:
+        if (key->is_ctrl_pressed() || key->is_meta_pressed() || key->is_alt_pressed() ||
+            key->is_shift_pressed() || !can_wait())
+        {
+            return;
+        }
+        show_wait();
         break;
     case Key::KEY_I:
         inventory();
@@ -3598,7 +3723,8 @@ void RolfTourView::refresh()
         required_node<Button>(*this, name).set_disabled(!completed);
     }
     required_node<Button>(*this, "%Look").set_disabled(!completed || (dax() && !dax()->can_look()));
-    for (const char *name : {"%Cast", "%Search", "%Look", "%Camp"})
+    required_node<Button>(*this, "%Wait").set_disabled(!can_wait());
+    for (const char *name : {"%Cast", "%Search", "%Look", "%Camp", "%Wait"})
     {
         required_node<Button>(*this, name).set_visible(!reading && !on_solar_map());
     }

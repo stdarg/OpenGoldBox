@@ -551,6 +551,19 @@ void RolfTourSession::pass_time(std::chrono::milliseconds elapsed)
     }
 }
 
+bool RolfTourSession::wait_for(std::chrono::hours duration)
+{
+    if (!campaign_ || !can_leave() || campaign_->in_combat() || duration.count() < 1 ||
+        duration.count() > max_exploration_wait_hours)
+    {
+        return false;
+    }
+    pass_time(duration);
+    synchronize_clock();
+    ++snapshot_.revision;
+    return true;
+}
+
 // A script may set the clock: the nomads' feast lasts until hour 18 (ECL7:17
 // 0xA980). Time moves on to the next such hour and minute, as in the original,
 // whose clock those cells are.
@@ -609,18 +622,24 @@ std::string RolfTourSession::adventure_time(AdventureClockFormat format) const
         return {};
     }
     const auto clock = game_clock();
+    return format_adventure_clock(clock.hour, clock.minute, format, game());
+}
+
+std::string format_adventure_clock(unsigned hour, unsigned minute, AdventureClockFormat format,
+                                   GoldBoxGame game)
+{
     const auto two_digits = [](unsigned n)
     {
         return (n < 10 ? "0" : "") + std::to_string(n);
     };
     if (format == AdventureClockFormat::twelve_hour ||
-        (format == AdventureClockFormat::original && native))
+        (format == AdventureClockFormat::original && game == GoldBoxGame::dark_queen_of_krynn))
     {
-        const unsigned hour = clock.hour % 12;
-        return std::to_string(hour == 0 ? 12 : hour) + ":" + two_digits(clock.minute) +
-               (clock.hour < 12 ? " AM" : " PM");
+        const unsigned hour12 = hour % 12;
+        return std::to_string(hour12 == 0 ? 12 : hour12) + ":" + two_digits(minute) +
+               (hour < 12 ? " AM" : " PM");
     }
-    return two_digits(clock.hour) + ":" + two_digits(clock.minute);
+    return two_digits(hour) + ":" + two_digits(minute);
 }
 
 std::optional<std::array<int, 3>> RolfTourSession::moon_phases() const
