@@ -221,6 +221,7 @@ RouteRecorder route;
 // audit routes retain their explicitly documented setup and fight retries.
 bool earned_campaign = false;
 bool earned_tyrant_defeated = false;
+unsigned earned_stage_retry = 0;
 
 // A temporary folder of this run's own: the suite runs this program for its
 // own checks and for the Godot checks' fixtures at once, and the two must not
@@ -1047,7 +1048,8 @@ void random_treasure_tables()
     constexpr auto curse = GoldBoxGame::curse_of_the_azure_bonds;
     for (unsigned type_roll : {28U, 92U})
     {
-        const auto missile = por::random_treasure_items(1, scripted({10, type_roll, 15}), pool, true).at(0);
+        const auto missile =
+            por::random_treasure_items(1, scripted({10, type_roll, 15}), pool).at(0);
         check(missile.type == (type_roll == 28 ? 28 : 73) && missile.stack_size == 10 &&
                   missile.value == 300 && missile.weight == 40 && missile.magic_bonus == 2 &&
                   missile.name_components[2] == (type_roll == 28 ? 28 : 61),
@@ -1119,10 +1121,11 @@ void secret_and_champions_random_treasure_tables()
               sword.name_components == std::array<std::uint8_t, 3>{0, 112, 18} &&
               sword.weight == 60 && sword.value == 2000 && sword.hidden_name_words == 6,
           "Secret's +2 long sword has its type, words, weight and value");
-    // d100 30 and d3 3 are arrows (30), rolled again: d100 50 and d20 16 a
-    // sling (28, Pool's quarrels), which stays; d10 1 makes it +1.
-    const auto sling =
-        por::random_treasure_items(1, scripted({10, 30, 3, 10, 50, 16, 1}), secret).at(0);
+    // SRD omits the arrows (30) and rolls again. Secret's sling (28, Pool's
+    // quarrels) stays; d10 1 makes it +1.
+    const auto sling = por::random_treasure_items(1, scripted({10, 30, 3, 10, 50, 16, 1}), secret,
+                                                  por::TreasureAmmunition::none)
+                           .at(0);
     check(sling.type == 28 && sling.magic_bonus == 1 && sling.weight == 1 && sling.value == 1000,
           "Secret's arrows are rolled again, and its sling is kept");
     // d100 90 armor, d20 5 banded mail (35); d10 10 makes it +3, "Mail" its
@@ -1148,9 +1151,9 @@ void secret_and_champions_random_treasure_tables()
           "Secret's potion copies its preset record");
 
     constexpr auto champions = opengold::GoldBoxGame::champions_of_krynn;
-    const auto reward = [&](std::vector<unsigned> rolls, bool ammunition = false)
+    const auto reward = [&](std::vector<unsigned> rolls)
     {
-        return por::random_treasure_items(1, scripted(rolls), champions, ammunition).at(0);
+        return por::random_treasure_items(1, scripted(rolls), champions).at(0);
     };
     const auto blade = reward({10, 70, 1, 5, 8});
     check(blade.type == 18 && blade.magic_bonus == 1 && blade.value == 1000 &&
@@ -1170,10 +1173,10 @@ void secret_and_champions_random_treasure_tables()
     check(divine.type == 40 && divine.hidden_name_words == 0 && divine.value == 1200 &&
               divine.effect_codes == std::array<std::uint8_t, 3>{6, 42, 69},
           "Champions' cleric scrolls roll four spell levels and are known");
-    const auto arrows = reward({20, 25, 20, 10}, true);
+    const auto arrows = reward({20, 25, 20, 10});
     check(arrows.type == 30 && arrows.stack_size == 20 && arrows.value == 150 &&
-              reward({20, 25, 20, 80, 10}).type == 37,
-          "Champions' arrows use its value and roll again when ammunition is omitted");
+              arrows.magic_bonus == 2,
+          "Champions keeps a rolled stack of enchanted arrows with its value");
     const auto ring = reward({85, 10});
     check(ring.type == 59 && ring.magic_bonus == 2 && ring.save_bonus == 0 &&
               ring.name_components[0] == 112 && ring.value == 2000,
@@ -1820,14 +1823,16 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
         combat.campaign_party(party);
         combat.ask_to_continue(fight_on_once);
         bool fought_on = false;
-        // The earned campaign plays every fight on one fixed seed, chosen
-        // for Original movement (the default): from the Slums' first
-        // roaming orcs on, its fights play out differently from the earlier
-        // movement's. Since the original rules' inn opens the camp
-        // (2026-11-30), 42.
+        // Keep the earned route's usual seed for ordinary encounters. At the
+        // Temple of Bane, a stage reload must also retry the horde's combat
+        // dice, or the test can repeat the same lost battle on every reload.
         constexpr std::uint64_t earned_fight_seed = 42;
+        const bool temple_horde = earned_campaign && town.snapshot().area_id == 24 &&
+                                  town.pending_encounter()->enemies.size() >= 30;
         combat.encounter(*town.pending_encounter(),
-                         earned_campaign ? earned_fight_seed : 42 + fight_seed_offset() + attempt);
+                         earned_campaign
+                             ? earned_fight_seed + (temple_horde ? earned_stage_retry : 0)
+                             : 42 + fight_seed_offset() + attempt);
         if (attempt == 0)
         {
             for (const auto &unit : combat.combat().snapshot().combatants)
@@ -9517,6 +9522,7 @@ void original_campaign(const std::filesystem::path &directory, const std::filesy
         bool won_stage = false;
         for (unsigned attempt = 0; attempt < 40 && !won_stage; ++attempt)
         {
+            earned_stage_retry = attempt;
             if (attempt)
             {
                 trip = load_expedition(checkpoint, directory, 42000 + attempt);

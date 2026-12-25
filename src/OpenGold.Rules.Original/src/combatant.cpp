@@ -1,5 +1,6 @@
 #include "opengold/original_combat.h"
 #include "combat_session_impl.h"
+#include "opengold/original_ammunition.h"
 #include "opengold/character_rules.h"
 #include "opengold/original_game.h"
 #include "opengold/buck_rogers_combat.h"
@@ -551,27 +552,19 @@ const CarriedItem *readied_in(std::span<const CarriedItem> carried, std::uint8_t
     return found == carried.end() ? nullptr : &*found;
 }
 
-const CarriedItem *readied_of_type(std::span<const CarriedItem> carried, std::uint8_t type)
-{
-    const auto found = std::find_if(carried.begin(), carried.end(),
-                                    [type](const CarriedItem &c)
-                                    {
-                                        return c.item.readied() && c.item.type == type;
-                                    });
-    return found == carried.end() ? nullptr : &*found;
-}
-
-// The readied stack a crossbow shoots: quarrels, or Pools of Darkness's
-// blessed bolts.
-const CarriedItem *readied_quarrels(std::span<const CarriedItem> carried,
-                                    const AmmunitionTypes &ammunition)
+// A launcher spends a compatible, readied enchanted stack if there is one.
+const CarriedItem *readied_ammunition(std::span<const CarriedItem> carried,
+                                      const por::ItemTemplate &launcher, GoldBoxGame game)
 {
     const auto found =
-        std::find_if(carried.begin(), carried.end(),
-                     [&ammunition](const CarriedItem &c)
-                     {
-                         return c.item.readied() && ammunition.shot_as_quarrel(c.item.type);
-                     });
+        std::ranges::find_if(carried,
+                             [&](const CarriedItem &item)
+                             {
+                                 return item.item.readied() &&
+                                        launcher_shoots(launcher, item.item.type, game) &&
+                                        original_item::is_ammunition(game, item.item) &&
+                                        original_item::has_ammunition_enchantment(game, item.item);
+                             });
     return found == carried.end() ? nullptr : &*found;
 }
 
@@ -624,25 +617,10 @@ Missile missile_of(const por::CharacterRecord &record, std::span<const CarriedIt
         m.thrown = false;
         m.throwable = true;
     }
-    const CarriedItem *shot = m.thrown ? &weapon : nullptr;
-    const auto ammunition = ammunition_types(record.game);
-    if (type.has(bit::fires_ammunition))
-    {
-        if (type.has(bit::fires_arrows))
-        {
-            shot = readied_of_type(carried, ammunition.arrows);
-        }
-        if (type.has(bit::fires_quarrels))
-        {
-            shot = readied_quarrels(carried, ammunition);
-        }
-    }
-    m.needs_no_ammunition = hoopak ||
-                            (!m.thrown && type.has(bit::fires_ammunition) &&
-                             unlimited_launcher_ammunition(record.game)) ||
-                            type.properties == (bit::dexterity_missile | bit::fires_ammunition) ||
-                            (record.game == GoldBoxGame::dark_queen_of_krynn &&
-                             type.properties == (bit::strength_bonus | bit::fires_ammunition));
+    const auto *shot = m.thrown ? &weapon : readied_ammunition(carried, type, record.game);
+    m.needs_no_ammunition =
+        !shot &&
+        (hoopak || (type.has(bit::fires_ammunition) && unlimited_launcher_ammunition(record.game)));
     m.loaded = shot || m.needs_no_ammunition;
     m.quantity = shot ? shot->item.stack_size : 0;
     if (m.thrown)
@@ -678,13 +656,9 @@ std::optional<StrikingItem> striker_of(std::span<const CarriedItem> carried,
     }
     namespace bit = por::item_property;
     const CarriedItem *strikes = weapon;
-    if (!weapon->type.has(bit::thrown) && weapon->type.has(bit::fires_ammunition))
+    if (const auto *shot = readied_ammunition(carried, weapon->type, game))
     {
-        const auto *shot =
-            weapon->type.has(bit::fires_quarrels) ? readied_quarrels(carried, ammunition)
-            : weapon->type.has(bit::fires_arrows) ? readied_of_type(carried, ammunition.arrows)
-                                                  : nullptr;
-        strikes = shot ? shot : weapon;
+        strikes = shot;
     }
     // Name word 177 is "Silver", in the item's third name part; a quarrel
     // with word 135 there banishes a rakshasa.
@@ -1550,18 +1524,10 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
         }
         int plus = weapon->item.magic_bonus;
         parts.enchantment_to_hit = parts.enchantment_damage = plus;
-        const auto ammunition = ammunition_types(record.game);
-        const auto *bolts = readied_quarrels(carried, ammunition);
-        const auto *arrows = readied_of_type(carried, ammunition.arrows);
-        if (type.has(bit::fires_quarrels) && bolts)
+        if (const auto *shot = readied_ammunition(carried, type, record.game))
         {
-            plus += bolts->item.magic_bonus;
-            parts.ammunition_to_hit += bolts->item.magic_bonus;
-        }
-        if (type.has(bit::fires_arrows) && arrows)
-        {
-            plus += arrows->item.magic_bonus;
-            parts.ammunition_to_hit += arrows->item.magic_bonus;
+            plus += shot->item.magic_bonus;
+            parts.ammunition_to_hit = shot->item.magic_bonus;
         }
         parts.ammunition_damage = parts.ammunition_to_hit;
         c.attacks[0].modifier += plus;
@@ -2141,27 +2107,6 @@ std::array<int, 9> magic_user_slots_with_items(std::array<int, 9> slots,
         }
     }
     return slots;
-}
-
-bool bless_crossbow(por::ItemRecord &item, const por::ItemTemplate &type, std::string_view name)
-{
-    namespace bit = por::item_property;
-    if (type.worn_location != 0 || !type.has(bit::fires_ammunition) ||
-        !type.has(bit::fires_quarrels) || type.has(bit::thrown))
-    {
-        return false;
-    }
-    if (!item.stored_name.starts_with(blessed_crossbow_prefix))
-    {
-        item.stored_name = std::string(blessed_crossbow_prefix) + std::string(name);
-        // The original-item key carries the name bytes into combat and saves.
-        constexpr std::size_t max_name = 45;
-        item.stored_name.resize(std::min(item.stored_name.size(), max_name));
-        item.raw[0] = static_cast<std::uint8_t>(item.stored_name.size());
-        std::ranges::fill(std::span(item.raw).subspan(1, max_name), 0);
-        std::ranges::copy(item.stored_name, item.raw.begin() + 1);
-    }
-    return true;
 }
 
 AmmunitionTypes ammunition_types(GoldBoxGame game) noexcept

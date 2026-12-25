@@ -4537,8 +4537,8 @@ std::vector<Found> random_items()
         std::set<unsigned> rolled;
         for (int hoard = 0; hoard < 400; ++hoard)
         {
-            for (auto &record :
-                 por::random_treasure_items(10, roll, game, true, por::PoolTreasure::own))
+            for (auto &record : por::random_treasure_items(
+                     10, roll, game, por::TreasureAmmunition::all, por::PoolTreasure::own))
             {
                 rolled.insert(record.type);
                 por::Equipment item;

@@ -128,8 +128,8 @@ void darkness_characters_are_outfitted_at_creation()
         return party->member(id);
     };
     const auto original = made(original_add);
-    check(original.character.inventory().items().size() == 4 && original.equipped.size() == 3,
-          "A Darkness fighter starts with sword, armor and shield readied and a bow in the pack");
+    check(original.character.inventory().items().size() == 5 && original.equipped.size() == 4,
+          "A Darkness fighter starts with sword, armor, shield and enchanted arrows readied");
     check(made(GameRules{}).character.inventory().items().empty(),
           "Under the SRD rules it starts with none of them");
 }

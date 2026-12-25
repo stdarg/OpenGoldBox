@@ -3335,7 +3335,7 @@ void the_kits_items_work_when_readied(const std::filesystem::path &kit)
     const auto mirror_number = static_cast<unsigned>(mirror - items.items.begin()) + 1;
     check(wielding(mirror_number, true).mirror && !wielding(mirror_number, false).mirror,
           "Readied, it turns gazes back");
-    // A bow fires the kit's arrows (its type 1Eh, Secret's 30).
+    // Ordinary shots are implicit. The kit's enchanted arrows fit the bow.
     const auto bow = std::ranges::find_if(
         items.items,
         [&items](const ua::ItemRecord &record)
@@ -3350,11 +3350,18 @@ void the_kits_items_work_when_readied(const std::filesystem::path &kit)
     bow_item.stored.readied_raw = arrows.stored.readied_raw = 1;
     opengold::por::CharacterRecord archer;
     archer.game = GoldBoxGame::unlimited_adventures;
-    const std::vector<original::CarriedItem> quiver{{bow_item.stored, bow_item.base},
-                                                    {arrows.stored, arrows.base}};
+    std::vector<original::CarriedItem> quiver{{bow_item.stored, bow_item.base},
+                                              {arrows.stored, arrows.base}};
     const auto shooting = original::combatant_from_record(archer, quiver);
-    check(shooting.missile && shooting.missile->loaded && shooting.missile->quantity == 20,
-          "A bow shoots the kit's arrows");
+    check(shooting.missile && shooting.missile->loaded && shooting.missile->needs_no_ammunition &&
+              shooting.missile->quantity == 0,
+          "A bow uses implicit ordinary shots even with a legacy arrow stack readied");
+    quiver.back().item.magic_bonus = 2;
+    const auto enchanted = original::combatant_from_record(archer, quiver);
+    check(enchanted.missile && enchanted.missile->loaded &&
+              !enchanted.missile->needs_no_ammunition && enchanted.missile->quantity == 20 &&
+              enchanted.striker && enchanted.striker->plus == 2,
+          "A bow uses the kit's compatible enchanted arrow stack");
     // A crossbow fires the kit's quarrels of slaying (its type 4Ah), which
     // slay the creatures the kit's effect 82 marks (effects.c, fx_slain_by_type).
     const auto first_of = [&items](auto wanted)

@@ -2467,9 +2467,8 @@ starting kit holds them. A carried bow is drawn without them. A shot has the
 bow's own magic, so Arrow +1 is gone and Protection From Normal Missiles stops a
 shot from a bow without magic. Darts and javelins stay as thrown weapons.
 Campaign format 38 drops older saves, which could hold arrows.
-Note (2026-12-18): this holds under SRD rules. Under the original Pool rules
-the four Phlan arms shop records sell Pool's arrows and quarrels, and a random
-treasure roll can give them.
+This holds under SRD rules. Original Rules permit finite enchanted ammunition
+stacks and supply ordinary shots automatically. [Original Rules ammunition](CAMPAIGN-GUIDE.md#ammunition-in-original-rules)
 
 **AR-1 — APPROVED, #99, 2026-09-25, visible question 1:** add Arcane Recovery
 dropdown and Recover slots in existing Rest dialog above Result, shortening the

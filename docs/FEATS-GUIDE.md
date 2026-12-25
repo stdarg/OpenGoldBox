@@ -391,10 +391,8 @@ all other ammo should be removed from the game." Arrows and quarrels, plain,
 silver or magic (original item types 73 and 28, `original_item::is_ammunition`),
 no longer exist in the game under the SRD rules:
 
-- Shops do not sell them: the game skips any a `data/shops` record lists. The
-  four Phlan arms shop records list Pool of Radiance's arrows and quarrels,
-  which those shops sell only under the original Pool rules. The Shop & Temple
-  Manager no longer offers them.
+- Shops skip them even when a `data/shops` record lists them. The Shop & Temple
+  Manager omits them.
 - Fixed treasure lists and monsters' gear leave them out, and a random treasure
   roll for them is rolled again.
 - Starting kits hold a bow or crossbow and no ammunition.

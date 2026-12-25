@@ -120,6 +120,11 @@ struct TourAccess
         town.treasure_service_.open_treasure(town, 1, {}, {});
     }
 
+    static void defer_loot(por::RolfTourSession &town, por::PendingLoot loot)
+    {
+        town.treasure_service_.add_loot(std::move(loot));
+    }
+
     static void add_pile_item(por::RolfTourSession &town, por::Equipment item)
     {
         town.treasure_service_.add_to_pile(std::move(item));

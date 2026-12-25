@@ -2427,6 +2427,84 @@ void installed_launchers_fire_without_ammunition(GoldBoxGame game)
     }
 }
 
+void enchanted_ammunition_runs_out_without_disabling_the_launcher()
+{
+    namespace bit = por::item_property;
+    constexpr auto game = GoldBoxGame::pool_of_radiance;
+    for (const bool crossbow : {false, true})
+    {
+        auto record = kobold_record();
+        record.game = game;
+        record.max_hit_points = 40;
+        por::ItemRecord launcher;
+        launcher.type = crossbow ? std::uint8_t{45} : std::uint8_t{42};
+        launcher.magic_bonus = 1;
+        launcher.readied_raw = 1;
+        launcher.write_item_fields();
+        por::ItemRecord ammo;
+        ammo.type = crossbow ? std::uint8_t{28} : std::uint8_t{73};
+        ammo.magic_bonus = 3;
+        ammo.stack_size = 3;
+        ammo.readied_raw = 1;
+        ammo.write_item_fields();
+
+        std::vector<por::ItemTemplate> types(74);
+        auto &launcher_type = types[launcher.type];
+        launcher_type.range = 8;
+        launcher_type.rate_of_fire = 4;
+        launcher_type.properties =
+            static_cast<std::uint8_t>(bit::dexterity_missile | bit::fires_ammunition |
+                                      (crossbow ? bit::fires_quarrels : bit::fires_arrows));
+        launcher_type.small_medium_damage = {1, 6, 0};
+        types[ammo.type].worn_location = 10;
+        types[ammo.type].damage_type = 0x01;
+
+        const std::array equipped{original::CarriedItem{launcher, launcher_type},
+                                  original::CarriedItem{ammo, types[ammo.type]}};
+        const auto enchanted = original::combatant_from_record(record, equipped);
+        const auto ordinary = original::combatant_from_record(record, std::span(equipped).first(1));
+        check(enchanted.missile && enchanted.missile->loaded &&
+                  !enchanted.missile->needs_no_ammunition && enchanted.striker->plus == 3 &&
+                  enchanted.thac0 == ordinary.thac0 - 3 &&
+                  enchanted.attacks[0].modifier == ordinary.attacks[0].modifier + 3,
+              "Readied enchanted shots add their bonus to the launcher");
+
+        auto fight = arrange(
+            {{"Archer", rules::Side::party, {0, 3}, enchanted},
+             {"Ogre", rules::Side::opposition, {2, 3}, creature(999, 0)}},
+            23, {}, 100, game, false, false,
+            [&](rules::Encounter &encounter)
+            {
+                auto &participant = encounter.participants.front();
+                participant.character_record = original::encode_fight_record(record);
+                participant.inventory = {
+                    {101, por::original_item_key(launcher), 1, 0, "Launcher"},
+                    {102, por::original_item_key(ammo), 3, 1, "Enchanted shots"}};
+            },
+            types);
+        auto &session = *fight.session;
+        for (const unsigned remaining : {1U, 0U})
+        {
+            until_turn_of(session, "Archer");
+            const auto shot = offered(session, "ranged", "Ogre");
+            check(shot && session.submit(*shot), "The archer can fire the enchanted ammunition");
+            const auto view = view_of(session.snapshot(), "Archer");
+            check(
+                std::ranges::find(view.item_uses_left, std::pair{std::uint64_t{102}, remaining}) !=
+                    view.item_uses_left.end(),
+                "Combat accounts for every enchanted shot by inventory ID");
+        }
+        until_turn_of(session, "Archer");
+        const auto numbers = left_by_fight(session, "Archer");
+        check(numbers.missile && numbers.missile->loaded && numbers.missile->needs_no_ammunition &&
+                  numbers.striker == ordinary.striker && numbers.thac0 == ordinary.thac0 &&
+                  numbers.attacks[0].modifier == ordinary.attacks[0].modifier,
+              "The spent stack leaves the weapon's ordinary range and damage");
+        const auto shot = offered(session, "ranged", "Ogre");
+        check(shot && session.submit(*shot), "The same launcher still fires without a stack");
+    }
+}
+
 // Each shot spends an arrow: 2 a round from 3 arrows, then 1, then none
 // (cbtacts.pas, RecalcAttacksLeft and MakeAttack).
 void shots_spend_ammunition()
@@ -14584,6 +14662,7 @@ int main()
         }
         missiles_shoot_what_they_see();
         shots_spend_ammunition();
+        enchanted_ammunition_runs_out_without_disabling_the_launcher();
         a_thrown_weapon_leaves_the_hand();
         morale_breaks();
         fleeing_off_the_field();

@@ -56,9 +56,11 @@ void TreasureService::claim_loot(TownServiceHost &host)
             continue;
         }
         std::erase_if(it->items,
-                      [&host](const auto &item)
+                      [&host, campaign](const auto &item)
                       {
-                          return original_item::is_ammunition(host.game(), item.stored);
+                          return original_item::excludes_ammunition(
+                              host.game(), item.stored,
+                              campaign->rule_module().plays_original_records());
                       });
         const auto before = host.held_items();
         if (campaign->award_loot(it->wealth, it->items, it->reward_id))
@@ -90,9 +92,11 @@ void TreasureService::pile_loot(TownServiceHost &host)
     for (auto it = pending_loot_.begin(); it != pending_loot_.end();)
     {
         std::erase_if(it->items,
-                      [&host](const auto &item)
+                      [&host, campaign](const auto &item)
                       {
-                          return original_item::is_ammunition(host.game(), item.stored);
+                          return original_item::excludes_ammunition(
+                              host.game(), item.stored,
+                              campaign->rule_module().plays_original_records());
                       });
         const auto &claimed = campaign->state().claimed_rewards;
         const bool repeat =
@@ -323,6 +327,9 @@ PendingLoot RolfTourSession::encounter_loot(unsigned area, std::vector<unsigned>
     loot.records = std::move(records);
     loot.include_items = items;
     loot.area = area;
+    // Save validation reconstructs the creature's gear before attaching a
+    // party. The reader filters the saved items for the saved ruleset.
+    const bool keep_enchanted_ammunition = !campaign() || plays_original_records();
     for (auto id : loot.records)
     {
         const auto &creature = resources->encounter_creatures.at(id);
@@ -360,7 +367,9 @@ PendingLoot RolfTourSession::encounter_loot(unsigned area, std::vector<unsigned>
         }
         for (auto &item : gear)
         {
-            if (item && !original_item::is_ammunition(game(), item->stored) &&
+            if (item &&
+                !original_item::excludes_ammunition(game(), item->stored,
+                                                    keep_enchanted_ammunition) &&
                 !opengold::original_item::never_left_as_loot(game(), item->stored.type))
             {
                 loot.items.push_back(std::move(*item));
@@ -422,7 +431,7 @@ void RolfTourSession::stage_treasure(const EclRequest &request)
         }
         for (auto item : found->second)
         {
-            if (original_item::is_ammunition(game(), item.stored))
+            if (original_item::excludes_ammunition(game(), item.stored, plays_original_records()))
             {
                 continue;
             }
@@ -439,7 +448,9 @@ void RolfTourSession::stage_treasure(const EclRequest &request)
         };
         for (auto &item : random_treasure(
                  game(), items - 128, roll, town_->item_templates, town_->item_words,
-                 uses_original_pool_rules() ? PoolTreasure::as_curse : PoolTreasure::own))
+                 uses_original_pool_rules() ? PoolTreasure::as_curse : PoolTreasure::own,
+                 plays_original_records() ? TreasureAmmunition::enchanted
+                                          : TreasureAmmunition::none))
         {
             item.index = loot.items.size();
             loot.items.push_back(std::move(item));

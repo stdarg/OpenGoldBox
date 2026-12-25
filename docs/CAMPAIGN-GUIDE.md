@@ -390,11 +390,9 @@ character designs.
 | Jewelry | (8,10) | 52 | 11 | `phlan-jeweler-08-10.png` |
 
 A general store's 18 entries are the original list's 7 and the 11 the game
-adds (below). An arms shop's 57 entries include the original's 10 arrows
-and 20 quarrels, which it sells only under the original Pool rules; under SRD
-rules it offers the other 55, as that game has no ammunition
-([AMMO-UNLIMITED](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-unlimited-ranged-ammunition--approved-exception)).
-The silver shops leave out the original's arrows and quarrels. The portrait files are under `asset-pack/portraits/NPCs/`; a record may
+adds (below). The arms shop records include ordinary arrows and quarrels.
+The game filters those entries and the silver shops' ordinary ammunition.
+The portrait files are under `asset-pack/portraits/NPCs/`; a record may
 also name `shops/<file>`, a portrait made for the manager that it exports to
 `asset-pack/portraits/shops/`, part of the new art download. The shopkeeper fills the
 existing view window for the shop's greeting and throughout the shopping phase,
@@ -487,12 +485,13 @@ counts and item prices are taken from those records, not copied from the guide.
 ### Ammunition in Original Rules
 
 OpenGoldBox deliberately departs from the original ammunition rules across
-its fantasy campaigns. Bows, crossbows, and slings have unlimited ammunition.
-Standalone arrows, quarrels, bolts, and sling shot, including enchanted
-variants, are absent from shops, rewards, and playable inventories. Loading
-or importing an older save removes those items and preserves the launchers.
-In *Pools of Darkness*, the Myth Drannor quest crossbows carry the blessing
-that lets their shots slay rakshasas.
+its fantasy campaigns. Bows, crossbows, and slings fire ordinary shots without
+requiring ammunition in inventory. Ordinary ammunition is absent from shops
+and rewards and is removed when loading or importing old saves. Enchanted
+ammunition still appears where the campaign provides it. A launcher uses its
+compatible equipped stack until those shots run out, then fires ordinary
+shots. In *Pools of Darkness*, the blessed bolts found in Myth Drannor can
+slay rakshasas.
 Thrown weapons such as darts and javelins still come from inventory. Buck
 Rogers uses its own firearm and ship ammunition rules.
 

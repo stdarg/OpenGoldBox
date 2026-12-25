@@ -159,26 +159,11 @@ void VgaHost::stage_vga_treasure(TourHost &tour, const EclRequest &request)
             loot.items.push_back(std::move(*item));
         }
     }
-    // Myth Drannor's gifts pair blessed bolts with three light crossbows
-    // (ECL1:66, 82F0h, 8F1Eh, 90FCh). Move the slaying effect onto the
-    // crossbows so the quest retains its counter to the rakshasas.
-    constexpr std::uint8_t blessed_bolt = 74;
-    if (tour.game() == GoldBoxGame::pools_of_darkness && tour.plays_original_records() &&
-        std::ranges::any_of(loot.items,
-                            [](const Equipment &item)
-                            {
-                                return item.stored.type == blessed_bolt;
-                            }))
-    {
-        for (auto &item : loot.items)
-        {
-            (void)original::bless_crossbow(item.stored, item.base, item.label());
-        }
-    }
     std::erase_if(loot.items,
                   [&tour](const auto &item)
                   {
-                      return original_item::is_ammunition(tour.game(), item.stored);
+                      return original_item::excludes_ammunition(tour.game(), item.stored,
+                                                                tour.plays_original_records());
                   });
     if (tour.plays_original_records() &&
         (tour.game() == GoldBoxGame::pools_of_darkness ||

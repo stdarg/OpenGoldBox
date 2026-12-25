@@ -1072,7 +1072,7 @@ std::set<unsigned> every_type(const std::function<unsigned(const DieRoller &)> &
 } // namespace
 
 std::vector<ItemRecord> random_treasure_items(unsigned count, const DieRoller &roll,
-                                              GoldBoxGame game, bool include_ammunition,
+                                              GoldBoxGame game, TreasureAmmunition ammunition,
                                               PoolTreasure pool_treasure)
 {
     if (count > 127)
@@ -1091,19 +1091,30 @@ std::vector<ItemRecord> random_treasure_items(unsigned count, const DieRoller &r
                : pools_own ? pool::item_type(roll)
                            : random_item_type(roll);
     };
-    std::vector<ItemRecord> items;
-    for (unsigned n = 0; n < count; ++n)
+    const auto roll_item = [&]() -> std::optional<ItemRecord>
     {
         auto type = roll_type();
-        while (!include_ammunition && original_item::is_ammunition(table_game, static_cast<std::uint8_t>(type)))
+        while (ammunition == TreasureAmmunition::none &&
+               original_item::is_ammunition(table_game, static_cast<std::uint8_t>(type)))
         {
             type = roll_type();
         }
-        if (!pools_own)
+        if (pools_own)
         {
-            items.push_back(treasure_record(game, type, roll));
+            return pool::generate_item(type, roll);
         }
-        else if (auto item = pool::generate_item(type, roll))
+        return treasure_record(game, type, roll);
+    };
+    std::vector<ItemRecord> items;
+    for (unsigned n = 0; n < count; ++n)
+    {
+        auto item = roll_item();
+        while (item && ammunition == TreasureAmmunition::enchanted &&
+               original_item::is_mundane_ammunition(table_game, *item))
+        {
+            item = roll_item();
+        }
+        if (item)
         {
             items.push_back(std::move(*item));
         }
@@ -1144,10 +1155,10 @@ ItemRecord plain_treasure_item(GoldBoxGame game, unsigned type)
 std::vector<Equipment> random_treasure(GoldBoxGame game, unsigned count, const DieRoller &roll,
                                        std::span<const ItemTemplate> templates,
                                        std::span<const std::string> words,
-                                       PoolTreasure pool_treasure, bool include_ammunition)
+                                       PoolTreasure pool_treasure, TreasureAmmunition ammunition)
 {
     std::vector<Equipment> treasure;
-    for (auto &record : random_treasure_items(count, roll, game, include_ammunition, pool_treasure))
+    for (auto &record : random_treasure_items(count, roll, game, ammunition, pool_treasure))
     {
         Equipment item;
         if (!templates.empty())

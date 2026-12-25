@@ -3829,7 +3829,8 @@ bool RolfTourSession::handle_town_host(const EclRequest &request)
         {
             for (const auto &item : original->equipment)
             {
-                if (original_item::is_ammunition(game(), item.stored))
+                if (original_item::excludes_ammunition(game(), item.stored,
+                                                       plays_original_records()))
                 {
                     continue;
                 }
@@ -3921,7 +3922,8 @@ bool RolfTourSession::handle_town_host(const EclRequest &request)
         std::ranges::copy_if(found->second, std::back_inserter(shop_service_.shop_stock()),
                              [this](const auto &item)
                              {
-                                 return !original_item::is_ammunition(game(), item.stored);
+                                 return !original_item::excludes_ammunition(
+                                     game(), item.stored, plays_original_records());
                              });
         break;
     }

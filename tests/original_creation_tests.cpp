@@ -14,6 +14,7 @@
 #include "opengold/training_hall.h"
 #include "opengold/original_combat.h"
 #include "opengold/original.h"
+#include "opengold/original_ammunition.h"
 #include "opengold/original_content.h"
 #include "opengold/ua_session.h"
 #include "opengold/original_saved_characters.h"
@@ -3326,11 +3327,17 @@ void darkness_characters_start_equipped()
     outfit_original_character(party, fighter, definitions);
     const auto &warrior = party.member(fighter);
     const auto &carried = warrior.character.inventory().items();
-    check(carried.size() == 4 && carried.front().name == "Long Sword +3",
-          "A fighter carries four identified items: " + carried.front().name);
-    check(warrior.equipped.size() == 3 &&
-              std::ranges::find(warrior.equipped, carried[3].id) == warrior.equipped.end(),
-          "It readies all but the bow");
+    check(carried.size() == 5 && carried.front().name == "Long Sword +3",
+          "A fighter carries its five starting items");
+    const auto arrows = por::item_of_original_key(carried.back().definition_id);
+    check(arrows && original_item::is_ammunition(darkness, *arrows) &&
+              original_item::has_ammunition_enchantment(darkness, *arrows) &&
+              carried.back().quantity == 50,
+          "The fighter carries 50 enchanted arrows");
+    check(warrior.equipped.size() == 4 &&
+              std::ranges::find(warrior.equipped, carried[3].id) == warrior.equipped.end() &&
+              std::ranges::find(warrior.equipped, carried.back().id) != warrior.equipped.end(),
+          "It readies all but the bow, including the enchanted arrows");
     check(party.profile(fighter).armor_class < unarmed.armor_class - 8,
           "Plate mail +3 and a shield +2 make its Armor Class far better");
 

@@ -355,7 +355,8 @@ void outfit_original_character(CampaignParty &party, MemberId id,
     for (const auto &wanted : starting)
     {
         const auto item = starting_equipment_item(wanted, definitions, game);
-        if (!item || original_item::is_ammunition(game, item->stored))
+        if (!item || original_item::excludes_ammunition(
+                         game, item->stored, party.rule_module().plays_original_records()))
         {
             continue;
         }

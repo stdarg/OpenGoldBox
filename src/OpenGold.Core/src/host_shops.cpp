@@ -98,7 +98,8 @@ void ShopService::shops(const PhlanResources *town, std::vector<opengold::ShopSi
             }
             auto item = offering.archive.empty() ? authored_offering(offering)
                                                  : original_offering(*town, offering, kept);
-            if (original_item::is_ammunition(GoldBoxGame::pool_of_radiance, item.stored))
+            if (original_item::excludes_ammunition(GoldBoxGame::pool_of_radiance, item.stored,
+                                                   original))
             {
                 continue;
             }
@@ -127,7 +128,10 @@ void ShopService::enter_shop(TownServiceHost &host, std::uint64_t request,
     std::erase_if(treasure_,
                   [&host](const Equipment &item)
                   {
-                      return original_item::is_ammunition(host.game(), item.stored);
+                      return original_item::excludes_ammunition(
+                          host.game(), item.stored,
+                          host.campaign() &&
+                              host.campaign()->rule_module().plays_original_records());
                   });
     // Pool's ShopBuyMenu prepares every zero-value row at one gold before purchase.
     if (host.uses_original_pool_rules())

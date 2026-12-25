@@ -185,7 +185,10 @@ void VaultService::open_vault(TownServiceHost &host, std::uint64_t request, EclA
         std::erase_if(vault_visit_->contents.items,
                       [&host](const auto &item)
                       {
-                          return original_item::is_ammunition(host.game(), item.stored);
+                          return original_item::excludes_ammunition(
+                              host.game(), item.stored,
+                              host.campaign() &&
+                                  host.campaign()->rule_module().plays_original_records());
                       });
     }
     catch (const std::exception &error)

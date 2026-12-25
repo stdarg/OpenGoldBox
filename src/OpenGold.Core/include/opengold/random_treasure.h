@@ -23,15 +23,24 @@ enum class PoolTreasure : std::uint8_t
     own
 };
 
+enum class TreasureAmmunition : std::uint8_t
+{
+    none,
+    enchanted,
+    all
+};
+
 // The Gold Box random treasure behind TREASURE item code 128 + count: the item
 // type tables and generated records described in docs/CAMPAIGN-GUIDE.md#random-items.
 // Champions of Krynn and Secret of the Silver Blades each roll their own
 // tables, and Pool of Radiance its own when asked. Other games use Curse's item
 // numbers. Each record is an original
 // 63-byte item with an empty stored name.
-[[nodiscard]] std::vector<ItemRecord> random_treasure_items(
-    unsigned count, const DieRoller &roll, GoldBoxGame game = GoldBoxGame::pool_of_radiance,
-    bool include_ammunition = false, PoolTreasure pool_treasure = PoolTreasure::as_curse);
+[[nodiscard]] std::vector<ItemRecord>
+random_treasure_items(unsigned count, const DieRoller &roll,
+                      GoldBoxGame game = GoldBoxGame::pool_of_radiance,
+                      TreasureAmmunition ammunition = TreasureAmmunition::enchanted,
+                      PoolTreasure pool_treasure = PoolTreasure::as_curse);
 
 // The item types the game's random treasure hands out: the types its odds
 // give (Curse's in Pool of Radiance, Curse and Gateway, Secret's, and
@@ -48,6 +57,7 @@ enum class PoolTreasure : std::uint8_t
 [[nodiscard]] std::vector<Equipment>
 random_treasure(GoldBoxGame game, unsigned count, const DieRoller &roll,
                 std::span<const ItemTemplate> templates, std::span<const std::string> words,
-                PoolTreasure pool_treasure, bool include_ammunition = false);
+                PoolTreasure pool_treasure,
+                TreasureAmmunition ammunition = TreasureAmmunition::enchanted);
 } // namespace opengold::por
 #endif

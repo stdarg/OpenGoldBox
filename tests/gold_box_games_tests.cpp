@@ -32,6 +32,7 @@
 #include <map>
 #include "opengold/game_census.h"
 #include "opengold/magic_item_catalog.h"
+#include "opengold/original_ammunition.h"
 #include "opengold/path_text.h"
 #include "opengold/pool_radiance.h"
 #include "opengold/save_file.h"
@@ -5562,12 +5563,16 @@ const std::vector<RouteBeat> &darkness_route()
         route.push_back(to_myth_drannor);
         // Princess Nacacia asks the party into the ruins with her knights
         // (YES), joins it and offers six items against the rakshasas: the
-        // ranger readies her blessed crossbow, which slays a rakshasa on hit
-        // (effect 82). The party passes through the
+        // ranger takes and readies her light crossbow and blessed bolts, which
+        // slay a rakshasa they hit (effect 82), and keeps her quarrels +4. It passes through the
         // broken gate into Myth Drannor (map 66, script 66).
         RouteBeat into_myth_drannor{17, 0, 0, D::north, {"YES", "YES"}};
         into_myth_drannor.area_steps = {C::south};
-        into_myth_drannor.take_items = {{"Crossbow", "ranger 3"}};
+        // The gifts are unidentified: her quarrels +4 come before her
+        // blessed bolts, which the ranger readies last in their place.
+        into_myth_drannor.take_items = {{"Crossbow", "ranger 3"}, {"Bolt", "ranger 3"},
+                                        {"Bolt", "ranger 3"},     {"Bolt", "ranger 3"},
+                                        {"Bolt", "ranger 3"},     {"Bolt", "ranger 3"}};
         route.push_back(into_myth_drannor);
         // Myth Drannor's walks make no camp but in the ruined houses (the
         // script's events 16 and up; the cluebook's locations 17): elsewhere
@@ -5586,8 +5591,10 @@ const std::vector<RouteBeat> &darkness_route()
         // In the ruins (map 66) the party walks south and east to the room of
         // smashed artifacts (15,9, the cluebook's 6), entered by its door
         // facing east in search mode, where it finds a stash of archery
-        // supplies. The second paladin readies the blessed crossbow +3 so
-        // two members can slay rakshasas from range.
+        // supplies: a light crossbow +3, quarrels +4 and four stacks of
+        // blessed bolts, which the second paladin takes and readies (the
+        // quarrels first, the blessed bolts in their place), so that two
+        // members shoot the rakshasas the bolts slay.
         walk_ruins_unrested({{15, 4, D::south},
                              {15, 5, D::south},
                              {15, 6, D::west},
@@ -5599,7 +5606,9 @@ const std::vector<RouteBeat> &darkness_route()
         auto archery = step_beat(66, 14, 9, D::east);
         archery.camp_broken = true;
         archery.searching = true;
-        archery.take_items = {{"Crossbow", "paladin 2"}};
+        archery.take_items = {{"Crossbow", "paladin 2"}, {"Bolt", "paladin 2"},
+                              {"Bolt", "paladin 2"},     {"Bolt", "paladin 2"},
+                              {"Bolt", "paladin 2"},     {"Bolt", "paladin 2"}};
         route.push_back(archery);
         // Back out by the narrow passage, single file (CONTINUE? YES).
         auto searched = step_beat(66, 15, 9, D::west, {"YES"});
@@ -5608,11 +5617,13 @@ const std::vector<RouteBeat> &darkness_route()
         searched.searching = false;
         route.push_back(searched);
         // Back west, and along the street north of the knights the
-        // rakshasas drain (the cluebook's 9, left alone), to the spectres' room (3,10, the
+        // rakshasas drain (the cluebook's 9, left alone: its fight would
+        // spend the bolts the temple needs), to the spectres' room (3,10, the
         // cluebook's 11), entered by its door facing west. Beaten, they leave
         // an elf's remains, whose armor the party takes (YES), and with it a
-        // blessed crossbow +2. The first paladin readies it, so three
-        // members can slay rakshasas from range.
+        // light crossbow +2, quarrels +4 and two stacks of blessed bolts,
+        // which the first paladin takes and readies, so three members shoot
+        // the bolts.
         walk_ruins_unrested({{14, 9, D::west},
                              {13, 9, D::west},
                              {12, 9, D::west},
@@ -5626,7 +5637,10 @@ const std::vector<RouteBeat> &darkness_route()
                              {5, 10, D::west}});
         auto grave = step_beat(66, 4, 10, D::west, {"YES"});
         grave.camp_broken = true;
-        grave.take_items = {{"Crossbow", "paladin 1"}};
+        grave.take_items = {{"Crossbow", "paladin 1"},
+                            {"Bolt", "paladin 1"},
+                            {"Bolt", "paladin 1"},
+                            {"Bolt", "paladin 1"}};
         route.push_back(grave);
         // South to the ruined houses (6,13), where it rests, the spectres'
         // drains given back.
@@ -9867,22 +9881,19 @@ const std::vector<RouteBeat> &route_for(GoldBoxGame game)
 void secret_opening_reaches_the_first_map()
 {
     using opengold::por::TourPhase;
-    const auto folder =
-        opengold::test::installed_game_folder(GoldBoxGame::secret_of_the_silver_blades);
+    constexpr auto game = GoldBoxGame::secret_of_the_silver_blades;
+    const auto folder = opengold::test::installed_game_folder(game);
     if (folder.empty())
     {
         std::cout << "Secret's files are not here; its opening is not played.\n";
         return;
     }
-    auto session = opengold::load_campaign(folder, GoldBoxGame::secret_of_the_silver_blades);
+    auto session = opengold::load_campaign(folder, game);
     // Six fighters made under Secret's original rules.
     std::shared_ptr<const opengold::rules::CharacterRules> creation =
-        opengold::original::character_rules(opengold::original::default_aging,
-                                            GoldBoxGame::secret_of_the_silver_blades);
+        opengold::original::character_rules(opengold::original::default_aging, game);
     auto party = std::make_shared<opengold::CampaignParty>(
-        opengold::original::rules_module(
-            opengold::load_original_content(folder, GoldBoxGame::secret_of_the_silver_blades)),
-        creation);
+        opengold::original::rules_module(opengold::load_original_content(folder, game)), creation);
     for (unsigned n = 0; n < 6; ++n)
     {
         opengold::CharacterCreator creator(creation, 40 + n);
@@ -9919,10 +9930,20 @@ void secret_opening_reaches_the_first_map()
     // C04Dh).
     const auto &snapshot = session.snapshot();
     // Priam, the mayor, welcomes the party and gives it what the town could
-    // gather (TREASURE with item list 18: twelve items, less its 30 Arrows +1,
-    // as there is no ammunition), then tells it where to go.
-    check(snapshot.phase == TourPhase::treasure && session.treasure_pile().size() == 11,
-          "The mayor gives the party the town's equipment: " + diagnostics());
+    // gather (TREASURE with item list 18: twelve items, including 30 Arrows +1),
+    // then tells it where to go.
+    const auto &gear = session.treasure_pile();
+    check(snapshot.phase == TourPhase::treasure && gear.size() == 12 &&
+              std::ranges::any_of(gear,
+                                  [](const opengold::por::Equipment &item)
+                                  {
+                                      return opengold::original_item::is_ammunition(game,
+                                                                                    item.stored) &&
+                                             item.stored.magic_bonus == 1 &&
+                                             item.stored.stack_size == 30;
+                                  }),
+          "The mayor gives the party the town's equipment, including enchanted arrows: " +
+              diagnostics());
     check(session.leave_treasure(snapshot.continue_ticket), "The party leaves the pile");
     settle();
     std::string told;

@@ -2455,7 +2455,7 @@ void CampaignParty::take_into(PartyState &state, MemberId id, const por::Equipme
                               ItemAcquisition acquisition) const
 {
     const auto game = this->game();
-    if (original_item::is_ammunition(game, item.stored))
+    if (original_item::excludes_ammunition(game, item.stored, rules_->plays_original_records()))
     {
         if (acquisition == ItemAcquisition::native_import)
         {
@@ -3722,7 +3722,8 @@ bool CampaignParty::award_loot(const std::array<unsigned, 7> &wealth,
     reconcile_wealth(next);
     for (const auto &item : items)
     {
-        if (original_item::is_ammunition(game(), item.stored))
+        if (original_item::excludes_ammunition(game(), item.stored,
+                                               rules_->plays_original_records()))
         {
             continue;
         }

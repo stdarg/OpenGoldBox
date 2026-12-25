@@ -590,7 +590,8 @@ MemberId add_original_member(CampaignParty &party, const DefaultPartyMember &mem
     for (const auto &item : chosen.items)
     {
         const auto equipment = original_item(item);
-        if (original_item::is_ammunition(game, equipment.stored))
+        if (original_item::excludes_ammunition(game, equipment.stored,
+                                               party.rule_module().plays_original_records()))
         {
             continue; // Default party files from older installations can still list ammunition.
         }

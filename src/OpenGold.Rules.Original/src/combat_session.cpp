@@ -1,5 +1,6 @@
 #include "combat_session_impl.h"
 #include "camp_magic.h"
+#include "opengold/original_ammunition.h"
 #include <algorithm>
 #include <cstddef>
 #include <optional>
@@ -1228,9 +1229,9 @@ bool Session::enemy_next_to(const Fighter &f) const
                        });
 }
 
-// A missile attack, which spends a shot for each attack made: a thrown
-// weapon's last throw leaves its thrower empty-handed, and a launcher's last
-// arrow or quarrel leaves it nothing to shoot (cbtacts.pas, MakeAttack).
+// A missile attack spends a shot for each attack made (cbtacts.pas, MakeAttack).
+// Throwing the last weapon leaves the hand empty. A launcher falls back to
+// ordinary shots after it spends its enchanted stack.
 void Session::shoot(Fighter &attacker, Fighter &target)
 {
     // A Buck Rogers weapon spends its own rounds (ground_attack).
@@ -1246,17 +1247,27 @@ void Session::shoot(Fighter &attacker, Fighter &target)
     {
         return;
     }
-    if (missile.quantity > 0)
+    const int shots = before - attacker.attacks_left[0];
+    if (shots < std::max(missile.quantity, 1))
     {
-        missile.quantity = std::max(missile.quantity - (before - attacker.attacks_left[0]), 0);
-    }
-    if (missile.quantity > 0)
-    {
+        missile.quantity = std::max(missile.quantity - shots, 0);
         return;
     }
     if (!missile.thrown)
     {
-        missile.loaded = false;
+        if (attacker.record && unlimited_launcher_ammunition(game_))
+        {
+            auto supplied = held_now(attacker);
+            missile.loaded = false;
+            missile.quantity = 0;
+            rework_gear(attacker, supplied, held_now(attacker));
+            attacker.readied_changed = true;
+        }
+        else
+        {
+            missile.loaded = false;
+            missile.quantity = 0;
+        }
         return;
     }
     auto &numbers = attacker.numbers;
@@ -3702,8 +3713,6 @@ std::vector<Held> Session::held_now(const Fighter &f) const
     }
     // The missile's shots: a thrown weapon, or the arrows or quarrels its
     // launcher fires; a readied weapon gone from its hand was thrown.
-    namespace bit = por::item_property;
-    const auto ammunition = ammunition_types(game_);
     for (const int at : f.worked_from)
     {
         auto &weapon = held[static_cast<std::size_t>(at)];
@@ -3725,13 +3734,13 @@ std::vector<Held> Session::held_now(const Fighter &f) const
         for (const int shot_at : f.worked_from)
         {
             auto &shot = held[static_cast<std::size_t>(shot_at)];
-            const auto type = shot.carried.item.type;
-            const bool arrows = c.type.has(bit::fires_arrows) && type == ammunition.arrows;
-            const bool quarrels =
-                c.type.has(bit::fires_quarrels) && ammunition.shot_as_quarrel(type);
-            const bool shoots = missile->thrown
-                                    ? shot_at == at
-                                    : shot.carried.item.readied() && (arrows || quarrels);
+            const bool shoots =
+                missile->thrown
+                    ? shot_at == at
+                    : shot.carried.item.readied() &&
+                          launcher_shoots(c.type, shot.carried.item.type, game_) &&
+                          original_item::is_ammunition(game_, shot.carried.item) &&
+                          original_item::has_ammunition_enchantment(game_, shot.carried.item);
             if (!shoots)
             {
                 continue;
@@ -3745,6 +3754,7 @@ std::vector<Held> Session::held_now(const Fighter &f) const
                 shot.carried.item.stack_size = static_cast<std::uint8_t>(missile->quantity);
                 shot.carried.item.raw[57] = shot.carried.item.stack_size;
             }
+            break;
         }
     }
     return held;
@@ -9576,8 +9586,6 @@ namespace
 void take_counts(Fighter &f, const std::vector<rules::CarriedEquipment> &inventory,
                  const Content &content)
 {
-    namespace bit = por::item_property;
-    const auto ammunition = ammunition_types(content.game);
     for (const auto &carried : inventory)
     {
         const auto record = por::item_of_original_key(carried.definition);
@@ -9609,11 +9617,11 @@ void take_counts(Fighter &f, const std::vector<rules::CarriedEquipment> &invento
             continue;
         }
         const auto &launcher = content.item_types[static_cast<std::size_t>(f.numbers.weapon_type)];
-        const bool shot = missile->thrown ? record->type == f.numbers.weapon_type
-                                          : (launcher.has(bit::fires_arrows) &&
-                                             record->type == ammunition.arrows) ||
-                                                (launcher.has(bit::fires_quarrels) &&
-                                                 ammunition.shot_as_quarrel(record->type));
+        const bool shot =
+            missile->thrown ? record->type == f.numbers.weapon_type
+                            : launcher_shoots(launcher, record->type, content.game) &&
+                                  original_item::is_ammunition(content.game, *record) &&
+                                  original_item::has_ammunition_enchantment(content.game, *record);
         if (shot)
         {
             f.shot_item = carried.inventory_id;

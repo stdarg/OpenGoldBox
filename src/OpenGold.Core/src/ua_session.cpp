@@ -555,7 +555,9 @@ void outfit_new_character(CampaignParty &party, MemberId id, const DesignFiles &
     for (const auto number : starting_items(game->start_equipment, sheet))
     {
         auto item = design_item(items, number, true);
-        if (!item || original_item::is_ammunition(GoldBoxGame::unlimited_adventures, item->stored))
+        if (!item ||
+            original_item::excludes_ammunition(GoldBoxGame::unlimited_adventures, item->stored,
+                                               party.rule_module().plays_original_records()))
         {
             continue;
         }
@@ -1221,10 +1223,11 @@ void UaSession::offer_treasure()
     }
     pile_items_.insert(pile_items_.end(), loot_.begin(), loot_.end());
     std::erase_if(pile_items_,
-                  [](const auto &item)
+                  [this](const auto &item)
                   {
-                      return original_item::is_ammunition(GoldBoxGame::unlimited_adventures,
-                                                          item.stored);
+                      return original_item::excludes_ammunition(
+                          GoldBoxGame::unlimited_adventures, item.stored,
+                          party_->rule_module().plays_original_records());
                   });
     treasure_wealth_ = {};
     treasure_items_.clear();

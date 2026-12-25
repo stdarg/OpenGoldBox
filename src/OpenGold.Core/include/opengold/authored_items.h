@@ -1,7 +1,7 @@
 #ifndef OPENGOLD_AUTHORED_ITEMS_H
 #define OPENGOLD_AUTHORED_ITEMS_H
 #include "opengold/gold_box_game.h"
-#include "opengold/pool_radiance.h"
+#include "opengold/original_ammunition.h"
 #include <cstdint>
 
 namespace opengold
@@ -9,43 +9,16 @@ namespace opengold
 // Original Pool of Radiance item types the game converts specially.
 namespace original_item
 {
-inline constexpr std::uint8_t quarrels = 28, arrows = 73, flask_of_oil = 86;
-// The same in the games that renumber their item types (renumbers_item_types),
-// whose 28 is a sling.
-inline constexpr std::uint8_t renumbered_quarrels = 12, renumbered_arrows = 30;
+inline constexpr std::uint8_t flask_of_oil = 86;
 // Treasures' firepot and flask of oil share a type; its name's last word tells
 // the flask (its nameParts, gdconsts.pas).
 inline constexpr std::uint8_t treasures_fire_flask = 87, treasures_oil_word = 169;
 
-// Standalone launcher ammunition, including silver and enchanted stacks.
-// Slings and hoopaks use no standalone item in the native tables.
-[[nodiscard]] inline constexpr bool is_ammunition(GoldBoxGame game, std::uint8_t type) noexcept
+[[nodiscard]] inline bool excludes_ammunition(GoldBoxGame game, const por::ItemRecord &item,
+                                              bool original_rules) noexcept
 {
-    if (is_buck_rogers(game))
-    {
-        return false;
-    }
-    if (type == 74 &&
-        (game == GoldBoxGame::dark_queen_of_krynn || game == GoldBoxGame::pools_of_darkness ||
-         game == GoldBoxGame::treasures_of_the_savage_frontier ||
-         game == GoldBoxGame::unlimited_adventures))
-    {
-        return true;
-    }
-    if (renumbers_item_types(game) || game == GoldBoxGame::dark_queen_of_krynn ||
-        game == GoldBoxGame::unlimited_adventures)
-    {
-        return type == renumbered_quarrels || type == renumbered_arrows;
-    }
-    return type == quarrels || type == arrows;
-}
-
-[[nodiscard]] inline bool is_ammunition(GoldBoxGame game, const por::ItemRecord &item) noexcept
-{
-    // Pool's Bag of Holding uses the arrow type with different name words
-    // (gdconsts.pas, magic item template 18).
-    static constexpr std::array<std::uint8_t, 3> bag_of_holding{186, 167, 73};
-    return item.name_components != bag_of_holding && is_ammunition(game, item.type);
+    return is_ammunition(game, item) &&
+           (!original_rules || !has_ammunition_enchantment(game, item));
 }
 
 // Gateway's monster weapons that never drop after a fight (postcbt.pas,

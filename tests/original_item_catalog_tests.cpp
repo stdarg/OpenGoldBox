@@ -267,7 +267,7 @@ void add_random_treasure(ItemList &items, GoldBoxGame game)
     };
     for (int hoard = 0; hoard < 400; ++hoard)
     {
-        const auto found = por::random_treasure_items(5, roll, game, true);
+        const auto found = por::random_treasure_items(5, roll, game, por::TreasureAmmunition::all);
         items.insert(items.end(), found.begin(), found.end());
     }
 }
@@ -636,8 +636,12 @@ void adjust_for_weapon(Numbers &numbers, const WornItem &weapon, std::span<const
     int plus = weapon.item->magic_bonus;
     for (const auto &shot : worn)
     {
-        const bool shoots = (type.has(fires_arrows) && is_arrow(shot.item->type, game)) ||
-                            (type.has(fires_quarrels) && is_quarrel(shot.item->type, game));
+        // A few non-launchers also have an arrow bit set. OpenGoldBox only
+        // applies an enchanted stack's bonus when the weapon can shoot it.
+        const bool shoots =
+            type.has(fires) && !type.has(is_thrown) &&
+            (type.has(fires_quarrels) ? is_quarrel(shot.item->type, game)
+                                      : type.has(fires_arrows) && is_arrow(shot.item->type, game));
         plus += shoots ? shot.item->magic_bonus : 0;
     }
     damage += plus;
@@ -1212,11 +1216,13 @@ void every_missile_type(const Catalog &catalog)
             const std::array<const por::ItemRecord *, 2> readied{&weapon, &ammunition};
             const auto armed = fight_numbers(catalog, holders[0], readied);
             const bool fits =
-                type.has(fires) && ((type.has(fires_arrows) && is_arrow(shot, game)) ||
-                                    (type.has(fires_quarrels) && is_quarrel(shot, game)));
+                type.has(fires) && !type.has(is_thrown) &&
+                (type.has(fires_quarrels) ? is_quarrel(shot, game)
+                                          : type.has(fires_arrows) && is_arrow(shot, game));
             expect(armed.missile && armed.missile->loaded == (thrown || needs_nothing || fits),
                    name + " with type " + std::to_string(shot) + " readied");
-            expect(armed.striker && armed.striker->plus == (fits && !thrown ? 2 : 0),
+            expect(armed.striker && armed.missile && armed.striker->plus == (fits ? 2 : 0) &&
+                       armed.missile->needs_no_ammunition == (needs_nothing && !fits),
                    name + " strikes with its shot of type " + std::to_string(shot));
         }
     }

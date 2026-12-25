@@ -1040,9 +1040,10 @@ std::uint64_t TreasureService::save_open_pile(Codec &codec, Treasure &treasure, 
     if constexpr (Codec::reading)
     {
         std::erase_if(treasure.treasure_pile_,
-                      [game](const auto &item)
+                      [game, &codec](const auto &item)
                       {
-                          return original_item::is_ammunition(game, item.stored);
+                          return original_item::excludes_ammunition(
+                              game, item.stored, codec.module->plays_original_records());
                       });
         treasure.treasure_writes_.clear();
         for (const auto &[address, value] : writes)
@@ -1113,9 +1114,10 @@ void TreasureService::save(Codec &codec, Treasure &treasure, GoldBoxGame game,
         if constexpr (Codec::reading)
         {
             std::erase_if(saved_items,
-                          [game](const auto &item)
+                          [game, &codec](const auto &item)
                           {
-                              return original_item::is_ammunition(game, item.stored);
+                              return original_item::excludes_ammunition(
+                                  game, item.stored, codec.module->plays_original_records());
                           });
         }
         if (records.empty())
@@ -1758,43 +1760,12 @@ void migrate_party(unsigned version, GoldBoxGame game, const rules::Identity &id
     for (auto &member : party.roster)
     {
         auto inventory = member.character.inventory();
-        if (game == GoldBoxGame::pools_of_darkness && identity.module == "opengold.original" &&
-            std::ranges::any_of(member.item_sources,
-                                [](const auto &entry)
-                                {
-                                    return entry.second.stored.type == 74;
-                                }))
-        {
-            const auto bless = [&](std::uint64_t id)
-            {
-                auto source = member.item_sources.find(id);
-                if (source == member.item_sources.end())
-                {
-                    return false;
-                }
-                auto &weapon = source->second;
-                if (!original::bless_crossbow(weapon.stored, weapon.base, weapon.label()))
-                {
-                    return false;
-                }
-                inventory.rename(id, weapon.label());
-                inventory.redefine(id, por::original_item_key(weapon.stored));
-                return true;
-            };
-            if (!std::ranges::any_of(member.equipped, bless))
-            {
-                (void)std::ranges::any_of(member.item_sources,
-                                          [&](const auto &entry)
-                                          {
-                                              return bless(entry.first);
-                                          });
-            }
-        }
         for (const auto &item : member.character.inventory().items())
         {
             const auto source = member.item_sources.find(item.id);
             if (source != member.item_sources.end() &&
-                original_item::is_ammunition(game, source->second.stored))
+                original_item::excludes_ammunition(game, source->second.stored,
+                                                   identity.module == "opengold.original"))
             {
                 inventory.remove(item.id, item.quantity);
                 std::erase(member.equipped, item.id);

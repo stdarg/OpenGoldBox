@@ -2354,7 +2354,21 @@ void installed_records_decode()
                                                    static_cast<std::uint8_t>(item.original_type));
                                     });
     };
-    check(no_ammunition(party->member(hero)), "Dark Queen starting equipment omits ammunition");
+    std::vector<std::uint64_t> starting_ammunition;
+    for (const auto &[id, equipment] : party->member(hero).item_sources)
+    {
+        if (opengold::original_item::is_ammunition(game, equipment.stored))
+        {
+            check(!opengold::original_item::is_mundane_ammunition(game, equipment.stored),
+                  "The native starting kit only keeps enchanted ammunition");
+            starting_ammunition.push_back(id);
+        }
+    }
+    for (const auto id : starting_ammunition)
+    {
+        party->drop(hero, id);
+    }
+    check(no_ammunition(party->member(hero)), "The bow test starts without any ammunition");
     (void)party->equip(hero, bow);
     const auto archer = opengold::original::Combatant::decode(party->profile(hero).data);
     check(archer && archer->missile && archer->missile->loaded &&
@@ -2372,12 +2386,24 @@ void installed_records_decode()
     check(crossbow != definitions.end(), "Find an authentic native crossbow");
     party->take_item(hero, crossbow->second);
     const auto crossbow_id = party->member(hero).character.inventory().items().back().id;
+    std::array mundane{definitions.at(80), definitions.at(91)};
+    for (auto &ammo : mundane)
+    {
+        ammo.stored.magic_bonus = 0;
+        ammo.stored.cursed_raw = 0;
+        ammo.stored.effect_codes = {};
+        ammo.stored.write_item_fields();
+        check(opengold::original_item::is_mundane_ammunition(game, ammo.stored),
+              "The old-save fixture contains ordinary arrows and quarrels");
+    }
+    auto enchanted = mundane.front();
+    enchanted.stored.magic_bonus = 2;
+    enchanted.stored.write_item_fields();
     const auto modern = party->checkpoint();
     auto legacy = modern;
     auto &old_member = legacy.roster.front();
-    for (const auto number : {80, 91})
+    for (const auto &ammo : mundane)
     {
-        const auto &ammo = definitions.at(number);
         const auto id = old_member.character.add_item(
             {.definition_id = opengold::por::original_item_key(ammo.stored),
              .name = ammo.label(),
@@ -2406,17 +2432,19 @@ void installed_records_decode()
         }
     }
     party->restore(modern);
-    for (const auto number : {80, 91})
+    for (const auto &ammo : mundane)
     {
-        party->take_item(hero, definitions.at(number), opengold::ItemAcquisition::native_import);
+        party->take_item(hero, ammo, opengold::ItemAcquisition::native_import);
     }
-    check(no_ammunition(party->member(hero)), "Native imports cannot restore old stacks");
+    check(no_ammunition(party->member(hero)), "Native imports omit ordinary stacks");
+    party->take_item(hero, enchanted, opengold::ItemAcquisition::native_import);
+    check(!no_ammunition(party->member(hero)), "Native imports keep an enchanted stack");
     world.campaign_party(party);
     opengold::test::TourAccess::offer_shop_stock(
-        world, {definitions.at(80), definitions.at(91), crossbow->second});
-    check(world.shop_stock().size() == 1 &&
-              world.shop_stock().front().stored.type == crossbow->second.stored.type,
-          "The live Dark Queen shop keeps the crossbow and omits enchanted ammunition");
+        world, {mundane.front(), mundane.back(), enchanted, crossbow->second});
+    check(world.shop_stock().size() == 2 && world.shop_stock().front().stored.magic_bonus == 2 &&
+              world.shop_stock().back().stored.type == crossbow->second.stored.type,
+          "The live Dark Queen shop keeps enchanted ammunition and the crossbow");
     // Every installed creature must construct a real Original Rules combat
     // session with its counted equipment and abilities. This is a fixture
     // audit, not a claim that those encounters have been won.
