@@ -23,13 +23,12 @@ namespace
 std::optional<Command> run_for_edge(const rules::Snapshot &state,
                                     const std::vector<Command> &offered,
                                     const rules::CombatantView &active);
-// The demonstration AI's choice from what it reads of a fight: its state and
-// the commands open to it. It submits nothing, so it takes no session
-// (Effective C++ Item 32).
+// The demonstration AI reads the state, available commands and area previews.
 Command choose_from(const rules::Snapshot &state, const std::vector<Command> &offered,
-                    Searching searching, Difficulty difficulty);
+                    Searching searching, Difficulty difficulty,
+                    const CombatSession *session = nullptr);
 Command choose_in_sight(const rules::Snapshot &state, const std::vector<Command> &offered,
-                        Searching searching, Difficulty difficulty);
+                        Searching searching, Difficulty difficulty, const CombatSession *session);
 Command charge_in_panic(const rules::Snapshot &state, const std::vector<Command> &offered,
                         const rules::CombatantView &active);
 std::optional<Command> choose_item(const rules::Snapshot &state, const CombatantView &active,
@@ -281,7 +280,8 @@ bool shows_spell(const CombatantView &unit, std::string_view label)
 Command choose_demo_command(const CombatSession &session, Searching searching,
                             Difficulty difficulty)
 {
-    return choose_from(session.snapshot(), session.legal_commands(), searching, difficulty);
+    return choose_from(session.snapshot(), session.legal_commands(), searching, difficulty,
+                       &session);
 }
 
 Command choose_demo_command(const rules::Snapshot &state, const std::vector<Command> &offered,
@@ -333,7 +333,7 @@ std::vector<Command> aimed_as_before(const rules::Snapshot &state,
 // The AI does not know where a hidden enemy is (HIDE-1): it chooses as if the
 // enemy were absent, and with no other enemy left it takes the Search action.
 Command choose_from(const rules::Snapshot &state, const std::vector<Command> &every,
-                    Searching searching, Difficulty difficulty)
+                    Searching searching, Difficulty difficulty, const CombatSession *session)
 {
     // Rules with an AI of their own (the original's Quick) play the turn by it.
     if (const auto own_ai = std::ranges::find(every, std::string_view("quick"), &Command::verb);
@@ -351,7 +351,7 @@ Command choose_from(const rules::Snapshot &state, const std::vector<Command> &ev
     {
         std::vector<Command> kept;
         std::ranges::copy_if(every, std::back_inserter(kept), std::not_fn(given_up));
-        return choose_from(state, kept, searching, difficulty);
+        return choose_from(state, kept, searching, difficulty, session);
     }
     const auto active = std::find_if(state.combatants.begin(), state.combatants.end(),
                                      [&](const auto &a)
@@ -374,7 +374,7 @@ Command choose_from(const rules::Snapshot &state, const std::vector<Command> &ev
                          return hidden_enemy(a.id);
                      }))
     {
-        return choose_in_sight(state, offered, searching, difficulty);
+        return choose_in_sight(state, offered, searching, difficulty, session);
     }
     auto seen = state;
     std::erase_if(seen.combatants,
@@ -403,11 +403,11 @@ Command choose_from(const rules::Snapshot &state, const std::vector<Command> &ev
             }
         }
     }
-    return choose_in_sight(seen, open, searching, difficulty);
+    return choose_in_sight(seen, open, searching, difficulty, session);
 }
 
 Command choose_in_sight(const rules::Snapshot &state, const std::vector<Command> &offered,
-                        Searching searching, Difficulty difficulty)
+                        Searching searching, Difficulty difficulty, const CombatSession *session)
 {
     if (offered.empty())
     {
@@ -1091,23 +1091,27 @@ Command choose_in_sight(const rules::Snapshot &state, const std::vector<Command>
         // and no one of the caster's side; else it is aimed at the next enemy
         // where that is safe, else given up (#266).
         const auto &aimed = *state.area_targeting;
-        const auto in_area = [&](const CombatantView &a)
-        {
-            return !a.dead && in_cells(aimed.cells, a);
-        };
         if (aimed.verb != "moonbeam" && aimed.verb != "lands_aid")
         {
-            const bool ally = std::any_of(state.combatants.begin(), state.combatants.end(),
-                                          [&](const auto &a)
-                                          {
-                                              return a.side == active.side && in_area(a);
-                                          });
-            const bool enemy = std::any_of(in_view.begin(), in_view.end(),
-                                           [&](const auto *a)
-                                           {
-                                               return a->conscious && in_area(*a);
-                                           });
-            if (enemy && !ally)
+            const auto safe_aim = [&](const std::vector<Cell> &cells)
+            {
+                // The caster's own occupied squares can overlap a breath weapon's line.
+                const bool ally = std::ranges::any_of(
+                    state.combatants,
+                    [&](const auto &other)
+                    {
+                        return other.side == active.side && !other.dead &&
+                               (!aimed.spell.from_caster || other.id != active.id) &&
+                               in_cells(cells, other);
+                    });
+                return !ally && std::ranges::any_of(in_view,
+                                                    [&](const auto *other)
+                                                    {
+                                                        return other->conscious &&
+                                                               in_cells(cells, *other);
+                                                    });
+            };
+            if (safe_aim(aimed.cells))
             {
                 if (const auto *cast = offers("area_cast"))
                 {
@@ -1123,10 +1127,21 @@ Command choose_in_sight(const rules::Snapshot &state, const std::vector<Command>
                 }
                 for (const auto &command : offered)
                 {
-                    if (command.verb == "area_move" && command.destination == target->cell)
+                    if (command.verb != "area_move" || command.destination != target->cell)
                     {
-                        return command;
+                        continue;
                     }
+                    // A directional spell starts at the caster square chosen by
+                    // the rules. Preview its true shape before moving the aim.
+                    if (session && aimed.spell.from_caster)
+                    {
+                        const auto cells = session->preview_area(command, target->cell);
+                        if (!cells || !safe_aim(*cells))
+                        {
+                            continue;
+                        }
+                    }
+                    return command;
                 }
             }
         }
@@ -2349,7 +2364,7 @@ Command choose_quick_command(const CombatSession &session, bool magic, Searching
     }
     const auto state = session.snapshot();
     return choose_from(state, without_spells(state, session.legal_commands()), searching,
-                       quick_difficulty);
+                       quick_difficulty, &session);
 }
 
 Command choose_flee_command(const CombatSession &session, bool magic, Searching searching,

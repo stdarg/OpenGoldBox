@@ -1856,6 +1856,7 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
             }
         }
         unsigned commands = 0;
+        unsigned directional_aims = 0;
         for (; commands < 4000 && (combat.combat().snapshot().outcome == rules::Outcome::ongoing ||
                                    combat.asking_to_continue());
              ++commands)
@@ -1872,6 +1873,17 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
             const auto chosen = earned_campaign
                                     ? earned_command(combat.combat())
                                     : choose_demo_command(combat.combat(), Searching::party);
+            if (chosen.verb == "area_move")
+            {
+                const auto aim = combat.combat().snapshot().area_targeting;
+                directional_aims = aim && aim->spell.from_caster ? directional_aims + 1 : 0;
+                check(directional_aims <= 2,
+                      "A computer controlled breath or directional spell must cast or cancel");
+            }
+            else
+            {
+                directional_aims = 0;
+            }
             check(combat.submit(chosen), "Combat accepts the command");
             if (std::getenv("OPENGOLD_TRACE") && commands % 250 == 249)
             {

@@ -309,6 +309,16 @@ void area_checks()
     check(moved.verb == "area_move" && moved.destination == Cell{9, 4},
           "An ally in the area moves the aim to a safe enemy");
 
+    // A large caster's own footprint in a breath preview is not a reason
+    // to keep re-aiming an attack that cannot hurt its caster.
+    auto dragon = unit(1, Side::opposition, {3, 3});
+    dragon.footprint = {2, 2};
+    auto breath = field({dragon, unit(2, Side::party, {7, 4})});
+    breath.area_targeting =
+        AreaTargeting{1, "lightning_breath", {7, 4}, {{4, 4}, {7, 4}}, 1, {false, 90, 90, true}};
+    check(choose_demo_command(breath, aiming).verb == "area_cast",
+          "A large dragon fires its breath when it hits an enemy and only overlaps itself");
+
     // The rules aim an area at a creature's own square, so a large enemy whose
     // other squares alone are in range or in sight offers no aim: chosen anyway,
     // the cast would be given up and chosen again without end.

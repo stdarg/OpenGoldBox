@@ -1053,6 +1053,28 @@ void tyranthraxus_breathes()
     check(refused, "A breath row names a breath weapon, not a spell");
 }
 
+void tyranthraxus_gives_up_blocked_breath()
+{
+    const auto module = rules();
+    Battlefield board{12, 5, std::vector<Terrain>(60)};
+    board.terrain[4] = Terrain::obstacle;
+    const Cell first{5, 0};
+    const Cell second{6, 0};
+    auto combat = module->create({std::move(board),
+                                  {{1, "tyranthraxus", "Dragon", Side::opposition, {1, 1}},
+                                   {2, "target", "First", Side::party, first},
+                                   {3, "target", "Second", Side::party, second}}},
+                                 7);
+    turn_of(*combat, 1);
+    check(submit(*combat, "lightning_breath", 1) && aim(*combat, first),
+          "Tyranthraxus can aim the breath around a wall");
+    const auto chosen = choose_demo_command(*combat);
+    check(chosen.verb == "spell_cancel" && combat->submit(chosen),
+          "The dragon cancels when neither breath line reaches the defenders");
+    check(choose_demo_command(*combat).verb != "lightning_breath",
+          "A canceled breath is given up for this turn");
+}
+
 // Heroes who fail every save: -10 to each, so even a 20 misses DC 11.
 const std::string frail_heroes = "creature frail 1 1000 0 30 0 1 4 0 0 0 0 0 0 0 0 0 0 1 0\n"
                                  "saves frail -10 -10 -10 -10 -10 -10\n";
@@ -1784,6 +1806,7 @@ int main()
         master_thief_strikes();
         tiger_escapes();
         tyranthraxus_breathes();
+        tyranthraxus_gives_up_blocked_breath();
         knight_parries();
         mummy_glares();
         mummy_curses();
