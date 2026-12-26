@@ -4095,7 +4095,7 @@ msgstr "Combate y movimiento"
 msgid "Combat art"
 msgstr "Arte de combate"
 
-#: src/OpenGold.Rules.Original/src/combat_session_impl.h:844
+#: src/OpenGold.Rules.Original/src/combat_session_impl.h:845
 msgid "Combat begins."
 msgstr "Empieza el combate."
 
@@ -4362,7 +4362,7 @@ msgstr "Continuar"
 msgid "Continue  [Enter]"
 msgstr "Continuar  [Enter]"
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:8560 src/OpenGold.Rules.Original/src/combat_session_impl.h:1221 src/OpenGoldBox/continue_battle_controls.cpp:15
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:8560 src/OpenGold.Rules.Original/src/combat_session_impl.h:1222 src/OpenGoldBox/continue_battle_controls.cpp:15
 msgid "Continue Battle"
 msgstr "Continuar la batalla"
 
@@ -8416,7 +8416,7 @@ msgstr "Presencia intimidante (1 Furia)"
 msgid "Intimidation"
 msgstr "Intimidación"
 
-#: src/OpenGold.Rules.Original/src/combat_session_impl.h:824
+#: src/OpenGold.Rules.Original/src/combat_session_impl.h:825
 msgid "Invalid Buck Rogers battlefield terrain"
 msgstr "Terreno del campo de batalla de Buck Rogers no válido"
 
@@ -15616,7 +15616,7 @@ msgstr "Invocar dragón: veneno"
 msgid "Summoned"
 msgstr "Invocado"
 
-#: src/OpenGold.Rules.Original/src/combat_session_impl.h:828
+#: src/OpenGold.Rules.Original/src/combat_session_impl.h:829
 msgid "Summoning terrain does not match the battlefield"
 msgstr "El terreno de invocación no coincide con el campo de batalla"
 
@@ -20312,7 +20312,7 @@ msgstr "Salvación de Sabiduría de {name}: d20 {roll} + {bonus} (Aura de protec
 msgid "{name} Wisdom save: d20 {roll} + {bonus} vs DC {dc} ({result})."
 msgstr "Salvación de Sabiduría de {name}: d20 {roll} + {bonus} contra CD {dc} ({result})."
 
-#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1291 src/OpenGold.Rules.Original/src/combat_session.cpp:9487 src/OpenGold.Rules.Original/src/monster_ai.cpp:1339 src/OpenGold.Rules.Original/src/monster_ai.cpp:1582
+#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1297 src/OpenGold.Rules.Original/src/combat_session.cpp:9487 src/OpenGold.Rules.Original/src/monster_ai.cpp:1339 src/OpenGold.Rules.Original/src/monster_ai.cpp:1582
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} aborts the spell."
 msgstr "{name} abandona el conjuro."
@@ -21617,7 +21617,7 @@ msgstr "{name} no está en condiciones de intentarlo."
 msgid "{name} is intimidated."
 msgstr "{name} queda intimidado."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:1588 src/OpenGold.Rules.Original/src/combat_session.cpp:1597 src/OpenGold.Rules.Original/src/combat_session_impl.h:1354 src/OpenGold.Rules.Original/src/ground_combat.cpp:894
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:1588 src/OpenGold.Rules.Original/src/combat_session.cpp:1597 src/OpenGold.Rules.Original/src/combat_session_impl.h:1355 src/OpenGold.Rules.Original/src/ground_combat.cpp:894
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} is killed."
 msgstr "{name} muere."

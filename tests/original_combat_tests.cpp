@@ -7946,6 +7946,107 @@ void native_robed_mages_save_by_their_moon()
     check(saved_at_full_moon, "A red robe saves against the real Fireball on the marginal roll");
 }
 
+// The aim a computer-run mage takes for its Fireball ranks no lower than any
+// square's whole outlook, though a damage spell's aims are judged from each
+// creature's own terms.
+void native_party_fireball_takes_the_best_outlook(const std::vector<Placed> &placed,
+                                                  const std::string &what)
+{
+    auto fight = arrange(placed, 103, {}, 100, GoldBoxGame::pool_of_radiance, false, false,
+                         [](rules::Encounter &battle)
+                         {
+                             battle.battlefield = {
+                                 20, 20, std::vector<rules::Terrain>(400, rules::Terrain::open)};
+                         });
+    auto &session = *fight.session;
+    const auto mage = id_of(session, "Mage");
+    const auto lost = [&]
+    {
+        std::vector<rules::EntityId> ids;
+        for (const auto &view : session.snapshot().combatants)
+        {
+            if (view.hit_points < view.max_hit_points && view.hit_points != 0)
+            {
+                ids.push_back(view.id);
+            }
+        }
+        std::ranges::sort(ids);
+        return ids;
+    };
+    const auto before = lost();
+
+    std::vector<std::pair<std::vector<rules::EntityId>, rules::AreaSpellJudgement>> outlooks;
+    std::optional<rules::AreaSpellJudgement> best;
+    for (int y = 0; y < 20; ++y)
+    {
+        for (int x = 0; x < 20; ++x)
+        {
+            const auto outlook = session.area_outlook(mage, 47, {x, y});
+            if (!outlook || outlook->creatures.empty())
+            {
+                continue;
+            }
+            std::vector<rules::EntityId> ids;
+            for (const auto &creature : outlook->creatures)
+            {
+                ids.push_back(creature.id);
+            }
+            std::ranges::sort(ids);
+            const auto judgement = rules::judge_area_spell(*outlook, {});
+            if (judgement.cast && (!best || rules::better_area_aim(judgement, *best)))
+            {
+                best = judgement;
+            }
+            outlooks.emplace_back(std::move(ids), judgement);
+        }
+    }
+    check(best.has_value() && before.empty(), "Some square is worth a Fireball");
+
+    play_until(
+        session,
+        [&](const std::string &actor)
+        {
+            const bool aiming = !offered(session, "quick_magic");
+            return order(session, actor != "Mage" ? "end" : aiming ? "quick" : "quick_magic");
+        },
+        [&]
+        {
+            return !lost().empty();
+        });
+
+    const auto reached = lost();
+    check(std::ranges::any_of(outlooks,
+                              [&](const auto &entry)
+                              {
+                                  return entry.first == reached && entry.second.cast &&
+                                         !rules::better_area_aim(*best, entry.second);
+                              }),
+          what);
+}
+
+void native_party_fireball_aims_as_its_outlooks_judge()
+{
+    using original::ClassSlot;
+    const auto mage = caster(ClassSlot::magic_user, 5, {47});
+    const auto foe = victim(100);
+    native_party_fireball_takes_the_best_outlook(
+        {{"Mage", rules::Side::party, {0, 0}, mage},
+         {"Friend", rules::Side::party, {9, 5}, victim(200)},
+         {"One", rules::Side::opposition, {8, 5}, foe},
+         {"Two", rules::Side::opposition, {10, 6}, foe},
+         {"Three", rules::Side::opposition, {15, 14}, foe}},
+        "The Fireball takes the best of several creatures caught");
+    native_party_fireball_takes_the_best_outlook(
+        {{"Mage", rules::Side::party, {0, 0}, mage},
+         {"Friend", rules::Side::party, {9, 5}, victim(32)},
+         {"One", rules::Side::opposition, {8, 5}, foe},
+         {"Two", rules::Side::opposition, {10, 5}, foe},
+         {"Three", rules::Side::opposition, {9, 4}, foe},
+         {"Four", rules::Side::opposition, {9, 6}, foe},
+         {"Far", rules::Side::opposition, {15, 14}, foe}},
+        "The Fireball spares a member it would badly hurt");
+}
+
 // The chance a party mage's Stinking Cloud sickens a Dark Queen foe (save
 // 10 against poison) that bears the given native effect, or none.
 double native_foe_sickened(int native_effect)
@@ -14943,6 +15044,7 @@ int main()
         treasures_ai_casts_its_weightiest_spell(GoldBoxGame::unlimited_adventures);
         native_ai_weighs_its_spells();
         native_area_aim_takes_bursts_as_they_go_off();
+        native_party_fireball_aims_as_its_outlooks_judge();
         native_legacy_mind_targets_preserve_checkpoint_bytes();
         native_robed_mages_save_by_their_moon();
         native_save_bonuses_follow_their_trigger_group();

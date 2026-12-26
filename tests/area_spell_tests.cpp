@@ -151,6 +151,33 @@ void aims_rank()
           "Among those, the greater gain less cost");
 }
 
+// Each creature's own terms, which an aim of damage rolled once for all adds
+// up: a member ruled out, one badly hurt, one down already, and an enemy.
+void a_creature_is_judged_apart()
+{
+    const AreaSpellLimits limits;
+    check(judge_area_creature(member(20, loses(20, limits.death_limit)), limits).slain,
+          "A member at the death limit is ruled out");
+    const auto hurt = judge_area_creature(member(20, loses(10, limits.hurt_chance)), limits);
+    check(!hurt.slain && hurt.badly_hurt && hurt.cost > 0,
+          "A member at the hurt chance is badly hurt");
+    auto downed = member(20, {1.0});
+    downed.hit_points = 0;
+    check(judge_area_creature(downed, limits).slain, "A member down already is ruled out");
+    const auto foe = judge_area_creature(enemy(10, loses(10, 0.5)), limits);
+    check(!foe.slain && !foe.badly_hurt && foe.gain == 0.5 && foe.cost == 0,
+          "An enemy adds only gain");
+}
+
+// The verdict on an aim that hurts no member badly, at its boundaries.
+void an_unhurt_aim_needs_a_gain_worth_its_cost()
+{
+    check(!unhurt_area_judgement(0, 0).cast, "No gain is no cast");
+    const auto even = unhurt_area_judgement(0.5, 0.5);
+    check(even.cast && even.score == 0, "A gain equal to the cost is cast");
+    check(!unhurt_area_judgement(0.5, 0.6).cast, "A cost over the gain is no cast");
+}
+
 } // namespace
 
 int main()
@@ -164,6 +191,8 @@ int main()
         disabling_and_the_downed();
         dispelling_is_weighed();
         aims_rank();
+        a_creature_is_judged_apart();
+        an_unhurt_aim_needs_a_gain_worth_its_cost();
         std::cout << "Area spell judgement passed.\n";
     }
     catch (const std::exception &e)

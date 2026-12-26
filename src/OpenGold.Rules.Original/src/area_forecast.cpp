@@ -63,6 +63,8 @@ class Session::Forecast
         std::optional<Cell> best;
         rules::AreaSpellJudgement best_judgement;
         std::map<std::vector<std::int64_t>, rules::AreaSpellJudgement> judged;
+        // Terms judged by another search's limits would not hold.
+        terms_.clear();
         for (const auto aim : aims())
         {
             const auto reach = reach_at(aim);
@@ -193,7 +195,9 @@ class Session::Forecast
         rules::AreaOutlook alone;
         if (downed)
         {
-            alone = summed(Reach{reach.aim, {}, {id}}, {});
+            std::vector<EntityId> lying{id};
+            const Reach single{reach.aim, {}, std::move(lying)};
+            alone = summed(single, {});
         }
         else
         {
@@ -204,7 +208,9 @@ class Session::Forecast
             {
                 scenarios.push_back(Scenario{cases.rolls[way].chance, {{id, fates[way]}}});
             }
-            alone = summed(Reach{reach.aim, {{id, burst_way}}, {}}, scenarios);
+            std::vector<Hit> hits{Hit{id, burst_way}};
+            const Reach single{reach.aim, std::move(hits), {}};
+            alone = summed(single, scenarios);
         }
         return terms_.emplace(key, rules::judge_area_creature(alone.creatures.front(), limits))
             .first->second;
@@ -230,6 +236,8 @@ class Session::Forecast
         }
         double gain = 0, cost = 0;
         bool badly_hurt = false;
+        // Added in the order summed() lists the creatures, hits then downed, so
+        // the sums are the same to the last bit as judge_area_spell's.
         const auto add = [&](const rules::AreaCreatureTerms &terms)
         {
             gain += terms.gain;
@@ -269,6 +277,7 @@ class Session::Forecast
     {
         return session_.save_chance(target, save, modifier, caster, element, spell_.save_type == 4);
     }
+
     const Session &session_;
     const Fighter &caster_;
     int number_, level_;
@@ -710,15 +719,12 @@ class Session::Forecast
     // fate in each, as its resolver plays it.
     [[nodiscard]] std::vector<Scenario> scenarios(const Reach &reach)
     {
+        if (rolls_damage_once(number_))
+        {
+            return damage_scenarios(reach);
+        }
         switch (number_)
         {
-        case 47:
-        case 64:
-        case 187:
-        case 192:
-        case 198:
-        case 315:
-            return damage_scenarios(reach);
         case 51:
         case 60:
             return bolt_scenarios(reach);
