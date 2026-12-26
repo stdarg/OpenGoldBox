@@ -1296,10 +1296,10 @@ class Session final : public rules::CombatSession
     void log_attack_roll(const Fighter &attacker, const Fighter &defender, int natural,
                          int armor_class, const AttackModifiers &modifiers);
     void log_weapon_hit(const Fighter &attacker, const Fighter &defender, int damage,
-                        const std::string &weapon, std::string dice = {});
+                        const std::string &weapon, std::string dice = {}, bool melee = false);
     [[nodiscard]] static std::string damage_roll_detail(std::span<const int> rolls, int sides,
                                                         int modifier);
-    void make_attack(Fighter &attacker, Fighter &defender, bool from_behind);
+    void make_attack(Fighter &attacker, Fighter &defender, bool from_behind, bool ranged = false);
 
     [[nodiscard]] bool can_target(const Fighter &attacker, const Fighter &target) const
     {

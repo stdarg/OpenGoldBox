@@ -133,6 +133,63 @@ func check_bleed_out(combat: Node, defeat_audio: AudioStreamPlayer) -> void:
     require(defeat_audio.stream == null, "Bleeding out does not replay the fall sound")
 
 
+func tap_key(code: Key) -> void:
+    for pressed in [true, false]:
+        var event := InputEventKey.new()
+        event.keycode = code
+        event.physical_keycode = code
+        event.pressed = pressed
+        root.push_input(event)
+
+
+func check_melee_audio(combat: Node) -> void:
+    var audio: AudioStreamPlayer = combat.get_node("AttackAudio")
+    var cues: Array[PackedByteArray] = []
+    for route in ["click", "movement", "quick", "hit"]:
+        var path := fixtures.path_join("orc_lethal.save" if route == "hit" else "melee_miss.save")
+        require(combat.load_original_check(path, 0), "Load the deterministic melee fixture")
+        combat.set_process(false)
+        await settle()
+        audio.stream = null
+        # The board edge is empty and too far away to be a melee target.
+        await settle()
+        if route == "movement":
+            tap_key(KEY_RIGHT)
+        elif route == "quick":
+            combat.get_node("%QuickMagic").pressed.emit()
+            combat.get_node("%Quick").pressed.emit()
+            combat.set_process(true)
+            for frame in range(120):
+                if combat.get_node("%Log").get_parsed_text().contains("Striker misses Orc."):
+                    break
+                await process_frame
+            combat.set_process(false)
+        else:
+            var canvas: Control = combat.get_node("BattlefieldScroll/Canvas")
+            combat.get_node("CombatLayout").call("center_on", ORC, 1.0)
+            await settle()
+            var tile: float = combat.cell_pixels()
+            combat.get_node("Melee").pressed.emit()
+            for cell in [Vector2(ORC) + Vector2(1, 0), Vector2(ORC)]:
+                var missed_target: bool = cell.x != ORC.x
+                for pressed in [true, false]:
+                    var event := InputEventMouseButton.new()
+                    event.button_index = MOUSE_BUTTON_LEFT
+                    event.pressed = pressed
+                    event.position = canvas.get_global_transform_with_canvas() * \
+                        ((cell + Vector2.ONE / 2.0) * tile)
+                    root.push_input(event, true)
+                if missed_target:
+                    require(audio.stream == null, "Clicking an empty square plays no miss cue")
+        await settle()
+        var expected := "Striker hits Orc" if route == "hit" else "Striker misses Orc."
+        require(expected in combat.get_node("%Log").get_parsed_text(), route + " resolved " + expected)
+        require(audio.stream is AudioStreamWAV, route + " dispatched its attack cue")
+        cues.append((audio.stream as AudioStreamWAV).data)
+    require(cues[0] == cues[1] and cues[0] == cues[2] and cues[0] != cues[3],
+        "All three melee miss paths use the same sound, distinct from a hit")
+
+
 func run_checks() -> void:
     root.size = Vector2i(1920, 1080)
     var preferences := ConfigFile.new()
@@ -147,5 +204,6 @@ func run_checks() -> void:
     for block in [false, true]:
         for lethal in [false, true]:
             await check_cue(current_scene, lethal, block)
+    await check_melee_audio(current_scene)
     print("Original skull cue passed")
     quit(0)

@@ -3277,14 +3277,28 @@ void CombatView::act(Command command)
             {
                 sound = 2;
             }
-            // Under the original rules a spell sounds as it goes off: Fireball
-            // its own, Lightning Bolt its own, any other the casting's
-            // (magic.pas, CastSpell).
-            for (auto entry = after.log_entries.begin() +
-                              static_cast<std::ptrdiff_t>(
-                                  std::min(before.log_entries.size(), after.log_entries.size()));
-                 entry != after.log_entries.end(); ++entry)
+            // Original Quick can resolve several swings without a target in
+            // the command. Play the miss cue when every swing missed.
+            const auto first_log =
+                std::max(before.log_entries_discarded + before.log_entries.size(),
+                         after.log_entries_discarded);
+            const auto last_log = after.log_entries_discarded + after.log_entries.size();
+            const auto acting_id = std::to_string(command.actor);
+            bool missed = false, hit = false, cast = false;
+            for (auto n = first_log; n < last_log; ++n)
             {
+                const auto *entry = &after.log_entries[n - after.log_entries_discarded];
+                if (std::ranges::any_of(entry->message.arguments,
+                                        [&](const MessageArgument &argument)
+                                        {
+                                            return argument.name == "melee_attacker" &&
+                                                   argument.value == acting_id;
+                                        }))
+                {
+                    missed |= entry->message.source == "{attacker} misses {name}.";
+                    hit |= entry->message.source == "{attacker} hits {name} for {damage}.";
+                }
+                // A spell sounds as it goes off (magic.pas, CastSpell).
                 if (entry->message.source != "{name} casts {spell}.")
                 {
                     continue;
@@ -3294,6 +3308,11 @@ void CombatView::act(Command command)
                 const std::string name =
                     spell == entry->message.arguments.end() ? "" : spell->value;
                 sound = name == "Fireball" ? 11 : name == "Lightning Bolt" ? 8 : 2;
+                cast = true;
+            }
+            if (!cast && (hit || missed))
+            {
+                sound = hit ? 7 : 9;
             }
             launch_missile(command, before, after);
             launch_spell_effects(command, before, after);

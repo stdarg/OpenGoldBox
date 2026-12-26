@@ -781,7 +781,7 @@ void Session::note_attack(const Fighter &attacker, Fighter &defender)
 }
 
 void Session::log_weapon_hit(const Fighter &attacker, const Fighter &defender, int damage,
-                             const std::string &weapon, std::string dice)
+                             const std::string &weapon, std::string dice, bool melee)
 {
     Message hit{
         "{attacker} hits {name} for {damage}.",
@@ -790,6 +790,10 @@ void Session::log_weapon_hit(const Fighter &attacker, const Fighter &defender, i
     {
         hit.arguments.push_back(
             {"weapon_used", weapon.empty() ? "an unarmed strike" : weapon, true});
+    }
+    if (melee)
+    {
+        hit.arguments.push_back({"melee_attacker", std::to_string(attacker.id)});
     }
     hit.detail = std::move(dice);
     if (attacker.has(effect::paralyzing_strike) || defender.has(effect::aurak_invulnerable))
@@ -852,7 +856,7 @@ std::string Session::damage_roll_detail(std::span<const int> rolls, int sides, i
 // Curse and Gateway turn the defender only for its first attacker, and their
 // thief backstabs a defender of one square, in any armor, against its Armor
 // Class from behind less 4, for (level - 1) div 4 + 2 times the damage.
-void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind)
+void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind, bool ranged)
 {
     // The original counts its rounds from 0, so this round's is one less.
     fight_end_round_ = round_ - 1 + rounds_without_attacks;
@@ -964,8 +968,13 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
             if ((aside || !attack_hits(natural, attacker.numbers.thac0, armor_class, modifier)) &&
                 !defender.helpless())
             {
-                log({"{attacker} misses {name}.",
-                     {{"attacker", attacker.name}, {"name", defender.name}}});
+                Message miss{"{attacker} misses {name}.",
+                             {{"attacker", attacker.name}, {"name", defender.name}}};
+                if (!ranged)
+                {
+                    miss.arguments.push_back({"melee_attacker", std::to_string(attacker.id)});
+                }
+                log(std::move(miss));
                 continue;
             }
             // A Secret creature that swallows whole does so on a natural 20,
@@ -1045,7 +1054,7 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
                                                        : backstab_multiple;
             }
             log_weapon_hit(attacker, defender, damage, weapon_name,
-                           damage_roll_detail(rolled, damage_sides, damage_modifier));
+                           damage_roll_detail(rolled, damage_sides, damage_modifier), !ranged);
             primary_hits += phase == 0 ? 1 : 0;
             if (attacker.has(effect::paralyzing_strike))
             {
@@ -1241,7 +1250,7 @@ void Session::shoot(Fighter &attacker, Fighter &target)
         return;
     }
     const int before = attacker.attacks_left[0];
-    make_attack(attacker, target, false);
+    make_attack(attacker, target, false, true);
     auto &missile = *attacker.numbers.missile;
     if (missile.needs_no_ammunition)
     {

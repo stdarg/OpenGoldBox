@@ -13329,6 +13329,24 @@ void write_view_fixture()
         check(bool(skull), "Write the original skull effect fixture");
     }
 
+    auto striker = creature(30);
+    striker.thac0 = 30;
+    striker.initiative_bonus = 20;
+    auto misses = arrange({{"Striker", rules::Side::party, {2, 2}, striker},
+                           {"Orc", rules::Side::opposition, {3, 2}, creature(30)}},
+                          4);
+    for (const bool quick : {false, true})
+    {
+        auto probe = misses.module->restore(misses.session->save());
+        check(probe->submit(quick ? order(*probe, "quick_magic") : order(*probe, "melee", "Orc")) &&
+                  logged(*probe, "{attacker} misses {name}.", "Striker") &&
+                  !logged(*probe, "{attacker} hits {name} for {damage}.", "Striker"),
+              "Manual and native Quick resolve a miss for the fixture");
+    }
+    std::ofstream miss(folder / "melee_miss.save", std::ios::binary);
+    miss << misses.session->save();
+    check(bool(miss), "Write the melee miss cue fixture");
+
     auto archer = creature(30);
     archer.thac0 = 0;
     archer.initiative_bonus = 20;
