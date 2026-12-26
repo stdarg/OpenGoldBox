@@ -144,6 +144,8 @@ struct TourSnapshot
     bool camp_offered{};
     bool inn_rest_offered{};
     std::optional<unsigned> inn_shop_open_minute;
+    // A rest result stays visible when the inn runs the street's script on checkout.
+    std::optional<opengold::rules::Message> inn_rest_notice;
     // Treasures' camp menu is open (open_camp): its map's camp entry and the
     // romance's scene are done, and the view shows the camp dialog.
     bool camp_menu_open{};

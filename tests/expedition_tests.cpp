@@ -3294,15 +3294,36 @@ void original_inn(const std::filesystem::path &directory)
               party->state().time_minutes - before.time_minutes < 60,
           "Under the original rules the 5 gp inn stay opens the camp");
     const auto rested = party->checkpoint();
+    const auto footsteps = town.snapshot().footsteps;
+    {
+        auto camp = town.detached_copy();
+        auto camping_party = original_fighters(directory);
+        camping_party->restore(rested);
+        camp.attach_restored_party(camping_party);
+        check(camp.camp(std::chrono::minutes{5}, false),
+              "Ordinary camp actions can still be used in the paid room");
+        settle(camp, camping_party);
+        check(camp.snapshot().pose == town.snapshot().pose &&
+                  camp.snapshot().footsteps == footsteps,
+              "Ordinary camping in an inn does not trigger a paid checkout");
+    }
     check(town.start_inn_rest({.duration = std::chrono::hours{72}}),
           "The paid room offers a time selected by the player");
     settle(town, party);
-    check(party->state().time_minutes == rested.time_minutes + 72 * 60 &&
-              !town.snapshot().inn_rest_offered &&
+    check(party->state().time_minutes == rested.time_minutes + 72 * 60 + 1 &&
+              town.snapshot().footsteps == footsteps + 1 && !town.snapshot().inn_rest_offered &&
               party->state().roster.front().vitals.hit_points ==
                   rested.roster.front().vitals.hit_points + 3,
-          "The inn completes a timed stay and naturally heals a Hit Point per day");
+          "The inn completes a timed stay, heals naturally and walks the party out");
     check(party->state().wealth == paid, "The inn's long stay costs 5 gp");
+    check(town.snapshot().pose ==
+                  por::PartyPose{doorstep.x, doorstep.y, por::MapDirection::north} &&
+              town.can_save(),
+          "The saved party pose after an inn rest is outside its door, facing away");
+    step(town, party, 2, inn_answer(false, 5, confirmations));
+    check(confirmations == 4 && town.snapshot().pose.x == doorstep.x &&
+              town.snapshot().pose.y == doorstep.y && party->state().wealth == paid,
+          "The same inn offers a room again after the party finishes a stay");
 }
 
 void original_inn_memorization()
@@ -3580,6 +3601,10 @@ void rest_at_inn(Expedition &trip)
     settle(town, party);
     check(party->state().time_minutes >= before.time_minutes + 480,
           "The long rest advances the clock eight hours");
+    check(town.snapshot().inn_rest_notice &&
+              rules::english(*town.snapshot().inn_rest_notice).find("The party is fully healed.") !=
+                  std::string::npos,
+          "The inn reports full healing after the party steps outside");
     for (const auto &member : party->state().roster)
     {
         check(member.vitals.hit_points == member.character.sheet().hit_points &&
@@ -3592,11 +3617,14 @@ void rest_at_inn(Expedition &trip)
     step(town, party, 2, inn_answer(true, 10, confirmations));
     check(town.start_inn_rest({}), "The inn accepts a second stay");
     settle(town, party);
-    check(town.snapshot().dialogue.find("no one can benefit from another Long Rest") !=
-                  std::string::npos &&
-              party->state().time_minutes >= rested.time_minutes + 480 &&
-              party->state().roster[0].last_rest_minutes == rested.roster[0].last_rest_minutes,
-          "A second night at the inn within a day passes without a Long Rest");
+    check(party->state().time_minutes >= rested.time_minutes + 480,
+          "A second night at the inn advances the clock eight hours");
+    check(party->state().roster[0].last_rest_minutes == rested.roster[0].last_rest_minutes,
+          "A second night at the inn within a day does not grant another Long Rest");
+    check(town.snapshot().inn_rest_notice &&
+              rules::english(*town.snapshot().inn_rest_notice)
+                      .find("no one can benefit from another Long Rest") != std::string::npos,
+          "The inn explains why a second Long Rest was denied after the party steps outside");
     leave_inn();
 }
 

@@ -1027,6 +1027,20 @@ func check_inn(x: int, y: int, party: String) -> void:
 	await check_inn_controls()
 	await press("CampaignTown/InnRestDialog/Content/Actions/Confirm")
 	await answer_until_street()
+	check_outward_exit("finishing an inn rest", door_side)
+	if not seen_text.contains("The party is fully healed."):
+		bug("the inn loses the healing result at checkout", seen_text)
+	# Both of these west-facing doors open from a clear eastbound route.
+	if Vector2i(x, y) in [Vector2i(2, 14), Vector2i(6, 12)]:
+		var outside := position()
+		await press("CampaignTown/%Forward")
+		if position() != outside + Vector2i.RIGHT:
+			bug("the first forward step after an inn rest does not walk away", str(position()))
+		else:
+			await press("CampaignTown/%TurnAround")
+			await press("CampaignTown/%Forward")
+			await press("CampaignTown/%TurnAround")
+	await press("CampaignTown/%TurnAround")
 	var rested := member_hp()
 	for name in rested:
 		if rested[name][0] != rested[name][1]:
@@ -1042,10 +1056,12 @@ func check_inn(x: int, y: int, party: String) -> void:
 	await check_inn_controls()
 	await press("CampaignTown/InnRestDialog/Content/Actions/Confirm")
 	await answer_until_street()
+	check_outward_exit("finishing a second inn rest", door_side)
 	if party_gold() != paid - 10:
 		bug("a second night at the inn charges more or less than 10 gp", str(paid) + " -> " + str(party_gold()))
-	if not trail.any(func(t): return t.contains("Long Rest")) and not seen_text.contains("another Long Rest"):
+	if not seen_text.contains("no one can benefit from another Long Rest"):
 		bug("a second night does not say it gives no Long Rest", "'" + dialogue() + "'")
+	await press("CampaignTown/%TurnAround")
 	if party == "wounded" and await enter_inn():
 		await choose("YES")
 		var hp_before_cancel := member_hp()

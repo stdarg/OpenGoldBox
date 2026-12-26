@@ -3380,6 +3380,11 @@ String event_dialogue(const std::string &resource, const TourSnapshot &s,
     // translated from its messages; the script's text is original.
     auto result =
         s.host_dialogue.empty() ? rest_notice(resource, s.dialogue) : i18n::render(s.host_dialogue);
+    if (s.inn_rest_notice)
+    {
+        const auto notice = i18n::render(*s.inn_rest_notice);
+        result = result.is_empty() ? notice : notice + String("\n") + result;
+    }
     for (const auto &payment : s.payments)
     {
         result += "\n" + payment_notice(payment, rates);
@@ -3706,7 +3711,8 @@ void RolfTourView::refresh()
     String passage =
         faulted ? (loaded ? i18n::text(s.diagnostic) : error_)
         : s.dialogue.empty() && s.host_dialogue.empty() && s.secret_door_searches.empty() &&
-                s.loot_taken.empty() && s.door_checks.empty() && s.payments.empty()
+                !s.inn_rest_notice && s.loot_taken.empty() && s.door_checks.empty() &&
+                s.payments.empty()
             ? (following_rolf ? i18n::text("Following Rolf...") : String())
             : event_dialogue(resource + "/dialogue", s, game,
                              campaign_ ? campaign_->coin_rates() : opengold::srd_coin_rates);

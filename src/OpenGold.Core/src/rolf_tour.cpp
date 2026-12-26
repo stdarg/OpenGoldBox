@@ -2057,6 +2057,7 @@ void RolfTourSession::decline_inn_rest()
     }
     snapshot_.inn_rest_offered = false;
     snapshot_.inn_shop_open_minute.reset();
+    service_exit_.reset();
     decline_camp();
     snapshot_.camp_offered = false;
     if (game() == GoldBoxGame::pool_of_radiance && picture_)

@@ -101,6 +101,7 @@ void RolfTourSession::offer_inn_rest(unsigned address)
         return;
     }
     snapshot_.inn_rest_offered = true;
+    service_exit_ = service_entrance();
     if (game() == GoldBoxGame::treasures_of_the_savage_frontier &&
         (current_script_ == 25 || current_script_ == 29))
     {
@@ -1629,8 +1630,15 @@ void RolfTourSession::begin_event(EventTrigger trigger, std::optional<std::size_
     snapshot_.secret_door_searches.clear();
     snapshot_.secret_door_found = false;
     snapshot_.camp_offered = false;
+    // Keep the entrance through a paid rest started by the inn dialog.
+    // Opening ordinary camp services in the room does not check out.
+    if (snapshot_.inn_rest_offered && (trigger != EventTrigger::camp || !inn_rest_))
+    {
+        service_exit_.reset();
+    }
     snapshot_.inn_rest_offered = false;
     snapshot_.inn_shop_open_minute.reset();
+    snapshot_.inn_rest_notice.reset();
     // Only a rest in the camp keeps the script waiting for the party to leave it.
     if (trigger != EventTrigger::camp)
     {
@@ -2447,8 +2455,8 @@ void RolfTourSession::finish_event()
                     ? rules::Message{"Inn rest complete. Some party members still need healing.",
                                      {}}
                     : rules::Message{"Inn rest complete. The party is fully healed.", {}};
-            add_camp_line(rules::english(line));
-            snapshot_.host_dialogue.push_back(line);
+            log_diagnostic(LogPriority::info, "camp", rules::english(line));
+            snapshot_.inn_rest_notice = line;
             for (const auto &write : character_reply(selected_character_).writes)
             {
                 machine_.bind_variable(write.address, write.value);
@@ -2547,7 +2555,11 @@ void RolfTourSession::finish_event()
     {
         step_out_of_shop();
     }
-    if (const auto exit = std::exchange(service_exit_, std::nullopt);
+    // Keep the entrance through the rest dialog and any scripted follow-up.
+    const bool waiting_at_inn =
+        snapshot_.inn_rest_offered || (ending_inn_rest && script_after_camp_);
+    if (const auto exit =
+            waiting_at_inn ? std::nullopt : std::exchange(service_exit_, std::nullopt);
         exit && exit->area == current_area_)
     {
         const auto same_square = [&](PartyPose pose)
@@ -2559,7 +2571,33 @@ void RolfTourSession::finish_event()
         if (same_square(exit->inside) || same_square(exit->outside))
         {
             const bool steps_out = same_square(exit->inside);
+            const auto side = index(exit->outside.facing);
+            const auto &door = map_.at(exit->inside.x, exit->inside.y);
+            const bool walkable = door.doors[side] == 1 || (!door.doors[side] && !door.walls[side]);
+            if (ending_inn_rest && steps_out && walkable)
+            {
+                // Run the same step and destination scripts as a manual exit.
+                // The paid room's flag and the encounter clock update there.
+                bind_pose({exit->inside.x, exit->inside.y, exit->outside.facing});
+                pending_movement_ = ExplorationCommand::forward;
+                auto rest_notice = std::move(snapshot_.inn_rest_notice);
+                begin_event(EventTrigger::step);
+                snapshot_.inn_rest_notice = std::move(rest_notice);
+                return;
+            }
             bind_pose(exit->outside);
+            if (ending_inn_rest && game() == GoldBoxGame::pool_of_radiance && current_area_ == 0 &&
+                current_script_ == 0)
+            {
+                // The inn normally resets its paid-room flag when the party
+                // walks out (ECL3:0, AE6D). The rest exit skips that step.
+                machine_.bind_variable(EclAddress{0x4A07}, 0);
+            }
+            if (steps_out && ending_inn_rest)
+            {
+                doors_.party_moved();
+                ++snapshot_.footsteps;
+            }
             if (steps_out && campaign_)
             {
                 pass_time(snapshot_.searching ? step_times_.searching : step_times_.step);
@@ -2616,7 +2654,9 @@ void RolfTourSession::finish_event()
     ++snapshot_.revision;
     if (ending_inn_rest && script_after_camp_)
     {
+        auto rest_notice = std::move(snapshot_.inn_rest_notice);
         begin_event(EventTrigger::look, std::nullopt, {}, std::exchange(script_after_camp_, {}));
+        snapshot_.inn_rest_notice = std::move(rest_notice);
         return;
     }
     if (event_stage_ == EventStage::search && !overland())
