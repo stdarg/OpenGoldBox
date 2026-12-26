@@ -3953,10 +3953,12 @@ void RolfTourView::refresh()
         }
     }
     auto &dialogue_box = required_node<Node>(*this, "%DialogueBounds");
-    dialogue_box.call("show_mode", shopping                               ? "shopping"
-                                   : multiple && !fight_waits_on_picture_ ? "multiple"
-                                   : answer                               ? "answer"
-                                                                          : "normal");
+    dialogue_box.call("show_mode",
+                      shopping                               ? "shopping"
+                      : multiple && !fight_waits_on_picture_ ? "multiple"
+                      : answer                               ? "answer"
+                                                             : "normal",
+                      shopping && !treasure);
     if (treasure)
     {
         // The list leaves room for one line: the warning, else the last take

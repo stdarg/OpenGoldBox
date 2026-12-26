@@ -261,7 +261,7 @@ func check_shop_fits_small_window() -> void:
 	root.size = Vector2i(1120, 800)
 	await settle()
 	var window := root.get_visible_rect()
-	for key in ["MapBounds", "MinimapLegend", "ShopFilter", "Continue"]:
+	for key in ["MapBounds", "MinimapLegend", "ShopFilter", "Continue", "ServiceLog"]:
 		var control: Control = town().get_node("%" + key)
 		var bounds := control.get_global_rect()
 		if not control.is_visible_in_tree() or not window.encloses(bounds):
@@ -280,6 +280,19 @@ func check_shop_layout(record: Dictionary, stock: Array) -> void:
 	if not coordinates.begins_with(heading + " "):
 		bug("the minimap readout does not name the shop", "'" + coordinates + "'")
 	var list: ItemList = town().get_node("%Choices")
+	var log_box: Control = town().get_node("%ServiceLog")
+	var log_text: RichTextLabel = town().get_node("%Dialogue")
+	if not log_box.is_ancestor_of(log_text) or not log_text.scroll_active \
+			or log_box.get_global_rect().position.y < town().get_node("%Continue").get_global_rect().end.y:
+		bug("shop dialogue is not in the scrollable pane beneath the controls", str(log_box.get_global_rect()))
+	if stock.size() > 15:
+		var full_rows := {}
+		for i in range(list.item_count):
+			var item := list.get_item_rect(i)
+			if item.position.y >= 0 and item.end.y <= list.size.y:
+				full_rows[item.position.y] = true
+		if full_rows.size() != 5:
+			bug("a full shop must show five rows instead of seven", str(full_rows.size()))
 	if list.max_columns != 3 or (stock.size() > 2 and
 			list.get_item_rect(2).position.y != list.get_item_rect(0).position.y):
 		bug("a shop does not list its stock in three columns", str(list.max_columns) + " columns")

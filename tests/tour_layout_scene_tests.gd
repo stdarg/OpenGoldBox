@@ -168,12 +168,14 @@ func run_checks() -> void:
         choices.add_item("Go")
         choices.add_item("Stay")
         choices.visible = true
-        box.call("show_mode", "shopping")
+        box.call("show_mode", "shopping", true)
         await settle()
-        var store_text := rect(scene, "Dialogue")
         var store_list := rect(scene, "Choices")
-        if store_text.end.y > store_list.position.y or not window.encloses(store_list):
-            return fail("The shop's inventory list must fit below the dialogue")
+        var store_log := rect(scene, "ServiceLog")
+        if store_list.end.y > store_log.position.y or not window.encloses(store_list) \
+                or not window.encloses(store_log) or store_log.position.x >= store_list.position.x:
+            return fail("The shop must have a separate full-width log below its stock at %s: %s %s" %
+                [dimensions, store_list, store_log])
         box.call("show_mode", "multiple")
         box.call("show_passage", "The city guard asks the party to leave.")
         await settle()

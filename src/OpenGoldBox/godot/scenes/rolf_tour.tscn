@@ -694,11 +694,11 @@ theme_type_variation = &"LabelMuted"
 text = "If no eligible character can carry an item, it stays here."
 autowrap_mode = 3
 
-[node name="Actions" type="HBoxContainer" parent="Layout/Page/Body/Main/DialogueBounds/DialogueRows/DialogueBottom"]
+[node name="Actions" type="HFlowContainer" parent="Layout/Page/Body/Main/DialogueBounds/DialogueRows/DialogueBottom"]
 layout_mode = 2
 size_flags_vertical = 8
 mouse_filter = 2
-theme_type_variation = &"HBoxContainerGap10"
+theme_type_variation = &"HFlowContainerGap10x8"
 
 [node name="Progress" type="Label" parent="Layout/Page/Body/Main/DialogueBounds/DialogueRows/DialogueBottom/Actions"]
 unique_name_in_owner = true
@@ -752,6 +752,23 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(164, 40)
 layout_mode = 2
 text = "Continue  [Enter]"
+
+[node name="ServiceLog" type="MarginContainer" parent="Layout/Page"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Surface" type="Panel" parent="Layout/Page/ServiceLog"]
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"PanelInventory"
+
+[node name="TextBounds" type="MarginContainer" parent="Layout/Page/ServiceLog"]
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"MarginTourDialogue"
 
 [node name="Footer" type="Label" parent="Layout/Page"]
 unique_name_in_owner = true

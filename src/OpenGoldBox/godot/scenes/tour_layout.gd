@@ -75,6 +75,12 @@ func _fit_upper_area() -> void:
     # it off-screen. Otherwise an enlarged passage cannot reclaim its space.
     var bottom := get_viewport_rect().end.y - get_theme_constant("margin_bottom")
     var column_height := minf(column.size.y, bottom - column.get_global_rect().position.y)
+    var upper_limit := column_height * 0.57
+    var log_box: Control = get_node("%ServiceLog")
+    if log_box.visible:
+        column_height = bottom - column.get_global_rect().position.y
+        upper_limit = column_height * 0.57
+        column_height -= log_box.get_combined_minimum_size().y + $Page.get_theme_constant("separation")
     var dialogue_minimum := dialogue.get_combined_minimum_size().y
     var available := column_height - dialogue_minimum
     var count := 0
@@ -89,7 +95,7 @@ func _fit_upper_area() -> void:
         # when text is enlarged. Reserve that height before fitting a passage.
         dialogue.limit_reading_height(floorf(available + dialogue_minimum - upper.get_minimum_size().y))
         available += dialogue_minimum - dialogue.get_combined_minimum_size().y
-    upper.custom_minimum_size.y = floorf(maxf(0, minf(available, column_height * 0.57)))
+    upper.custom_minimum_size.y = floorf(maxf(0, minf(available, upper_limit)))
 
 
 func _fit_controls() -> void:

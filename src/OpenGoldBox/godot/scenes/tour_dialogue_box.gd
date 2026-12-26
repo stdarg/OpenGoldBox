@@ -1,12 +1,13 @@
 extends MarginContainer
 
-# Services keep their item list beside the live dialogue. A scripted decision
+# A shop puts its scrollback below the main layout. A scripted decision
 # borrows the same choice list and button inside its own modal.
 @export var height := 232.0
 @export var shop_height := 312.0
 
 const INSET := 14.0
 const CHOICE_MARGIN := 24.0
+const SHOP_ROWS := 5
 
 var _reading := false
 var _shopping := false
@@ -20,6 +21,8 @@ var _reading_height_limit := INF
 @onready var _contents: VBoxContainer = %ChoiceContents
 @onready var _prompt: RichTextLabel = %ChoicePassage
 @onready var _keep_list_here: Control = %DialogueBottom
+@onready var _heading: Control = %Heading
+@onready var _service_log: Control = %ServiceLog
 @onready var _keep_button_here: Control = _continue.get_parent()
 @onready var _continue_position := _continue.get_index()
 
@@ -29,13 +32,23 @@ func _ready() -> void:
     resized.connect(_fit_modal, CONNECT_DEFERRED)
     visibility_changed.connect(_fit_modal, CONNECT_DEFERRED)
     _modal.window_input.connect(_modal_input)
+    _choices.resized.connect(_fit_shop_stock, CONNECT_DEFERRED)
     _fit_text()
 
 
-func show_mode(mode: String) -> void:
+func show_mode(mode: String, service_log := false) -> void:
     var shopping := mode == "shopping"
-    for control: Control in [%Heading, _dialogue]:
-        control.size_flags_vertical = SIZE_FILL if shopping else SIZE_EXPAND_FILL
+    var text_parent: Control = _service_log.get_node("TextBounds") if service_log else _heading
+    if _dialogue.get_parent() != text_parent:
+        _dialogue.reparent(text_parent, false)
+        if not service_log:
+            _choices.custom_minimum_size.y = 0
+    _service_log.visible = service_log
+    (_service_log.get_parent().get_node("Body") as Control).size_flags_vertical = \
+        SIZE_FILL if service_log else SIZE_EXPAND_FILL
+    size_flags_vertical = SIZE_FILL if service_log else SIZE_EXPAND_FILL
+    _heading.size_flags_vertical = SIZE_FILL if shopping else SIZE_EXPAND_FILL
+    _dialogue.size_flags_vertical = SIZE_FILL if shopping and not service_log else SIZE_EXPAND_FILL
     for control: Control in [_keep_list_here, _choices]:
         control.size_flags_vertical = SIZE_EXPAND_FILL if shopping else SIZE_FILL
     var choosing := mode == "multiple"
@@ -58,8 +71,26 @@ func show_mode(mode: String) -> void:
 func _fit_text() -> void:
     var font := _dialogue.get_theme_font("normal_font")
     var line_height := font.get_height(_dialogue.get_theme_font_size("normal_font_size"))
-    _dialogue.custom_minimum_size.y = maxf(36 if _shopping else 0, ceilf(line_height) + 4)
+    if _service_log.visible:
+        _dialogue.custom_minimum_size.y = ceilf(2 * line_height) + 4
+        _fit_shop_stock.call_deferred()
+    else:
+        _dialogue.custom_minimum_size.y = maxf(36 if _shopping else 0, ceilf(line_height) + 4)
     _fit_height()
+
+
+func _fit_shop_stock() -> void:
+    if not _service_log.visible:
+        return
+    if not _choices.item_count:
+        _choices.custom_minimum_size.y = 0
+        return
+    var display := get_node_or_null("/root/DisplayLayout")
+    var rows := 3 if display and display.percent > 125 else SHOP_ROWS
+    _choices.force_update_list_size()
+    var last := mini(_choices.item_count, rows * _choices.max_columns) - 1
+    var bottom := _choices.get_theme_stylebox("panel").get_margin(SIDE_BOTTOM)
+    _choices.custom_minimum_size.y = ceilf(_choices.get_item_rect(last).end.y + bottom)
 
 
 func fit_shop(shopping: bool) -> void:
@@ -82,6 +113,9 @@ func limit_reading_height(limit: float) -> void:
 
 
 func _fit_height() -> void:
+    if _service_log.visible:
+        custom_minimum_size.y = 0.0
+        return
     var preferred := shop_height if _shopping else height
     if _reading and not (_shopping or _choosing):
         var rows: Control = $DialogueRows
