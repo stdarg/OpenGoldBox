@@ -189,14 +189,6 @@ ReachableCells MovementGrid::reachable(int budget) const
     result.origin_ = index(origin_);
     result.costs_.assign(board_.terrain.size(), unreachable);
     result.previous_.assign(board_.terrain.size(), -1);
-    for (int y = 0; y < board_.height; ++y)
-    {
-        for (int x = 0; x < board_.width; ++x)
-        {
-            result.destinations_.push_back(can_stop_at({x, y}));
-        }
-    }
-
     // Dijkstra: the cheapest queued cell is final when removed. Every edge
     // costs more than 0, so a route through a more expensive cell cannot improve it.
     // Equal costs use the row-major cell index, preserving deterministic paths
@@ -219,12 +211,24 @@ ReachableCells MovementGrid::reachable(int budget) const
             for (int dx = -1; dx <= 1; ++dx)
             {
                 const Cell next{current.x + dx, current.y + dy};
+                if (!board_.contains(next))
+                {
+                    continue;
+                }
+                // No step charges less than its base cost, so a cell already
+                // that cheap needs no price: most neighbors are such cells.
+                const int next_index = index(next);
+                if (result.costs_[next_index] <=
+                    spent + (dx && dy ? costs_.diagonal : costs_.straight))
+                {
+                    continue;
+                }
                 const auto step = step_price(current, next);
                 if (!step || step->need > budget - spent)
                 {
                     continue;
                 }
-                const int next_index = index(next), total = spent + step->charge;
+                const int total = spent + step->charge;
                 if (total >= result.costs_[next_index])
                 {
                     continue;
@@ -233,6 +237,16 @@ ReachableCells MovementGrid::reachable(int budget) const
                 result.previous_[next_index] = current_index;
                 queue.push({total, next_index});
             }
+        }
+    }
+    // Only a reached cell is ever asked whether a move may end there.
+    result.destinations_.assign(board_.terrain.size(), false);
+    for (std::size_t cell = 0; cell < result.costs_.size(); ++cell)
+    {
+        if (result.costs_[cell] != unreachable)
+        {
+            const int at = static_cast<int>(cell);
+            result.destinations_[cell] = can_stop_at({at % board_.width, at / board_.width});
         }
     }
     return result;
