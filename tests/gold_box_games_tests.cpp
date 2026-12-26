@@ -22083,6 +22083,7 @@ bool CensusWalk::run(GoldBoxGame game) const
         attribute();
         ++phases["too long"];
     };
+    const auto as_loaded = opengold::load_campaign(folder, game);
     // A new game with a new party, standing on `map` as its script's entry has it.
     const auto restart = [&](unsigned map, unsigned native_script = 0)
     {
@@ -22094,7 +22095,9 @@ bool CensusWalk::run(GoldBoxGame game) const
             ++phases["unreferenced native map parsed by census"];
             return false;
         }
-        session = opengold::load_campaign(folder, game);
+        // A rewind to the campaign as loaded: reading the game's files again
+        // was 30% of Treasures' walk.
+        session = as_loaded.detached_copy();
         new_party();
         session.campaign_party(party);
         diagnosed = 0;
