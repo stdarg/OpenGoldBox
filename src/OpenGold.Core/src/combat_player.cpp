@@ -2331,6 +2331,10 @@ std::vector<Command> without_spells(const rules::Snapshot &state, std::vector<Co
 Command choose_quick_command(const CombatSession &session, bool magic, Searching searching)
 {
     constexpr auto quick_difficulty = ai_tuning::quick_difficulty;
+    if (searching == Searching::by_sight)
+    {
+        searching = Searching::party;
+    }
     if (magic)
     {
         // The original's AI casts for a party member with Quick magic on.

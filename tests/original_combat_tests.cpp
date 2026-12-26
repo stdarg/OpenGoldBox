@@ -8485,6 +8485,58 @@ void the_ai_walks_around_walls()
     check(beside(), "The kobold walks out of the cup to the fighter");
 }
 
+void a_quick_fighter_hunts_kobolds_around_a_wall()
+{
+    for (const bool magic : {false, true})
+    {
+        for (const bool enclosed : {false, true})
+        {
+            auto fighter = creature(200);
+            fighter.thac0 = 0;
+            fighter.movement = 4;
+            auto kobold = creature(40, 1);
+            kobold.morale = 0x80 + 50;
+            auto fight =
+                arrange({{"Fighter", rules::Side::party, {4, 4}, fighter},
+                         {"Kobold", rules::Side::opposition, {18, 4}, kobold}},
+                        197, {}, 100, GoldBoxGame::pool_of_radiance, false, false,
+                        [enclosed](rules::Encounter &encounter)
+                        {
+                            encounter.battlefield = {
+                                22, 8, std::vector<rules::Terrain>(22 * 8, rules::Terrain::open)};
+                            auto &board = encounter.battlefield;
+                            for (int y = 0; y < (enclosed ? board.height : 7); ++y)
+                            {
+                                board.terrain[static_cast<std::size_t>(y * board.width + 8)] =
+                                    rules::Terrain::obstacle;
+                            }
+                        });
+            auto &session = *fight.session;
+            auto attacks = [&]
+            {
+                return logged(session, "{attacker} hits {name} for {damage}.", "Fighter") ||
+                       logged(session, "{attacker} misses {name}.", "Fighter");
+            };
+            bool rounded_wall = false;
+            play_until(
+                session,
+                [&](const std::string &actor)
+                {
+                    rounded_wall |= view_of(session.snapshot(), "Fighter").cell.x > 8;
+                    return actor == "Fighter" ? choose_quick_command(session, magic)
+                                              : order(session, "end");
+                },
+                [&]
+                {
+                    return attacks() || session.snapshot().round > 12;
+                },
+                250);
+            check(enclosed ? !attacks() && !rounded_wall : rounded_wall && attacks(),
+                  "Quick reaches and attacks the kobold only if there is a route around the wall");
+        }
+    }
+}
+
 // A party member on Quick casts only with Quick magic on (Curse's reference
 // card: ALT M toggles magic for characters set to Quick).
 void quick_magic_lets_the_party_cast()
@@ -14840,6 +14892,7 @@ int main()
         a_quick_mage_uses_sleep_on_vulnerable_goblins();
         the_ai_never_shares_a_square();
         the_ai_walks_around_walls();
+        a_quick_fighter_hunts_kobolds_around_a_wall();
         a_routed_monster_runs();
         the_ai_turns_undead();
         a_gaze_stones();

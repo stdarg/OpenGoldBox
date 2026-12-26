@@ -3057,7 +3057,7 @@ msgstr ""
 msgid "Cast the selected cantrip (Shift+C)."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/rules_module.cpp:4787 src/OpenGold.Rules.Original/src/rules_module.cpp:4830 src/OpenGold.Rules.Original/src/rules_module.cpp:4849 src/OpenGold.Rules.Original/src/rules_module.cpp:4861 src/OpenGold.Rules.Original/src/rules_module.cpp:5347 src/OpenGoldBox/combat_view.cpp:144 src/OpenGoldBox/inventory_label.h:17 src/OpenGoldBox/inventory_label.h:28
+#: src/OpenGold.Rules.Original/src/rules_module.cpp:4787 src/OpenGold.Rules.Original/src/rules_module.cpp:4830 src/OpenGold.Rules.Original/src/rules_module.cpp:4849 src/OpenGold.Rules.Original/src/rules_module.cpp:4861 src/OpenGold.Rules.Original/src/rules_module.cpp:5347 src/OpenGoldBox/combat_view.cpp:144 src/OpenGoldBox/inventory_label.h:18 src/OpenGoldBox/inventory_label.h:29
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Cast {spell}"
 msgstr ""
@@ -5414,7 +5414,7 @@ msgstr ""
 msgid "Drink it as a Bonus Action: your Strength becomes 21 for an hour."
 msgstr ""
 
-#: src/OpenGoldBox/inventory_label.h:24
+#: src/OpenGoldBox/inventory_label.h:25
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Drink {item}"
 msgstr ""
@@ -17813,7 +17813,7 @@ msgstr ""
 msgid "Use {carrier}'s antidote on {patient}?"
 msgstr ""
 
-#: src/OpenGoldBox/inventory_label.h:32
+#: src/OpenGoldBox/inventory_label.h:33
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Use {item}"
 msgstr ""
@@ -20003,21 +20003,21 @@ msgstr ""
 msgid "{item} (unidentified magic)"
 msgstr ""
 
-#: src/OpenGoldBox/inventory_label.h:46 src/OpenGoldBox/inventory_label.h:70
+#: src/OpenGoldBox/inventory_label.h:47 src/OpenGoldBox/inventory_label.h:71
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{item} ({count} charge)"
 msgid_plural "{item} ({count} charges)"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/OpenGoldBox/inventory_label.h:56
+#: src/OpenGoldBox/inventory_label.h:57
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{item} ({count} dose)"
 msgid_plural "{item} ({count} doses)"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/OpenGoldBox/inventory_label.h:51
+#: src/OpenGoldBox/inventory_label.h:52
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{item} ({count} missile)"
 msgid_plural "{item} ({count} missiles)"
@@ -20064,7 +20064,7 @@ msgstr ""
 msgid "{item} will be gone for good. Press Drop again to drop it."
 msgstr ""
 
-#: src/OpenGoldBox/character_sheet_data.cpp:231 src/OpenGoldBox/inventory_label.h:59
+#: src/OpenGoldBox/character_sheet_data.cpp:231 src/OpenGoldBox/inventory_label.h:60
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{item} x{quantity}"
 msgstr ""
@@ -20084,7 +20084,7 @@ msgstr ""
 msgid "{item}: {rounds} rounds for {price} credits"
 msgstr ""
 
-#: src/OpenGoldBox/inventory_label.h:87
+#: src/OpenGoldBox/inventory_label.h:88
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{item}: {spells}"
 msgstr ""
@@ -20304,7 +20304,7 @@ msgstr ""
 msgid "{name} Wisdom save: d20 {roll} + {bonus} vs DC {dc} ({result})."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1145 src/OpenGold.Rules.Original/src/combat_session.cpp:9470 src/OpenGold.Rules.Original/src/monster_ai.cpp:1325 src/OpenGold.Rules.Original/src/monster_ai.cpp:1568
+#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1145 src/OpenGold.Rules.Original/src/combat_session.cpp:9470 src/OpenGold.Rules.Original/src/monster_ai.cpp:1339 src/OpenGold.Rules.Original/src/monster_ai.cpp:1582
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} aborts the spell."
 msgstr ""
@@ -23254,7 +23254,7 @@ msgstr ""
 msgid "{name} uses Wholeness of Body."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9405 src/OpenGold.Rules.Original/src/monster_ai.cpp:731
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9405 src/OpenGold.Rules.Original/src/monster_ai.cpp:745
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} uses an item."
 msgstr ""

@@ -520,6 +520,7 @@ std::optional<Session::Route> Session::route_to_enemy(const Fighter &f) const
 {
     constexpr int unlimited = 1'000'000;
     const auto reach = grid_for(f).reachable(unlimited);
+    const bool require_clear_attack = f.numbers.morale < non_player;
     std::optional<int> best_cost;
     rules::Cell best{};
     EntityId target{};
@@ -536,7 +537,8 @@ std::optional<Session::Route> Session::route_to_enemy(const Fighter &f) const
             }
             for (const auto &o : fighters_)
             {
-                if (o.side != f.side && o.able() && can_target(f, o) && distance(moved, o) <= 1)
+                if (o.side != f.side && o.able() && can_target(f, o) && distance(moved, o) <= 1 &&
+                    (!require_clear_attack || sees(board_, moved, o)))
                 {
                     best_cost = cost;
                     best = moved.cell;
@@ -644,8 +646,20 @@ bool Session::ai_step(Fighter &f, int &last_direction, int &stuck)
             if (stuck > 2)
             {
                 // Its turn left it no way to fight or get away.
-                const auto route =
-                    f.numbers.morale >= non_player && !f.fought ? route_to_enemy(f) : std::nullopt;
+                // Quick party members also look for an opening when a wall
+                // hides every enemy they could fight.
+                const bool blocked_party_member =
+                    f.numbers.morale < non_player && f.side == Side::party && !f.fleeing &&
+                    !buck_rogers() &&
+                    std::ranges::none_of(
+                        fighters_,
+                        [&](const Fighter &enemy)
+                        {
+                            return enemy.side != f.side && enemy.able() && can_be_hurt(enemy) &&
+                                   can_target(f, enemy) && sees(board_, f, enemy);
+                        });
+                const bool may_detour = f.numbers.morale >= non_player || blocked_party_member;
+                const auto route = may_detour && !f.fought ? route_to_enemy(f) : std::nullopt;
                 if (route)
                 {
                     f.routing = true;
