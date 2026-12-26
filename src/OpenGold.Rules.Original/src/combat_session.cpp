@@ -8761,6 +8761,20 @@ rules::Snapshot Session::snapshot() const
             state.combatants.push_back(std::move(view));
             continue;
         }
+        const auto weapon_type = static_cast<std::size_t>(f->numbers.weapon_type);
+        if (f->numbers.missile && !f->numbers.missile->thrown && weapon_type < item_types_.size())
+        {
+            namespace bit = por::item_property;
+            const auto &launcher = item_types_[weapon_type];
+            if (launcher.has(bit::fires_arrows) || launcher.has(bit::fires_quarrels))
+            {
+                view.ranged_missile = rules::Missile::arrow;
+            }
+            else if (launcher.has(bit::fires_ammunition))
+            {
+                view.ranged_missile = rules::Missile::stone;
+            }
+        }
         // What is left of a party member's items, for the game to trim its
         // inventory to: an item gone is 0, a scroll the bits of its spells
         // not read.

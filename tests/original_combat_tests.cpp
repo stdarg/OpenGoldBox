@@ -13276,6 +13276,19 @@ void write_view_fixture()
         skull << fallen.session->save();
         check(bool(skull), "Write the original skull effect fixture");
     }
+
+    auto archer = creature(30);
+    archer.thac0 = 0;
+    archer.initiative_bonus = 20;
+    archer.weapon_type = 44; // Pool of Radiance's short bow.
+    archer.missile = original::Missile{
+        .range = 7, .rate_per_two_rounds = 4, .loaded = true, .needs_no_ammunition = true};
+    auto shooting = arrange({{"Archer", rules::Side::party, {2, 2}, archer},
+                             {"Orc", rules::Side::opposition, {6, 2}, creature(30)}},
+                            4);
+    std::ofstream shot(folder / "bow_shot.save", std::ios::binary);
+    shot << shooting.session->save();
+    check(bool(shot), "Write the original bow shot fixture");
 }
 
 // One of the kit's own effects (docs/PROJECT-REFERENCE.md, Monsters' effects), at its

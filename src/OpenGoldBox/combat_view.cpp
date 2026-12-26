@@ -2892,13 +2892,14 @@ void CombatView::launch_missile(const Command &command, const Snapshot &before,
                                 const Snapshot &after)
 {
     const auto *shooter = combatant_of(after, command.actor);
+    const auto *shooter_before = combatant_of(before, command.actor);
     const auto *target = combatant_of(after, command.target);
     const auto *target_before = combatant_of(before, command.target);
-    if (!shooter || !target || !target_before || missile_art_.arrow[0].is_null())
+    if (!shooter || !shooter_before || !target || !target_before || missile_art_.arrow[0].is_null())
     {
         return;
     }
-    const auto missile = missile_of(command.verb, *shooter);
+    const auto missile = missile_of(command.verb, *shooter_before);
     if (missile == Missile::none)
     {
         return;
