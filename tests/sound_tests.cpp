@@ -109,6 +109,11 @@ void sequences()
     require(ticks.size() == 7, "Loop duration");
     require(ticks[1].divisor == 1100 && ticks[5].divisor == 1500, "Pitch sweep");
     require(ticks[1].enabled && !ticks.back().enabled, "Speaker gate/termination");
+    Bytes long_sound(16);
+    command(long_sound, 255, 0, 16898);
+    command(long_sound, 255, 0, 0);
+    require(decode_speaker_sequence(long_sound, {16, 0, 0, 0}).size() == 16899,
+            "A terminating sequence longer than 4096 ticks is valid");
     auto bad = data;
     bad[17] = 49;
     rejects<std::runtime_error>(

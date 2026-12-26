@@ -13,6 +13,10 @@
 namespace opengold::por
 {
 
+// The sound driver runs at about 237 ticks per second. The longest original
+// sequence fits within this limit.
+inline constexpr unsigned max_speaker_sequence_ticks = 65536;
+
 struct SpeakerTick
 {
     std::uint16_t divisor{};

@@ -5,7 +5,6 @@
 #include "opengold/por_sound.h"
 #include "opengold/srd5.h"
 #include <algorithm>
-#include <set>
 #include <stdexcept>
 
 namespace opengold::test
@@ -80,10 +79,8 @@ void exercise_formats(std::span<const std::uint8_t> bytes)
         {
             require(archive.records.empty(), "Rejected DAX leaked partial records");
         }
-        std::set<unsigned> ids;
         for (const auto &record : archive.records)
         {
-            require(ids.insert(record.id).second, "Accepted duplicate DAX IDs");
             require(record.bytes.size() <= 65535, "Expanded DAX record exceeds format bound");
         }
         // ID 0 is present in the authored seeds. Mutations can also choose any
@@ -91,6 +88,13 @@ void exercise_formats(std::span<const std::uint8_t> bytes)
         const auto id = data.empty() ? 0 : data.back();
         for (const auto selected : {std::uint8_t(0), std::uint8_t(id)})
         {
+            if (archive)
+            {
+                const auto first = std::ranges::find(archive.records, selected, &DaxRecord::id);
+                const auto decoded = decode_dax_record(data, selected);
+                require(first == archive.records.end() ? !decoded : decoded == first->bytes,
+                        "DAX lookup disagrees with the first matching archive record");
+            }
             check_image(decode_ega_sprite(data, selected, 0));
             check_image(decode_ega_sprite(data, selected, 1));
             check_image(decode_ega_combat_icon(data, selected, 0));
@@ -186,7 +190,8 @@ void exercise_formats(std::span<const std::uint8_t> bytes)
         {
             return;
         }
-        require(ticks.size() <= 4096, "Sound sequence exceeds tick budget");
+        require(ticks.size() <= por::max_speaker_sequence_ticks,
+                "Sound sequence exceeds tick budget");
         break;
     }
     }
@@ -251,6 +256,7 @@ std::vector<FuzzSeed> format_seeds()
     seeds.push_back(format_seed("character-icon", 1, icon));
     seeds.push_back(format_seed("combat-dax", 0, literal_dax({{0, icon}})));
     seeds.push_back(format_seed("two-records", 0, literal_dax({{0, icon}, {1, {1, 2, 3}}})));
+    seeds.push_back(format_seed("duplicate-dax-ids", 0, literal_dax({{0, icon}, {0, {1, 2, 3}}})));
     std::vector<std::uint8_t> sprite(1 + 21 + 8);
     sprite[0] = 1;
     word(sprite, 5, 2);
@@ -292,6 +298,8 @@ std::vector<FuzzSeed> format_seeds()
     word(sound, 0, 16);
     sound.insert(sound.end(), {255, 10, 3, 0, 255, 4, 0xe8, 3, 255, 0, 2, 0, 255, 0, 0, 0});
     seeds.push_back(format_seed("sound-sequence", 4, sound));
+    word(sound, 8 + 16 + 10, 0x4202);
+    seeds.push_back(format_seed("long-sound-sequence", 4, sound));
     return seeds;
 }
 

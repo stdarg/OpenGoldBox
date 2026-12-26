@@ -37,11 +37,12 @@ struct DaxDecodeResult
     }
 };
 
-// Validates the entire archive. Duplicate IDs and malformed records fail atomically.
+// Validates the entire archive. Malformed records fail atomically. Repeated IDs
+// in original archives are preserved in directory order.
 [[nodiscard]] DaxDecodeResult decode_dax_archive(std::span<const std::uint8_t> bytes);
 
-// One record of an archive, decompressed; nullopt when the archive lacks it or
-// does not parse.
+// Decompresses the first directory entry with this ID, or returns nullopt when
+// the entry is missing or malformed.
 [[nodiscard]] std::optional<std::vector<std::uint8_t>>
 decode_dax_record(std::span<const std::uint8_t> dax, std::uint8_t record_id);
 

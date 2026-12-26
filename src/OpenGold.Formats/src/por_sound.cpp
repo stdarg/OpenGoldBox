@@ -14,9 +14,6 @@ namespace opengold::por
 namespace
 {
 constexpr std::size_t max_image = 1024 * 1024;
-// About 4.6 minutes at the drivers' 237 ticks a second; Secret of the Silver
-// Blades' title music is the longest song.
-constexpr unsigned max_ticks = 65536;
 
 [[noreturn]] void invalid(std::string_view reason)
 {
@@ -350,7 +347,7 @@ std::vector<SpeakerTick> decode_speaker_sequence(std::span<const std::uint8_t> d
     }
     std::vector<SpeakerTick> result;
     std::size_t return_position{};
-    for (unsigned tick = 0; tick < max_ticks; ++tick)
+    for (unsigned tick = 0; tick < max_speaker_sequence_ticks; ++tick)
     {
         bool active = false;
         SpeakerTick sound;
