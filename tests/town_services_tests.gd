@@ -403,6 +403,7 @@ func check_shop(x: int, y: int, party: String) -> void:
 	if party != "poor" and not sold_and_dropped:
 		sold_and_dropped = true
 		await check_sell_and_drop()
+	await check_shop_inventory_shortcut()
 	if not await press("CampaignTown/%LeaveShop"):
 		bug("Leave shop cannot be pressed", "")
 	await settle()
@@ -420,6 +421,26 @@ func check_shop(x: int, y: int, party: String) -> void:
 	if not checked_landmark_reload and not record.is_empty():
 		checked_landmark_reload = true
 		await check_landmark_survives_reload(x, y, record)
+
+func check_shop_inventory_shortcut() -> void:
+	var previous: String = buyer()[0]
+	EXPLORATION_INPUT.tap(root, KEY_TAB)
+	await settle()
+	var selected: String = buyer()[0]
+	if selected.is_empty() or selected == previous:
+		bug("Tab did not select a different shopper for the inventory check", selected)
+		return
+	EXPLORATION_INPUT.tap(root, KEY_I)
+	await settle()
+	var panel: Control = town().get_node("InventoryPanel")
+	if not panel.visible:
+		bug("I does not open inventory in a shop", selected)
+		return
+	if not panel.get_node("%Header").text.begins_with(selected + " / ") or not panel.get_node("%Sell").visible:
+		bug("the shortcut did not open the selected character's shop inventory", selected)
+	await press("CampaignTown/InventoryPanel/%Close")
+	if not shopping() or buyer()[0] != selected:
+		bug("closing inventory lost the active shop or selected shopper", selected)
 
 # What the party purse cannot pay for is listed in yellow, unless the chosen
 # member cannot use it (dark red), and the news says what yellow means.

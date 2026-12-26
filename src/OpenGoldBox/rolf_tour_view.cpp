@@ -2828,7 +2828,8 @@ void RolfTourView::respond_to_input(const Ref<InputEvent> &event)
         return;
     }
     if (session_ && (session_->snapshot().choices.size() > 1 || listing) &&
-        key->get_keycode() != Key::KEY_ENTER)
+        code != Key::KEY_ENTER &&
+        !(code == Key::KEY_I && session_->snapshot().phase == TourPhase::shopping))
     {
         return;
     }
