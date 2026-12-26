@@ -1810,28 +1810,30 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
         }
         return choose_quick_command(session, true, Searching::party);
     };
-    // A fight lost is played again from the moment before it, as a player
-    // reloads. The route tells nothing of how often it is won.
-    const unsigned tries = earned_campaign ? 1U : 100U;
+    // Replay a lost battle from its opening, as a player can after saving
+    // before the encounter. The enclosing campaign can still retry the stage.
+    constexpr unsigned earned_fight_tries = 8;
+    const unsigned tries = earned_campaign ? earned_fight_tries : 100U;
     // So is a win that killed someone, while another looks likely: a test that
     // kept it would walk on to the dragon with the dead, as no route raises them.
     constexpr unsigned reloads_for_a_death = 20;
     for (unsigned attempt = 0; attempt < tries; ++attempt)
     {
         party->restore(before_fight);
+        earned_commands = 0;
+        prayed = hastened = false;
+        silenced.clear();
+        silence_aim.reset();
         CombatDemo combat(fight_module(*party));
         combat.campaign_party(party);
         combat.ask_to_continue(fight_on_once);
         bool fought_on = false;
-        // Keep the earned route's usual seed for ordinary encounters. At the
-        // Temple of Bane, a stage reload must also retry the horde's combat
-        // dice, or the test can repeat the same lost battle on every reload.
+        // A stage reload retries both the script and combat dice. Otherwise
+        // every reload can reach the same fight and repeat the same loss.
         constexpr std::uint64_t earned_fight_seed = 42;
-        const bool temple_horde = earned_campaign && town.snapshot().area_id == 24 &&
-                                  town.pending_encounter()->enemies.size() >= 30;
         combat.encounter(*town.pending_encounter(),
                          earned_campaign
-                             ? earned_fight_seed + (temple_horde ? earned_stage_retry : 0)
+                             ? earned_fight_seed + earned_stage_retry * earned_fight_tries + attempt
                              : 42 + fight_seed_offset() + attempt);
         if (attempt == 0)
         {
@@ -3668,10 +3670,6 @@ constexpr std::string_view ohlo_reward = "por:ECL2:20:treasure:a390:v1";
 // the booth, GIVE the potion. Roaming groups are still fled from.
 std::size_t quest_answer(const por::TourSnapshot &s)
 {
-    if (earned_campaign && s.choices.size() == 4 && s.choices.front() == "Fight")
-    {
-        return 0;
-    }
     for (const auto *wanted : {"Bash", "TALK", "NICE", "ACCEPT THE COMMISSION", "SPEAK", "GIVE"})
     {
         for (std::size_t n = 0; n < s.choices.size(); ++n)
@@ -8570,18 +8568,12 @@ void stay_at_inn(Expedition &trip)
     InnRestRequest stay;
     if (earned_campaign)
     {
-        stay.duration = std::chrono::hours{24};
-        if (town.script_variable(por::ecl_clock_hour) >= 14)
-        {
-            stay.wake_minute = 6 * 60;
-        }
+        stay.until_healed = true;
+        stay.use_healing_spells = true;
+        stay.wake_minute = 6 * 60;
     }
     check(town.start_inn_rest(stay), "The party rests in its paid room");
     settle(town, party);
-    if (earned_campaign)
-    {
-        recover(town, party);
-    }
     if (town.snapshot().pose.y == 12)
     {
         step(town, party, 0);
@@ -8971,10 +8963,24 @@ Expedition create_earned_party(const std::filesystem::path &directory)
     return {party, std::move(town)};
 }
 
+void walk_to_earned_arms_shop(Expedition &trip)
+{
+    auto &[party, town] = trip;
+    const auto hour = town.script_variable(por::ecl_clock_hour);
+    if (hour < 6 || hour >= 11)
+    {
+        // Regular business hours leave enough time to walk across town.
+        const auto until_morning = (8 + 24 - hour) % 24;
+        check(town.wait_for(std::chrono::hours{until_morning}),
+              "The party waits until morning to visit the arms shop");
+    }
+    walk_to(town, party, 13, 8);
+}
+
 void buy_earned_gear(Expedition &trip, bool armor_upgrade = false)
 {
     auto &[party, town] = trip;
-    walk_to(town, party, 13, 8);
+    walk_to_earned_arms_shop(trip);
     check(route_explore(town, por::ExplorationCommand::look), "The original arms shop opens");
     settle(town, party,
            [](const por::TourSnapshot &s)
@@ -9084,7 +9090,7 @@ void raise_earned_dead(Expedition &trip)
 void sell_earned_spares(Expedition &trip, bool training_funds = false)
 {
     auto &[party, town] = trip;
-    walk_to(town, party, 13, 8);
+    walk_to_earned_arms_shop(trip);
     check(route_explore(town, por::ExplorationCommand::look), "The party visits its arms merchant");
     settle(town, party,
            [](const por::TourSnapshot &s)
@@ -9427,6 +9433,16 @@ void original_campaign(const std::filesystem::path &directory, const std::filesy
              walk_to(town, party, 12, 1);
              check(town.script_variable(por::ecl_slums_orc_victory) == 255,
                    "The earned party defeats the four orcs");
+             home();
+         }},
+        {"ohlo",
+         [&]
+         {
+             // Report the first victory and recover in town before the longer
+             // journey to Ohlo and the Old Rope Guild.
+             auto &[party, town] = trip;
+             walk_to(town, party, 0, 4);
+             step(town, party, 3);
              (void)enter_ohlo_room(trip, 250);
              walk_to(town, party, 14, 12, quest_answer, true, true);
              step(town, party, 1, quest_answer, "OHLO");
