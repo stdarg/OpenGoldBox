@@ -169,13 +169,15 @@ void TownSheetDialog::refresh_combat_inventory(Window &inventory, const CombatVi
     const auto state = combat.inventory_state(member_id);
     const auto commands = combat.inventory_commands(member_id);
     Array items;
-    const auto append_item = [&](std::int64_t id, const String &label, bool readied)
+    const auto append_item =
+        [&](std::int64_t id, const String &label, bool readied, bool scroll = false)
     {
         Dictionary line;
         line["id"] = id;
         line["name"] = label;
         line["status"] = i18n::text(readied ? N_("Equipped") : N_("Carried"));
         line["readied"] = readied;
+        line["scroll"] = scroll;
         line["reason"] = String();
         Array uses;
         for (std::size_t index = 0; index < commands.size(); ++index)
@@ -202,7 +204,7 @@ void TownSheetDialog::refresh_combat_inventory(Window &inventory, const CombatVi
             {
                 Dictionary use;
                 use["index"] = static_cast<std::int64_t>(index);
-                use["label"] = i18n::text(command.label);
+                use["label"] = inventory_use_label(command, scroll);
                 uses.push_back(use);
             }
         }
@@ -241,8 +243,14 @@ void TownSheetDialog::refresh_combat_inventory(Window &inventory, const CombatVi
                                              });
             if (!spent)
             {
+                const auto source = member.item_sources.find(item.id);
+                const bool scroll =
+                    opengold::rules::parse_scroll_key(item.definition_id) ||
+                    (source != member.item_sources.end() &&
+                     campaign.rule_module().original_scroll_item(
+                         source->second.stored.type, source->second.base.worn_location));
                 append_item(static_cast<std::int64_t>(item.id), inventory_label(member, item),
-                            std::ranges::find(readied, item.id) != readied.end());
+                            std::ranges::find(readied, item.id) != readied.end(), scroll);
             }
         }
     }

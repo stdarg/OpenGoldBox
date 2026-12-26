@@ -19,6 +19,7 @@ func _ready() -> void:
     %Close.pressed.connect(close)
     %Strategy.item_selected.connect(func(index: int): strategy_chosen.emit(index))
     _items.item_selected.connect(_update_action)
+    _items.gui_input.connect(_inventory_click)
     _action.theme_changed.connect(_fit_action, CONNECT_DEFERRED)
     _action.pressed.connect(_apply)
     %Use.pressed.connect(_use_selected)
@@ -128,6 +129,25 @@ func _window_input(event: InputEvent) -> void:
         set_input_as_handled()
 
 
+func _inventory_click(event: InputEvent) -> void:
+    if not _combat or not event is InputEventMouseButton or not event.pressed:
+        return
+    var equipment: bool = event.button_index == MOUSE_BUTTON_RIGHT
+    var use: bool = event.button_index == MOUSE_BUTTON_LEFT and event.double_click
+    if not (equipment or use):
+        return
+    var row := _items.get_item_at_position(event.position)
+    if not row:
+        return
+    _items.accept_event()
+    _select(row)
+    _update_action()
+    if equipment:
+        _apply()
+    else:
+        _use_selected()
+
+
 func _select(row: TreeItem) -> void:
     row.select(0)
     _items.scroll_to_item(row)
@@ -160,8 +180,14 @@ func _update_action() -> void:
         tr("Unequip selected") if line.get("readied", false) else tr("Equip selected"))
     var explanation: String = line.get("reason", "")
     _action.disabled = not row or not explanation.is_empty() or (_combat and not line.has("ready_command"))
-    %Use.disabled = line.get("uses", []).is_empty()
-    _action.tooltip_text = explanation
+    var uses: Array = line.get("uses", [])
+    var use_button: Button = %Use
+    use_button.disabled = uses.is_empty()
+    use_button.text = (uses[0].label if uses.size() == 1 else
+        tr("Choose spell") if line.get("scroll", false) else tr("Use"))
+    use_button.tooltip_text = "" if uses.is_empty() else tr("Double-click the item to use it.")
+    _action.tooltip_text = tr("Right-click the item to equip or unequip it.") \
+        if _combat and not _action.disabled else explanation
     show_status(explanation)
 
 

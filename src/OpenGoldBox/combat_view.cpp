@@ -23,6 +23,7 @@
 #include "localization.h"
 #include "display_units.h"
 #include "godot_nodes.h"
+#include "inventory_label.h"
 #include <godot_cpp/classes/popup_menu.hpp>
 #include "game_resources.h"
 #include "game_combat_looks.h"
@@ -2354,7 +2355,7 @@ void CombatView::open_inventory(bool acting)
             {
                 Dictionary use;
                 use["index"] = index;
-                use["label"] = i18n::text(command.label);
+                use["label"] = inventory_use_label(command, false);
                 Array uses = line["uses"];
                 uses.push_back(use);
             }

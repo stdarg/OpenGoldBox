@@ -7,6 +7,34 @@
 #include "opengold/scroll_key.h"
 #include "opengold/srd5.h"
 
+// Keep the named inventory action separate from the verb's targeting prompt.
+inline godot::String inventory_use_label(const opengold::rules::Command &command, bool scroll)
+{
+    constexpr std::string_view scroll_suffix = " (scroll)";
+    if (command.verb.find("_scroll") != std::string::npos && command.label.ends_with(scroll_suffix))
+    {
+        const auto spell = std::string_view(command.label);
+        return i18n::format(
+            N_("Cast {spell}"),
+            {{"spell", i18n::text(spell.substr(0, spell.size() - scroll_suffix.size()))}});
+    }
+    const auto label = i18n::text(command.label);
+    if (command.verb.starts_with("potion_") ||
+        (command.verb == "use" && command.label.starts_with("Potion ")))
+    {
+        return i18n::format(N_("Drink {item}"), {{"item", label}});
+    }
+    if (scroll && command.verb == "use")
+    {
+        return i18n::format(N_("Cast {spell}"), {{"spell", label}});
+    }
+    if (command.verb == "use")
+    {
+        return i18n::format(N_("Use {item}"), {{"item", label}});
+    }
+    return label;
+}
+
 // An inventory line's name and count: "Dagger x2", or for one item holding
 // several charges, missiles or doses, "Wand of Magic Missiles (23 charges)" (MAGIC-3).
 inline godot::String inventory_label(const opengold::InventoryItem &item)

@@ -910,3 +910,6 @@ PickerBack/base_type = &"Button"
 PickerBack/styles/normal = SubResource("picker_back")
 RequiredLineEdit/base_type = &"LineEdit"
 RequiredLineEdit/styles/normal = SubResource("required_field")
+InventoryHeading/base_type = &"LabelGoldText19"
+InventoryHeading/font_sizes/font_size = 19
+InventoryHeading/fonts/font = SubResource("bold_font")
