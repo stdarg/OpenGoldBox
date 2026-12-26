@@ -116,7 +116,7 @@ void RolfTourView::show_inn_rest()
     auto &window = required_node<Window>(*this, "InnRestDialog");
     auto &content = required_node<Control>(window, "Content");
     auto &mode = required_node<OptionButton>(content, "Mode");
-    mode.select(0);
+    mode.select(1);
     const auto set_number = [&](const char *name, std::int64_t value)
     {
         auto &field = required_node<Range>(content, name);
@@ -137,8 +137,8 @@ void RolfTourView::show_inn_rest()
     set_number("Duration/Days", duration / day);
     set_number("Duration/Hours", duration % day / 60);
     set_number("Duration/Minutes", duration % 60);
-    required_node<CheckBox>(content, "Heal").set_pressed_no_signal(false);
-    required_node<CheckBox>(content, "WakeTime/Wake").set_pressed_no_signal(false);
+    required_node<CheckBox>(content, "Heal").set_pressed_no_signal(true);
+    required_node<CheckBox>(content, "WakeTime/Wake").set_pressed_no_signal(true);
     auto &hours = required_node<OptionButton>(content, "WakeTime/Hour");
     hours.clear();
     const auto format = settings::adventure_clock_format();

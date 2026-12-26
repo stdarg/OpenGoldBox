@@ -933,21 +933,16 @@ func check_inn_controls() -> void:
 		if window.find_child(control, true, false):
 			bug("lodging exposes per-character camp controls", control)
 	var mode: OptionButton = window.get_node("Content/Mode")
-	if mode.get_item_text(1) != "Rest until fully healed":
-		bug("the inn lacks the full-healing option", mode.get_item_text(1))
-	mode.select(1)
-	mode.item_selected.emit(1)
-	await settle()
-	if window.get_node("Content/Duration").visible:
-		bug("the full-healing option leaves duration fields visible", dialogue())
+	if mode.selected != 1 or mode.get_item_text(1) != "Rest until fully healed" or window.get_node("Content/Duration").visible:
+		bug("the inn does not default to full healing", str(mode.selected))
 	var spells: CheckBox = window.get_node("Content/Heal")
-	spells.button_pressed = true
-	await settle()
+	if not spells.button_pressed:
+		bug("the inn does not enable healing spells by default", "")
 	var wake: CheckBox = window.get_node("Content/WakeTime/Wake")
 	var hours: OptionButton = window.get_node("Content/WakeTime/Hour")
-	if not hours.disabled or hours.get_selected_id() != 8 or not window.get_node("Content/Opening").text.contains("no shop schedule"):
-		bug("the wake control lacks the labeled New Phlan fallback", window.get_node("Content/Opening").text)
-	wake.button_pressed = true
+	var minutes: SpinBox = window.get_node("Content/WakeTime/Minute")
+	if not wake.button_pressed or hours.disabled or hours.get_selected_id() != 8 or minutes.value != 0.0 or not window.get_node("Content/Opening").text.contains("no shop schedule"):
+		bug("the inn does not enable the labeled New Phlan wake time", window.get_node("Content/Opening").text)
 	hours.select(3)
 	hours.item_selected.emit(3)
 	await settle()
@@ -959,6 +954,8 @@ func check_inn_controls() -> void:
 	mode.select(0)
 	mode.item_selected.emit(0)
 	await settle()
+	if not hours.disabled or not window.get_node("Content/Duration").visible:
+		bug("the inn cannot switch to timed rest without a wake time", dialogue())
 
 func check_inn(x: int, y: int, party: String) -> void:
 	place = Vector2i(x, y)
@@ -998,6 +995,7 @@ func check_inn(x: int, y: int, party: String) -> void:
 		bug("the inn cannot be entered again after a night", "at " + town().get_node("%Coordinates").text + " '" + dialogue() + "'")
 		return
 	await choose("YES")
+	await check_inn_controls()
 	await press("CampaignTown/InnRestDialog/Content/Actions/Confirm")
 	await answer_until_street()
 	if party_gold() != paid - 10:
