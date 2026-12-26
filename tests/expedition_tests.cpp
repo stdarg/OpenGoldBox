@@ -7781,6 +7781,23 @@ void write_loot_fixture(const std::filesystem::path &folder, const std::filesyst
     check(town.collecting_combat_loot() && !town.treasure_pile().empty(),
           "The victorious party can collect the orcs' equipment");
 
+    // A second fixture uses the same post-combat event with enough room to
+    // take all the recognizable spoils. Leave its script and loot intact.
+    const auto packed = party->checkpoint();
+    auto unpacked = packed;
+    for (auto &member : unpacked.roster)
+    {
+        member.character.replace_inventory({});
+        member.equipped.clear();
+        member.item_sources.clear();
+    }
+    party->restore(std::move(unpacked));
+    check(town.plan_treasure_pickup(false)(nullptr).size() == town.treasure_pile().size(),
+          "The light-loot fixture can carry the entire pile in one Take All");
+    write_campaign_file(folder / "orcs-light-loot.ogs",
+                        encode_campaign(*party, &town, campaign_asset_identity(directory)));
+    party->restore(packed);
+
     for (unsigned index = 0; index < 18; ++index)
     {
         opengold::test::TourAccess::add_pile_item(town, parcel);

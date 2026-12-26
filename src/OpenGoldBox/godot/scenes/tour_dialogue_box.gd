@@ -1,6 +1,6 @@
 extends MarginContainer
 
-# A shop puts its scrollback below the main layout. A scripted decision
+# Shops and post-combat loot put their scrollback below the main layout. A scripted decision
 # borrows the same choice list and button inside its own modal.
 @export var height := 232.0
 @export var shop_height := 312.0
@@ -8,6 +8,7 @@ extends MarginContainer
 const INSET := 14.0
 const CHOICE_MARGIN := 24.0
 const SHOP_ROWS := 5
+const LOOT_ROWS := 2
 
 var _reading := false
 var _shopping := false
@@ -16,6 +17,7 @@ var _reading_height_limit := INF
 
 @onready var _dialogue: RichTextLabel = %Dialogue
 @onready var _choices: ItemList = %Choices
+@onready var _loot: Tree = %LootItems
 @onready var _continue: Button = %Continue
 @onready var _modal: Window = %ChoiceModal
 @onready var _contents: VBoxContainer = %ChoiceContents
@@ -32,7 +34,8 @@ func _ready() -> void:
     resized.connect(_fit_modal, CONNECT_DEFERRED)
     visibility_changed.connect(_fit_modal, CONNECT_DEFERRED)
     _modal.window_input.connect(_modal_input)
-    _choices.resized.connect(_fit_shop_stock, CONNECT_DEFERRED)
+    _choices.resized.connect(_fit_service_stock, CONNECT_DEFERRED)
+    _loot.resized.connect(_fit_service_stock, CONNECT_DEFERRED)
     _fit_text()
 
 
@@ -43,11 +46,14 @@ func show_mode(mode: String, service_log := false) -> void:
         _dialogue.reparent(text_parent, false)
         if not service_log:
             _choices.custom_minimum_size.y = 0
+            _loot.custom_minimum_size.y = 88
     _service_log.visible = service_log
     (_service_log.get_parent().get_node("Body") as Control).size_flags_vertical = \
         SIZE_FILL if service_log else SIZE_EXPAND_FILL
     size_flags_vertical = SIZE_FILL if service_log else SIZE_EXPAND_FILL
     _heading.size_flags_vertical = SIZE_FILL if shopping else SIZE_EXPAND_FILL
+    (%Speaker as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if service_log \
+        else TextServer.AUTOWRAP_OFF
     _dialogue.size_flags_vertical = SIZE_FILL if shopping and not service_log else SIZE_EXPAND_FILL
     for control: Control in [_keep_list_here, _choices]:
         control.size_flags_vertical = SIZE_EXPAND_FILL if shopping else SIZE_FILL
@@ -73,20 +79,40 @@ func _fit_text() -> void:
     var line_height := font.get_height(_dialogue.get_theme_font_size("normal_font_size"))
     if _service_log.visible:
         _dialogue.custom_minimum_size.y = ceilf(2 * line_height) + 4
-        _fit_shop_stock.call_deferred()
+        _fit_service_stock.call_deferred()
     else:
         _dialogue.custom_minimum_size.y = maxf(36 if _shopping else 0, ceilf(line_height) + 4)
     _fit_height()
 
 
-func _fit_shop_stock() -> void:
+func _fit_service_stock() -> void:
     if not _service_log.visible:
+        return
+    var display := get_node_or_null("/root/DisplayLayout")
+    var enlarged: bool = display != null and display.percent > 125
+    if _loot.visible:
+        var top := _loot.get_root()
+        var count := top.get_child_count() if top else 0
+        if count:
+            var last := top.get_child(mini(count, 1 if enlarged else LOOT_ROWS) - 1)
+            var first := _loot.get_item_area_rect(top.get_first_child(), 0)
+            var last_rect := _loot.get_item_area_rect(last, 0)
+            var font := _loot.get_theme_font("title_button_font")
+            var title := font.get_height(_loot.get_theme_font_size("title_button_font_size"))
+            title += _loot.get_theme_stylebox("title_button_normal").get_minimum_size().y
+            var frame := _loot.get_theme_stylebox("panel").get_minimum_size().y
+            var wanted := ceilf(last_rect.end.y - first.position.y + title + frame)
+            # At large text sizes even one wrapped row can grow much taller
+            # than its pane. Scroll it and keep the actions in reach.
+            _loot.custom_minimum_size.y = minf(wanted, get_viewport_rect().size.y * 0.18) \
+                if enlarged else wanted
+        else:
+            _loot.custom_minimum_size.y = 88
         return
     if not _choices.item_count:
         _choices.custom_minimum_size.y = 0
         return
-    var display := get_node_or_null("/root/DisplayLayout")
-    var rows := 3 if display and display.percent > 125 else SHOP_ROWS
+    var rows := 3 if enlarged else SHOP_ROWS
     _choices.force_update_list_size()
     var last := mini(_choices.item_count, rows * _choices.max_columns) - 1
     var bottom := _choices.get_theme_stylebox("panel").get_margin(SIDE_BOTTOM)

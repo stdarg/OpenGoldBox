@@ -3,6 +3,7 @@ extends "weapon_set_tests.gd"
 const BEFORE = "Before taking loot"
 const AFTER = "After taking loot"
 const MIXED = "Mixed loot fixture"
+const LIGHT = "Light loot fixture"
 const WITH_DIALOGUE = "Saved exploration dialogue"
 const SAVED_PASSAGE = "The watchman points toward the gate."
 
@@ -32,6 +33,47 @@ func count_rows(loot: Tree, item: String) -> int:
         if row.get_text(0) == item:
             count += 1
     return count
+
+func check_loot_layout(loot: Tree) -> void:
+    root.size = Vector2i(1920, 1080)
+    await settle(10)
+    var pane: Control = town().get_node("%ServiceLog")
+    var text: RichTextLabel = town().get_node("%Dialogue")
+    var log_rect := pane.get_global_rect()
+    for action in ["%TakeAll", "%LeaveShop", "%Continue"]:
+        require(town().get_node(action).get_global_rect().end.y <= log_rect.position.y,
+                "The loot log is below every loot action")
+    require(pane.is_ancestor_of(text) and text.scroll_active and
+            is_equal_approx(log_rect.size.x, pane.get_parent().size.x),
+            "An untitled, independently scrolling loot log spans the page")
+    var complete_rows := 0
+    for row in loot.get_root().get_children():
+        var rect := loot.get_item_area_rect(row, 0)
+        if rect.position.y >= 0 and rect.end.y <= loot.size.y:
+            complete_rows += 1
+    require(complete_rows == 2, "The table shows two fewer complete rows than before (%d)" % complete_rows)
+    for line in range(30):
+        text.call("show_passage", "Loot message %d" % line)
+    await settle()
+    var scroll := text.get_v_scroll_bar()
+    require(scroll.max_value > scroll.page, "Older loot messages can scroll out of view")
+    scroll.value = 0
+    loot.call("select_row", loot.call("item_count") - 1)
+    await settle()
+    require(loot.get_scroll().y > 0 and is_zero_approx(scroll.value),
+            "Scrolling the loot table leaves the log at its independent scroll position")
+    var display := root.get_node("DisplayLayout")
+    require(display.set_text_size(200), "Enlarge the loot screen text")
+    root.size = Vector2i(1120, 800)
+    await settle(12)
+    for name in ["%LootItems", "%TakeAll", "%LeaveShop", "%Continue", "%ServiceLog"]:
+        var control: Control = town().get_node(name)
+        require(root.get_visible_rect().encloses(control.get_global_rect()),
+                "All loot controls remain reachable with large text: %s %s" % [name, control.get_global_rect()])
+    require(display.set_text_size(100), "Restore the test text size")
+    root.size = Vector2i(1920, 1080)
+    await settle(10)
+
 
 func complete_take_all() -> void:
     var restriction: CheckBox = town().get_node("%LootEligibleOnly")
@@ -97,7 +139,7 @@ func run_checks() -> void:
     require(FileAccess.file_exists(mixed), "--mixed-loot-fixture required")
     var path := slot_path(SLOT)
     DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-    for slot in [SLOT, BEFORE, AFTER, MIXED, WITH_DIALOGUE, "Quick save"]:
+    for slot in [SLOT, BEFORE, AFTER, MIXED, LIGHT, WITH_DIALOGUE, "Quick save"]:
         for suffix in ["", ".bak"]:
             var saved: String = slot_path(slot) + suffix
             originals[saved] = FileAccess.get_file_as_bytes(saved) if FileAccess.file_exists(saved) else null
@@ -108,6 +150,11 @@ func run_checks() -> void:
     file.close()
     file = FileAccess.open(slot_path(MIXED), FileAccess.WRITE)
     file.store_buffer(FileAccess.get_file_as_bytes(mixed))
+    file.close()
+    var light := mixed.get_base_dir().path_join("orcs-light-loot.ogs")
+    require(FileAccess.file_exists(light), "The entirely collectible loot fixture is required")
+    file = FileAccess.open(slot_path(LIGHT), FileAccess.WRITE)
+    file.store_buffer(FileAccess.get_file_as_bytes(light))
     file.close()
     var dialogue_fixture := fixture.get_base_dir().path_join("orcs-with-dialogue.ogs")
     require(FileAccess.file_exists(dialogue_fixture), "The saved-dialogue fixture is required")
@@ -180,17 +227,20 @@ func run_checks() -> void:
     await reload_loot(AFTER)
     loot = town().get_node("%LootItems")
     require(not in_combat() and loot.call("item_count") == total - 1, "Reloading restores exactly the remaining loot")
-    for restrict in [false, true]:
-        await reload_loot(BEFORE)
-        loot = town().get_node("%LootItems")
-        require(loot.call("item_count") == total, "The original post-combat pile reloads")
-        town().get_node("%LootEligibleOnly").button_pressed = restrict
-        await press("CampaignTown/%TakeAll")
-        await complete_take_all()
-        require(loot.call("item_count") < total and town().get_node("%LeaveShop").is_visible_in_tree(),
-                "The orcs' loot can be collected in either mode after a real fight")
+    await reload_loot(LIGHT)
+    loot = town().get_node("%LootItems")
+    require(loot.call("item_count") > 0, "The entirely collectible pile opens")
+    await press("CampaignTown/%TakeAll")
+    await complete_take_all()
+    await settle()
+    require(not town().get_node("%LeaveShop").is_visible_in_tree() and
+            not town().get_node("%Forward").disabled,
+            "Take All closes a fully collected pile and restores exploration")
+    require("Collected" in town().get_node("%Dialogue").get_parsed_text(),
+            "The exploration history retains the Take All result")
     await reload_loot(MIXED)
     loot = town().get_node("%LootItems")
+    await check_loot_layout(loot)
     total = loot.call("item_count")
     require(count_rows(loot, "Heavy ballast") == 14 and count_rows(loot, "Fireball scroll") == 1 and
             count_rows(loot, "Loot parcel") == 18 and total > 33,

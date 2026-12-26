@@ -1481,10 +1481,16 @@ void RolfTourView::finish_treasure_search()
         treasure_leave_warned_ = false;
         const auto collected = i18n::plural("Collected {count} item.", "Collected {count} items.",
                                             static_cast<int>(count));
-        const auto left = dax()->treasure_pile().size();
+        const auto left = town->treasure_pile().size();
+        if (!left)
+        {
+            required_node<Node>(*this, "%DialogueBounds").call("show_passage", collected);
+            leave_shop();
+            return;
+        }
         const auto remaining =
             i18n::plural("{count} item remains.", "{count} items remain.", static_cast<int>(left));
-        treasure_notice_ = left ? collected + String(" ") + remaining : collected;
+        treasure_notice_ = collected + String(" ") + remaining;
     }
     else
     {
@@ -3778,12 +3784,17 @@ void RolfTourView::refresh()
                              : answer   ? N_("Submit [Enter]")
                                         : N_("Continue [Enter]")));
     required_node<Button>(*this, "%Continue").set_visible(!completed);
-    required_node<Label>(*this, "%Progress")
-        .set_text(faulted                 ? i18n::text("Stopped")
-                  : treasure && campaign_ ? i18n::text(N_("Tab or number keys: choose who takes"))
-                  : shopping && campaign_ ? i18n::text(N_("Tab or number keys: choose the buyer"))
-                  : s.tour_finished || waiting ? String()
-                                               : i18n::text("Following the guide"));
+    auto &progress = required_node<Label>(*this, "%Progress");
+    progress.set_visible(!combat_loot);
+    required_node<Control>(*this, "%LootItems")
+        .set_tooltip_text(combat_loot ? i18n::text(N_("Tab or number keys: choose who takes"))
+                                      : String());
+    progress.set_text(
+        faulted                      ? i18n::text("Stopped")
+        : treasure && campaign_      ? i18n::text(N_("Tab or number keys: choose who takes"))
+        : shopping && campaign_      ? i18n::text(N_("Tab or number keys: choose the buyer"))
+        : s.tour_finished || waiting ? String()
+                                     : i18n::text("Following the guide"));
     auto &movement_note = required_node<Label>(*this, "%Movement");
     movement_note.set_text(note_seconds_ > 0 ? note_ : i18n::text(N_("Movement paused")));
     movement_note.set_visible(note_seconds_ > 0 || !completed);
@@ -4016,11 +4027,11 @@ void RolfTourView::refresh()
                       : multiple && !fight_waits_on_picture_ ? "multiple"
                       : answer                               ? "answer"
                                                              : "normal",
-                      shopping && !treasure);
+                      in_shop || combat_loot);
     if (treasure)
     {
-        // The list leaves room for one line: the warning, else the last take
-        // and what auto-equip put on with it, else the coins the party took.
+        // Show the current warning or pickup, with any auto-equip results.
+        // Otherwise show what coins were collected.
         const auto equipped = gear_change_notices(s).replace("\n", " ");
         String line =
             treasure_leave_warned_
