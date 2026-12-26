@@ -3014,6 +3014,59 @@ void CampaignParty::sell_for(MemberId id, std::uint64_t item, Coin coin, unsigne
     reconcile_wealth(state_);
 }
 
+ShopSale CampaignParty::sell_with_receipt(MemberId id, std::uint64_t item, const SaleMarket &market)
+{
+    const auto &seller = member(id);
+    const auto carried = seller.character.inventory().find(item);
+    if (!carried)
+    {
+        throw std::runtime_error("Unknown item");
+    }
+    const auto amount = sale_offer(id, item, market);
+    const auto coin = static_cast<Coin>(coin_rates().price_coin);
+    ShopSale sale{id, carried->get(), std::nullopt, coin, amount};
+    if (const auto source = seller.item_sources.find(item); source != seller.item_sources.end())
+    {
+        sale.source = source->second;
+        sale.source->stored.readied_raw = 0;
+    }
+    sell_for(id, item, coin, amount);
+    return sale;
+}
+
+std::uint64_t CampaignParty::undo_shop_sale(const ShopSale &sale)
+{
+    editable();
+    if (coins(state_.wealth, sale.coin) < sale.amount)
+    {
+        throw std::runtime_error("The party cannot repay that sale.");
+    }
+    auto holder = member(sale.seller);
+    auto inventory = holder.character.inventory();
+    if (rules_->plays_original_records() && !is_buck_rogers(game()) &&
+        inventory.items().size() >= pack_records)
+    {
+        throw std::runtime_error("Inventory is full");
+    }
+    const auto &item = sale.item;
+    const auto restored =
+        inventory.add({item.definition_id, item.name, item.quantity, item.original_type});
+    if (sale.source)
+    {
+        holder.item_sources.emplace(restored, *sale.source);
+    }
+    holder.character.replace_inventory(std::move(inventory));
+    if (carried_weight(holder) > carrying_capacity(sale.seller) * 100u)
+    {
+        throw std::runtime_error("Too heavy to carry");
+    }
+
+    edit(sale.seller) = std::move(holder);
+    coins(state_.wealth, sale.coin) -= sale.amount;
+    reconcile_wealth(state_);
+    return restored;
+}
+
 void CampaignParty::drop(MemberId id, std::uint64_t item)
 {
     editable();

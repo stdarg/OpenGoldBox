@@ -11,7 +11,7 @@ const EXPLORATION_INPUT = preload("exploration_test_input.gd")
 #   order across its rows, put the party back outside its door facing away on
 #   Leave, sell every item at its price to the buyer chosen, and refuse a party
 #   that cannot pay;
-#   in the first shop, Sell and Drop must each give up an item after asking;
+#   in the first shop, Sell is immediate and undoable; Drop asks first;
 # - a temple must list its record's services and prices, offer each to the
 #   members it helps and no one else, take the price once paid, and cure;
 # - an inn must charge the quoted gold once a night, and its first night must
@@ -41,7 +41,6 @@ var buyer_pattern := RegEx.new()
 var auto_equipped := 0
 # Sell and Drop (SELL-1) are checked once, in the first shop a rich party buys at.
 var sold_and_dropped := false
-var offer_pattern := RegEx.new()
 var place_pattern := RegEx.new()
 # Hovering over a weapon tells its roll to hit, and over armor its Armor Class.
 var weapon_hovers := 0
@@ -55,7 +54,6 @@ const POOL_AMMUNITION := [28, 73]
 func _initialize() -> void:
 	hp_pattern.compile("HP (-?\\d+)/(\\d+)")
 	gold_pattern.compile("party (\\d+) gp")
-	offer_pattern.compile("The shop offers (\\d+) gp for ")
 	place_pattern.compile("(\\d+, \\d+)\\s+(North|East|South|West)")
 	sale_line_pattern.compile(" / sells for (\\d+) gp$")
 	buyer_pattern.compile("buying for (.+): party (\\d+) gp, carrying (\\d+)/(\\d+) lb")
@@ -413,7 +411,8 @@ func check_shop(x: int, y: int, party: String) -> void:
 		for i in range(stock.size()):
 			await buy(i, stock[i], true, i == 0)
 	print(context, ": ", stock.size(), " items listed, gold ", gold, " -> ", party_gold())
-	if party != "poor" and not sold_and_dropped:
+	var tested_sales := party != "poor" and not sold_and_dropped
+	if tested_sales:
 		sold_and_dropped = true
 		await check_sell_and_drop()
 	await check_shop_inventory_shortcut()
@@ -431,6 +430,26 @@ func check_shop(x: int, y: int, party: String) -> void:
 	var outside := party_place()
 	if outside[0] != door_side[0] or outside[1] != OPPOSITE.get(door_side[1], ""):
 		bug("leaving the shop does not put the party outside its door facing away", str(door_side) + " -> " + str(outside))
+	if tested_sales:
+		var exit_square := position()
+		await press("CampaignTown/%Forward")
+		await press("CampaignTown/%TurnAround")
+		if position() != exit_square:
+			await press("CampaignTown/%Forward")
+		await enter(shopping)
+		if not shopping():
+			await press("CampaignTown/%Look")
+		if shopping():
+			EXPLORATION_INPUT.tap(root, KEY_I)
+			await settle()
+			var undo: Button = town().get_node("InventoryPanel/%UndoSale")
+			if not undo.is_visible_in_tree() or not undo.disabled:
+				bug("a new shop visit kept the previous visit's sale history", undo.tooltip_text)
+			await press("CampaignTown/InventoryPanel/%Close")
+			await press("CampaignTown/%LeaveShop")
+			await leave_place()
+		else:
+			bug("cannot re-enter the shop to check its sale history", str(party_place()))
 	if not checked_landmark_reload and not record.is_empty():
 		checked_landmark_reload = true
 		await check_landmark_survives_reload(x, y, record)
@@ -761,8 +780,8 @@ func check_party_summary(count: int) -> void:
 		bug("the party summary does not identify the item's owner and the party's gold", str(lines))
 
 
-# In the inventory, Sell's first press shows the shop's offer and the second
-# sells for it; Drop's first press warns and the second drops the item, unpaid.
+# Sell immediately applies the price displayed in the inventory. Undo returns
+# the last item to its seller and takes back precisely those coins.
 func check_sell_and_drop() -> void:
 	for row in town().get_node("%PartyList/Rows").get_children():
 		if row.visible and row.theme_type_variation == &"SelectedMemberRow":
@@ -787,31 +806,52 @@ func check_sell_and_drop() -> void:
 		if not price or row.size() != 3 or row[0].contains("sells for") \
 				or row[1] != price.get_string(1) + " gp" or row[2] not in ["Equipped", "Not equipped"]:
 			bug("an inventory row in a shop lacks distinct price and status columns", str(row))
-	var listed := sale_line_pattern.search(items.get_item_text(0))
 	var gold := party_gold()
-	items.select(0)
-	items.item_selected.emit(0)
-	await press("CampaignTown/InventoryPanel/%Sell")
-	var found := offer_pattern.search(inventory_status())
-	if found == null or inventory_count() != count:
-		bug("Sell does not make an offer first", "'" + inventory_status() + "'")
-	await press("CampaignTown/InventoryPanel/%Sell")
-	var offer := int(found.get_string(1)) if found else 0
-	if listed and int(listed.get_string(1)) != offer:
-		bug("the listed sale price is not the shop's offer", listed.get_string(0) + " vs " + str(offer))
-	if inventory_count() != count - 1 or party_gold() != gold + offer or not inventory_status().contains(" sells "):
-		bug("Sell does not sell for the offer", str(count) + " -> " + str(inventory_count()) + " items, gold " + str(gold) + " -> " + str(party_gold()) + " for " + str(offer) + " '" + inventory_status() + "'")
-	gold = party_gold()
-	count = inventory_count()
+	var seller: String = buyer()[0]
+	var undo: Button = town().get_node("InventoryPanel/%UndoSale")
+	if not undo.visible or not undo.disabled:
+		bug("Undo Last Sale must be disabled until a sale succeeds", undo.tooltip_text)
+	var prices: Array[int] = []
+	var names: Array[String] = []
+	for index in range(2):
+		var shown := sale_line_pattern.search(items.get_item_text(0))
+		var price := int(shown.get_string(1)) if shown else 0
+		var item: PackedStringArray = items.get("_rows")[0]
+		names.append(item[0])
+		prices.append(price)
+		var before := party_gold()
+		items.select(0)
+		items.item_selected.emit(0)
+		await press("CampaignTown/InventoryPanel/%Sell")
+		if inventory_count() != count - index - 1 or party_gold() != before + price:
+			bug("one click on Sell does not apply the listed price", inventory_status())
+		if undo.disabled or not undo.tooltip_text.contains(item[0]) \
+				or not undo.tooltip_text.contains(seller) or not undo.tooltip_text.contains("%d gp" % price):
+			bug("the undo tooltip does not describe the last sale", undo.tooltip_text)
+	await press("CampaignTown/InventoryPanel/%Close")
+	EXPLORATION_INPUT.tap(root, KEY_I)
+	await settle()
+	for index in [1, 0]:
+		if not undo.tooltip_text.contains(names[index]):
+			bug("sales are not offered for undo in reverse order", undo.tooltip_text)
+		var before := party_gold()
+		await press("CampaignTown/InventoryPanel/%UndoSale")
+		var restored: bool = items.get("_rows").any(func(row: PackedStringArray) -> bool: return row[0] == names[index])
+		if inventory_count() != count - index or party_gold() != before - prices[index] or not restored:
+			bug("Undo Last Sale did not restore the stack or repay the exact sale price", inventory_status())
+	if not undo.disabled or party_gold() != gold:
+		bug("undoing both sales does not restore the purse and clear the available history", undo.tooltip_text)
 	await press("CampaignTown/InventoryPanel/%Drop")
 	if inventory_count() != count or not inventory_status().contains("gone for good"):
 		bug("Drop does not warn first", "'" + inventory_status() + "'")
 	await press("CampaignTown/InventoryPanel/%Drop")
 	if inventory_count() != count - 1 or party_gold() != gold or not inventory_status().contains(" drops "):
 		bug("Drop does not drop the item", str(count) + " -> " + str(inventory_count()) + " items, gold " + str(gold) + " -> " + str(party_gold()) + " '" + inventory_status() + "'")
-	print(context, ": sold for ", offer, " gp and dropped an item")
+	await press("CampaignTown/InventoryPanel/%Sell")
+	if undo.disabled:
+		bug("a new sale does not re-enable Undo Last Sale", inventory_status())
 	await press("CampaignTown/InventoryPanel/%Close")
-	check_party_summary(count - 1)
+	check_party_summary(count - 2)
 
 # --- Temples ----------------------------------------------------------------
 

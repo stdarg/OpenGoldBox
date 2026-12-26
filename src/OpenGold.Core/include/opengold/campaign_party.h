@@ -614,6 +614,11 @@ class CampaignParty
     // under the original rules only for a worn one.
     [[nodiscard]] unsigned sell(MemberId id, std::uint64_t item, const SaleMarket &market);
     void sell_for(MemberId id, std::uint64_t item, Coin coin, unsigned offer);
+    [[nodiscard]] ShopSale sell_with_receipt(MemberId id, std::uint64_t item,
+                                             const SaleMarket &market);
+    // Restores the stack to the seller's pack and takes back the sale's coins.
+    // If either side cannot be restored, nothing changes.
+    [[nodiscard]] std::uint64_t undo_shop_sale(const ShopSale &sale);
     // Drop: the whole entry is gone for good, taken off first when equipped.
     // Throws, changing nothing, for a cursed item as sell() does.
     void drop(MemberId id, std::uint64_t item);

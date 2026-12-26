@@ -54,6 +54,7 @@ class RolfTourView : public godot::Control
                         Entry entry = Entry::new_campaign)
     {
         loot_search_.reset();
+        shop_sales_.clear();
         campaign_ = std::move(party);
         embedded_party_ = true;
         entry_ = entry;
@@ -339,15 +340,9 @@ class RolfTourView : public godot::Control
 
     std::optional<LootSearch> loot_search_;
 
-    // In the inventory: Sell or Drop was pressed once for this item; the next
-    // press of the same button gives it up (SELL-1).
-    struct GiveUpWarning
-    {
-        std::uint64_t item{};
-        bool sell{};
-    };
-
-    std::optional<GiveUpWarning> give_up_warned_;
+    // Drop warns before giving up an item. Sales can be reversed this visit.
+    std::optional<std::uint64_t> drop_warned_;
+    std::vector<opengold::ShopSale> shop_sales_;
     std::optional<std::tuple<opengold::MemberId, std::uint64_t, opengold::MemberId>> trade_warned_;
     std::optional<opengold::PartyState> identify_check_retained_;
     std::uint64_t identify_check_sword_{};
@@ -547,9 +542,8 @@ class RolfTourView : public godot::Control
     [[nodiscard]] InventoryPick picked_inventory_item() const;
     [[nodiscard]] std::uint64_t selected_inventory_item() const;
     void identify_item();
-    // The shop's Sell (sell) or Drop: the first press says what happens, the
-    // second gives the selected item up.
     void give_up_item(bool sell);
+    void undo_shop_sale();
     // The prices a sale is judged by: the shop the party is in and the town's (SELL-1).
     [[nodiscard]] opengold::SaleMarket sale_market() const;
     void cast_identify();

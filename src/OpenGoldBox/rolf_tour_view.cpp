@@ -624,6 +624,8 @@ void RolfTourView::prepare_view()
         .connect("pressed", presentation::guarded(this, &RolfTourView::cast_identify));
     required_node<Button>(*this, "InventoryPanel/%Sell")
         .connect("pressed", presentation::guarded(this, &RolfTourView::give_up_item).bind(true));
+    required_node<Button>(*this, "InventoryPanel/%UndoSale")
+        .connect("pressed", presentation::guarded(this, &RolfTourView::undo_shop_sale));
     required_node<Button>(*this, "InventoryPanel/%Drop")
         .connect("pressed", presentation::guarded(this, &RolfTourView::give_up_item).bind(false));
     required_node<Button>(*this, "InventoryPanel/%UseItem")
@@ -781,6 +783,7 @@ String RolfTourView::member_name(opengold::MemberId id) const
 void RolfTourView::restart()
 {
     loot_search_.reset();
+    shop_sales_.clear();
     bool loading_campaign = false;
     forget_monster_picture();
     try
@@ -1307,7 +1310,10 @@ void RolfTourView::leave_shop()
     const auto &s = session_->snapshot();
     if (s.phase != TourPhase::treasure)
     {
-        dax_session().leave_shop(s.continue_ticket);
+        if (dax_session().leave_shop(s.continue_ticket))
+        {
+            shop_sales_.clear();
+        }
         refresh();
         return;
     }
@@ -1715,8 +1721,20 @@ void RolfTourView::refresh_inventory()
     auto &sell = required_node<Button>(*this, "InventoryPanel/%Sell");
     sell.set_visible(identify.is_visible());
     sell.set_disabled(!items->get_item_count());
+    auto &undo = required_node<Button>(*this, "InventoryPanel/%UndoSale");
+    undo.set_visible(shopping);
+    undo.set_disabled(shop_sales_.empty());
+    undo.set_tooltip_text(String());
+    if (shopping && !shop_sales_.empty())
+    {
+        const auto &sale = shop_sales_.back();
+        undo.set_tooltip_text(i18n::format(N_("Return {item} to {name} and repay {amount}."),
+                                           {{"item", inventory_label(sale.item)},
+                                            {"name", member_name(sale.seller)},
+                                            {"amount", shop_amount(*campaign_, sale.amount)}}));
+    }
     required_node<Button>(*this, "InventoryPanel/%Drop").set_disabled(!items->get_item_count());
-    give_up_warned_.reset();
+    drop_warned_.reset();
     // Any member who can cast Identify may cast it on the selected item.
     auto &spell = required_node<Button>(*this, "InventoryPanel/%CastIdentify");
     spell.set_visible(campaign_->identifier().has_value());
@@ -1782,7 +1800,7 @@ void RolfTourView::inventory_selected(std::int64_t index)
     {
         return;
     }
-    give_up_warned_.reset();
+    drop_warned_.reset();
     const auto &item = items[index];
     trade_warned_.reset();
     if (required_node<Control>(*this, "InventoryPanel/%OriginalActions").is_visible())
@@ -2005,29 +2023,28 @@ void RolfTourView::give_up_item(bool sell)
         const auto label = inventory_label(m, picked.item);
         const auto name = String::utf8(m.character.sheet().name.c_str());
         auto &status = required_node<Label>(*this, "InventoryPanel/%Status");
-        // As in the original, the shop makes its offer and Drop warns before
-        // the item goes.
-        if (!give_up_warned_ || give_up_warned_->item != item || give_up_warned_->sell != sell)
+        if (!sell && drop_warned_ != item)
         {
-            give_up_warned_ = GiveUpWarning{item, sell};
+            drop_warned_ = item;
             status.set_text(
-                sell
-                    ? i18n::format(
-                          N_("The shop offers {offer} for {item}. Press Sell again to sell it."),
-                          {{"offer", shop_amount(*campaign_,
-                                                 campaign_->sale_offer(id, item, sale_market()))},
-                           {"item", label}})
-                    : i18n::format(N_("{item} will be gone for good. Press Drop again to drop it."),
-                                   {{"item", label}}));
+                i18n::format(N_("{item} will be gone for good. Press Drop again to drop it."),
+                             {{"item", label}}));
             return;
         }
         String done;
         if (sell)
         {
-            const auto offer = campaign_->sell(id, item, sale_market());
-            done = i18n::format(
-                N_("{name} sells {item} for {offer}."),
-                {{"name", name}, {"item", label}, {"offer", shop_amount(*campaign_, offer)}});
+            if (!session_ || session_->snapshot().phase != TourPhase::shopping)
+            {
+                return;
+            }
+            // Allocate room for the receipt before committing the sale.
+            shop_sales_.reserve(shop_sales_.size() + 1);
+            shop_sales_.push_back(campaign_->sell_with_receipt(id, item, sale_market()));
+            done = i18n::format(N_("{name} sells {item} for {offer}."),
+                                {{"name", name},
+                                 {"item", label},
+                                 {"offer", shop_amount(*campaign_, shop_sales_.back().amount)}});
         }
         else
         {
@@ -2048,8 +2065,43 @@ void RolfTourView::give_up_item(bool sell)
     }
     catch (const std::exception &e)
     {
-        give_up_warned_.reset();
+        drop_warned_.reset();
         required_node<Label>(*this, "InventoryPanel/%Status").set_text(i18n::text(e.what()));
+    }
+}
+
+void RolfTourView::undo_shop_sale()
+{
+    if (!session_ || session_->snapshot().phase != TourPhase::shopping || shop_sales_.empty())
+    {
+        return;
+    }
+    auto &status = required_node<Label>(*this, "InventoryPanel/%Status");
+    try
+    {
+        const auto &sale = shop_sales_.back();
+        const auto seller = sale.seller;
+        const auto message = i18n::format(N_("{name} gets {item} back. The party repays {amount}."),
+                                          {{"name", member_name(seller)},
+                                           {"item", inventory_label(sale.item)},
+                                           {"amount", shop_amount(*campaign_, sale.amount)}});
+        const auto restored = campaign_->undo_shop_sale(sale);
+        shop_sales_.pop_back();
+        refresh_inventory();
+        if (inventory_holder() == seller)
+        {
+            const auto held = campaign_->member(seller).character.inventory().items();
+            const auto row = static_cast<std::int32_t>(
+                std::ranges::find(held, restored, &opengold::InventoryItem::id) - held.begin());
+            required_node<ItemList>(*this, "InventoryPanel/%Items").select(row);
+            inventory_selected(row);
+        }
+        refresh();
+        status.set_text(message);
+    }
+    catch (const std::exception &e)
+    {
+        status.set_text(i18n::text(e.what()));
     }
 }
 

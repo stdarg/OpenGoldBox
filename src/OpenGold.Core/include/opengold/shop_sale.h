@@ -3,6 +3,8 @@
 
 #include "opengold/equipment.h"
 #include "opengold/coin_purse.h"
+#include "opengold/inventory.h"
+#include "opengold/rules.h"
 #include <span>
 #include <vector>
 
@@ -15,6 +17,16 @@ struct SaleMarket
 {
     std::span<const por::Equipment> shop;
     std::span<const std::vector<por::Equipment>> town;
+};
+
+// A receipt keeps the exact sold stack, including original item metadata.
+struct ShopSale
+{
+    rules::EntityId seller{};
+    InventoryItem item;
+    std::optional<por::Equipment> source;
+    Coin coin{Coin::gold};
+    unsigned amount{};
 };
 
 // What a shopkeeper pays for `item` in the purse's unit, rounded up once:

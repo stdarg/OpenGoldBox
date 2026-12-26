@@ -5,6 +5,8 @@
 // test passes.
 #include "opengold/random_treasure.h"
 #include "opengold/rolf_tour.h"
+#include "opengold/default_party.h"
+#include "opengold/srd5.h"
 #include "opengold/shop_data.h"
 #include "opengold/shop_sale.h"
 #include "repository_data.h"
@@ -138,6 +140,51 @@ void unidentified(const RolfTourSession &town)
     }
     check(false, "Random treasure rolled a Long Sword");
 }
+
+void a_sale_can_be_reversed_without_repricing(const RolfTourSession &town)
+{
+    const auto data = std::filesystem::path(OPENGOLD_SOURCE_DIR) / "data";
+    CampaignParty party(srd5::load(data / "rules/srd-5.2.1/combat.rules"), srd5::character_rules(),
+                        GoldBoxGame::pool_of_radiance);
+    add_default_party(party, load_default_party(data / "default_parties/POOLRAD.json"));
+    const auto seller = party.state().slots[0];
+    const auto market = market_at(town, "phlan-arms-13-08");
+    const auto bundle = std::ranges::find_if(market.shop,
+                                             [](const Equipment &item)
+                                             {
+                                                 return item.label() == "2 Javelin";
+                                             });
+    check(bundle != market.shop.end(), "Use a priced stack with an original item record");
+    auto goods = *bundle;
+    goods.stored.value = 50;
+    goods.stored.write_item_fields();
+    party.take_item(seller, goods);
+    const auto item = party.member(seller).character.inventory().items().back();
+    const auto stock_price = party.sale_offer(seller, item.id, {});
+    const auto sale = party.sell_with_receipt(seller, item.id, {});
+    check(stock_price > 0 && sale.amount == stock_price &&
+              !party.member(seller).character.inventory().find(item.id),
+          "The receipt keeps the original quote after selling the whole stack");
+    party.set_wealth({});
+    opengold::test::rejects(
+        [&]
+        {
+            (void)party.undo_shop_sale(sale);
+        },
+        "An unaffordable undo is rejected");
+    check(party.purse_gold() == 0 && !party.member(seller).character.inventory().find(item.id),
+          "A rejected undo changes neither the carry list nor the purse");
+    party.set_wealth({0, 0, 0, sale.amount, 0, 0, 0});
+    party.select(PartySlot{1});
+    const auto restored = party.undo_shop_sale(sale);
+    const auto &owner = party.member(seller);
+    const auto returned = owner.character.inventory().find(restored);
+    check(returned && returned->get().quantity == item.quantity &&
+              returned->get().definition_id == item.definition_id &&
+              owner.item_sources.at(restored).stored.raw == goods.stored.raw &&
+              party.purse_gold() == 0,
+          "Undo returns the complete stack to its original seller and takes back the sale price");
+}
 } // namespace
 
 int main()
@@ -156,6 +203,7 @@ int main()
         town.shops(load_shop_data(std::filesystem::path(OPENGOLD_SOURCE_DIR) / "data/shops").shops);
         monster_gear(town);
         unidentified(town);
+        a_sale_can_be_reversed_without_repricing(town);
     }
     catch (const std::exception &e)
     {
