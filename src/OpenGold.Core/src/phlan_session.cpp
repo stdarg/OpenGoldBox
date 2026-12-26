@@ -2547,7 +2547,7 @@ void RolfTourSession::finish_event()
     {
         step_out_of_shop();
     }
-    if (const auto exit = std::exchange(temple_exit_, std::nullopt);
+    if (const auto exit = std::exchange(service_exit_, std::nullopt);
         exit && exit->area == current_area_)
     {
         const auto same_square = [&](PartyPose pose)
@@ -2881,6 +2881,23 @@ bool RolfTourSession::use_sting(std::uint64_t ticket)
     return true;
 }
 
+std::optional<RolfTourSession::ServiceExit> RolfTourSession::service_entrance() const
+{
+    if (!event_checkpoint_ || snapshot_.overland || event_checkpoint_->area != current_area_ ||
+        event_checkpoint_->snapshot.footsteps == snapshot_.footsteps)
+    {
+        return std::nullopt;
+    }
+    const auto approach = event_checkpoint_->snapshot.pose;
+    const auto inside = snapshot_.pose;
+    if (inside.x != map_.wrapped_x(static_cast<int>(approach.x) + step_x(approach.facing)) ||
+        inside.y != map_.wrapped_y(static_cast<int>(approach.y) + step_y(approach.facing)))
+    {
+        return std::nullopt;
+    }
+    return ServiceExit{current_area_, inside, {approach.x, approach.y, reversed(approach.facing)}};
+}
+
 bool RolfTourSession::choose(std::uint64_t ticket, std::size_t choice)
 {
     if (snapshot_.phase != TourPhase::awaiting_continue || !ticket ||
@@ -2949,12 +2966,9 @@ bool RolfTourSession::choose(std::uint64_t ticket, std::size_t choice)
             return true;
         }
         const auto approach = event_checkpoint_->snapshot.pose;
-        if (event_checkpoint_->snapshot.footsteps != snapshot_.footsteps &&
-            inside.x == map_.wrapped_x(static_cast<int>(approach.x) + step_x(approach.facing)) &&
-            inside.y == map_.wrapped_y(static_cast<int>(approach.y) + step_y(approach.facing)))
+        if (const auto entrance = service_entrance())
         {
-            temple_exit_ = TempleExit{
-                current_area_, inside, {approach.x, approach.y, reversed(approach.facing)}};
+            service_exit_ = entrance;
         }
         else if (game() == GoldBoxGame::pool_of_radiance && current_area_ == 0 &&
                  approach == inside)
@@ -2967,7 +2981,7 @@ bool RolfTourSession::choose(std::uint64_t ticket, std::size_t choice)
             if (entry.event_number() != map_.at(inside.x, inside.y).event_number() &&
                 (!entry.walls[toward_temple] || entry.doors[toward_temple] == 1))
             {
-                temple_exit_ = TempleExit{current_area_, inside, outside};
+                service_exit_ = ServiceExit{current_area_, inside, outside};
             }
         }
         return true;

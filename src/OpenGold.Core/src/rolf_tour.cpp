@@ -945,7 +945,7 @@ void RolfTourSession::reset_run()
     found_spell_.reset();
     vault_service_ = {};
     temple_service_.close();
-    temple_exit_.reset();
+    service_exit_.reset();
     appraisal_service_.close();
     hall_service_.close();
     pending_movement_.reset();
@@ -1095,7 +1095,7 @@ void RolfTourSession::roll_back_event()
     found_spell_.reset();
     vault_service_.close();
     temple_service_.close();
-    temple_exit_.reset();
+    service_exit_.reset();
     appraisal_service_.close();
     hall_service_.close();
     selected_character_ = saved.selected_character;
@@ -1596,6 +1596,12 @@ void RolfTourSession::advance(double seconds)
                     // New Phlan's inn names one platinum in its authored script
                     // (ECL3:0). The transaction uses the same ruleset's rate.
                     const auto address = request.instruction->address;
+                    // Inns and temples share the script that sends the party
+                    // outside after it declines. Keep the entrance for after it runs.
+                    if (address == 0xAA3B)
+                    {
+                        service_exit_ = service_entrance();
+                    }
                     if (address == 0xA15C || address == 0xA20D)
                     {
                         const auto rates = campaign_->coin_rates();

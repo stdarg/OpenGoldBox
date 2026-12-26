@@ -883,6 +883,13 @@ func check_temple(x: int, y: int, party: String) -> void:
 	var walls: Image = view.get("wall_image")
 	if view.has("picture") or walls == null or walls.get_data() != outward_pixels:
 		bug("leaving the temple does not restore the outward 3D view", str(outside))
+	await press("CampaignTown/%TurnAround")
+	if not await enter(func() -> bool: return choices().has("YES") and choices().has("NO")):
+		bug("the temple does not offer healing on entry", dialogue())
+		return
+	await choose("NO")
+	await leave_place()
+	check_outward_exit("declining temple services", door_side)
 
 func gp(text: String) -> int:
 	return int(text.replace(",", "").replace(".", ""))
@@ -993,6 +1000,7 @@ func check_inn_controls() -> void:
 
 func check_inn(x: int, y: int, party: String) -> void:
 	place = Vector2i(x, y)
+	var door_side := party_place()
 	var gold := party_gold()
 	if not await enter_inn():
 		bug("the inn does not quote its price", "(" + str(x) + "," + str(y) + ") dialogue '" + dialogue() + "'")
@@ -1008,8 +1016,10 @@ func check_inn(x: int, y: int, party: String) -> void:
 		return
 	await choose("NO")
 	await leave_place()
+	check_outward_exit("declining an inn stay", door_side)
 	if party_gold() != gold:
 		bug("declining the inn costs gold", str(gold) + " -> " + str(party_gold()))
+	await press("CampaignTown/%TurnAround")
 	if not await enter_inn():
 		bug("the inn cannot be entered again after declining", "at " + town().get_node("%Coordinates").text + " '" + dialogue() + "'")
 		return
@@ -1077,6 +1087,11 @@ func answer_until_street() -> void:
 		if not list.is_empty(): await choose(list[0])
 		elif not await press("CampaignTown/%Continue"): await settle()
 	bug("the inn does not return to the street", "dialogue '" + dialogue() + "'")
+
+func check_outward_exit(action: String, entrance: Array) -> void:
+	var exit := party_place()
+	if not exploring() or exit[0] != entrance[0] or exit[1] != OPPOSITE.get(entrance[1], ""):
+		bug(action + " does not return to the doorway facing out", str(entrance) + " -> " + str(exit))
 
 func leave_place() -> void:
 	for prompt in range(10):

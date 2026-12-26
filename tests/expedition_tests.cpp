@@ -3269,11 +3269,13 @@ void original_inn(const std::filesystem::path &directory)
     walk_to(town, party, 4, 11);
     int confirmations = 0;
     const auto before = party->checkpoint();
+    const auto doorstep = town.snapshot().pose;
     step(town, party, 2, inn_answer(false, 5, confirmations));
     check(confirmations == 1 && party->state().wealth == before.wealth &&
               !town.snapshot().camp_offered,
           "Declining the Original Rules inn leaves the purse and rest status alone");
-    step(town, party, 0);
+    check(town.snapshot().pose == por::PartyPose{doorstep.x, doorstep.y, por::MapDirection::north},
+          "Declining a south-facing inn entrance turns the party north on the doorstep");
     party->set_wealth({0, 0, 0, 4, 0, 0, 0});
     step(town, party, 2, inn_answer(true, 5, confirmations));
     check(confirmations == 2 && party->purse_gold() == 4 && !town.snapshot().camp_offered &&
