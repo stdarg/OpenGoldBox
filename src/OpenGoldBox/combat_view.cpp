@@ -3216,7 +3216,7 @@ void CombatView::show_continue_question()
         }
         return;
     }
-    if (!question.is_visible())
+    if (!question.is_visible() && missile_flights_.empty() && spell_casts_.empty())
     {
         question.popup_centered();
         required_node<Button>(question, "End").grab_focus();
@@ -5500,6 +5500,10 @@ void CombatView::_process(double delta)
         }
         if (s.outcome != Outcome::ongoing)
         {
+            if (demo_->asking_to_continue())
+            {
+                show_continue_question();
+            }
             if (checking_ && ++completion_frames_ > 2)
             {
                 if (check_slums_)

@@ -751,7 +751,7 @@ msgstr ""
 msgid "A party holds 3 rangers at most."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9823
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9838
 msgid "A party member has no original-rules profile: "
 msgstr ""
 
@@ -1828,7 +1828,7 @@ msgstr ""
 msgid "Attack"
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9557 src/OpenGoldBox/ally_attack_controls.cpp:15
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9572 src/OpenGoldBox/ally_attack_controls.cpp:15
 msgid "Attack Ally"
 msgstr ""
 
@@ -4362,7 +4362,7 @@ msgstr ""
 msgid "Continue  [Enter]"
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:8562 src/OpenGold.Rules.Original/src/combat_session_impl.h:1221 src/OpenGoldBox/continue_battle_controls.cpp:15
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:8560 src/OpenGold.Rules.Original/src/combat_session_impl.h:1221 src/OpenGoldBox/continue_battle_controls.cpp:15
 msgid "Continue Battle"
 msgstr ""
 
@@ -4699,7 +4699,7 @@ msgstr ""
 msgid "Dark One's Own Luck: a failed save or ability check you could still pass gains 1d10, as many times as your Charisma modifier (at least once) per Long Rest."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9903
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9918
 msgid "Dark Queen effect "
 msgstr ""
 
@@ -8480,7 +8480,7 @@ msgstr ""
 msgid "Invalid recorded hall petition"
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9686
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9701
 msgid "Invalid scroll bundle"
 msgstr ""
 
@@ -10930,11 +10930,11 @@ msgstr ""
 msgid "No one can fix the party now."
 msgstr ""
 
-#: src/OpenGoldBox/combat_view.cpp:5630
+#: src/OpenGoldBox/combat_view.cpp:5634
 msgid "No one else can get away. Your party fights on."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:8590
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:8588
 msgid "No one has attacked for 15 rounds, and the fight ends."
 msgstr ""
 
@@ -10943,7 +10943,7 @@ msgstr ""
 msgid "No one in the party needs {spell}."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9894 src/OpenGold.Rules.Original/src/rules_module.cpp:1244
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9909 src/OpenGold.Rules.Original/src/rules_module.cpp:1244
 msgid "No original-rules record for "
 msgstr ""
 
@@ -16055,7 +16055,7 @@ msgstr ""
 msgid "The Forcecage holds {name}."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9586
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9601
 msgid "The Gods intervene!"
 msgstr ""
 
@@ -16467,7 +16467,7 @@ msgstr ""
 msgid "The party enters the vault."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:8575
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:8573
 msgid "The party fights on."
 msgstr ""
 
@@ -16554,7 +16554,7 @@ msgstr ""
 msgid "The party takes {loot}."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:8528 src/OpenGold.Rules.Original/src/combat_session.cpp:8593
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:8528 src/OpenGold.Rules.Original/src/combat_session.cpp:8591
 msgid "The party wins the fight."
 msgstr ""
 
@@ -20304,7 +20304,7 @@ msgstr ""
 msgid "{name} Wisdom save: d20 {roll} + {bonus} vs DC {dc} ({result})."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1145 src/OpenGold.Rules.Original/src/combat_session.cpp:9479 src/OpenGold.Rules.Original/src/monster_ai.cpp:1339 src/OpenGold.Rules.Original/src/monster_ai.cpp:1582
+#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1145 src/OpenGold.Rules.Original/src/combat_session.cpp:9487 src/OpenGold.Rules.Original/src/monster_ai.cpp:1339 src/OpenGold.Rules.Original/src/monster_ai.cpp:1582
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} aborts the spell."
 msgstr ""
@@ -21309,7 +21309,7 @@ msgstr ""
 msgid "{name} is bandaged and stable."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9538 src/OpenGold.Rules.Original/src/ground_combat.cpp:1114
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9546 src/OpenGold.Rules.Original/src/ground_combat.cpp:1114
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} is bandaged."
 msgstr ""
@@ -22149,7 +22149,7 @@ msgstr ""
 msgid "{name} must obey {caster}'s Command: {option}."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9418
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9426
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} oops!"
 msgstr ""
@@ -22634,7 +22634,7 @@ msgstr ""
 msgid "{name} surrenders."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9519 src/OpenGold.Rules.Original/src/ground_combat.cpp:1387 src/OpenGold.Rules.Original/src/monster_ai.cpp:297
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9527 src/OpenGold.Rules.Original/src/ground_combat.cpp:1387 src/OpenGold.Rules.Original/src/monster_ai.cpp:297
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} takes a defensive stance."
 msgstr ""
@@ -23254,7 +23254,7 @@ msgstr ""
 msgid "{name} uses Wholeness of Body."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9414 src/OpenGold.Rules.Original/src/monster_ai.cpp:745
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9422 src/OpenGold.Rules.Original/src/monster_ai.cpp:745
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} uses an item."
 msgstr ""

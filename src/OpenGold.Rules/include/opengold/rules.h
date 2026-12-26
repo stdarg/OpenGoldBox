@@ -1481,6 +1481,18 @@ class CombatSession
         return block_downed_monsters_;
     }
 
+    // Interactive combat can pause for the player's Continue Battle choice
+    // on the final downing, before the usual end-of-round resolution.
+    void offer_continue_immediately(bool offer) noexcept
+    {
+        offer_continue_immediately_ = offer;
+    }
+
+    [[nodiscard]] bool offers_continue_immediately() const noexcept
+    {
+        return offer_continue_immediately_;
+    }
+
     // What an area spell or item power (by the module's number for it, as a
     // cast, use or aim command's item names it) the caster would cast at
     // `aim` would likely do, as the caster can know it; nothing for a spell
@@ -1506,6 +1518,7 @@ class CombatSession
 
   private:
     bool block_downed_monsters_{};
+    bool offer_continue_immediately_{};
 };
 
 // The concerns of a rules module, one abstract interface each; RulesModule

@@ -1854,6 +1854,45 @@ void a_member_may_attack_an_ally()
         });
 }
 
+void quick_victory_asks_before_another_turn()
+{
+    auto striker = creature(30);
+    striker.thac0 = 0;
+    striker.initiative_bonus = 20;
+    striker.attacks[0] = {2, 1, 1, 18};
+    auto follower = creature(30);
+    follower.initiative_bonus = 10;
+    const auto setup = [&]
+    {
+        return arrange({{"Striker", rules::Side::party, {2, 2}, striker},
+                        {"Follower", rules::Side::party, {3, 3}, follower},
+                        {"Orc", rules::Side::opposition, {3, 2}, creature(10)}},
+                       4);
+    };
+    auto quiet = setup();
+    check(quiet.session->submit(choose_quick_command(*quiet.session, false)) &&
+              quiet.session->snapshot().outcome == rules::Outcome::ongoing &&
+              actor_name(*quiet.session) == "Follower",
+          "Combat without a prompt keeps the normal end-of-round resolution");
+
+    auto fight = setup();
+    auto &session = *fight.session;
+    session.offer_continue_immediately(true);
+    check(actor_name(session) == "Striker", "The striker acts before the other party member");
+    const auto round = session.snapshot().round;
+    check(session.submit(choose_quick_command(session, false)), "Quick attacks the last orc");
+    const auto won = session.snapshot();
+    check(won.outcome == rules::Outcome::victory && won.battle_may_continue && won.actor == 0 &&
+              won.round == round && view_of(won, "Orc").status == "dying",
+          "The final downing prompts immediately before another party turn or bleed-out");
+    check(session.submit(order(session, "continue_battle")) &&
+              session.snapshot().round == round + 1,
+          "The player can still choose the next round");
+    check(session.submit(order(session, "end")) &&
+              session.snapshot().outcome == rules::Outcome::ongoing,
+          "Continuing does not immediately reopen the victory choice on the first party turn");
+}
+
 // A round that ends with the party standing and no enemy able to fight asks
 // "Continue Battle" (combat.pas, EndOfRound): the win stands unless the party
 // fights on, when another round begins and a member the win woke is dying
@@ -14729,6 +14768,7 @@ int main()
         native_scrolls_after_class_changes();
         a_drained_ranger_loses_the_arcane_scroll_menu();
         the_party_may_continue_the_battle();
+        quick_victory_asks_before_another_turn();
         a_member_may_attack_an_ally();
         sting_wins_the_fight();
         a_fighter_sweeps_level_0_enemies();

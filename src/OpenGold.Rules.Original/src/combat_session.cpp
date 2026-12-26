@@ -8549,10 +8549,8 @@ void Session::win_fight()
     }
 }
 
-// Every game but Buck Rogers asks whether to continue the battle as a round
-// ends with the party standing and no enemy able to fight (combat.pas,
-// EndOfRound): not after a quiet fight's round limit, with enemies still
-// standing, nor in Gateway's maze fights (its combat mode 1).
+// Every game but Buck Rogers asks whether to continue after the enemies go
+// down. A quiet fight's round limit and Gateway's maze exits skip the choice.
 bool Session::may_continue_battle() const
 {
     return outcome_ == rules::Outcome::victory && !buck_rogers() && !round_limit_reached_ &&
@@ -9314,6 +9312,16 @@ bool Session::submit(const rules::Command &command)
         continue_battle();
         return true;
     }
+    const auto opposition_stands = [this]
+    {
+        return std::ranges::any_of(fighters_,
+                                   [](const Fighter &fighter)
+                                   {
+                                       return fighter.side == Side::opposition && fighter.able();
+                                   });
+    };
+    const bool may_end_now = offers_continue_immediately() && !buck_rogers() &&
+                             !escape_ends_fight_ && opposition_stands();
     auto &actor = *find(actor_);
     if (command.verb != "move" && command.verb != "undo_move")
     {
@@ -9543,6 +9551,13 @@ bool Session::submit(const rules::Command &command)
         end_actions(actor);
     }
     ++revision_;
+    // Ask before advancing to another party turn. If the player has already
+    // chosen to fight on, a round with no standing enemies plays out normally.
+    if (outcome_ == rules::Outcome::ongoing && may_end_now && !opposition_stands())
+    {
+        settle_outcome();
+        return true;
+    }
     // A creature in a jetpack's flight lands before its turn goes on.
     const bool flying = actor_ != 0 && actor.ground && actor.ground->flying && actor.able();
     if (outcome_ == rules::Outcome::ongoing && (actor_ == 0 || !actor.aiming) && !flying &&

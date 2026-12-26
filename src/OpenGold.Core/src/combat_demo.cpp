@@ -1238,6 +1238,7 @@ bool CombatDemo::submit(const Command &command)
         log_diagnostic(LogPriority::info, "command",
                        command_purpose(impl_->combat_->snapshot(), command));
     }
+    impl_->combat_->offer_continue_immediately(impl_->ask_to_continue_);
     if (!impl_->combat_->submit(command))
     {
         return false;
