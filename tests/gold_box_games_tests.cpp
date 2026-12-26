@@ -19996,11 +19996,76 @@ bool CensusWalk::run(GoldBoxGame game) const
             }
         }
     };
+
     // The pending fight. The route plays it with several dice from the party
     // as it stood, as a player reloads a save, each with three tactics, and
     // keeps the best play: a win,
     // then the fewest dead, then the fewest Hit Points lost. The walk plays it
     // once.
+    // A walk meets the same fight hundreds of times: each defeat starts a new
+    // game, whose dice then roll the same wandering encounter. Such a fight is
+    // played once. What it left behind is kept: the party, the last state of
+    // the battle and the phases counted.
+    struct PlayedFight
+    {
+        opengold::rules::Snapshot result;
+        std::decay_t<decltype(party->state())> party_after;
+        decltype(phases) counted;
+    };
+
+    std::map<std::string, PlayedFight> played_fights;
+    const auto files = opengold::campaign_asset_identity(folder);
+    const auto fight_or_reuse = [&](std::uint64_t seed, unsigned chosen_tactic)
+    {
+        if (route || game != GoldBoxGame::treasures_of_the_savage_frontier)
+        {
+            return fight_once(seed, chosen_tactic);
+        }
+        // The party first: it cannot be saved while a fight holds it.
+        const auto party_key = opengold::encode_campaign(*party, nullptr, files, game);
+        // The fight's opening as the rules save it: the board, the dice and
+        // every fighter.
+        const auto &encounter = *session.pending_encounter();
+        const auto before_opening = party->state();
+        const auto opening_key = [&]
+        {
+            opengold::CombatDemo opening(opengold::original::rules_module(content));
+            opening.campaign_party(party);
+            opening.encounter(encounter, seed);
+            return opening.combat().save();
+        }();
+        // Opening a fight writes to the party.
+        party->restore(before_opening);
+        // With the settings of the encounter that the rules' save leaves out.
+        std::ostringstream key_text;
+        key_text << chosen_tactic << ' ' << static_cast<int>(encounter.weather) << ' '
+                 << encounter.frightening_surprise << encounter.daylight << encounter.no_magic
+                 << encounter.spares_the_party << ' ' << encounter.party_to_hit << ' '
+                 << opening_key << party_key;
+        const auto key = key_text.str();
+        const auto known = played_fights.find(key);
+        if (known != played_fights.end())
+        {
+            party->restore(known->second.party_after);
+            for (const auto &[phase, count] : known->second.counted)
+            {
+                phases[phase] += count;
+            }
+            return known->second.result;
+        }
+        const auto phases_before = phases;
+        auto result = fight_once(seed, chosen_tactic);
+        auto counted = phases;
+        for (const auto &[phase, count] : phases_before)
+        {
+            if ((counted[phase] -= count) == 0)
+            {
+                counted.erase(phase);
+            }
+        }
+        played_fights.emplace(key, PlayedFight{result, party->state(), std::move(counted)});
+        return result;
+    };
     const auto fight = [&]
     {
         ++fights_fought;
@@ -20241,9 +20306,9 @@ bool CensusWalk::run(GoldBoxGame game) const
         {
             // Darkness uses its verified manual plan by default, with the
             // same reload dice as the explicit tactic-2 diagnostic.
-            return fight_once(first_seed +
-                                  (beat_tactic || forced_tactic || darkness_player ? t : t / 3),
-                              tactic_of(t));
+            return fight_or_reuse(first_seed +
+                                      (beat_tactic || forced_tactic || darkness_player ? t : t / 3),
+                                  tactic_of(t));
         };
         // OPENGOLD_FIGHT_SCORES plays every try and prints each one's score
         // (a planning aid, to see how often a tactic wins).
