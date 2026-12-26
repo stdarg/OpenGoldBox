@@ -6906,11 +6906,23 @@ void play_valjevo_castle(Expedition &trip, std::string &heard)
         {
             const auto voter = s.dialogue.substr(0, s.dialogue.find(" HOW DO YOU VOTE?"));
             const auto &slots = party->state().slots;
-            const auto last = std::find_if(slots.rbegin(), slots.rend(),
-                                           [&](const auto id)
-                                           {
-                                               return id && party->member(id).npc_source.empty();
-                                           });
+            const auto last =
+                std::find_if(slots.rbegin(), slots.rend(),
+                             [&](const auto id)
+                             {
+                                 if (!id || !party->member(id).npc_source.empty())
+                                 {
+                                     return false;
+                                 }
+                                 const auto slot = std::ranges::find(slots, id) - slots.begin();
+                                 const auto record = opengold::test::TourAccess::character_reply(
+                                     town, PartySlot{static_cast<unsigned>(slot)});
+                                 const auto status =
+                                     std::ranges::find(record.writes, por::ecl_character_status,
+                                                       &por::EclMemoryWrite::address);
+                                 // ECL5:7 A722 skips members whose status is not Okay.
+                                 return status != record.writes.end() && status->value == 1;
+                             });
             auto name = last != slots.rend() ? party->member(*last).character.sheet().name : "";
             std::ranges::transform(name, name.begin(),
                                    [](unsigned char c)
