@@ -141,10 +141,11 @@ ScriptLoads read_loads(const por::EclProgram &program)
 // never evicts them all.
 std::shared_ptr<const ScriptLoads> loads_of(const por::EclProgram &program)
 {
-    static por::detail::Memo<std::pair<GoldBoxGame, std::vector<std::uint8_t>>, ScriptLoads> kept{
-        1024};
+    using Key = std::pair<GoldBoxGame, std::vector<std::uint8_t>>;
+    static por::detail::Memo<Key, ScriptLoads> kept{1024};
+    const Key key{program.game(), program.raw()};
 
-    return kept.get({program.game(), program.raw()},
+    return kept.get(key,
                     [&]
                     {
                         return read_loads(program);
