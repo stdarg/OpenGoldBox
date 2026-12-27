@@ -56,22 +56,25 @@ class Session::Forecast
         return summed(reach, scenarios(reach));
     }
 
-    // The best of the aims the rules let the caster give the spell, among
-    // those the limits let it cast at; none when no aim passes.
-    [[nodiscard]] std::optional<Cell> best_aim(const rules::AreaSpellLimits &limits)
+    // The verdict on every aim the rules let the caster give the spell that
+    // reaches anyone, under the player's limits.
+    [[nodiscard]] std::vector<std::pair<Cell, rules::AreaSpellJudgement>>
+    judged_aims(const rules::AreaSpellLimits &limits)
     {
-        std::optional<Cell> best;
-        rules::AreaSpellJudgement best_judgement;
+        std::vector<std::pair<Cell, rules::AreaSpellJudgement>> verdicts;
         std::map<std::vector<std::int64_t>, rules::AreaSpellJudgement> judged;
         // Terms judged by another search's limits would not hold.
         terms_.clear();
+
         for (const auto aim : aims())
         {
             const auto reach = reach_at(aim);
+
             if (reach.hits.empty() && reach.downed.empty())
             {
                 continue;
             }
+
             auto verdict = quick_judgement(reach, limits);
 
             if (!verdict)
@@ -86,13 +89,29 @@ class Session::Forecast
 
                 verdict = found->second;
             }
-            const auto &judgement = *verdict;
+
+            verdicts.emplace_back(aim, *verdict);
+        }
+
+        return verdicts;
+    }
+
+    // The best of those aims among those the limits let the caster cast at;
+    // none when no aim passes.
+    [[nodiscard]] std::optional<Cell> best_aim(const rules::AreaSpellLimits &limits)
+    {
+        std::optional<Cell> best;
+        rules::AreaSpellJudgement best_judgement;
+
+        for (const auto &[aim, judgement] : judged_aims(limits))
+        {
             if (judgement.cast && (!best || rules::better_area_aim(judgement, best_judgement)))
             {
                 best = aim;
                 best_judgement = judgement;
             }
         }
+
         return best;
     }
 
@@ -1349,6 +1368,22 @@ std::optional<rules::AreaOutlook> Session::area_outlook(EntityId caster, unsigne
     }
     Forecast forecast(*this, *f, number, caster_level(*f, *known, game_));
     return forecast.outlook(aim);
+}
+
+std::vector<std::pair<Cell, rules::AreaSpellJudgement>>
+Session::area_judgements(EntityId caster, unsigned spell) const
+{
+    const auto *f = find(caster);
+    const int number = static_cast<int>(spell);
+    const auto *known = game_spell(number);
+
+    if (!f || !known || !Forecast::weighs(number))
+    {
+        return {};
+    }
+
+    Forecast forecast(*this, *f, number, caster_level(*f, *known, game_));
+    return forecast.judged_aims(party_spell_limits_);
 }
 
 } // namespace opengold::original::detail

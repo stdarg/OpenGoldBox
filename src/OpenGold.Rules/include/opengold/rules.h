@@ -1523,6 +1523,17 @@ class CombatSession
         return std::nullopt;
     }
 
+    // The verdict on every aim of the spell that reaches anyone, under the
+    // party's limits, as a computer-run caster judges them; none where
+    // area_outlook has none.
+    [[nodiscard]] virtual std::vector<std::pair<Cell, AreaSpellJudgement>>
+    area_judgements(EntityId caster, unsigned spell) const
+    {
+        (void)caster;
+        (void)spell;
+        return {};
+    }
+
   protected:
     // Implementations may copy themselves (a session's rollback does), but an
     // interface reference must not copy or assign only its empty base part

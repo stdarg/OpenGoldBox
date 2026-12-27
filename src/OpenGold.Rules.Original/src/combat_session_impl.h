@@ -887,6 +887,8 @@ class Session final : public rules::CombatSession
     [[nodiscard]] std::string save() const override;
     [[nodiscard]] std::optional<rules::AreaOutlook> area_outlook(EntityId caster, unsigned spell,
                                                                  Cell aim) const override;
+    [[nodiscard]] std::vector<std::pair<Cell, rules::AreaSpellJudgement>>
+    area_judgements(EntityId caster, unsigned spell) const override;
 
   private:
     Session() = default;

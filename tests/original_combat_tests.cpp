@@ -7961,9 +7961,9 @@ void native_robed_mages_save_by_their_moon()
     check(saved_at_full_moon, "A red robe saves against the real Fireball on the marginal roll");
 }
 
-// The aim a computer-run mage takes for its Fireball ranks no lower than any
-// square's whole outlook, though a damage spell's aims are judged from each
-// creature's own terms.
+// A computer-run mage judges each aim of its Fireball to the last bit as that
+// square's whole outlook does, though a damage spell's aims are judged from
+// each creature's own terms, and it takes the best of them.
 void native_party_fireball_takes_the_best_outlook(const std::vector<Placed> &placed,
                                                   const std::string &what)
 {
@@ -8028,6 +8028,28 @@ void native_party_fireball_takes_the_best_outlook(const std::vector<Placed> &pla
     }
 
     check(best.has_value() && before.empty(), "Some square is worth a Fireball");
+
+    const auto quick = session.area_judgements(mage, 47);
+    check(!quick.empty() && std::ranges::all_of(
+                                quick,
+                                [&](const auto &entry)
+                                {
+                                    const auto &[aim, judgement] = entry;
+                                    const auto outlook = session.area_outlook(mage, 47, aim);
+
+                                    if (!outlook)
+                                    {
+                                        return false;
+                                    }
+
+                                    const auto whole = rules::judge_area_spell(*outlook, {});
+                                    return judgement.cast == whole.cast &&
+                                           judgement.hurts_party_badly == whole.hurts_party_badly &&
+                                           judgement.gain == whole.gain &&
+                                           judgement.cost == whole.cost &&
+                                           judgement.score == whole.score;
+                                }),
+          what + ": every aim is judged as its outlook is");
 
     play_until(
         session,
