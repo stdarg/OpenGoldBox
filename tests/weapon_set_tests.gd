@@ -39,14 +39,21 @@ func start_the_fight() -> void:
     # draws frames far faster than a sixtieth, so the wait is timed.
     var give_up := Time.get_ticks_msec() + 30000
     while Time.get_ticks_msec() < give_up:
-        if in_combat(): return
+        if in_combat():
+            # An orc that goes first acts as time passes: hold the fight until
+            # check_weapon_sets has seen the starting sets.
+            current_scene.get_node("CampaignCombat").set_process(false)
+            return
         var choices: ItemList = town().get_node("%Choices")
         for i in range(choices.item_count):
             if choices.get_item_text(i).to_upper() in ["FIGHT", "BASH"]: choices.select(i)
         var continue_button: Button = town().get_node("%Continue")
         if continue_button.disabled: await process_frame
         else:
-            continue_button.pressed.emit(); await settle(20)
+            continue_button.pressed.emit()
+            for frame in range(20):
+                if in_combat(): break
+                await process_frame
     require(in_combat(), "The orcs' fight starts")
 
 # A shot flies from the shooter: to its target on a hit, past it on a miss.
