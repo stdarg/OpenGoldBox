@@ -155,6 +155,7 @@ void partitions_and_rejection()
     auto still = initial;
     RandomState idle{5};
     rules->elapse(still, std::chrono::milliseconds(0), idle);
+
     for (std::size_t i = 0; i < still.size(); ++i)
     {
         check(still[i].state == initial[i].state, "Zero elapsed time changes no member");

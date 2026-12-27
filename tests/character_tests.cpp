@@ -683,10 +683,12 @@ void kept_profile_tests()
     draft.alignment = "neutral_good";
     draft.background = "soldier";
     draft.rolled = true;
+
     for (auto &roll : draft.rolls)
     {
         roll = {{4, 4, 4, 1}, 3};
     }
+
     const auto first = creator->evaluate(draft, NameRequirement::required);
     draft.rolls[4] = {{6, 6, 6, 1}, 3};
     const auto wiser = creator->evaluate(draft, NameRequirement::required);

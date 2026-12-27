@@ -4426,13 +4426,19 @@ class Module final : public RulesModule, public RestResourceRules
 
         auto profile = build_character_profile(sheet, gear);
         const std::scoped_lock lock(profiles_mutex_);
+
         // A long game with many changes of gear keeps the cache bounded.
         if (profiles_.size() >= max_kept_profiles)
         {
             profiles_.clear();
         }
 
-        profiles_.emplace(fingerprint, KeptProfile{sheet, {gear.begin(), gear.end()}, profile});
+        // Named first: GCC 16 warns falsely on containers built inside a temporary
+        // aggregate.
+        std::vector<std::string> kept_gear(gear.begin(), gear.end());
+        KeptProfile kept{sheet, std::move(kept_gear), profile};
+        profiles_.emplace(fingerprint, std::move(kept));
+
         return profile;
     }
 

@@ -2152,9 +2152,8 @@ class RestRules
                                                      const VitalState &) const = 0;
     // Advances module-owned lasting effects for a group in deterministic order.
     // A duration, not a bare count, so minutes or the dice state cannot be
-    // passed where milliseconds belong (Effective C++ Item 18). No time passing
-    // changes no vitals and draws nothing, and reads no profile: CampaignParty
-    // relies on this and passes none then.
+    // passed where milliseconds belong (Effective C++ Item 18). A zero
+    // duration changes no vitals and draws nothing, so a caller may skip the call.
     virtual void elapse(std::span<Participant>, std::chrono::milliseconds, RandomState &) const = 0;
 
     // Time passes for a member outside a fight, the campaign's clock going
