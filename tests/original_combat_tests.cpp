@@ -1185,8 +1185,8 @@ void delay_acts_later_in_the_round()
 // queue, including untouched combatants already at initiative one.
 void delayed_turns_keep_their_order()
 {
-    for (const auto game : {GoldBoxGame::treasures_of_the_savage_frontier,
-                            GoldBoxGame::dark_queen_of_krynn})
+    for (const auto game :
+         {GoldBoxGame::treasures_of_the_savage_frontier, GoldBoxGame::dark_queen_of_krynn})
     {
         for (unsigned seed = 1; seed <= 12; ++seed)
         {
@@ -1204,15 +1204,18 @@ void delayed_turns_keep_their_order()
             // Replace the two queued IDs immediately before the three fighter records.
             auto legacy = session.save();
             const auto roster = legacy.find("3 1 5:First ");
-            check(roster != std::string::npos && roster >= 6, "The fixture contains three fighters");
+            check(roster != std::string::npos && roster >= 6,
+                  "The fixture contains three fighters");
             const auto old_queue = legacy.substr(roster - 6, 6);
             check(old_queue == "2 2 3 " || old_queue == "2 3 2 ", "Two unacted IDs were queued");
             legacy.replace(roster - 6, 6, "0 ");
             auto migrated = fight.module->restore(legacy);
             migrated->submit(order(*migrated, "delay"));
-            check(actor_name(*migrated) == "Second", "An older checkpoint retains its unacted fighters");
+            check(actor_name(*migrated) == "Second",
+                  "An older checkpoint retains its unacted fighters");
             migrated->submit(order(*migrated, "end"));
-            check(actor_name(*migrated) == "Third", "Tied legacy turns resume in stable roster order");
+            check(actor_name(*migrated) == "Third",
+                  "Tied legacy turns resume in stable roster order");
 
             session.submit(order(session, "delay"));
             const auto second = actor_name(session);
@@ -1788,10 +1791,9 @@ void native_scrolls_after_class_changes()
 // enemy's turn, not twice, and not in another game.
 void sting_wins_the_fight()
 {
-    const std::vector<Placed> placed{
-        {"Fighter", rules::Side::party, {3, 3}, creature(50)},
-        {"Kobold", rules::Side::opposition, {6, 3}, creature(50, 0)},
-        {"Orc", rules::Side::opposition, {7, 4}, creature(50, 0)}};
+    const std::vector<Placed> placed{{"Fighter", rules::Side::party, {3, 3}, creature(50)},
+                                     {"Kobold", rules::Side::opposition, {6, 3}, creature(50, 0)},
+                                     {"Orc", rules::Side::opposition, {7, 4}, creature(50, 0)}};
     auto fight = arrange(placed, 3);
     auto &session = *fight.session;
     until_turn_of(session, "Kobold");
@@ -2670,8 +2672,7 @@ std::string monster_turn(const original::Combatant &monster, unsigned morale = 5
     }
     const auto copy = fight.module->restore(session.save());
     const auto commands = session.legal_commands();
-    check(!commands.empty() &&
-              session.submit(commands.front()) && copy->submit(commands.front()) &&
+    check(!commands.empty() && session.submit(commands.front()) && copy->submit(commands.front()) &&
               session.save() == copy->save(),
           "A fighter that held morale has the same next action and random state after reloading");
     return "fights";
@@ -3013,7 +3014,8 @@ void dark_queen_yell_leaves_quick_a_choice_of_two_targets()
             continue;
         }
         until_turn_of(session, "Monster");
-        check(session.submit(order(session, "quick")), "The taunted enemy can acquire a target on Quick");
+        check(session.submit(order(session, "quick")),
+              "The taunted enemy can acquire a target on Quick");
         const auto state = session.snapshot();
         hit_yeller |= view_of(state, "Kender").hit_points < 100;
         hit_companion |= view_of(state, "Companion").hit_points < 100;
@@ -3071,11 +3073,14 @@ void poison_kills()
     auto dead = view_of(kit_fight.session->snapshot(), "Victim").persistent;
     auto patient = fighter(14, 30);
     patient.identity = original::identity(kit);
-    check(dead.dead && kit_fight.module->temple_service_helps(patient, dead, rules::TempleService::neutralize_poison),
+    check(dead.dead && kit_fight.module->temple_service_helps(
+                           patient, dead, rules::TempleService::neutralize_poison),
           "The kit temple recognizes a character killed by a missed poison save");
     RandomState random{7};
-    kit_fight.module->temple_service(dead, patient, rules::TempleService::neutralize_poison, random);
-    check(!dead.dead && dead.hit_points == 1, "The kit revives the victim of the actual poison attack");
+    kit_fight.module->temple_service(dead, patient, rules::TempleService::neutralize_poison,
+                                     random);
+    check(!dead.dead && dead.hit_points == 1,
+          "The kit revives the victim of the actual poison attack");
     int immune_deaths = 0;
     for (std::uint64_t seed = 1; seed <= 20; ++seed)
     {
@@ -4231,7 +4236,9 @@ void friends_stays_prepared_in_combat()
         {
             continue;
         }
-        auto fight = arrange({{"Mage", rules::Side::party, {0, 3},
+        auto fight = arrange({{"Mage",
+                               rules::Side::party,
+                               {0, 3},
                                caster(original::ClassSlot::magic_user, 5, {14, 15})},
                               {"Foe", rules::Side::opposition, {5, 3}, victim(100)}},
                              347, {}, 100, game);
@@ -7906,15 +7913,23 @@ double native_robed_foe_loss(GoldBoxGame game, int robe_order, int phase, bool c
     robe.saving_throws.fill(10);
     robe.effects.push_back({casting_moon, 0, 4 * robe_order + phase, false});
     const auto days = (phase + 2) % 4 * (robe_order == 1 ? 9 : 2);
-    auto fight = arrange({{"Mage", rules::Side::party, {0, 0}, caster(ClassSlot::magic_user, 5, {47})},
-                          {"Robe", rules::Side::opposition, {6, 5}, robe}},
-                         seed, {}, 100, game, false, false,
-                         [days](rules::Encounter &battle) { battle.time_minutes = days * 1440; });
+    auto fight =
+        arrange({{"Mage", rules::Side::party, {0, 0}, caster(ClassSlot::magic_user, 5, {47})},
+                 {"Robe", rules::Side::opposition, {6, 5}, robe}},
+                seed, {}, 100, game, false, false,
+                [days](rules::Encounter &battle)
+                {
+                    battle.time_minutes = days * 1440;
+                });
     fight.session = fight.module->restore(fight.session->save());
     auto &session = *fight.session;
     if (cast)
     {
-        cast_now(session, "Mage", 47, [&] { return aim_at_cell(session, {6, 5}); });
+        cast_now(session, "Mage", 47,
+                 [&]
+                 {
+                     return aim_at_cell(session, {6, 5});
+                 });
         return 100 - view_of(session.snapshot(), "Robe").hit_points;
     }
     const auto outlook = session.area_outlook(id_of(session, "Mage"), 47, {6, 5});
@@ -7952,17 +7967,20 @@ void native_robed_mages_save_by_their_moon()
 void native_party_fireball_takes_the_best_outlook(const std::vector<Placed> &placed,
                                                   const std::string &what)
 {
-    auto fight = arrange(placed, 103, {}, 100, GoldBoxGame::pool_of_radiance, false, false,
-                         [](rules::Encounter &battle)
-                         {
-                             battle.battlefield = {
-                                 20, 20, std::vector<rules::Terrain>(400, rules::Terrain::open)};
-                         });
+    auto fight =
+        arrange(placed, 103, {}, 100, GoldBoxGame::pool_of_radiance, false, false,
+                [](rules::Encounter &battle)
+                {
+                    const std::vector<rules::Terrain> open_ground(400, rules::Terrain::open);
+                    battle.battlefield = {20, 20, open_ground};
+                });
+
     auto &session = *fight.session;
     const auto mage = id_of(session, "Mage");
     const auto lost = [&]
     {
         std::vector<rules::EntityId> ids;
+
         for (const auto &view : session.snapshot().combatants)
         {
             if (view.hit_points < view.max_hit_points && view.hit_points != 0)
@@ -7970,6 +7988,7 @@ void native_party_fireball_takes_the_best_outlook(const std::vector<Placed> &pla
                 ids.push_back(view.id);
             }
         }
+
         std::ranges::sort(ids);
         return ids;
     };
@@ -7977,29 +7996,37 @@ void native_party_fireball_takes_the_best_outlook(const std::vector<Placed> &pla
 
     std::vector<std::pair<std::vector<rules::EntityId>, rules::AreaSpellJudgement>> outlooks;
     std::optional<rules::AreaSpellJudgement> best;
+
     for (int y = 0; y < 20; ++y)
     {
         for (int x = 0; x < 20; ++x)
         {
             const auto outlook = session.area_outlook(mage, 47, {x, y});
+
             if (!outlook || outlook->creatures.empty())
             {
                 continue;
             }
+
             std::vector<rules::EntityId> ids;
+
             for (const auto &creature : outlook->creatures)
             {
                 ids.push_back(creature.id);
             }
+
             std::ranges::sort(ids);
             const auto judgement = rules::judge_area_spell(*outlook, {});
+
             if (judgement.cast && (!best || rules::better_area_aim(judgement, *best)))
             {
                 best = judgement;
             }
+
             outlooks.emplace_back(std::move(ids), judgement);
         }
     }
+
     check(best.has_value() && before.empty(), "Some square is worth a Fireball");
 
     play_until(
@@ -8029,22 +8056,34 @@ void native_party_fireball_aims_as_its_outlooks_judge()
     using original::ClassSlot;
     const auto mage = caster(ClassSlot::magic_user, 5, {47});
     const auto foe = victim(100);
+    auto downed = victim(32);
+    downed.hit_points = 0;
+
+    const std::vector<Placed> several{{"Mage", rules::Side::party, {0, 0}, mage},
+                                      {"Friend", rules::Side::party, {9, 5}, victim(200)},
+                                      {"One", rules::Side::opposition, {8, 5}, foe},
+                                      {"Two", rules::Side::opposition, {10, 6}, foe},
+                                      {"Three", rules::Side::opposition, {15, 14}, foe}};
     native_party_fireball_takes_the_best_outlook(
-        {{"Mage", rules::Side::party, {0, 0}, mage},
-         {"Friend", rules::Side::party, {9, 5}, victim(200)},
-         {"One", rules::Side::opposition, {8, 5}, foe},
-         {"Two", rules::Side::opposition, {10, 6}, foe},
-         {"Three", rules::Side::opposition, {15, 14}, foe}},
-        "The Fireball takes the best of several creatures caught");
+        several, "The Fireball takes the best of several creatures caught");
+
+    const std::vector<Placed> hurt{{"Mage", rules::Side::party, {0, 0}, mage},
+                                   {"Friend", rules::Side::party, {9, 5}, victim(32)},
+                                   {"One", rules::Side::opposition, {8, 5}, foe},
+                                   {"Two", rules::Side::opposition, {10, 5}, foe},
+                                   {"Three", rules::Side::opposition, {9, 4}, foe},
+                                   {"Four", rules::Side::opposition, {9, 6}, foe},
+                                   {"Far", rules::Side::opposition, {15, 14}, foe}};
     native_party_fireball_takes_the_best_outlook(
-        {{"Mage", rules::Side::party, {0, 0}, mage},
-         {"Friend", rules::Side::party, {9, 5}, victim(32)},
-         {"One", rules::Side::opposition, {8, 5}, foe},
-         {"Two", rules::Side::opposition, {10, 5}, foe},
-         {"Three", rules::Side::opposition, {9, 4}, foe},
-         {"Four", rules::Side::opposition, {9, 6}, foe},
-         {"Far", rules::Side::opposition, {15, 14}, foe}},
-        "The Fireball spares a member it would badly hurt");
+        hurt, "The Fireball spares a member it would badly hurt");
+
+    const std::vector<Placed> lying{{"Mage", rules::Side::party, {0, 0}, mage},
+                                    {"Friend", rules::Side::party, {9, 5}, downed},
+                                    {"One", rules::Side::opposition, {8, 5}, foe},
+                                    {"Two", rules::Side::opposition, {10, 5}, foe},
+                                    {"Far", rules::Side::opposition, {15, 14}, foe}};
+    native_party_fireball_takes_the_best_outlook(lying,
+                                                 "The Fireball leaves a downed member alone");
 }
 
 // The chance a party mage's Stinking Cloud sickens a Dark Queen foe (save
@@ -9148,7 +9187,9 @@ void secret_records_fight()
           "A hell hound breathes fire and Dispel Evil sends it away");
     check(has(creature_at(33), 458) && has(creature_at(33), 127) && has(creature_at(33), 464),
           "A medusa's gaze stones, a mirror turns it back, and her bite poisons");
-    check(creature_at(50).race == 7 && creature_at(43).traits == (original::trait::snake | original::trait::animal_invisibility_mask),
+    check(creature_at(50).race == 7 &&
+              creature_at(43).traits ==
+                  (original::trait::snake | original::trait::animal_invisibility_mask),
           "Sieglinda is human, and a giant snake a snake");
 
     const auto module = original::rules_module(std::move(content));
@@ -12234,22 +12275,28 @@ void ua_entangle_uses_the_combat_field()
     {
         auto resistant = victim(100);
         resistant.saving_throws.fill(1);
-        auto grove = arrange({{"Ranger", rules::Side::party, {0, 3},
-                               caster(original::ClassSlot::ranger, 10, {178})},
-                              {"Companion", rules::Side::party, {4, 4}, victim(100)},
-                              {"Foe", rules::Side::opposition, {4, 3}, resistant}},
-                             349, {}, 100, GoldBoxGame::unlimited_adventures, outdoors);
+        auto grove = arrange(
+            {{"Ranger", rules::Side::party, {0, 3}, caster(original::ClassSlot::ranger, 10, {178})},
+             {"Companion", rules::Side::party, {4, 4}, victim(100)},
+             {"Foe", rules::Side::opposition, {4, 3}, resistant}},
+            349, {}, 100, GoldBoxGame::unlimited_adventures, outdoors);
         until_turn_of(*grove.session, "Ranger");
         auto replay = grove.module->restore(grove.session->save());
         for (auto *session : {grove.session.get(), replay.get()})
         {
-            cast_now(*session, "Ranger", 178, [&] { return aim_at_cell(*session, {4, 3}); });
+            cast_now(*session, "Ranger", 178,
+                     [&]
+                     {
+                         return aim_at_cell(*session, {4, 3});
+                     });
             const auto companion = left_by_fight(*session, "Companion");
             const auto foe = left_by_fight(*session, "Foe");
-            check((std::ranges::find(companion.effects, 336, &original::Effect::code) !=
-                   companion.effects.end()) == outdoors &&
-                      std::ranges::find(foe.effects, 336, &original::Effect::code) == foe.effects.end(),
-                  "Outdoor Entangle holds the ally who fails a save and spares the enemy who saves");
+            check(
+                (std::ranges::find(companion.effects, 336, &original::Effect::code) !=
+                 companion.effects.end()) == outdoors &&
+                    std::ranges::find(foe.effects, 336, &original::Effect::code) ==
+                        foe.effects.end(),
+                "Outdoor Entangle holds the ally who fails a save and spares the enemy who saves");
         }
         check(grove.session->save() == replay->save(), "Entangle replays the saved field and dice");
     }
@@ -14787,7 +14834,7 @@ void ega_krynn_rangers_use_the_native_foe_flag()
 {
     using original::ClassSlot;
     for (const auto title : {GoldBoxGame::champions_of_krynn, GoldBoxGame::death_knights_of_krynn,
-                              GoldBoxGame::dark_queen_of_krynn})
+                             GoldBoxGame::dark_queen_of_krynn})
     {
         for (const int flags : {0, 4, 8, 12})
         {
@@ -14813,9 +14860,10 @@ void ega_krynn_rangers_use_the_native_foe_flag()
                 auto &battle = *fight.session;
                 until_turn_of(battle, "Archer");
                 battle.submit(order(battle, "ranged", "Target"));
-                check(1000 - view_of(battle.snapshot(), "Target").hit_points ==
-                          1 + (title != GoldBoxGame::dark_queen_of_krynn && (flags & 8) ? ranger : 0),
-                      "EGA rangers use the same flag when shooting, Dark Queen requires adjacency");
+                check(
+                    1000 - view_of(battle.snapshot(), "Target").hit_points ==
+                        1 + (title != GoldBoxGame::dark_queen_of_krynn && (flags & 8) ? ranger : 0),
+                    "EGA rangers use the same flag when shooting, Dark Queen requires adjacency");
             }
         }
     }

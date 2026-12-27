@@ -69,6 +69,7 @@ AreaCreatureTerms judge_area_creature(const CreatureOutlook &creature,
     const double effect_share = limits.hurt_share / 4;
     AreaCreatureTerms terms;
     const double felled = chance_of_losing(creature.loss, creature.hit_points);
+
     if (creature.ally)
     {
         // A member down already is slain; one disabled beside an able
@@ -77,11 +78,13 @@ AreaCreatureTerms judge_area_creature(const CreatureOutlook &creature,
             creature.hit_points <= 0
                 ? 1.0
                 : std::min(felled + (creature.enemy_beside ? creature.disabled : 0.0), 1.0);
+
         if (reaches(down, limits.death_limit))
         {
             terms.slain = true;
             return terms;
         }
+
         const int hurt_points =
             std::max(static_cast<int>(std::ceil(limits.hurt_share * creature.max_hit_points)), 1);
         const double hurt =
@@ -95,6 +98,7 @@ AreaCreatureTerms judge_area_creature(const CreatureOutlook &creature,
                      (effect_share * creature.hindrances_lost + limits.hurt_share * creature.freed);
         return terms;
     }
+
     const double down = std::min(felled + creature.disabled, 1.0);
     terms.gain = creature.weight *
                  (down + (1 - down) * share_lost_standing(creature.loss, creature.hit_points) +
@@ -121,6 +125,7 @@ AreaSpellJudgement judge_area_spell(const AreaOutlook &outlook, const AreaSpellL
     for (const auto &creature : outlook.creatures)
     {
         const auto terms = judge_area_creature(creature, limits);
+
         if (terms.slain)
         {
             return {};

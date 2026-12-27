@@ -73,14 +73,17 @@ class Session::Forecast
                 continue;
             }
             auto verdict = quick_judgement(reach, limits);
+
             if (!verdict)
             {
                 auto [found, unjudged] = judged.try_emplace(reach.key());
+
                 if (unjudged)
                 {
                     found->second =
                         rules::judge_area_spell(summed(reach, scenarios(reach)), limits);
                 }
+
                 verdict = found->second;
             }
             const auto &judgement = *verdict;
@@ -188,11 +191,14 @@ class Session::Forecast
                    const rules::AreaSpellLimits &limits)
     {
         const auto key = std::pair{id, downed};
+
         if (const auto found = terms_.find(key); found != terms_.end())
         {
             return found->second;
         }
+
         rules::AreaOutlook alone;
+
         if (downed)
         {
             std::vector<EntityId> lying{id};
@@ -204,14 +210,21 @@ class Session::Forecast
             const auto &cases = damage_cases();
             const auto &fates = damage_fates(fighter(id));
             std::vector<Scenario> scenarios;
+
             for (std::size_t way = 0; way < cases.rolls.size(); ++way)
             {
-                scenarios.push_back(Scenario{cases.rolls[way].chance, {{id, fates[way]}}});
+                // Filled after it is named: GCC 16 warns falsely on containers
+                // built inside a temporary aggregate.
+                Scenario scenario{cases.rolls[way].chance, {}};
+                scenario.fates.emplace(id, fates[way]);
+                scenarios.push_back(std::move(scenario));
             }
+
             std::vector<Hit> hits{Hit{id, burst_way}};
             const Reach single{reach.aim, std::move(hits), {}};
             alone = summed(single, scenarios);
         }
+
         return terms_.emplace(key, rules::judge_area_creature(alone.creatures.front(), limits))
             .first->second;
     }
@@ -227,6 +240,7 @@ class Session::Forecast
         {
             return std::nullopt;
         }
+
         for (std::size_t n = 0; n < reach.hits.size(); ++n)
         {
             if (std::ranges::count(reach.hits, reach.hits[n].id, &Hit::id) != 1)
@@ -234,6 +248,7 @@ class Session::Forecast
                 return std::nullopt;
             }
         }
+
         double gain = 0, cost = 0;
         bool badly_hurt = false;
         // Added in the order summed() lists the creatures, hits then downed, so
@@ -244,28 +259,36 @@ class Session::Forecast
             cost += terms.cost;
             badly_hurt = badly_hurt || terms.badly_hurt;
         };
+
         for (const auto &hit : reach.hits)
         {
             const auto &terms = creature_terms(reach, hit.id, false, limits);
+
             if (terms.slain)
             {
                 return rules::AreaSpellJudgement{};
             }
+
             add(terms);
         }
+
         for (const auto id : reach.downed)
         {
             const auto &terms = creature_terms(reach, id, true, limits);
+
             if (terms.slain)
             {
                 return rules::AreaSpellJudgement{};
             }
+
             add(terms);
         }
+
         if (badly_hurt)
         {
             return std::nullopt;
         }
+
         return rules::unhurt_area_judgement(gain, cost);
     }
 
@@ -723,6 +746,7 @@ class Session::Forecast
         {
             return damage_scenarios(reach);
         }
+
         switch (number_)
         {
         case 51:
@@ -747,6 +771,7 @@ class Session::Forecast
         {
             return *damage_cases_;
         }
+
         DamageCases cases;
         // A necklace's missile (1d3) sets its dice; Delayed Blast
         // Fireball's are rolled one at a time, which the kit does not
@@ -778,10 +803,12 @@ class Session::Forecast
     damage_fates(const Fighter &target)
     {
         auto &cases = damage_cases();
+
         if (const auto found = cases.fates.find(target.id); found != cases.fates.end())
         {
             return found->second;
         }
+
         // A blast takes a plant whole, with no save.
         constexpr int plant = 18;
         const bool whole = number_ == 198 && target.numbers.creature_type == plant;
@@ -791,6 +818,7 @@ class Session::Forecast
                                               &caster_, cases.element)
                                 : 0.0;
         std::vector<std::shared_ptr<const Fate>> fates;
+
         for (const auto &roll : cases.rolls)
         {
             Fate fate;
@@ -807,14 +835,17 @@ class Session::Forecast
         const auto &cases = damage_cases();
         std::vector<Scenario> scenarios;
         scenarios.reserve(cases.rolls.size());
+
         for (const auto &roll : cases.rolls)
         {
             scenarios.push_back(Scenario{roll.chance, {}});
         }
+
         for (const auto &hit : reach.hits)
         {
             const auto &target = fighter(hit.id);
             const auto &fates = damage_fates(target);
+
             for (std::size_t n = 0; n < scenarios.size(); ++n)
             {
                 add_shared_fate(scenarios[n], target, fates[n]);
@@ -1258,6 +1289,7 @@ class Session::Forecast
                 const int hit_points = known(fighter(id)).hit_points;
                 const auto &fate = *found->second;
                 double down = fate.disabled;
+
                 for (auto lost = static_cast<std::size_t>(hit_points); lost < fate.loss.size();
                      ++lost)
                 {
