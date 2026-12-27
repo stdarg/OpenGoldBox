@@ -16,13 +16,16 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace opengold
 {
@@ -164,10 +167,11 @@ std::map<unsigned, ScriptLoads> script_loads(const por::EclCatalog &catalog, Gol
         {
             continue;
         }
-        const auto read = loads_of(*program);
-        script.maps.insert(script.maps.end(), read->maps.begin(), read->maps.end());
-        script.walls.insert(script.walls.end(), read->walls.begin(), read->walls.end());
-        script.maps_by_cell |= read->maps_by_cell;
+
+        const auto kept_loads = loads_of(*program);
+        script.maps.insert(script.maps.end(), kept_loads->maps.begin(), kept_loads->maps.end());
+        script.walls.insert(script.walls.end(), kept_loads->walls.begin(), kept_loads->walls.end());
+        script.maps_by_cell |= kept_loads->maps_by_cell;
     }
     return loads;
 }
