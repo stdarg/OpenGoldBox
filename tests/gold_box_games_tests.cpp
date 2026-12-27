@@ -19997,11 +19997,6 @@ bool CensusWalk::run(GoldBoxGame game) const
         }
     };
 
-    // The pending fight. The route plays it with several dice from the party
-    // as it stood, as a player reloads a save, each with three tactics, and
-    // keeps the best play: a win,
-    // then the fewest dead, then the fewest Hit Points lost. The walk plays it
-    // once.
     // A walk meets the same fight hundreds of times: each defeat starts a new
     // game, whose dice then roll the same wandering encounter. Such a fight is
     // played once. What it left behind is kept: the party, the last state of
@@ -20021,6 +20016,7 @@ bool CensusWalk::run(GoldBoxGame game) const
         {
             return fight_once(seed, chosen_tactic);
         }
+
         // The party first: it cannot be saved while a fight holds it.
         const auto party_key = opengold::encode_campaign(*party, nullptr, files, game);
         // The fight's opening as the rules save it: the board, the dice and
@@ -20036,6 +20032,7 @@ bool CensusWalk::run(GoldBoxGame game) const
         }();
         // Opening a fight writes to the party.
         party->restore(before_opening);
+
         // With the settings of the encounter that the rules' save leaves out.
         std::ostringstream key_text;
         key_text << chosen_tactic << ' ' << static_cast<int>(encounter.weather) << ' '
@@ -20044,18 +20041,23 @@ bool CensusWalk::run(GoldBoxGame game) const
                  << opening_key << party_key;
         const auto key = key_text.str();
         const auto known = played_fights.find(key);
+
         if (known != played_fights.end())
         {
             party->restore(known->second.party_after);
+
             for (const auto &[phase, count] : known->second.counted)
             {
                 phases[phase] += count;
             }
+
             return known->second.result;
         }
+
         const auto phases_before = phases;
         auto result = fight_once(seed, chosen_tactic);
         auto counted = phases;
+
         for (const auto &[phase, count] : phases_before)
         {
             if ((counted[phase] -= count) == 0)
@@ -20063,9 +20065,16 @@ bool CensusWalk::run(GoldBoxGame game) const
                 counted.erase(phase);
             }
         }
+
         played_fights.emplace(key, PlayedFight{result, party->state(), std::move(counted)});
         return result;
     };
+
+    // The pending fight. The route plays it with several dice from the party
+    // as it stood, as a player reloads a save, each with three tactics, and
+    // keeps the best play: a win,
+    // then the fewest dead, then the fewest Hit Points lost. The walk plays it
+    // once.
     const auto fight = [&]
     {
         ++fights_fought;
