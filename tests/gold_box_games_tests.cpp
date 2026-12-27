@@ -20066,7 +20066,8 @@ bool CensusWalk::run(GoldBoxGame game) const
             }
         }
 
-        played_fights.emplace(key, PlayedFight{result, party->state(), std::move(counted)});
+        PlayedFight played{result, party->state(), std::move(counted)};
+        played_fights.emplace(key, std::move(played));
         return result;
     };
 
