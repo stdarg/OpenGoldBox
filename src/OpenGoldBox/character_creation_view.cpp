@@ -2351,6 +2351,13 @@ void CharacterCreationView::check_run()
             throw std::runtime_error("Portrait navigation or full-resolution texture failed");
         }
         ++check_head_;
+        // The walk already decodes every file at full size, so the sheet's
+        // thumbnails of them would decode each a second time. Its first ones
+        // are enough to show that it makes them.
+        constexpr std::size_t first_thumbnails = 8;
+        auto &sheet = required_node<Control>(*this, "PortraitScroll/PortraitSheet");
+        sheet.set_process(check_head_ < first_thumbnails ||
+                          check_head_ == portraits_->entries().size());
         portrait_part(1);
         return;
     }
