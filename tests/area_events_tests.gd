@@ -206,6 +206,23 @@ func party_names() -> Array:
 func slot_path(slot: String) -> String:
 	return ProjectSettings.globalize_path("user://saves/" + slot.to_utf8_buffer().hex_encode() + ".ogs")
 
+# Opens Load game on the screens already built; false where there are none. A
+# town left in an event or a shop refuses to load, so it is dropped first and
+# the load builds another.
+func open_town_load() -> bool:
+	if current_scene == null or town() == null or node("CampaignCombat") != null:
+		return false
+	if town().visible and exploring() and not shopping() and not at_treasure():
+		if not await press("CampaignTown/%Menu") or not await press("GameMenu/Menu/Load"):
+			return false
+	else:
+		var left := town()
+		current_scene.remove_child(left)
+		left.queue_free()
+		node("PartyPanel/Load").pressed.emit()
+		await settle()
+	return node("SaveSlots").visible
+
 func load_fixture(file: String) -> bool:
 	var slot := file.get_basename()
 	var path := slot_path(slot)
@@ -214,10 +231,13 @@ func load_fixture(file: String) -> bool:
 		var out := FileAccess.open(path, FileAccess.WRITE)
 		out.store_buffer(FileAccess.get_file_as_bytes(fixtures.path_join(file)))
 		out.close()
-	change_scene_to_file("res://scenes/character_creation.tscn")
-	await settle(8)
-	await press("Party")
-	await press("PartyPanel/Load")
+	# Building the character screen takes far longer than an event, so the town's
+	# own Load is used whenever it can be, and the screen is built when not.
+	if not await open_town_load():
+		change_scene_to_file("res://scenes/character_creation.tscn")
+		await settle(8)
+		await press("Party")
+		await press("PartyPanel/Load")
 	var list: ItemList = node("SaveSlots/Slots")
 	for i in range(list.item_count):
 		if list.get_item_text(i) == slot:

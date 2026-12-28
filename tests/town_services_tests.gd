@@ -169,11 +169,23 @@ func load_fixture(file: String, saved_as := "") -> bool:
 	out.close()
 	return await load_slot(slot)
 
+# Opens Load game from the town's menu. False where there is no town to load
+# from, or where it is in a fight, an event, or a shop.
+func open_town_load() -> bool:
+	if current_scene == null or town() == null or not town().visible or node("CampaignCombat") != null:
+		return false
+	if not await press("CampaignTown/%Menu") or not await press("GameMenu/Menu/Load"):
+		return false
+	return node("SaveSlots").visible
+
 func load_slot(slot: String) -> bool:
-	change_scene_to_file("res://scenes/character_creation.tscn")
-	await settle(8)
-	await press("Party")
-	await press("PartyPanel/Load")
+	# Building the character screen takes far longer than an event, so the town's
+	# own Load is used whenever it can be, and the screen is built when not.
+	if not await open_town_load():
+		change_scene_to_file("res://scenes/character_creation.tscn")
+		await settle(8)
+		await press("Party")
+		await press("PartyPanel/Load")
 	var list: ItemList = node("SaveSlots/Slots")
 	for i in range(list.item_count):
 		if list.get_item_text(i) == slot:
