@@ -787,19 +787,26 @@ python3 tools/playtest.py slums
 python3 tools/playtest.py slums -- --strong
 ```
 
-In CTest, `opengold_expedition_fixtures` plays the route once with the shop,
-hall, west gate, Ohlo and Slums fixture variables all set, into
-`expedition-fixtures` in the build tree. The Godot checks that load those saves
-(shop disclosure, training hall, area crossing, Ohlo's save route, the Slums
+In CTest, `opengold_expedition_fixtures` plays the route's first steps once
+with the shop, hall, west gate, Ohlo, Slums and town service fixture variables
+all set, into `expedition-fixtures` in the build tree, and stops when the last
+of them is written. The Godot checks that load those saves (shop disclosure,
+town services, training hall, area crossing, Ohlo's save route, the Slums
 encounter, weapon sets and the UI audit) require it and read them from there.
 Each once played the route itself, about 80 seconds on a debug build, while
 holding the Godot project that every Godot check waits on.
 
+The saves of the other maps' events need the whole route. In the game's build
+`opengold_expedition_tests` writes them as it plays, into `area-fixtures`
+(`tests/expedition_route.cmake`), so the suite plays the whole route once; the
+`opengold_godot_area_events_*` checks require it.
+
 The three Krynn earned endings share a party through their winner
 saves. Their files in `tests/fight-records` store the starting seed,
 chosen try and score for each fight. Each test still plays every
-chosen fight and checks the result. A changed seed or score triggers
-a new search in the build directory. Dark Queen uses the registered
+chosen fight and checks the result. A fight that no longer replays as
+recorded fails its test until the record is renewed (the project
+reference, Fight records). Dark Queen uses the registered
 Easy setting. Other difficulty overrides bypass replay.
 
 The Slums event saves have their own setup, `opengold_slums_event_fixtures`,
@@ -4488,7 +4495,7 @@ Tests keep campaign and vault fixtures from the version 59 writer in
 `tests/fixtures/`. The migration checks verify their fields and a second
 save/load cycle. Current-writer saves and checkpoints cover exact round-trips
 and continuation. Unknown versions and incompatible rules modules are refused.
-`opengold_godot_town_services` checks the refusal of an older and a newer
+`opengold_godot_town_services_0` checks the refusal of an older and a newer
 version on the Load screen, in English and in Spanish.
 
 For visual checks, after the restart route:

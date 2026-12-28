@@ -133,9 +133,14 @@ func check_fight_keys() -> void:
 	# acts between a key press and the check, its action replaces the warning.
 	var initiative: Window = fight.get_node("InitiativeChoice")
 	var end_turn: Button = fight.get_node("%End")
+	var decline: Button = fight.get_node("%Decline")
 	for frame in range(1800):
 		if initiative.visible:
 			await press("CampaignCombat/InitiativeChoice/Keep")
+		elif decline.is_visible_in_tree() and not decline.disabled:
+			# A Bandit that hits the wizard before any player turn offers Shield,
+			# and the fight waits for the answer; it is declined.
+			await press("CampaignCombat/%Decline")
 		elif end_turn.is_visible_in_tree():
 			break
 		else:

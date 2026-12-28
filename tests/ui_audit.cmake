@@ -1,6 +1,7 @@
 # The UI audit with original files: opengold_expedition_tests writes fresh
 # Slums saves, so the town, a story choice and a campaign fight are audited
 # with the current rules, along with character creation and the party.
+# PART names the part of the audit this check makes (the script's --part).
 # Godot's user data goes to WORK.
 include("${CMAKE_CURRENT_LIST_DIR}/find_games.cmake")
 if(NOT DEFINED game_folder_POOLRAD)
@@ -22,11 +23,17 @@ foreach(variable HOME APPDATA XDG_DATA_HOME)
 endforeach()
 set(ENV{OPENGOLD_SETTINGS_FILE} "${WORK}/home/settings.cfg")
 set(ENV{OPENGOLD_LANG} en)
+# The screens the part must have audited; the 200% pass alone audits the
+# game picker by keyboard and the fight's conditions.
+set(screens "creation-4.*party.*town.*story.*campaign-combat.*campaign-combat-quick")
+if(PART STREQUAL "large-text")
+    string(APPEND screens ".*keyboard-game-picker.*combat-conditions")
+endif()
 execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DGODOT=${GODOT}" "-DPROJECT=${PROJECT}"
     "-DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/ui_audit.gd"
-    "-DEXPECTED=UI audit passed:.*creation-4.*party.*town.*story.*campaign-combat.*campaign-combat-quick" -DTEST_TIMEOUT=900
-    "-DARGS=--playtest-fixtures=${PLAYTEST_FIXTURES}"
+    "-DEXPECTED=UI audit passed:.*${screens}" -DTEST_TIMEOUT=900
+    "-DARGS=--playtest-fixtures=${PLAYTEST_FIXTURES};--part=${PART}"
     -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
     RESULT_VARIABLE result)
 if(NOT result STREQUAL "0")

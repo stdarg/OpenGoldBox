@@ -464,7 +464,7 @@ Definition Session::equipped_definition(const Actor &a, const std::vector<HeldIt
         selected = a.selected_weapon;
     }
     std::vector<std::string> keys;
-    for (const auto &key : profiles_->of(a.source.character_profile).equipment_keys)
+    for (const auto &key : character_definition(a.source.character_profile).equipment_keys)
     {
         if (!detail::is_shield(key) && !detail::weapon(key))
         {
@@ -489,7 +489,7 @@ Definition Session::equipped_definition(const Actor &a, const std::vector<HeldIt
             keys.push_back(item.definition);
         }
     }
-    return profiles_->of(a.source.character_profile, std::span<const std::string>(keys));
+    return character_definition(a.source.character_profile, std::span<const std::string>(keys));
 }
 
 Definition Session::definition_holding(const Actor &a, std::string_view held_key) const
@@ -506,7 +506,7 @@ Definition Session::definition_holding(const Actor &a, std::string_view held_key
     {
         keys.emplace_back(held_key);
     }
-    return profiles_->of(a.source.character_profile, std::span<const std::string>(keys));
+    return character_definition(a.source.character_profile, std::span<const std::string>(keys));
 }
 
 Loadout Session::thrown_loadout(const Actor &a, std::string_view held_key) const

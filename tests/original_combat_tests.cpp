@@ -1815,6 +1815,32 @@ void sting_wins_the_fight()
           "Only Pool of Radiance's fights have the STING victory");
 }
 
+// A fight builds its snapshot once for each state and shares its log's lines
+// with the snapshots it hands out (rules::CombatSession::shared_snapshot,
+// rules::SharedLog): a snapshot taken earlier must stay as it was while the
+// fight goes on, its log too.
+void a_snapshot_stays_as_it_was_while_the_fight_goes_on()
+{
+    auto fight = arrange({{"Fighter", rules::Side::party, {3, 3}, creature(50)},
+                          {"Kobold", rules::Side::opposition, {6, 3}, creature(50, 0)}},
+                         3);
+    auto &session = *fight.session;
+    until_turn_of(session, "Fighter");
+    const auto before = session.shared_snapshot();
+    const auto copied = session.snapshot();
+    const auto lines = before->log();
+    check(session.shared_snapshot() == before,
+          "A fight that has not changed hands out the snapshot it has");
+    check(session.submit(order(session, "guard")), "The fighter guards");
+    const auto after = session.shared_snapshot();
+    constexpr std::string_view stance = "Fighter takes a defensive stance.";
+    check(after != before && after->revision != before->revision &&
+              std::ranges::count(after->log(), stance) == 1,
+          "A command makes a new snapshot, with the command's line");
+    check(before->log() == lines && copied.log() == lines && std::ranges::count(lines, stance) == 0,
+          "A snapshot taken before a command keeps the log it had");
+}
+
 // A member of the party's side may strike its own side, which the original
 // asks first ("Attack Ally", cbtacts.pas CheckAttackAlly). Yes tells the
 // scripts the party attacked its own (Snapshot::allies_attacked, the cell
@@ -15098,6 +15124,7 @@ int main()
         quick_victory_asks_before_another_turn();
         a_member_may_attack_an_ally();
         sting_wins_the_fight();
+        a_snapshot_stays_as_it_was_while_the_fight_goes_on();
         a_fighter_sweeps_level_0_enemies();
         pools_and_treasures_keep_ordinary_melee_targets();
         champions_sweeps_use_native_warrior_levels();

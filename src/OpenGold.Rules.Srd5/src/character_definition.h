@@ -8,8 +8,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
-#include <utility>
 #include <vector>
 
 // How a Definition is made: a character's from its profile, cached by profile
@@ -37,6 +35,8 @@ inline constexpr std::string_view manual_source = "item:manual_of_bodily_health"
                                      std::span<const int> modifiers);
 
 // Module-owned character recipe. Original item IDs never enter this layer.
+// `equipment_override` replaces the profile's own equipment when given. Each
+// profile and equipment is parsed once and its definition kept.
 [[nodiscard]] Definition
 character_definition(std::string_view bytes,
                      std::optional<std::span<const std::string>> equipment_override = std::nullopt);
@@ -66,39 +66,5 @@ character_definition(std::string_view bytes,
 
 [[nodiscard]] bool wears_shield(const Definition &d);
 
-// Character definitions by profile and equipment, each parsed once. A pure
-// function of its inputs, so copies of a session share one cache; a session
-// is used from one thread at a time (Effective Modern C++ Item 16).
-class ProfileDefinitions
-{
-  public:
-    // `keys` replaces the profile's own equipment when given.
-    Definition of(std::string_view profile,
-                  std::optional<std::span<const std::string>> keys = std::nullopt)
-    {
-        std::string key(profile);
-        key += keys ? '\x1e' : '\x1f';
-        if (keys)
-        {
-            for (const auto &item : *keys)
-            {
-                (key += item) += '\x1f';
-            }
-        }
-        if (const auto found = parsed_.find(key); found != parsed_.end())
-        {
-            return found->second;
-        }
-        // A long fight with many changes of gear keeps the cache bounded.
-        if (parsed_.size() >= 512)
-        {
-            parsed_.clear();
-        }
-        return parsed_.emplace(std::move(key), character_definition(profile, keys)).first->second;
-    }
-
-  private:
-    std::unordered_map<std::string, Definition> parsed_;
-};
 } // namespace opengold::srd5::detail
 #endif

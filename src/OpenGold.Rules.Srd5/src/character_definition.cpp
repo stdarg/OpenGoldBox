@@ -17,10 +17,14 @@
 #include <iomanip>
 #include <iterator>
 #include <limits>
+#include <mutex>
 #include <numeric>
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <utility>
 
 namespace opengold::srd5::detail
 {
@@ -250,10 +254,9 @@ void wear_later_item(Definition &d, const rules::ItemKey &item,
         }
     }
 }
-} // namespace
 
-Definition character_definition(std::string_view bytes,
-                                std::optional<std::span<const std::string>> equipment_override)
+Definition parsed_definition(std::string_view bytes,
+                             std::optional<std::span<const std::string>> equipment_override)
 {
     if (bytes.size() > 8192)
     {
@@ -1286,5 +1289,48 @@ Definition character_definition(std::string_view bytes,
     }
     d.item_modifiers[Ability::strength] = d.strength - own_modifiers[Ability::strength];
     return d;
+}
+} // namespace
+
+// The same few characters are asked about again and again, in a fight and
+// outside it (a saving throw, a minute that passes, each command offered), so
+// a definition is kept by the profile and equipment it was parsed from: it is
+// a pure function of them. Any thread may ask. A profile that is refused is
+// not kept, so it is refused every time.
+Definition character_definition(std::string_view bytes,
+                                std::optional<std::span<const std::string>> equipment_override)
+{
+    static std::mutex mutex;
+    static std::unordered_map<std::string, Definition> parsed;
+
+    std::string key(bytes);
+    key += equipment_override ? '\x1e' : '\x1f';
+    if (equipment_override)
+    {
+        for (const auto &item : *equipment_override)
+        {
+            (key += item) += '\x1f';
+        }
+    }
+
+    {
+        const std::scoped_lock lock(mutex);
+
+        if (const auto found = parsed.find(key); found != parsed.end())
+        {
+            return found->second;
+        }
+    }
+
+    auto definition = parsed_definition(bytes, equipment_override);
+    const std::scoped_lock lock(mutex);
+
+    // A long game with many changes of gear keeps the cache bounded.
+    if (parsed.size() >= 512)
+    {
+        parsed.clear();
+    }
+    parsed.try_emplace(std::move(key), definition);
+    return definition;
 }
 } // namespace opengold::srd5::detail

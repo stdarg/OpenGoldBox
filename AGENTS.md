@@ -13,7 +13,8 @@
   For qualifying game changes, run `tools/prepush_tests.py`. It
   leaves out the playthrough tests (ctest label `playthrough`) unless the change
   touches `src/OpenGold.Core`, `src/OpenGold.Formats`, `src/OpenGold.Rules*`,
-  `data/` or a native test source (`tests/*.cpp`, `tests/*.h`); `--full` runs
+  `data/`, `tests/fight-records/` or a native test source (`tests/*.cpp`,
+  `tests/*.h`); `--full` runs
   everything. It runs ctest only, so build first. It runs the tests in
   `build/<preset>` and defaults to `--preset macos-universal`. On Linux, build
   with `./build.sh` and pass `--preset linux`. On Windows, build with
