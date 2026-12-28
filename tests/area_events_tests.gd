@@ -15,7 +15,7 @@ const EXPLORATION_INPUT = preload("exploration_test_input.gd")
 # named on the town screen, on a treasure whose items cannot be taken or left,
 # or when an attempt runs long;
 # each branch's ending is printed with what it cost or gave the party.
-#   godot --headless --path src/OpenGoldBox/godot --script tests/area_events_tests.gd \
+#   godot --headless --fixed-fps 60 --path src/OpenGoldBox/godot --script tests/area_events_tests.gd \
 #       -- --fixtures=DIR [--only=slums-3-] [--sample=5 [--offset=2]] [--words=OHLO,XYZZY]
 # A branch that ends back in the street also Looks there and steps out and in
 # again. --sample=5 explores every fifth save, from the --offset'th.
@@ -25,6 +25,14 @@ const EXPLORATION_INPUT = preload("exploration_test_input.gd")
 var words := ["OHLO", "LUX", "NOKNOK", "RHODIA", "XYZZY"]
 const NUMBERS := ["0", "100"]
 const BRANCHES := 40
+# The limits count frames, which --fixed-fps 60 makes a sixtieth of a second of
+# the game's time each, on any machine. An event may leave nothing to press for
+# a minute.
+const WAIT_FRAMES := 60 * 60
+# At eight times speed a frame is 8/60 of a second, so the computer's pause of
+# 0.65 seconds before each act takes five frames: room for some
+# 12,000 acts, or 300 for each of forty creatures.
+const FIGHT_FRAMES := 60000
 
 var fixtures := ""
 var only := ""
@@ -238,7 +246,7 @@ func play(path: Array) -> Dictionary:
 	var member_turn := 0
 	await press("CampaignTown/%Forward")
 	for move in range(200):
-		# A wait is timed from when it began: a step that does not wait (a
+		# A wait is counted from when it began: a step that does not wait (a
 		# fight played, a treasure, a look) ends the last one.
 		if not (town().get_node("%Continue").disabled and choices().is_empty()) or fighting() or at_treasure() or exploring():
 			waited_since = -1
@@ -314,10 +322,10 @@ func play(path: Array) -> Dictionary:
 		var before := text + str(choices())
 		# Continue is off while the monster close-up plays (the fight then
 		# opens by itself) and while the script pauses (DELAY): wait, up to
-		# ten seconds of nothing to press.
+		# WAIT_FRAMES of nothing to press.
 		var waiting: bool = town().get_node("%Continue").disabled and choices().is_empty()
 		if waiting:
-			if waited_since < 0: waited_since = Time.get_ticks_msec()
+			if waited_since < 0: waited_since = Engine.get_process_frames()
 			await settle(20)
 		elif not choices().is_empty():
 			# A member is asked for: the next one each time the question comes
@@ -328,7 +336,7 @@ func play(path: Array) -> Dictionary:
 		else: await press("CampaignTown/%Continue")
 		if not waiting: waited_since = -1
 		still = still + 1 if dialogue() + str(choices()) == before and not waiting else 0
-		if still >= 6 or (waiting and Time.get_ticks_msec() - waited_since > 10000):
+		if still >= 6 or (waiting and Engine.get_process_frames() - waited_since > WAIT_FRAMES):
 			bug("a dead end: nothing moves the event on", "'" + text.substr(0, 120) + "' " + str(choices()) + " " + screen_state())
 			return {"ending": "stuck", "heard": heard, "taken": taken, "gold": party_gold() - gold, "hp": party_hp() - hp}
 	bug("an event runs on without end", str(taken))
@@ -367,12 +375,12 @@ func check_quick_end(combat: Control) -> void:
 		bug("Quick", "the Options screen's Keep Quick does not save the setting")
 
 # Plays the fight on the combat screen with every member on Quick until the
-# town takes the party back: "won" or "defeat", or "endless" after two
-# minutes of play.
+# town takes the party back: "won" or "defeat", or "endless" after
+# FIGHT_FRAMES.
 func finish_fight() -> String:
 	var combat: Control = node("CampaignCombat")
 	Engine.time_scale = 8.0
-	var deadline := Time.get_ticks_msec() + 120000
+	var give_up := Engine.get_process_frames() + FIGHT_FRAMES
 	var outcome := "endless"
 	# The town takes a won fight's screen away the frame after it shows
 	# Victory, so the end is also looked for as the screen leaves.
@@ -383,7 +391,7 @@ func finish_fight() -> String:
 			ended[0] = true
 			check_quick_end(combat)
 	combat.tree_exiting.connect(look_for_end)
-	while Time.get_ticks_msec() < deadline:
+	while Engine.get_process_frames() < give_up:
 		await settle(2)
 		if fighting(): look_for_end.call()
 		if not fighting():

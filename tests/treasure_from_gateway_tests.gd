@@ -26,6 +26,7 @@ func require(condition: bool, message: String) -> void:
 	if not condition:
 		push_error(message)
 		quit(1)
+		assert(condition, message)
 
 # The game shows a folder in the platform's own form (backslashes on Windows);
 # settings and environment folders may come with forward slashes.

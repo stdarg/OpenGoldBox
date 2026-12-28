@@ -202,7 +202,7 @@ func run() -> void:
     root.add_child(view)
     jobs.start(folder, "")
     # Local checks never depend on the network.
-    view.set("_next_refresh", int(Time.get_unix_time_from_system()) + 60)
+    view.set("_next_refresh", int(Time.get_unix_time_from_system()) + 86400)
     view.call("open_packs", folder, "", {"POOLRAD": "Pool of Radiance", "COK": "Champions of Krynn"},
         "POOLRAD", false, false, false)
     await process_frame

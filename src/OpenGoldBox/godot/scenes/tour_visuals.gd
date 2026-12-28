@@ -140,23 +140,21 @@ func _draw_map(view: Control, data: Dictionary) -> void:
         var rect := Rect2(origin, Vector2.ONE * cell)
         var background := _color("map_visited" if entry & 1 else "map_seen")
         var landmark: Dictionary = landmarks.get(i, {})
-        if not landmark.is_empty():
-            var tint := _color("map_landmark_%d" % landmark["category"])
-            if not landmark["entrance"]:
-                background = background.lerp(tint, 0.38)
+        var tint := _color("map_landmark_%d" % landmark["category"]) if not landmark.is_empty() else Color()
+        if not landmark.is_empty() and not landmark["entrance"]:
+            background = tint
         draw_rect(rect, background)
         draw_rect(rect, _color("map_grid"), false)
-        if not landmark.is_empty():
+        if not landmark.is_empty() and landmark.get("show_symbol", true):
             var glyph: String = symbols[landmark["category"]]
             var font := get_theme_default_font()
             var font_size := maxi(6, roundi(cell * 0.54))
             var width := font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
             var center := rect.get_center()
             if landmark["entrance"]:
-                draw_circle(center, cell * 0.34, _color("map_landmark_%d" % landmark["category"]))
-            var glyph_color := _color("background" if landmark["entrance"] else "map_wall")
+                draw_circle(center, cell * 0.34, tint)
             draw_string(font, center + Vector2(-width / 2.0, font.get_ascent(font_size) / 2.0),
-                glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, glyph_color)
+                glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, _color("background"))
         var corners := [origin + Vector2(inset, inset),
             origin + Vector2(cell - inset, inset),
             origin + Vector2(cell - inset, cell - inset),

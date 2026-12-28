@@ -4,6 +4,7 @@ extends ItemList
 # columns over its rows so prices and equipment status stay aligned.
 const GAP := 18.0
 var _rows: Array = []
+var _item_colors := PackedColorArray()
 var _cells: Array = []
 var _widths := PackedFloat32Array()
 var _shopping := false
@@ -17,8 +18,9 @@ func _ready() -> void:
     get_v_scroll_bar().value_changed.connect(func(_value): queue_redraw())
 
 
-func present(rows: Array, shopping: bool) -> void:
+func present(rows: Array, shopping: bool, item_colors := PackedColorArray()) -> void:
     _rows = rows
+    _item_colors = item_colors
     _shopping = shopping
     for index in item_count:
         set_item_icon(index, _spacer)
@@ -65,6 +67,9 @@ func _draw() -> void:
         var color := get_theme_color("font_selected_color" if is_selected(index) else "font_color")
         for column in _cells[index].size():
             var paragraph: TextParagraph = _cells[index][column]
+            var text_color := color
+            if column == 0 and index < _item_colors.size() and _item_colors[index].a > 0.0:
+                text_color = _item_colors[index]
             paragraph.draw(get_canvas_item(),
-                point + Vector2(0, maxf(0.0, (area.size.y - paragraph.get_size().y) / 2)), color)
+                point + Vector2(0, maxf(0.0, (area.size.y - paragraph.get_size().y) / 2)), text_color)
             point.x += _widths[column] + GAP

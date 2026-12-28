@@ -20,6 +20,7 @@ func require(condition: bool, message: String) -> void:
 	if not condition:
 		push_error(message)
 		quit(1)
+		assert(condition, message)
 
 func settle() -> void:
 	for frame in range(8): await process_frame

@@ -64,6 +64,7 @@ void GameMenuView::_bind_methods()
     ADD_SIGNAL(MethodInfo("volume_changed"));
     ADD_SIGNAL(MethodInfo("units_changed"));
     ADD_SIGNAL(MethodInfo("adventure_clock_changed"));
+    ADD_SIGNAL(MethodInfo("dialogue_history_size_changed"));
 }
 
 void GameMenuView::_ready()
@@ -299,6 +300,17 @@ void GameMenuView::open_options()
     units.select(static_cast<int>(settings::units()));
     required_node<OptionButton>(*this, "Options/Interface/Page/Choices/AdventureClock")
         .select(static_cast<int>(settings::adventure_clock_format()));
+    auto &history =
+        required_node<OptionButton>(*this, "Options/Interface/Page/Choices/DialogueHistorySize");
+    for (int index = 0; index < history.get_item_count(); ++index)
+    {
+        if (static_cast<int>(history.get_item_metadata(index)) ==
+            settings::dialogue_history_size_kib())
+        {
+            history.select(index);
+            break;
+        }
+    }
     auto &picker = required_node<OptionButton>(*this, "Options/Interface/Page/Choices/Language");
     for (int index = 0; index < picker.get_item_count(); ++index)
     {
@@ -513,6 +525,16 @@ void GameMenuView::build_options()
     clock.add_item(i18n::text(N_("24-hour")));
     clock.connect("item_selected",
                   presentation::guarded(this, &GameMenuView::adventure_clock_selected));
+    auto &history =
+        required_node<OptionButton>(*this, "Options/Interface/Page/Choices/DialogueHistorySize");
+    for (const auto kib : settings::dialogue_history_sizes_kib)
+    {
+        history.add_item(kib < 1024 ? i18n::format(N_("{size} KiB"), {{"size", kib}})
+                                    : i18n::format(N_("{size} MiB"), {{"size", kib / 1024}}));
+        history.set_item_metadata(history.get_item_count() - 1, kib);
+    }
+    history.connect("item_selected",
+                    presentation::guarded(this, &GameMenuView::dialogue_history_size_selected));
     required_node<Control>(*this, "Options/Interface/Page/Choices/Zoom")
         .connect("value_changed", presentation::guarded(this, &GameMenuView::zoom_changed));
     for (std::int64_t kind : {0, 1})
@@ -663,6 +685,29 @@ void GameMenuView::adventure_clock_selected(std::int64_t index)
     {
         required_node<OptionButton>(*this, "Options/Interface/Page/Choices/AdventureClock")
             .select(static_cast<int>(settings::adventure_clock_format()));
+    }
+}
+
+void GameMenuView::dialogue_history_size_selected(std::int64_t index)
+{
+    auto &history =
+        required_node<OptionButton>(*this, "Options/Interface/Page/Choices/DialogueHistorySize");
+    const auto kib = static_cast<int>(history.get_item_metadata(static_cast<int>(index)));
+    if (settings::save_dialogue_history_size_kib(kib))
+    {
+        emit_signal("dialogue_history_size_changed");
+    }
+    else
+    {
+        for (int at = 0; at < history.get_item_count(); ++at)
+        {
+            if (static_cast<int>(history.get_item_metadata(at)) ==
+                settings::dialogue_history_size_kib())
+            {
+                history.select(at);
+                break;
+            }
+        }
     }
 }
 

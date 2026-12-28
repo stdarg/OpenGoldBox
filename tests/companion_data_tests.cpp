@@ -4,7 +4,7 @@
 #include "opengold/companions.h"
 #include "opengold/srd5.h"
 #include "test_support.h"
-#include <chrono>
+#include "temporary_directory.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -93,24 +93,11 @@ void shipped_companions()
 // A folder holding one companions.json, removed afterwards.
 struct Folder
 {
-    std::filesystem::path directory =
-        std::filesystem::temp_directory_path() /
-        ("opengold-companion-data-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    opengold::test::TemporaryDirectory directory{"opengold-companion-data"};
 
     explicit Folder(const std::string &text)
     {
-        std::filesystem::create_directories(directory);
-        std::ofstream(directory / "companions.json") << text;
-    }
-
-    Folder(const Folder &) = delete;
-    Folder &operator=(const Folder &) = delete;
-
-    ~Folder()
-    {
-        std::error_code ignored;
-        std::filesystem::remove_all(directory, ignored);
+        std::ofstream(directory.path() / "companions.json") << text;
     }
 };
 
@@ -128,7 +115,7 @@ const std::string one_companion = R"({
 std::vector<CompanionDefinition> load(const std::string &text)
 {
     const Folder folder(text);
-    return load_companions(folder.directory);
+    return load_companions(folder.directory.path());
 }
 
 void rejected(const std::string &from, const std::string &to, const std::string &message)

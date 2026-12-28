@@ -199,15 +199,24 @@ func resize(width: int, height: int, percent := 100) -> void:
 func check_fight() -> void:
 	var view: Button = combat().get_node("%View")
 	var initiative: Window = combat().get_node("InitiativeChoice")
-	var give_up := Time.get_ticks_msec() + 60000
 	var end: Button = combat().get_node("%End")
-	while (initiative.visible or not view.is_visible_in_tree()) and Time.get_ticks_msec() < give_up:
+	var decline: Button = combat().get_node("%Decline")
+	# View shows for a selected member on any turn, and the next member's turn
+	# changes the selection. End shows only on a turn the player controls, when
+	# the fight waits. Five minutes of the fight's clock, a sixtieth of a second
+	# a frame, lets every enemy act first.
+	var give_up := Engine.get_process_frames() + 5 * 60 * 60
+	while Engine.get_process_frames() < give_up:
 		if initiative.visible: combat().get_node("InitiativeChoice/Keep").pressed.emit()
-		# An ally a leader hands to the player (Death Knights' leadership) is
-		# no party member, so it has no sheet: its turn is ended.
-		elif end.is_visible_in_tree(): end.pressed.emit()
+		elif decline.is_visible_in_tree(): decline.pressed.emit()
+		elif end.is_visible_in_tree():
+			if view.is_visible_in_tree(): break
+			# An ally a leader hands to the player (Death Knights' leadership) is
+			# no party member, so it has no sheet: its turn is ended.
+			end.pressed.emit()
 		await settle(2)
-	require(view.is_visible_in_tree() and not initiative.visible, "The fight offers View for the selected member")
+	require(end.is_visible_in_tree() and view.is_visible_in_tree() and not initiative.visible,
+		"The fight reaches a party member's turn, which offers View: " + combat().get_node("StatusStack/Turn").text)
 	# The first two keys use the number shown on each card, including when the
 	# battlefield rank order differs from the campaign slot order.
 	var cards := combat().get_node("PartyRowsBounds/Cards").get_children()
@@ -223,7 +232,7 @@ func check_fight() -> void:
 		await tap(KEY_0 + number)
 		require(combat().selected_character_id() == before[number], "Combat number %d selects its card" % number)
 	var processing := combat().is_processing()
-	var focus: Button = combat().get_node("%End") if combat().get_node("%End").is_visible_in_tree() else view
+	var focus := end
 	focus.grab_focus(); await settle()
 	await tap(KEY_V)
 	require(dialog().visible, "V in the fight opens the selected member's sheet")

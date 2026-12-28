@@ -363,7 +363,8 @@ class CharacterCreationView : public godot::Control
     std::filesystem::path save_awaiting_folders_;
     // Loads a campaign from a save's bytes: a file's, or the game in progress
     // saved in memory.
-    void load_campaign_bytes(const std::string &bytes);
+    void load_campaign_bytes(const std::string &bytes, const std::filesystem::path &path = {});
+    void dialogue_history_size_changed();
     void reload_in_memory();
     void save_checkpoint_check(const std::string &name);
     void load_checkpoint_check();

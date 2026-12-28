@@ -7,20 +7,20 @@
 #include "opengold/wall_art_replacements.h"
 #include "installed_games.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include "repository_data.h"
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <future>
 #include <iostream>
 #include <memory>
-#include <system_error>
 
 using namespace opengold;
 using namespace opengold::por;
 using opengold::test::check;
+using opengold::test::TemporaryDirectory;
 using opengold::test::throws;
 
 namespace
@@ -107,34 +107,12 @@ void shipped_folder()
           "Without the folder the game shows only original art");
 }
 
-struct TestFolder
-{
-    const std::filesystem::path path =
-        std::filesystem::temp_directory_path() /
-        ("opengold-wall-art-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-
-    TestFolder()
-    {
-        check(std::filesystem::create_directory(path), "Create an isolated wall art folder");
-    }
-
-    TestFolder(const TestFolder &) = delete;
-    TestFolder &operator=(const TestFolder &) = delete;
-
-    ~TestFolder()
-    {
-        std::error_code error;
-        std::filesystem::remove_all(path, error);
-    }
-};
-
 // A set the game cannot use is left out, naming its file, and the rest load:
 // the original shows for that appearance alone.
 void broken_folders()
 {
-    const TestFolder files;
-    const auto &folder = files.path;
+    const TemporaryDirectory files("opengold-wall-art");
+    const auto &folder = files.path();
     const auto shipped = root / "asset-pack/walls/WALLDEF1_DAX_1_1";
     for (const auto *name : {"WALLDEF1_DAX_1_1", "WALLDEF1_DAX_1_2", "WALLDEF1_DAX_1_3"})
     {
@@ -166,9 +144,9 @@ void broken_folders()
 // A pack can be replaced between discovery and the first visit to a district.
 void validate_again_before_decoding()
 {
-    const TestFolder folder;
+    const TemporaryDirectory folder("opengold-wall-art");
     const auto shipped = root / "asset-pack/walls/WALLDEF1_DAX_1_1";
-    const auto set = folder.path / shipped.filename();
+    const auto set = folder.path() / shipped.filename();
     std::filesystem::copy(shipped, set);
     const auto file = set / "far_front.png";
     unsigned calls = 0;
@@ -179,12 +157,12 @@ void validate_again_before_decoding()
     };
     const auto damage = [&](const auto &change)
     {
-        const auto loaded = load_wall_art_replacements(folder.path, decode);
+        const auto loaded = load_wall_art_replacements(folder.path(), decode);
         check(loaded.sets.size() == 1, "The restored set is accepted on reload");
         change();
         check(!loaded.sets.begin()->second.get() && calls == 0,
               "A changed, invalid first piece never reaches the decoder");
-        const auto rejected = load_wall_art_replacements(folder.path, decode);
+        const auto rejected = load_wall_art_replacements(folder.path(), decode);
         check(rejected.sets.empty() && rejected.problems.size() == 1 &&
                   rejected.problems.front().find("far_front.png") != std::string::npos,
               "Discovery also rejects the bad file by name");
@@ -218,16 +196,17 @@ void validate_again_before_decoding()
         {
             std::filesystem::remove(file);
         });
-    const auto restored = load_wall_art_replacements(folder.path, decode);
+    const auto restored = load_wall_art_replacements(folder.path(), decode);
     check(restored.sets.at("WALLDEF1.DAX:1:1").get() && calls == 10,
           "Reloading repaired files retries a previously failed appearance");
 }
 
 void whole_sets_in_priority_order()
 {
-    const TestFolder folder;
+    const TemporaryDirectory folder("opengold-wall-art");
     const auto shipped = root / "asset-pack/walls/WALLDEF1_DAX_1_1";
-    const std::array folders{folder.path / "first", folder.path / "second", folder.path / "third"};
+    const std::array folders{folder.path() / "first", folder.path() / "second",
+                             folder.path() / "third"};
     // Test decoder reads a trailing pack marker. Only the first pack's last piece fails.
     char marker = 0;
     for (const auto &pack : folders)

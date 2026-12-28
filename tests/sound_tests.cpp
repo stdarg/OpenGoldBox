@@ -2,6 +2,7 @@
 #include "opengold/start_executable.h"
 #include "installed_games.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -231,10 +232,10 @@ void rendering()
 void start_executable_spellings()
 {
     namespace fs = std::filesystem;
-    const auto folder = fs::temp_directory_path() / "opengold-start-executable-spellings";
-    fs::remove_all(folder);
+    const opengold::test::TemporaryDirectory scratch("opengold-start-executable-spellings");
+    const auto folder = scratch.path() / "game";
     require(!opengold::format::find_start_executable(folder), "A missing folder has no START.EXE");
-    fs::create_directories(folder);
+    fs::create_directory(folder);
     require(!opengold::format::find_start_executable(folder), "An empty folder has no START.EXE");
 
     const auto winner_holds = [&](const char *name, const std::string &contents)
@@ -249,7 +250,6 @@ void start_executable_spellings()
     require(winner_holds("Start.exe", "mixed"), "Start.exe is found when it is the only one");
     require(winner_holds("start.exe", "lower"), "start.exe wins over Start.exe");
     require(winner_holds("START.EXE", "upper"), "START.EXE wins over start.exe and Start.exe");
-    fs::remove_all(folder);
 }
 
 void installed()

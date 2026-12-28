@@ -1,6 +1,7 @@
 #include "archive_loader.h"
 #include "memo.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 
 #include <chrono>
 #include <filesystem>
@@ -49,7 +50,9 @@ void archives_are_read_again_only_when_they_change(const std::filesystem::path &
     date_back(file, std::chrono::hours(1));
     check(loader.dax(file, read) != first && reads == 2, "A changed file is read again");
 
+    // Dated ahead, so a slow machine cannot let the file grow old in between.
     write(file, "third");
+    date_back(file, -std::chrono::hours(1));
     static_cast<void>(loader.dax(file, read));
     static_cast<void>(loader.dax(file, read));
     check(reads == 4, "A file changed just now is not kept");
@@ -133,24 +136,17 @@ void failed_conversions_do_not_displace_cached_art()
 
 int main()
 {
-    const auto folder =
-        std::filesystem::temp_directory_path() /
-        ("opengold-archive-loader-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-
     try
     {
-        std::filesystem::create_directories(folder);
-        archives_are_read_again_only_when_they_change(folder);
-        folders_are_listed_again_when_they_change(folder);
+        const opengold::test::TemporaryDirectory folder("opengold-archive-loader");
+        archives_are_read_again_only_when_they_change(folder.path());
+        folders_are_listed_again_when_they_change(folder.path());
         converted_art_releases_least_recently_used_entries();
         failed_conversions_do_not_displace_cached_art();
-        std::filesystem::remove_all(folder);
     }
     catch (const std::exception &error)
     {
         std::cerr << error.what() << '\n';
-        std::filesystem::remove_all(folder);
         return 1;
     }
 

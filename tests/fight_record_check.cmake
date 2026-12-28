@@ -1,17 +1,19 @@
 # The fight record's rules, on a short route (TEST_EXE ROUTE, with WORK for the
 # records): a fresh search writes the record, a replay of the same route plays
 # every winner and leaves the record alone, a stale record is searched again
-# and mended, and a diagnostic run neither replays nor changes the record.
+# and mended, a stale committed record stops the route unless the run renews
+# it, and a diagnostic run neither replays nor changes the record.
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 set(record "${WORK}/record.fights")
 
-# Runs the route against the record, and sets `output` to what it printed.
-# A diagnostic (ALLOW_LOSS, then its variables) may lose a fight, so the route
-# may fail.
+# Runs the route against the record, and sets `output` to what it printed and
+# `failed` to whether it failed. A diagnostic (ALLOW_LOSS, then its variables)
+# may lose a fight, so the route may fail. The caller's own renewal of the
+# suite's records is no part of these runs.
 function(run_route)
     cmake_parse_arguments(PARSE_ARGV 0 run "ALLOW_LOSS" "" "ENV")
-    execute_process(COMMAND ${CMAKE_COMMAND} -E env
+    execute_process(COMMAND ${CMAKE_COMMAND} -E env --unset=OPENGOLD_FIGHT_RECORD_RENEW
             "OPENGOLD_FIGHT_RECORD=${record}" ${run_ENV}
             ${TEST_EXE} ${ROUTE}
         OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE status)
@@ -19,6 +21,11 @@ function(run_route)
         message(FATAL_ERROR "${ROUTE} failed (${status}):\n${out}${err}")
     endif()
     set(output "${out}" PARENT_SCOPE)
+    if(status EQUAL 0)
+        set(failed FALSE PARENT_SCOPE)
+    else()
+        set(failed TRUE PARENT_SCOPE)
+    endif()
 endfunction()
 
 function(expect_replayed replayed chosen where)
@@ -68,6 +75,37 @@ if(NOT output MATCHES "the fight record is out of date; searching again")
     message(FATAL_ERROR "A stale record is searched again:\n${output}")
 endif()
 expect_record_unchanged("${kept}" "Mending a stale record")
+
+# With the committed fixture at hand the route replays it, whatever the build's
+# record holds.
+file(WRITE "${record}" "${stale}")
+run_route(ENV OPENGOLD_FIGHT_RECORD_SEED=${WORK}/fixture.fights)
+expect_replayed(${fights} ${fights} "A stale record beside the fixture")
+
+# A run that renews the records mends the stale one from the fixture's winner
+# without a search, although the record is the newer file.
+run_route(ENV OPENGOLD_FIGHT_RECORD_SEED=${WORK}/fixture.fights OPENGOLD_FIGHT_RECORD_RENEW=1)
+expect_replayed(${fights} ${fights} "Renewing a stale record beside the fixture")
+expect_record_unchanged("${kept}" "Mending a stale record from the fixture")
+
+# A stale committed fixture stops the route at its first fight instead of
+# searching, and the build's record is no way around it.
+file(WRITE "${WORK}/stale-fixture.fights" "${stale}")
+run_route(ALLOW_LOSS ENV OPENGOLD_FIGHT_RECORD_SEED=${WORK}/stale-fixture.fights)
+if(NOT failed OR NOT output MATCHES "Fight 1 does not replay from the committed fight record" OR
+        output MATCHES "searching again")
+    message(FATAL_ERROR "A stale committed record stops the route:\n${output}")
+endif()
+expect_record_unchanged("${kept}" "A stopped route")
+
+# Renewing searches that fight again and writes the build's record, which is
+# then copied over the committed one.
+file(REMOVE "${record}")
+run_route(ENV OPENGOLD_FIGHT_RECORD_SEED=${WORK}/stale-fixture.fights OPENGOLD_FIGHT_RECORD_RENEW=1)
+if(NOT output MATCHES "the fight record is out of date; searching again")
+    message(FATAL_ERROR "Renewing a stale committed record searches again:\n${output}")
+endif()
+expect_record_unchanged("${kept}" "Renewing a stale committed record")
 
 # A record whose fight played out differently: the score and try are right and
 # the fingerprint of the play is not, as when a rules change leaves the score

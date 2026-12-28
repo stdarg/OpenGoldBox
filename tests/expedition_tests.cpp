@@ -24,6 +24,7 @@
 #include "support/member_conditions.h"
 #include "installed_games.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include "tour_access.h"
 #include "teleport_wizard.h"
 #include "repository_data.h"
@@ -64,18 +65,23 @@ namespace
 {
 // A Godot check runs this binary only for the save fixtures its environment
 // names; once each is written, the rest of the expedition need not run.
-constexpr std::array<const char *, 13> fixture_variables{
+constexpr std::array<const char *, 12> fixture_variables{
     "OPENGOLD_SHOP_FIXTURE",          "OPENGOLD_HALL_FIXTURE",
     "OPENGOLD_ORIGINAL_HALL_FIXTURE", "OPENGOLD_REST_CHOICE_FIXTURE",
     "OPENGOLD_OHLO_FIXTURE",          "OPENGOLD_SLUMS_FIXTURES",
     "OPENGOLD_KUTO_WELL_FIXTURE",     "OPENGOLD_KUTO_NORRIS_FIXTURE",
     "OPENGOLD_GATE_FIXTURE",          "OPENGOLD_WHOLE_MAP_FIXTURE",
-    "OPENGOLD_TOWN_SERVICE_FIXTURES", "OPENGOLD_SLUMS_EVENT_FIXTURES",
-    "OPENGOLD_AREA_EVENT_FIXTURES"};
+    "OPENGOLD_TOWN_SERVICE_FIXTURES", "OPENGOLD_SLUMS_EVENT_FIXTURES"};
 std::set<std::string, std::less<>> written_fixtures;
 
 bool requested_fixtures_written()
 {
+    // The other maps' event saves need the whole route, and the suite plays
+    // that once: the run that writes them goes on to the route's last checks.
+    if (std::getenv("OPENGOLD_AREA_EVENT_FIXTURES"))
+    {
+        return false;
+    }
     bool requested = false;
     for (const auto *variable : fixture_variables)
     {
@@ -228,9 +234,7 @@ unsigned earned_stage_retry = 0;
 // write the same saves.
 std::filesystem::path scratch_folder(std::string_view name)
 {
-    static const auto run =
-        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-    return std::filesystem::temp_directory_path() / (std::string(name) + "-" + run);
+    return opengold::test::create_temporary_directory(name);
 }
 
 // With OPENGOLD_AREA_EVENT_FIXTURES, the route saves the party the first time
@@ -5009,7 +5013,6 @@ void play_sokal_keep(Expedition &trip, const std::filesystem::path &directory)
     check(town.snapshot().area_id == 21 && town.snapshot().script_id == 21,
           "The harbor master's boat takes the party to Sokal Keep");
     const auto folder = scratch_folder("opengold-sokal");
-    std::filesystem::create_directories(folder);
     const auto keep = folder / "sokal-keep.ogs";
     write_campaign_file(keep, encode_campaign(*party, &town, campaign_asset_identity(directory)));
     check(load_expedition(keep, directory).town.snapshot().area_id == 21,
@@ -5322,7 +5325,6 @@ void central_wilderness(const std::filesystem::path &directory)
     check(view.width == 120 && view.height == 120,
           "The wilderness view shows the 5 x 5 squares around the party");
     const auto folder = scratch_folder("opengold-wilderness");
-    std::filesystem::create_directories(folder);
     const auto save = folder / "central-wilderness.ogs";
     write_campaign_file(save, encode_campaign(*party, &town, campaign_asset_identity(directory)));
     const auto loaded = load_expedition(save, directory);
@@ -5394,7 +5396,6 @@ void play_kovel_mansion(Expedition &trip, const std::filesystem::path &directory
               town.snapshot().pose.x == 15 && town.snapshot().pose.y == 4,
           "The bay's boat and the city's eastern edge lead north into Kovel Mansion");
     const auto folder = scratch_folder("opengold-kovel");
-    std::filesystem::create_directories(folder);
     const auto save = folder / "kovel-mansion.ogs";
     write_campaign_file(save, encode_campaign(*party, &town, campaign_asset_identity(directory)));
     check(load_expedition(save, directory).town.snapshot().area_id == 14,
@@ -5599,7 +5600,6 @@ void play_temple_of_bane(Expedition &trip, const std::filesystem::path &director
               (earned_campaign || (town.snapshot().pose.x == 15 && town.snapshot().pose.y == 4)),
           "The city's eastern edge leads south into the street before the Temple of Bane");
     const auto folder = scratch_folder("opengold-temple");
-    std::filesystem::create_directories(folder);
     const auto save = folder / "temple-of-bane.ogs";
     write_campaign_file(save, encode_campaign(*party, &town, campaign_asset_identity(directory)));
     check(load_expedition(save, directory).town.snapshot().area_id == 31,
@@ -9849,7 +9849,6 @@ void exported_monsters(const std::filesystem::path &directory)
 void record_route(const std::filesystem::path &directory, const std::filesystem::path &out)
 {
     const auto folder = scratch_folder("opengold-route");
-    std::filesystem::create_directories(folder);
     const auto assets = campaign_asset_identity(directory);
     const auto save = folder / "expedition.ogs";
     auto trip = create_party(directory);
@@ -10609,10 +10608,7 @@ void installed_first_expedition(const std::filesystem::path &executable,
                                 const std::filesystem::path &directory)
 {
     const auto assets = campaign_asset_identity(directory);
-    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    const auto folder =
-        std::filesystem::temp_directory_path() / ("opengold-expedition-" + std::to_string(stamp));
-    std::filesystem::create_directories(folder);
+    const auto folder = scratch_folder("opengold-expedition");
     const auto save = folder / "expedition.ogs";
     const auto *area_events = std::getenv("OPENGOLD_AREA_EVENT_FIXTURES");
     if (area_events)
@@ -10822,11 +10818,6 @@ void installed_first_expedition(const std::filesystem::path &executable,
         if (area_events)
         {
             write_area_event_fixtures(directory, area_events, assets);
-            written_fixtures.insert("OPENGOLD_AREA_EVENT_FIXTURES");
-            if (requested_fixtures_written())
-            {
-                return;
-            }
         }
     }
 
@@ -10957,8 +10948,7 @@ int main(int argc, char **argv)
         // Plays Podol Plaza alone, from a save in Kuto's Well.
         if (argc == 3 && std::string_view(argv[1]) == "--podol")
         {
-            const auto folder = std::filesystem::temp_directory_path() / "opengold-podol";
-            std::filesystem::create_directories(folder);
+            const auto folder = scratch_folder("opengold-podol");
             auto trip = load_expedition(argv[2], directory);
             podol_plaza(trip, folder, directory);
             std::filesystem::remove_all(folder);
@@ -10972,8 +10962,7 @@ int main(int argc, char **argv)
         }
         if (argc == 3 && std::string_view(argv[1]) == "--cadorna")
         {
-            const auto folder = std::filesystem::temp_directory_path() / "opengold-cadorna";
-            std::filesystem::create_directories(folder);
+            const auto folder = scratch_folder("opengold-cadorna");
             cadorna_payment(directory);
             auto trip = load_expedition(argv[2], directory);
             cadorna_textile_house(trip, folder, directory);
@@ -10984,8 +10973,7 @@ int main(int argc, char **argv)
         // House's east edge after Skullcrusher joined (cadorna-east-edge.ogs).
         if (argc == 3 && std::string_view(argv[1]) == "--library")
         {
-            const auto folder = std::filesystem::temp_directory_path() / "opengold-library";
-            std::filesystem::create_directories(folder);
+            const auto folder = scratch_folder("opengold-library");
             auto trip = load_expedition(argv[2], directory);
             step(trip.town, trip.party, 1);
             mendors_library(trip, folder, directory);
@@ -10997,8 +10985,8 @@ int main(int argc, char **argv)
         // A stage name plays on from that stage's save (whole-map-<stage>.ogs).
         if ((argc == 3 || argc == 4) && std::string_view(argv[1]) == "--whole-map")
         {
-            const auto folder = std::filesystem::temp_directory_path() / "opengold-whole-map";
-            std::filesystem::create_directories(folder);
+            const auto folder = scratch_folder("opengold-whole-map");
+            std::cout << "Stage saves: " << folder.string() << '\n';
             auto trip = load_expedition(argv[2], directory);
             whole_map(trip, directory, folder, argc == 4 ? argv[3] : "");
             teleport_everywhere(trip, directory);

@@ -9,6 +9,7 @@
 #include "repository_data.h"
 #include "installed_games.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include "tour_access.h"
 #include <algorithm>
 #include <filesystem>
@@ -912,9 +913,10 @@ void installed_monster_picture(const std::filesystem::path &directory)
 // load with its name instead of failing at a gate in the middle of play.
 void missing_area_map(const std::filesystem::path &installed)
 {
-    const auto copy = std::filesystem::path(OPENGOLD_BINARY_DIR) / "tour-without-geo2";
-    std::filesystem::remove_all(copy);
-    std::filesystem::create_directories(copy);
+    // Outside the build folder, where the game finder could take the incomplete
+    // copy for the real game.
+    const opengold::test::TemporaryDirectory scratch("opengold-tour-without-geo2");
+    const auto &copy = scratch.path();
     for (const auto &entry : std::filesystem::directory_iterator(installed))
     {
         if (entry.is_regular_file() && entry.path().filename() != "GEO2.DAX")
@@ -931,7 +933,6 @@ void missing_area_map(const std::filesystem::path &installed)
     {
         error = failure.what();
     }
-    std::filesystem::remove_all(copy);
     check(error.find("GEO2") != std::string::npos,
           "A missing Slums map stops the load and names its file");
 }

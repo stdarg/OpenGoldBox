@@ -3467,9 +3467,11 @@ are records 0, 2, 4, 26, and 31 (Kobold, Goblin, Orc, Basilisk, Troll), with 128
 added for action poses. These selections do not change gameplay monster bindings.
 Original artwork and screenshots are not included in the repository.
 
-After building the demo extension, run:
+After building the demo extension, build what the other demo checks use, then run them:
 
 ```bash
+cmake --build build/sprite-demo -j 8 \
+  --target opengold_godot opengold_combat_sprite_catalog opengold_census
 ctest --test-dir build/sprite-demo -L demo --output-on-failure
 ```
 

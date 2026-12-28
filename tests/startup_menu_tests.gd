@@ -177,6 +177,12 @@ func shown_title() -> PackedByteArray:
 	require(picture.texture.get_size() == Vector2(320, 200), "A title screen is the original's 320 x 200 screen")
 	return picture.texture.get_image().get_data()
 
+# Whether the title has started a sound and not ended it. The player keeps the
+# sound's stream after its last note, so a slow machine, whose frames can
+# outlast the sound, gives the same answer; `playing` would not.
+func title_sound_started() -> bool:
+	return current_scene.get_node("TitleSound").stream != null
+
 # The game's title, screen by screen, each new; the game's menu waits for it. The first screen leaves by itself when its seconds are up, a click
 # passes the second and a key each one after. The screen at index sound_screen
 # starts the game's title sound.
@@ -187,7 +193,7 @@ func check_title(game: String, screens: int, first_seconds: float, sound_screen 
 		require(not shown.is_empty() and not seen.has(shown), game + "'s title screen " + str(screen + 1) + " must show")
 		require(not current_scene.get_node("GameMenu").visible, "The game's menu waits for the title")
 		seen.append(shown)
-		require(current_scene.get_node("TitleSound").playing == (screen == sound_screen), game + "'s title sound plays with its screen " + str(sound_screen + 1) + " only")
+		require(title_sound_started() == (screen == sound_screen), game + "'s title sound plays with its screen " + str(sound_screen + 1) + " only")
 		await capture_screen(game + "-title-" + str(screen + 1))
 		if screen == 0:
 			await create_timer(first_seconds - 0.5).timeout
@@ -429,7 +435,7 @@ func check_gateway() -> void:
 		return
 	await pick("GATEWAY")
 	require(not shown_title().is_empty(), "Gateway's title must show")
-	require(not current_scene.get_node("TitleSound").playing, "Gateway's title music waits for its second picture")
+	require(not title_sound_started(), "Gateway's title music waits for its second picture")
 	# A key on the first picture ends the whole title, as its Intro's does.
 	await press_key()
 	require(not current_scene.get_node("GameTitle").visible and current_scene.get_node("GameMenu").visible,
@@ -453,7 +459,7 @@ func check_gateway() -> void:
 		var shown := shown_title()
 		require(not shown.is_empty() and not seen.has(shown), "Gateway's title screen " + str(screen + 1) + " must show")
 		seen.append(shown)
-		require(current_scene.get_node("TitleSound").playing, "Gateway's title music plays from its second picture")
+		require(title_sound_started(), "Gateway's title music plays from its second picture")
 		await capture_screen("GATEWAY-title-" + str(screen + 1))
 		await press_key()
 	require(not current_scene.get_node("GameTitle").visible, "Gateway's title ends after five screens")
@@ -507,7 +513,7 @@ func check_darkness() -> void:
 	await pick("DARKNESS")
 	var card := shown_title()
 	require(not card.is_empty(), "The opening film's title card must show")
-	require(current_scene.get_node("TitleSound").playing, "The film plays its song")
+	require(title_sound_started(), "The film plays its song")
 	await capture_screen("DARKNESS-film-1")
 	await press_key()
 	require(shown_title() == card, "A key does not pass the film's title card")
@@ -520,7 +526,7 @@ func check_darkness() -> void:
 	await press_key()
 	var first := shown_title()
 	require(not first.is_empty() and first != frame, "A key ends the film on title picture 1")
-	require(current_scene.get_node("TitleSound").playing, "The title music plays from picture 1")
+	require(title_sound_started(), "The title music plays from picture 1")
 	await capture_screen("DARKNESS-title-1")
 	await create_timer(5.5).timeout
 	await settle()
@@ -593,7 +599,7 @@ func check_treasure() -> void:
 		var shown := shown_title()
 		require(not shown.is_empty() and not seen.has(shown), "Treasures' title screen " + str(screen + 1) + " must show")
 		seen.append(shown)
-		require(current_scene.get_node("TitleSound").playing, "Treasures' title music plays from its first picture")
+		require(title_sound_started(), "Treasures' title music plays from its first picture")
 		await capture_screen("TREASURE-title-" + str(screen + 1))
 		await press_key()
 	require(not current_scene.get_node("GameTitle").visible and current_scene.get_node("GameMenu").visible,
@@ -634,11 +640,11 @@ func check_secret(menu: Window) -> void:
 	await pick("SECRET")
 	# Secret's title: four screens, which one key ends, as its original's does.
 	require(not shown_title().is_empty(), "Secret's title must show")
-	require(current_scene.get_node("TitleSound").playing, "Secret's title music plays over its pictures")
+	require(title_sound_started(), "Secret's title music plays over its pictures")
 	await press_key()
 	await settle()
 	require(not current_scene.get_node("GameTitle").visible, "One key ends Secret's title")
-	require(not current_scene.get_node("TitleSound").playing, "Secret's title music ends with its title")
+	require(not title_sound_started(), "Secret's title music ends with its title")
 	await create_new_party(true)
 	require(current_scene != null and current_scene.name == "CharacterCreation", "Secret's button must lead on to the party")
 	var town: Control = await explore_with_one_member()

@@ -1,6 +1,7 @@
 #ifndef OPENGOLDBOX_GAME_LIFECYCLE_H
 #define OPENGOLDBOX_GAME_LIFECYCLE_H
 
+#include <cstdint>
 #include "application_settings.h"
 #include "game_log.h"
 #include <godot_cpp/classes/node.hpp>
@@ -25,6 +26,7 @@ class GameLifecycle : public godot::Node
         return settings_;
     }
 
+    static std::int64_t dialogue_history_limit_bytes();
     void _ready() override;
     void _exit_tree() override;
     void _input(const godot::Ref<godot::InputEvent> &event) override;

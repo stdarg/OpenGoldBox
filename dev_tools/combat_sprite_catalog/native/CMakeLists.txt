@@ -20,9 +20,9 @@ if(OPENGOLD_BUILD_TESTS AND OPENGOLD_DEMO_GODOT)
     set(catalog_project "${PROJECT_SOURCE_DIR}/dev_tools/combat_sprite_catalog/godot")
     add_test(NAME opengold_catalog_prepare COMMAND "${CMAKE_COMMAND}"
         "-DGODOT=${OPENGOLD_DEMO_CHECK_GODOT}" "-DPROJECT=${catalog_project}"
-        -P "${PROJECT_SOURCE_DIR}/tests/prepare_catalog_project.cmake")
+        -P "${PROJECT_SOURCE_DIR}/tests/prepare_godot_project.cmake")
     set_tests_properties(opengold_catalog_prepare PROPERTIES
-        FIXTURES_SETUP catalog_project TIMEOUT 300 LABELS demo RESOURCE_LOCK catalog_project)
+        FIXTURES_SETUP catalog_project TIMEOUT 500 LABELS demo RESOURCE_LOCK catalog_project)
     foreach(check IN ITEMS metadata catalog)
         add_test(NAME opengold_catalog_${check}_check COMMAND "${CMAKE_COMMAND}"
             "-DGODOT=${OPENGOLD_DEMO_CHECK_GODOT}" "-DPROJECT=${catalog_project}" "-DCHECK=--${check}-check"

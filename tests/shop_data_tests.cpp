@@ -3,8 +3,8 @@
 // in small records written here.
 #include "opengold/shop_data.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include <algorithm>
-#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -149,28 +149,11 @@ void shipped_records()
 
 struct Records
 {
-    std::filesystem::path directory =
-        std::filesystem::temp_directory_path() /
-        ("opengold-shop-data-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-
-    Records()
-    {
-        std::filesystem::create_directories(directory);
-    }
-
-    Records(const Records &) = delete;
-    Records &operator=(const Records &) = delete;
-
-    ~Records()
-    {
-        std::error_code ignored;
-        std::filesystem::remove_all(directory, ignored);
-    }
+    opengold::test::TemporaryDirectory directory{"opengold-shop-data"};
 
     void write(const std::string &name, const std::string &text) const
     {
-        std::ofstream(directory / name) << text;
+        std::ofstream(directory.path() / name) << text;
     }
 
     // One temple and one shop, as the manager writes them, with `temple` and
@@ -206,7 +189,7 @@ void manager_edits()
 {
     Records records;
     records.write_all(temple_record, shop_record);
-    const auto data = load_shop_data(records.directory);
+    const auto data = load_shop_data(records.directory.path());
     check(data.temples.size() == 1 && data.temples[0].markers.size() == 1 &&
               data.temples[0].offerings ==
                   std::vector<TempleOffering>{{rules::TempleService::cure_light_wounds, 120}},
@@ -235,7 +218,7 @@ void broken_records()
         test::rejects(
             [&]
             {
-                (void)load_shop_data(records.directory);
+                (void)load_shop_data(records.directory.path());
             },
             message);
     };

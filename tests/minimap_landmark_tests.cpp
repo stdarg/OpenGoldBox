@@ -14,14 +14,14 @@ void landmarks_respect_discovery()
 {
     const auto catalog = load_shop_data(std::filesystem::path(OPENGOLD_SOURCE_DIR) / "data/shops");
     const por::GeoMap map;
-    por::MapKnowledge visited;
+    por::MapKnowledge visited, seen;
     const auto cell = [](unsigned x, unsigned y)
     {
         return y * 16 + x;
     };
     const auto landmarks = [&](unsigned area)
     {
-        return minimap_landmarks(area, map, visited, catalog.shops, catalog.temples);
+        return minimap_landmarks(area, map, visited, seen, catalog.shops, catalog.temples);
     };
     check(std::ranges::none_of(landmarks(0),
                                [](const auto &tile)
@@ -42,6 +42,19 @@ void landmarks_respect_discovery()
     visited.set(cell(8, 13));
     found = landmarks(0);
     check(found[cell(8, 13)] == primary, "Two visited entrances to one shop use the same entry");
+
+    seen.set(cell(9, 4));
+    seen.set(cell(9, 5));
+    check(!landmarks(0)[cell(9, 4)],
+          "A room seen through its doorway does not disclose its service");
+    visited.set(cell(8, 4));
+    found = landmarks(0);
+    const auto &temple_floor = found[cell(9, 4)];
+    check(temple_floor && temple_floor->name == "Temple of Tyr" && !temple_floor->show_symbol &&
+              !temple_floor->entrance,
+          "The visited temple reveals a floor tile without a trigger or duplicated marker");
+    check(!found[cell(10, 4)] && !found[cell(9, 5)],
+          "Unknown temple tiles and the adjacent street are not highlighted");
 
     visited.set();
     found = landmarks(0);

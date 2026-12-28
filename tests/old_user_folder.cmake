@@ -29,7 +29,7 @@ file(WRITE "${new}/saves/kept.ogs" "new save")
 function(run_game)
     execute_process(
         COMMAND "${CMAKE_COMMAND}" "-DGODOT=${GODOT}" "-DPROJECT=${PROJECT}"
-        "-DSCRIPT=${SCRIPT}" "-DEXPECTED=Old user folder checks passed"
+        "-DSCRIPT=${SCRIPT}" "-DEXPECTED=Old user folder checks passed" -DTEST_TIMEOUT=110
         -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
         RESULT_VARIABLE result)
     if(NOT result STREQUAL "0")

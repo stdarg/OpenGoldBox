@@ -46,7 +46,22 @@ func check_flight() -> void:
     combat.get_node("CombatLayout").call("center_on", Vector2i(TARGET), 1.0)
     await settle(4)
     var tile: float = combat.cell_pixels()
-    combat.get_node("Ranged").pressed.emit()
+    var aim: Button = combat.get_node("%AimShot")
+    require(aim.visible and not aim.disabled,
+        "An acting archer can open Aim Shot (visible %s, disabled %s): %s\n%s" % [
+            aim.visible, aim.disabled, aim.tooltip_text, combat.get_node("%LogHeader").text])
+    aim.pressed.emit()
+    var overlays: Array = combat.battlefield_visuals()["overlays"]
+    require(overlays.any(func(entry): return entry.kind == "target" and entry.cell == Vector2i(TARGET)),
+        "Aim Shot highlights the legal enemy")
+    var escape := InputEventKey.new()
+    escape.keycode = KEY_ESCAPE
+    escape.pressed = true
+    root.push_input(escape, true)
+    require(not combat.get_node("%LogHeader").text.contains("Choose an enemy to shoot"),
+        "Escape returns from Aim Shot to movement")
+    require(not aim.disabled, "Cancelling Aim Shot preserves the shot")
+    aim.pressed.emit()
     for pressed in [true, false]:
         var mouse := InputEventMouseButton.new()
         mouse.button_index = MOUSE_BUTTON_LEFT
@@ -58,6 +73,8 @@ func check_flight() -> void:
     require(flights.size() == 1 and flights[0]["missile"] == "arrow",
         "Shooting a short bow without ammunition launches an arrow: %s\n%s" % [flights,
             combat.get_node("%Log").get_parsed_text()])
+    combat.get_node("CombatLayout").call("center_on", Vector2i(4, 2), 1.0)
+    await settle(4)
     var before := capture()
 
     combat.set_process(true)
@@ -71,12 +88,136 @@ func check_flight() -> void:
     var rect := Rect2i(Rect2(transform * ((center - Vector2.ONE * 0.4) * tile),
         transform.basis_xform(Vector2.ONE * tile * 0.8)))
     var after := capture()
-    require(Rect2i(Vector2i.ZERO, before.get_size()).encloses(rect), "The capture contains the arrow")
+    rect = rect.intersection(Rect2i(Vector2i.ZERO, before.get_size()))
+    require(rect.has_area(), "The capture contains the arrow")
     var changed := false
     for y in range(rect.position.y, rect.end.y):
         for x in range(rect.position.x, rect.end.x):
             if before.get_pixel(x, y) != after.get_pixel(x, y):
                 changed = true
     require(changed, "The arrow changes rendered pixels between the shooter and target")
+    combat.set_process(true)
+    var orc_hp: int = target_sprite(combat).get("hit_points", 0)
+    for frame in 27:
+        if target_sprite(combat).get("hit_points", 0) < orc_hp:
+            break
+        await process_frame
+    combat.set_process(false)
+    var next_arrows: Array = combat.battlefield_visuals()["missiles"]
+    require(target_sprite(combat).get("hit_points", 0) < orc_hp and
+        not next_arrows.is_empty() and next_arrows[0].center.x < TARGET.x,
+        "The first hit of a volley appears while the next arrow is still in flight")
+    await check_quick_flight(combat, false)
+    await check_quick_flight(combat, true)
+    await check_impact(combat, true)
+    await check_impact(combat, false)
     print("Original bow flight passed")
     quit(0)
+
+
+func check_quick_flight(combat: Control, magic: bool) -> void:
+    require(combat.load_original_check(fixtures.path_join("bow_shot.save"), 0),
+        "Quick uses the same Original Rules bow fixture")
+    combat.set_process(false)
+    combat.get_node("%TakeControl").pressed.emit()
+    var magic_toggle: Button = combat.get_node("%QuickMagic")
+    if magic_toggle.text.ends_with("On") != magic:
+        magic_toggle.pressed.emit()
+    combat.get_node("CombatLayout").call("center_on", Vector2i(TARGET), 1.0)
+    await settle(4)
+    combat.get_node("%Quick").pressed.emit()
+    combat.set_process(true)
+    for frame in 180:
+        if not combat.missiles_in_flight().is_empty():
+            break
+        await process_frame
+    var flights: Array = combat.missiles_in_flight()
+    require(not flights.is_empty() and flights[0].missile == "arrow" and
+        flights[0].from == Vector2(2.5, 2.5) and flights[0].target == TARGET,
+        "Quick bow shots expose their actual origin and target, magic %s" % magic)
+    var before := capture()
+    await settle(12)
+    combat.set_process(false)
+    var rendered: Array = combat.battlefield_visuals()["missiles"]
+    require(not rendered.is_empty(), "Quick shows the arrow during flight")
+    var center: Vector2 = rendered[0].center
+    require(center.x > 3.5 and center.x < TARGET.x, "The Quick arrow travels toward its target")
+    var canvas: Control = combat.get_node("BattlefieldScroll/Canvas")
+    var tile: float = combat.cell_pixels()
+    var transform := root.get_final_transform() * canvas.get_global_transform_with_canvas()
+    var point := Vector2i(transform * (center * tile))
+    var sample := Rect2i(point - Vector2i(8, 4), Vector2i(17, 9)).intersection(
+        Rect2i(Vector2i.ZERO, before.get_size()))
+    require(sample.has_area(), "The Quick arrow is on screen")
+    var after := capture()
+    var changed := false
+    for y in range(sample.position.y, sample.end.y):
+        for x in range(sample.position.x, sample.end.x):
+            changed = changed or before.get_pixel(x, y) != after.get_pixel(x, y)
+    require(changed, "Quick draws real arrow pixels on the battlefield")
+
+
+func target_sprite(combat: Control) -> Dictionary:
+    for actor in combat.battlefield_visuals()["actors"]:
+        if actor.cell == Vector2i(TARGET):
+            return actor
+    return {}
+
+
+func check_impact(combat: Control, lethal: bool) -> void:
+    require(combat.load_original_check(fixtures.path_join(
+        "bow_lethal.save" if lethal else "bow_miss.save"), 0), "Load a deterministic bow outcome")
+    combat.get_node("%TakeControl").pressed.emit()
+    combat.set_process(false)
+    combat.get_node("CombatLayout").call("center_on", Vector2i(TARGET), 1.0)
+    await settle(4)
+    var log: RichTextLabel = combat.get_node("%Log")
+    var death_audio: AudioStreamPlayer = combat.get_node("DeathAudio")
+    death_audio.stream = null
+    var before := log.get_parsed_text()
+    var canvas: Control = combat.get_node("BattlefieldScroll/Canvas")
+    var aim: Button = combat.get_node("%AimShot")
+    require(aim.visible and not aim.disabled, "The deterministic shot is legal")
+    aim.pressed.emit()
+    combat.get_node("CombatLayout").call("center_on", Vector2i(TARGET), 1.0)
+    await settle(4)
+    var point: Vector2 = canvas.get_global_transform_with_canvas() * (
+        TARGET * combat.cell_pixels())
+    for down in [true, false]:
+        var click := InputEventMouseButton.new()
+        click.button_index = MOUSE_BUTTON_LEFT
+        click.pressed = down
+        click.position = point
+        root.push_input(click, true)
+    await settle(4)
+    require(not combat.missiles_in_flight().is_empty(),
+        "The deterministic arrow has launched (lethal %s, click %s): %s" % [
+            lethal, point, combat.get_node("%LogHeader").text])
+    combat.set_process(true)
+    await settle(9)
+    combat.set_process(false)
+    require(log.get_parsed_text() == before and not target_sprite(combat).has("skull") and
+        target_sprite(combat).get("conscious", false) and
+        target_sprite(combat).get("hit_points", 0) == 10 and death_audio.stream == null and
+        not combat.get_node("ContinueBattle").visible,
+        "Mid-flight (lethal %s): same log %s, orc %s, death sound %s, battle question %s" % [
+            lethal, log.get_parsed_text() == before, target_sprite(combat),
+            death_audio.stream != null, combat.get_node("ContinueBattle").visible])
+    require(not combat.can_leave(), "A lethal shot keeps combat open until impact")
+    combat.set_process(true)
+    for frame in 90:
+        if log.get_parsed_text() != before:
+            break
+        await process_frame
+    combat.set_process(false)
+    var result := log.get_parsed_text()
+    if lethal:
+        require(result.contains("Orc is killed.") and target_sprite(combat).has("skull") and
+            death_audio.stream != null and combat.can_leave(),
+            "Lethal impact reveals the hit, skull and sound together and ends combat")
+    else:
+        var arrows: Array = combat.battlefield_visuals()["missiles"]
+        require(result.contains("Archer misses Orc.") and not arrows.is_empty() and
+            arrows[0].center.x >= TARGET.x and target_sprite(combat).get("conscious", false) and
+            target_sprite(combat).get("hit_points", 0) == 10 and
+            death_audio.stream == null, "The miss is logged as the arrow flies past the standing orc")

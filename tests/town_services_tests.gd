@@ -23,10 +23,16 @@ const EXPLORATION_INPUT = preload("exploration_test_input.gd")
 # armor, weapons, other goods or all of them.
 # Prints one "BUG:" line per problem and fails if there is any.
 #   godot --headless --path src/OpenGoldBox/godot --script tests/town_services_tests.gd \
-#       -- --fixtures=DIR [--only=temple-11-3] [--trail]
+#       -- --fixtures=DIR [--only=temple-11-3] [--except=shop,temple] [--trail]
+# --only takes the saves whose names begin with it; --except takes all but
+# those beginning with one of its names. The suite shares the folder between
+# three checks that way: the shops, the temples, and everything else. The
+# exploration screen's own checks are made from the folder's first save, and
+# a run that takes every shop must have made each check the shops make once.
 
 var fixtures := ""
 var only := ""
+var except := PackedStringArray()
 var show_trail := false
 var bugs := {}
 var context := ""
@@ -60,6 +66,7 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--fixtures="): fixtures = arg.trim_prefix("--fixtures=")
 		if arg.begins_with("--only="): only = arg.trim_prefix("--only=")
+		if arg.begins_with("--except="): except = arg.trim_prefix("--except=").split(",", false)
 		if arg == "--trail": show_trail = true
 	call_deferred("run")
 
@@ -475,22 +482,33 @@ func check_shop_inventory_shortcut() -> void:
 		bug("closing inventory lost the active shop or selected shopper", selected)
 
 # What the party purse cannot pay for is listed in yellow, unless the chosen
-# member cannot use it (dark red), and the news says what yellow means.
+# member cannot use it (dark red). Selection explains the color beside the stock.
 func check_shop_colors(stock: Array, gold: int) -> void:
 	var list: ItemList = town().get_node("%Choices")
 	var yellow := Color(1.0, 0.86, 0.3)
 	var dark_red := Color(0.78, 0.22, 0.22)
-	var any_yellow := false
+	var gray := list.get_theme_color("shop_item_no_gain", "OpenGoldPalette")
+	var guidance: Label = town().get_node("%ShopItemGuidance")
+	var log_before: String = town().get_node("%Dialogue").get_parsed_text()
 	for i in range(stock.size()):
 		var price := gp(stock[i].split(" / ")[1].trim_suffix(" gp"))
 		var color := list.get_item_custom_fg_color(i)
 		var shown_yellow := color.is_equal_approx(yellow)
-		any_yellow = any_yellow or shown_yellow
-		var wrong := not (shown_yellow or color.is_equal_approx(dark_red)) if price > gold else shown_yellow
+		var shown_red := color.is_equal_approx(dark_red)
+		var wrong := not (shown_yellow or shown_red) if price > gold else shown_yellow
 		if wrong:
 			bug("a shop item's color does not say whether the party can afford it", stock[i] + " at " + str(gold) + " gp shows " + str(color))
-	if any_yellow != dialogue().contains("Yellow: the party cannot afford it."):
-		bug("the shop's news does not explain yellow", "'" + dialogue() + "'")
+		list.select(i)
+		list.item_selected.emit(i)
+		var expected := "cannot afford this item" if shown_yellow else "cannot use this item" if shown_red \
+			else "No Armor Class improvement" if color.is_equal_approx(gray) else "Prices are per listed item or bundle."
+		if not guidance.is_visible_in_tree() or not guidance.text.contains(expected):
+			bug("the selected stock item has no matching explanation beside the list", guidance.text)
+	if town().get_node("%Dialogue").get_parsed_text() != log_before:
+		bug("browsing shop items adds guidance to the dialogue log", dialogue())
+	if list.item_count:
+		list.select(0)
+		list.item_selected.emit(0)
 
 # A member's portrait changes from its sheet at any time: another new one
 # while the Options screen's Portraits are New, else the original's head and
@@ -585,7 +603,7 @@ func check_new_art_folder(file: String) -> void:
 	if choose.disabled:
 		bug("the new art folder cannot be chosen while exploring", "")
 	var packs := menu.get_node("AssetPacks")
-	packs.set("_next_refresh", int(Time.get_unix_time_from_system()) + 60)
+	packs.set("_next_refresh", int(Time.get_unix_time_from_system()) + 86400)
 	menu.get_node("Options/InterfaceTab").pressed.emit()
 	choose.pressed.emit()
 	packs.get_node("%File").dir_selected.emit(art)
@@ -800,6 +818,12 @@ func check_sell_and_drop() -> void:
 	check_party_summary(count)
 	# In a shop, each visual row has a separate price and equipment status.
 	var columns: Array = items.get("_rows")
+	var colors: PackedColorArray = items.get("_item_colors")
+	var unusable := items.get_theme_color("shop_item_unusable", "OpenGoldPalette")
+	var no_gain := items.get_theme_color("shop_item_no_gain", "OpenGoldPalette")
+	if colors.size() != count or Array(colors).any(func(color: Color) -> bool:
+			return color.a > 0.0 and not (color.is_equal_approx(unusable) or color.is_equal_approx(no_gain))):
+		bug("shop inventory does not use the stock usability and armor colors", str(colors))
 	for index in range(count):
 		var price := sale_line_pattern.search(items.get_item_text(index))
 		var row: PackedStringArray = columns[index]
@@ -811,6 +835,15 @@ func check_sell_and_drop() -> void:
 	var undo: Button = town().get_node("InventoryPanel/%UndoSale")
 	if not undo.visible or not undo.disabled:
 		bug("Undo Last Sale must be disabled until a sale succeeds", undo.tooltip_text)
+	for entry in [["Close", "Esc"], ["Equip", "E"], ["Unequip", "U"], ["Identify", "I"],
+			["Sell", "S"], ["UndoSale", "Z"], ["Drop", "D"], ["Halve", "H"], ["Join", "J"], ["Trade", "T"]]:
+		var key_button: Button = town().get_node("InventoryPanel/%" + entry[0])
+		if not key_button.text.ends_with("[" + entry[1] + "]"):
+			bug("the inventory button does not show its keyboard shortcut", key_button.text)
+	EXPLORATION_INPUT.tap(root, KEY_Z)
+	await settle()
+	if inventory_count() != count or party_gold() != gold:
+		bug("the undo shortcut fired while Undo Last Sale was disabled", inventory_status())
 	var prices: Array[int] = []
 	var names: Array[String] = []
 	for index in range(2):
@@ -822,7 +855,16 @@ func check_sell_and_drop() -> void:
 		var before := party_gold()
 		items.select(0)
 		items.item_selected.emit(0)
-		await press("CampaignTown/InventoryPanel/%Sell")
+		if index == 0:
+			await press("CampaignTown/InventoryPanel/%Sell")
+		else:
+			EXPLORATION_INPUT.tap(root, KEY_S)
+			var echo := InputEventKey.new()
+			echo.keycode = KEY_S
+			echo.pressed = true
+			echo.echo = true
+			root.push_input(echo)
+			await settle()
 		if inventory_count() != count - index - 1 or party_gold() != before + price:
 			bug("one click on Sell does not apply the listed price", inventory_status())
 		if undo.disabled or not undo.tooltip_text.contains(item[0]) \
@@ -835,13 +877,15 @@ func check_sell_and_drop() -> void:
 		if not undo.tooltip_text.contains(names[index]):
 			bug("sales are not offered for undo in reverse order", undo.tooltip_text)
 		var before := party_gold()
-		await press("CampaignTown/InventoryPanel/%UndoSale")
+		EXPLORATION_INPUT.tap(root, KEY_Z)
+		await settle()
 		var restored: bool = items.get("_rows").any(func(row: PackedStringArray) -> bool: return row[0] == names[index])
 		if inventory_count() != count - index or party_gold() != before - prices[index] or not restored:
 			bug("Undo Last Sale did not restore the stack or repay the exact sale price", inventory_status())
 	if not undo.disabled or party_gold() != gold:
 		bug("undoing both sales does not restore the purse and clear the available history", undo.tooltip_text)
-	await press("CampaignTown/InventoryPanel/%Drop")
+	EXPLORATION_INPUT.tap(root, KEY_D)
+	await settle()
 	if inventory_count() != count or not inventory_status().contains("gone for good"):
 		bug("Drop does not warn first", "'" + inventory_status() + "'")
 	await press("CampaignTown/InventoryPanel/%Drop")
@@ -1246,6 +1290,13 @@ func check_proclamation_notice(commission: String) -> void:
 	if party_place() == old_place:
 		bug("the party cannot turn after the proclamation", str(old_place))
 
+# Whether this run takes a save, or the city watch's fight ("watch").
+func takes(name: String) -> bool:
+	if only != "" and not name.begins_with(only): return false
+	for prefix in except:
+		if name.begins_with(prefix): return false
+	return true
+
 func run() -> void:
 	root.gui_embed_subwindows = true
 	load_records()
@@ -1253,7 +1304,7 @@ func run() -> void:
 	files.sort()
 	var places := 0
 	for file in files:
-		if only != "" and not file.begins_with(only): continue
+		if not takes(file): continue
 		var parts: PackedStringArray = file.get_basename().split("-")
 		var kind := parts[0]
 		var x := int(parts[1])
@@ -1267,7 +1318,7 @@ func run() -> void:
 			await check_proclamation_notice(party)
 			continue
 		check_hit_point_colors()
-		if places == 1:
+		if file == files[0]:
 			if current_scene.get_node("ReturnParty").is_visible_in_tree():
 				bug("Return to Party is still visible during exploration", "")
 			if town().get_node("%Party").is_visible_in_tree():
@@ -1287,22 +1338,23 @@ func run() -> void:
 		if kind == "shop": await check_shop(x, y, party)
 		elif kind == "temple": await check_temple(x, y, party)
 		elif kind == "inn": await check_inn(x, y, party)
-	if only == "" or "watch".begins_with(only):
+	if takes("watch"):
 		context = "watch"
 		trail = []
 		if await load_fixture("shop-15-8.ogs"):
 			places += 1
 			await check_watch()
-	var shops := files.filter(func(f): return f.begins_with("shop-") and (only == "" or f.begins_with(only)))
-	if not shops.is_empty() and only == "" and not sold_and_dropped:
+	var shops := files.filter(func(f): return f.begins_with("shop-"))
+	var every_shop: bool = not shops.is_empty() and shops.all(takes)
+	if every_shop and not sold_and_dropped:
 		bug("Sell and Drop were never checked", "")
-	if not shops.is_empty() and only == "" and not checked_units:
+	if every_shop and not checked_units:
 		bug("no shop checked the units setting", "")
-	if not shops.is_empty() and only == "" and auto_equipped == 0:
+	if every_shop and auto_equipped == 0:
 		bug("auto-equip never put on a bought weapon, armor or shield", "")
-	if not shops.is_empty() and only == "" and (weapon_hovers == 0 or armor_hovers == 0):
+	if every_shop and (weapon_hovers == 0 or armor_hovers == 0):
 		bug("no shop's hover told a weapon's roll to hit or armor's Armor Class", str(weapon_hovers) + " weapons, " + str(armor_hovers) + " armor")
-	if not shops.is_empty() and only == "" and double_click_buys == 0:
+	if every_shop and double_click_buys == 0:
 		bug("a double click never bought an item", "")
 	print("Checked ", places, " places; ", bugs.size(), " distinct problems; ", auto_equipped, " purchases auto-equipped")
 	for key in bugs:

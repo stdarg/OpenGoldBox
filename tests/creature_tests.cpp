@@ -3,9 +3,9 @@
 #include "opengold/map_catalog.h"
 #include "opengold/formats.h"
 #include "installed_games.h"
+#include "temporary_directory.h"
 
 #include <algorithm>
-#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -118,26 +118,9 @@ void write(const std::filesystem::path &path, const Bytes &bytes)
 class Fixture
 {
   public:
-    Fixture()
-    {
-        const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
-        path_ = std::filesystem::temp_directory_path() /
-                ("opengold-creatures-" + std::to_string(suffix));
-        require(std::filesystem::create_directory(path_), "Unique temporary directory");
-    }
-
-    ~Fixture()
-    {
-        std::error_code ignored;
-        std::filesystem::remove_all(path_, ignored);
-    }
-
-    Fixture(const Fixture &) = delete;
-    Fixture &operator=(const Fixture &) = delete;
-
     const std::filesystem::path &path() const
     {
-        return path_;
+        return directory_.path();
     }
 
     void populate()
@@ -145,11 +128,11 @@ class Fixture
         for (unsigned bank = 1; bank <= 8; ++bank)
         {
             const auto prefix = "MON" + std::to_string(bank);
-            write(path_ / (prefix + "CHA.DAX"), dax({}));
-            write(path_ / (prefix + "ITM.DAX"), dax({}));
+            write(path() / (prefix + "CHA.DAX"), dax({}));
+            write(path() / (prefix + "ITM.DAX"), dax({}));
             if (bank != 1 && bank != 3)
             {
-                write(path_ / (prefix + "SPC.DAX"), dax({}));
+                write(path() / (prefix + "SPC.DAX"), dax({}));
             }
         }
         Bytes templates(2 + 128 * 16);
@@ -172,9 +155,9 @@ class Fixture
         p = 2 + 93 * 16;
         templates[p] = 9;
         templates[p + 6] = 0x80;
-        write(path_ / "ITEMS", templates);
-        write(path_ / "MON2CHA.DAX", dax({{31, character()}}));
-        write(path_ / "MON5CHA.DAX",
+        write(path() / "ITEMS", templates);
+        write(path() / "MON2CHA.DAX", dax({{31, character()}}));
+        write(path() / "MON5CHA.DAX",
               dax({{31, character()}})); // Same ID/name, different bank/equipment.
         Bytes items(126);
         items[46] = 36;
@@ -183,14 +166,14 @@ class Fixture
         items[63 + 46] = 55;
         items[63 + 50] = 1;
         items[63 + 52] = 0; // Carried armor.
-        write(path_ / "MON2ITM.DAX", dax({{31, items}}));
-        write(path_ / "MON2SPC.DAX",
+        write(path() / "MON2ITM.DAX", dax({{31, items}}));
+        write(path() / "MON2SPC.DAX",
               dax({{31, Bytes{0x64, 0, 0, 255, 0,    7,  0, 106, 25, 0x65, 0, 0, 255, 0,
                               0,    0, 0, 0,   0xee, 44, 1, 4,   2,  1,    2, 3, 4}}}));
     }
 
   private:
-    std::filesystem::path path_;
+    opengold::test::TemporaryDirectory directory_{"opengold-creatures"};
 };
 
 template <class F> void fails(F operation, std::string_view context)

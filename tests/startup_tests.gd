@@ -19,6 +19,7 @@ func require(condition: bool, message: String) -> bool:
 	if not condition:
 		push_error(message)
 		quit(1)
+		assert(condition, message)
 	return condition
 
 func settle() -> void:

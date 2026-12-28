@@ -52,12 +52,22 @@ func led_ally_acting() -> bool:
 		if ally["acting"] and ally["led"]: return true
 	return false
 
+# A load rolls new dice except on Easy, and Leadership can then fail to lead
+# anyone. Easy keeps the save's dice, so every run plays the same fight.
+func keep_saved_dice() -> void:
+	var path := OS.get_environment("OPENGOLD_SETTINGS_FILE")
+	var settings := ConfigFile.new()
+	require(settings.load(path) == OK, "The check has its own settings")
+	settings.set_value("game", "difficulty", "easy")
+	require(settings.save(path) == OK, "Easy is set")
+
 func run_checks() -> void:
 	if StartupView.game_folder(FOLDER).is_empty():
 		print("Skipped: Matrix Cubed's files are not here.")
 		quit(0)
 		return
 	root.size = Vector2i(1920, 1080)
+	keep_saved_dice()
 	change_scene_to_file("res://scenes/startup.tscn")
 	for wait in range(600):
 		await process_frame

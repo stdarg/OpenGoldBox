@@ -13,7 +13,7 @@ namespace opengold::original::detail
 // pattern, then an item, a spell begun earlier, turning undead, a spell, and
 // else the fight: lock onto an enemy and move and attack until the turn is
 // done. Morale is checked as every turn starts (next_actor).
-void Session::ai_turn(Fighter &f, bool magic)
+void Session::ai_turn(Fighter &f, bool magic, bool accurate_weapons)
 {
     f.fought = false;
     // Native's final Aurak form its frenzy's timer made (raw 213: the blazing
@@ -70,7 +70,7 @@ void Session::ai_turn(Fighter &f, bool magic)
     {
         return;
     }
-    if (!f.ground)
+    if (!f.ground && !(accurate_weapons && equip_for_quick(f)))
     {
         equip_best(f);
     }
@@ -85,7 +85,7 @@ void Session::ai_turn(Fighter &f, bool magic)
         {
             return;
         }
-        if (ai_move_attack(f))
+        if (ai_move_attack(f, accurate_weapons))
         {
             return;
         }
@@ -301,7 +301,7 @@ void Session::finish_round(Fighter &f)
 // step or an attack on an enemy within its weapon's reach. A fleeing creature
 // spends its movement running first. True when its turn is done; false when
 // it downed its target with attacks left, and locks onto another.
-bool Session::ai_move_attack(Fighter &f)
+bool Session::ai_move_attack(Fighter &f, bool accurate_weapons)
 {
     if (f.ground)
     {
@@ -367,6 +367,11 @@ bool Session::ai_move_attack(Fighter &f)
             // weapon, and its turn ends (AiMoveAttack).
             if (missile_in_hand(f) && !f.numbers.missile->throwable && enemy_next_to(f))
             {
+                if (accurate_weapons && equip_for_quick(f) &&
+                    attack_verb(f, *find(f.lock)) == "melee")
+                {
+                    continue;
+                }
                 equip_best(f);
                 finish_round(f);
                 return true;

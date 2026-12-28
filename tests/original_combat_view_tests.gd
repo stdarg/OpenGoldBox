@@ -101,6 +101,40 @@ func check_tactics() -> void:
     tap(KEY_D)
     require(not move_dots().is_empty(), "D restores the movement dots")
 
+func check_finish_casting() -> void:
+    var combat := current_scene
+    require(combat.load_original_check(fixtures.path_join("finish_fireball.save"), 0),
+        "Load the delayed Fireball at its casting initiative")
+    await settle()
+    var heading: String = combat.get_node("%LogHeader").text
+    require(heading.contains("Finish casting Fireball") and not heading.contains("Mage turn") and
+        not heading.contains("Action ready") and not combat.get_node("%End").visible,
+        "Cast completion announces the spell without an empty turn: " + heading)
+    var orc := Vector2i(6, 2)
+    require(combat.battlefield_visuals()["overlays"].has({"cell": orc, "kind": "target"}) and
+        move_dots().is_empty(), "Fireball highlights legal aim squares alone")
+    var before := saved_combat()
+    tap(KEY_RIGHT)
+    tap(KEY_A)
+    require(saved_combat() == before and combat.get_node("%LogHeader").text == heading,
+        "Movement and regular action cycling cannot consume a pending cast")
+    combat.get_node("CombatLayout").call("center_on", orc, combat.battlefield_visuals()["zoom"])
+    await settle()
+    var canvas: Control = combat.get_node("BattlefieldScroll/Canvas")
+    for down in [true, false]:
+        var click := InputEventMouseButton.new()
+        click.button_index = MOUSE_BUTTON_LEFT
+        click.pressed = down
+        click.position = canvas.get_global_transform_with_canvas() * (
+            (Vector2(orc) + Vector2(0.5, 0.5)) * combat.cell_pixels())
+        root.push_input(click, true)
+    await settle()
+    require(combat.get_node("%Log").get_parsed_text().contains("Mage casts Fireball.") and
+        not combat.get_node("%LogHeader").text.contains("Finish casting Fireball"),
+        "Clicking a target completes Fireball and passes control: %s\n%s" % [
+            combat.get_node("%LogHeader").text, combat.get_node("%Log").get_parsed_text()])
+
+
 func run_checks() -> void:
     save_path = ProjectSettings.globalize_path("user://checks/combat.save")
     for suffix in ["", ".bak"]:
@@ -184,6 +218,7 @@ func run_checks() -> void:
             await settle()
             require(not empty_cast.visible, "Escape closes the Cast dialog")
     TranslationServer.set_locale("en")
+    await check_finish_casting()
     require(current_scene.load_original_check(fixtures.path_join("enemy_hit.save"), 0),
             "Load the combat log of an original enemy attack")
     await settle()

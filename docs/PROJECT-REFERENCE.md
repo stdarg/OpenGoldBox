@@ -682,7 +682,7 @@ runs tests only when asked:
 | *(none)* | Build the game and re-export it: `mac-package/OpenGoldBox.app` on macOS; `linux-package/` and [the package for players](PROJECT-REFERENCE.md#docs-build-the-package-for-players-2) on Linux. No tests. |
 | `--test` | After building, run the native tests (everything except the Godot runtime checks). |
 | `--test-all` | After building, run every test, including the Godot runtime checks. |
-| `--test=NAME[,NAME...]` | After building, run only the named tests, to check a failing test without the whole suite: `./build.sh --test=town_services,localization_check`. A name may leave out its `opengold_` or `opengold_godot_` prefix; a name that matches no test stops the run before any test runs. The setup a test needs, such as the Godot project's import, runs with it. |
+| `--test=NAME[,NAME...]` | After building, run only the named tests, to check a failing test without the whole suite: `./build.sh --test=town_services,localization_check`. A name may leave out its `opengold_` or `opengold_godot_` prefix, and also runs the numbered checks a test is divided into (`town_services` runs `opengold_godot_town_services_0` to `_2`); a name that matches no test stops the run before any test runs. The setup a test needs, such as the Godot project's import, runs with it. |
 | `--package` | macOS: also write [the disk image players download](PROJECT-REFERENCE.md#docs-build-the-package-for-players-1). |
 | `default`, `debug`, `macos-universal`, `linux` | Build that preset instead of the platform default. |
 | `linux-release` | The Linux package for players, built against glibc 2.28. Run it through `tools/linux_release_build.sh`, which builds it in its container (see [the package for players](PROJECT-REFERENCE.md#docs-build-the-package-for-players-2)). |
@@ -1200,7 +1200,8 @@ checked on macOS):
 ```bash
 cmake -S . -B build/sprite-demo -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DOPENGOLD_BUILD_GODOT=ON -DOPENGOLD_BUILD_GAME=OFF
-cmake --build build/sprite-demo --target opengold_godot -j 8
+cmake --build build/sprite-demo -j 8 \
+  --target opengold_godot opengold_combat_sprite_catalog opengold_census
 ctest --test-dir build/sprite-demo -L demo --output-on-failure
 ```
 
@@ -4818,7 +4819,7 @@ tests asked for:
 ```
 ./build.sh --test               # the suite without the Godot checks (opengold_godot_*)
 ./build.sh --test-all           # every test, the Godot checks included
-./build.sh --test=NAME[,NAME…]  # only the named tests; opengold_ and opengold_godot_ may be left out
+./build.sh --test=NAME[,NAME…]  # only the named tests and their numbered parts; opengold_ and opengold_godot_ may be left out
 ./build.sh default --test       # the native core and its tests only, in build/
 ```
 
@@ -4868,7 +4869,8 @@ walks of every map and the earned endings, about 65 native tests that take most
 of a full run's time. They depend only on the campaign and rules code and the
 game data, so the script leaves them out (`ctest --label-exclude playthrough`)
 when a change touches none of that, and runs every test otherwise. `--full`
-runs everything; `CLAUDE.md`, section 5, lists the paths that count.
+runs everything; `CLAUDE.md`, section 5, lists the paths that count. It runs
+one test per processor at a time; `--jobs N` sets another count.
 
 The script only runs `ctest`; it never builds, so build first (`./build.sh`
 or `build-opengoldbox.cmd`), or it tests stale binaries. It runs the tests in
@@ -4900,8 +4902,9 @@ at a time while native tests run alongside. The game's Godot checks run side by
 side: each gets its own user data and `settings.cfg` (`OPENGOLD_SETTINGS_FILE`,
 see [First-run setup and configuration](CAMPAIGN-GUIDE.md#docs-configuration-environment-overrides)), and they share
 only the imported project, which `opengold_godot_prepare` makes before any of
-them starts. A check that changes files in the project folder runs with
-`RUN_SERIAL`, alone, as the Slums encounter check does.
+them starts. No check changes files in the project folder: the Slums
+encounter check keeps its stand-in troll art in its own user data. One that
+had to would run with `RUN_SERIAL`, alone.
 Checks drawn in a real window (`GRAPHICAL=ON`, and the package smoke check's
 windowed run) draw in an invisible display of their own
 ([virtual_display.cmake](../tests/virtual_display.cmake)), so they pass with
@@ -4982,29 +4985,45 @@ also include the [Godot integration checks](PROJECT-REFERENCE.md#docs-testing-th
 
 #### Fight records
 
-Story route tests can search many combat attempts for the best outcome. CTest
-starts with the winning tries in `tests/fight-records/` when the build has no
-record or its record predates the committed one. Updates are written atomically
-into the current build's `fight-records/` directory. The committed files
-contain, for each fight, its first dice seed, the winning attempt, its score,
-and a fingerprint of how the fight played out (the outcome, the round, and
-where each combatant stands with what hit points and status). To update a
-committed seed, review the build's record and copy it into
-`tests/fight-records/` explicitly.
+Story route tests can search many combat attempts for the best outcome, which
+can take most of an hour, so a route's winning tries are committed in
+`tests/fight-records/` and CTest replays them and nothing else. The committed
+files contain, for each fight, its first dice seed, the winning attempt, its
+score, and a fingerprint of how the fight played out (the outcome, the round,
+and where each combatant stands with what hit points and status).
 
-A replay whose score or fingerprint changes triggers a search for that fight,
-because two attempts can score the same and leave the party differently. A
-record made before fingerprints is replayed, kept where its score still holds,
-and written with its fingerprint. A rules change can leave both intact even when another attempt would now do
-better. To search a whole route from scratch, run its test
-executable with `OPENGOLD_FIGHT_RECORD` pointing to a fresh writable path
-and leave `OPENGOLD_FIGHT_RECORD_SEED` unset. To return a CTest route to the
-committed seed, remove its build-local record. Diagnostic overrides such as
-`OPENGOLD_FIGHT_TRIES`, `OPENGOLD_FIGHT_TACTIC` and `OPENGOLD_FIGHT_KEEP`
-bypass record reads and writes. `opengold_fight_record` runs a short route
-through a fresh search, a replay, a record with a stale score, one whose
-fingerprint no longer matches, one made before fingerprints (replayed, or
-searched again where its score is stale), and forced attempts that must leave the record as it was.
+A change to how fights play can leave a committed record stale. The route then
+stops at the first fight that does not replay as recorded and its test fails,
+naming the fight: it does not search. Renew the record in the same change:
+
+```sh
+OPENGOLD_FIGHT_RECORD_RENEW=1 ctest --test-dir build/macos-universal -R '^opengold_dark_queen_earned_ending$'
+cp build/macos-universal/fight-records/opengold_dark_queen_earned_ending.fights tests/fight-records/
+```
+
+A renewing run searches each fight the records do not settle and writes the
+result atomically into the build's `fight-records/` directory, never into the
+checkout. It starts with the committed winners when the build has no record or
+its record predates the committed one, and tries the other file's winner
+before it searches, so a run that was stopped goes on where it left off.
+Review the build's record before copying it over the committed one, then run
+the test again without the variable: it passes only from the committed file.
+
+In a renewing run, a replay whose score or fingerprint changes triggers a
+search for that fight, because two attempts can score the same and leave the
+party differently. A record made before fingerprints is replayed, kept where
+its score still holds, and written with its fingerprint. A rules change can
+leave both intact even when another attempt would now do better. To search a
+whole route from scratch, run its test executable with `OPENGOLD_FIGHT_RECORD`
+pointing to a fresh writable path and leave `OPENGOLD_FIGHT_RECORD_SEED`
+unset; a route with no committed record searches the same way. Diagnostic
+overrides such as `OPENGOLD_FIGHT_TRIES`, `OPENGOLD_FIGHT_TACTIC` and
+`OPENGOLD_FIGHT_KEEP` bypass record reads and writes. `opengold_fight_record`
+runs a short route through a fresh search, a replay, a record with a stale
+score, a stale committed record (which stops the route, and is searched again
+when renewing), a record whose fingerprint no longer matches, one made before
+fingerprints (replayed, or searched again where its score is stale), and
+forced attempts that must leave the record as it was.
 
 
 <a id="docs-testing-sanitizer-fuzzing"></a>

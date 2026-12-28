@@ -23,6 +23,7 @@
 #include "installed_games.h"
 #include "original_creation_support.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -2670,35 +2671,18 @@ void write_save_bytes(const std::filesystem::path &path, std::span<const std::ui
 class SaveFolder
 {
   public:
-    SaveFolder()
-        : path_(std::filesystem::temp_directory_path() /
-                ("opengold-original-saves-" +
-                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())))
-    {
-        check(std::filesystem::create_directory(path_), "A save folder of its own");
-    }
-
-    ~SaveFolder()
-    {
-        std::error_code ignored;
-        std::filesystem::remove_all(path_, ignored);
-    }
-
-    SaveFolder(const SaveFolder &) = delete;
-    SaveFolder &operator=(const SaveFolder &) = delete;
-
     [[nodiscard]] const std::filesystem::path &path() const noexcept
     {
-        return path_;
+        return directory_.path();
     }
 
     void write(const std::string &name, std::span<const std::uint8_t> bytes) const
     {
-        write_save_bytes(path_ / name, bytes);
+        write_save_bytes(path() / name, bytes);
     }
 
   private:
-    std::filesystem::path path_;
+    opengold::test::TemporaryDirectory directory_{"opengold-original-saves"};
 };
 
 std::vector<std::uint8_t> file_bytes(const std::filesystem::path &path)

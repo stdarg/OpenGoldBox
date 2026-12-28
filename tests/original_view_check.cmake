@@ -28,8 +28,9 @@ if(NOT DEFINED TEST_TIMEOUT)
     set(TEST_TIMEOUT 300)
 endif()
 if(DEFINED CHECK_FLAG)
+    # --fixed-fps: no sleep between frames, as in run_godot_test.cmake.
     execute_process(
-        COMMAND "${GODOT}" --headless --path "${PROJECT}" "${SCENE}"
+        COMMAND "${GODOT}" --headless --fixed-fps 60 --path "${PROJECT}" "${SCENE}"
         -- ${CHECK_FLAG} ${ARGS}
         RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors TIMEOUT "${TEST_TIMEOUT}")
     message("${output}${errors}")

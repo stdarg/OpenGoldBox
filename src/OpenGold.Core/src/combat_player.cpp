@@ -280,7 +280,7 @@ bool shows_spell(const CombatantView &unit, std::string_view label)
 Command choose_demo_command(const CombatSession &session, Searching searching,
                             Difficulty difficulty)
 {
-    return choose_from(session.snapshot(), session.legal_commands(), searching, difficulty,
+    return choose_from(*session.shared_snapshot(), session.legal_commands(), searching, difficulty,
                        &session);
 }
 
@@ -2350,27 +2350,46 @@ Command choose_quick_command(const CombatSession &session, bool magic, Searching
     {
         searching = Searching::party;
     }
+    const auto snapshot = session.shared_snapshot();
+    const auto &state = *snapshot;
+    auto offered = session.legal_commands();
+    const std::string_view accurate = magic ? "quick_accurate_magic" : "quick_accurate";
+    if (const auto own_ai = std::ranges::find(offered, accurate, &Command::verb);
+        own_ai != offered.end())
+    {
+        return *own_ai;
+    }
     if (magic)
     {
         // The original's AI casts for a party member with Quick magic on.
-        const auto offered = session.legal_commands();
         if (const auto own_ai =
                 std::ranges::find(offered, std::string_view("quick_magic"), &Command::verb);
             own_ai != offered.end())
         {
             return *own_ai;
         }
-        return choose_demo_command(session, searching, quick_difficulty);
     }
-    const auto state = session.snapshot();
-    return choose_from(state, without_spells(state, session.legal_commands()), searching,
-                       quick_difficulty, &session);
+    else
+    {
+        offered = without_spells(state, std::move(offered));
+    }
+    const auto picked = choose_from(state, offered, searching, quick_difficulty, &session);
+    if (picked.verb == "move" || picked.verb == "weapon_select" || picked.verb == "melee" ||
+        picked.verb == "ranged" || picked.verb == "shoot" || picked.verb == "throw")
+    {
+        if (auto weapon = session.quick_weapon_choice(offered))
+        {
+            return *weapon;
+        }
+    }
+    return picked;
 }
 
 Command choose_flee_command(const CombatSession &session, bool magic, Searching searching,
                             Difficulty difficulty)
 {
-    const auto state = session.snapshot();
+    const auto snapshot = session.shared_snapshot();
+    const auto &state = *snapshot;
     const auto offered = session.legal_commands();
     const auto active = std::find_if(state.combatants.begin(), state.combatants.end(),
                                      [&](const auto &a)

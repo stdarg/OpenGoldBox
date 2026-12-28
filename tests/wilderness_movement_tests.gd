@@ -17,8 +17,9 @@ func active() -> bool:
     return town() != null and town().visible
 
 func settle() -> bool:
-    var deadline := Time.get_ticks_msec() + 12000
-    while Time.get_ticks_msec() < deadline:
+    # A minute of the script's clock, a sixtieth of a second each frame.
+    var give_up := Engine.get_process_frames() + 60 * 60
+    while Engine.get_process_frames() < give_up:
         await process_frame
         if not active(): continue
         var direction: Button = town().get_node("%PadNorth")

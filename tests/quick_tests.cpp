@@ -260,8 +260,47 @@ void magic_off_casts_nothing()
     }
 }
 
+void quick_chooses_accuracy_or_adjacent_melee()
+{
+    for (const bool melee_more_accurate : {false, true})
+    {
+        const auto rules = srd5::parse_content(
+            "OPENGOLD_SRD5 1 quick-test\n"
+            "creature target 14 100 0 5 1 1 4 0 0 0 0 0 0 0 0 0 0 1 0\n"
+            "creature player 15 100 20 30 " +
+            std::string(melee_more_accurate ? "8 1 4 0 4 3 12 9 " : "4 3 12 9 8 1 4 0 ") +
+            "80 320 0 0 0 1 0\ninnate_ranged player\n");
+        for (const bool adjacent : {false, true})
+        {
+            const Cell enemy = adjacent ? Cell{2, 2} : Cell{4, 2};
+            auto battle = rules->create({{8, 6, std::vector<Terrain>(48)},
+                                         {{1, "player", "Player", Side::party, {1, 2}},
+                                          {100, "target", "Enemy", Side::opposition, enemy},
+                                          {101, "target", "Far enemy", Side::opposition, {6, 2}}}},
+                                        12);
+            for (unsigned step = 0; step < 4 && battle->snapshot().actor != 1; ++step)
+            {
+                check(battle->submit(choose_demo_command(*battle)), "Reach the player's turn");
+            }
+            check(battle->snapshot().actor == 1, "The player acts first");
+            const auto first = choose_quick_command(*battle, false);
+            const std::string_view expected = adjacent              ? "melee"
+                                              : melee_more_accurate ? "move"
+                                                                    : "ranged";
+            check(first.verb == expected,
+                  "SRD Quick prefers adjacent melee or the greater hit chance: got " + first.verb);
+            check(battle->submit(first), "The chosen weapon action or approach is legal");
+            if (first.verb == "move")
+            {
+                check(choose_quick_command(*battle, false).verb == "melee",
+                      "The projected melee choice ends in a legal swing");
+            }
+        }
+    }
+}
+
 // The difficulty setting makes the party's enemies harder, not its own Quick
-// members worse: over a whole fight they play as the highest level does.
+// members worse: their spell, item and defensive choices use the highest level.
 void quick_plays_at_the_highest_level()
 {
     const auto rules = module();
@@ -278,9 +317,15 @@ void quick_plays_at_the_highest_level()
         if (fight->snapshot().actor == 1)
         {
             const auto quick = choose_quick_command(*fight, true);
-            check(quick.verb == highest.verb && quick.target == highest.target &&
-                      quick.destination == highest.destination,
-                  "A Quick member plays as the highest difficulty does");
+            const bool weapon_choice = highest.verb == "ranged" || highest.verb == "melee" ||
+                                       highest.verb == "shoot" || highest.verb == "throw" ||
+                                       highest.verb == "move" || highest.verb == "weapon_select";
+            if (!weapon_choice)
+            {
+                check(quick.verb == highest.verb && quick.target == highest.target &&
+                          quick.destination == highest.destination,
+                      "Quick uses the highest difficulty's nonweapon tactics");
+            }
             const auto easy = choose_demo_command(*fight, Searching::by_sight, Difficulty::easy);
             differs_from_easy = differs_from_easy || easy.verb != highest.verb ||
                                 easy.target != highest.target ||
@@ -302,6 +347,7 @@ int main()
         blocked_monster_goes_around();
         magic_off_casts_nothing();
         quick_plays_at_the_highest_level();
+        quick_chooses_accuracy_or_adjacent_melee();
         std::cout << "Quick combat tests passed\n";
     }
     catch (const std::exception &e)

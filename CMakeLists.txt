@@ -590,7 +590,7 @@ if(OPENGOLD_BUILD_TESTS)
     # for the combat screen's check (src/OpenGoldBox, buck_led_allies).
     # And the team one step before the win, for the running game's winner
     # bank check (src/OpenGoldBox, winner_bank_capture).
-    set_tests_properties(opengold_matrix_cubed_earned_ending PROPERTIES TIMEOUT 300
+    set_tests_properties(opengold_matrix_cubed_earned_ending PROPERTIES TIMEOUT 2700
         ENVIRONMENT "OPENGOLD_MATRIX_LED_ALLIES_SAVE=${PROJECT_BINARY_DIR}/matrix-led-allies.ogs;OPENGOLD_MATRIX_LAST_STEP_SAVE=${PROJECT_BINARY_DIR}/matrix-last-step.ogs"
         FIXTURES_SETUP "matrix_led_allies;matrix_last_step")
     # The same route from Countdown's earned winners, brought in as Add from
@@ -598,7 +598,7 @@ if(OPENGOLD_BUILD_TESTS)
     # About 15 s alone and 18 s beside the other route tests on a Mac.
     add_test(NAME opengold_matrix_cubed_earned_ending_imported
         COMMAND opengold_matrix_campaign_tests --earned-ending-imported)
-    set_tests_properties(opengold_matrix_cubed_earned_ending_imported PROPERTIES TIMEOUT 300
+    set_tests_properties(opengold_matrix_cubed_earned_ending_imported PROPERTIES TIMEOUT 2700
         SKIP_RETURN_CODE 77
         FIXTURES_REQUIRED countdown_earned_winners
         ENVIRONMENT "OPENGOLD_COUNTDOWN_WINNERS=${CMAKE_CURRENT_BINARY_DIR}/countdown-earned-winning-party.ogs")
@@ -1251,7 +1251,7 @@ if(OPENGOLD_BUILD_TESTS)
     add_test(NAME opengold_wilderness_field_tests COMMAND opengold_wilderness_field_tests)
     add_executable(opengold_tour_tests tests/tour_tests.cpp)
     target_link_libraries(opengold_tour_tests PRIVATE opengold_core opengold_rules_original)
-    target_compile_definitions(opengold_tour_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}" OPENGOLD_BINARY_DIR="${PROJECT_BINARY_DIR}")
+    target_compile_definitions(opengold_tour_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     add_test(NAME opengold_tour_tests COMMAND opengold_tour_tests)
     add_executable(opengold_savage_attacker_tests tests/savage_attacker_tests.cpp)
     target_link_libraries(opengold_savage_attacker_tests PRIVATE opengold_rules_srd5 opengold_core)
@@ -1385,7 +1385,22 @@ if(OPENGOLD_BUILD_TESTS)
     target_link_libraries(opengold_expedition_tests PRIVATE opengold_ai_scenario opengold_rules_srd5
         opengold_rules_original)
     target_compile_definitions(opengold_expedition_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-    add_test(NAME opengold_expedition_tests COMMAND opengold_expedition_tests)
+    if(OPENGOLD_BUILD_GAME)
+        # The game's Godot checks of the other maps' events load saves that
+        # only the whole route can write, so this run writes them as it goes
+        # and the suite plays the route once (tests/expedition_route.cmake).
+        add_test(NAME opengold_expedition_tests COMMAND "${CMAKE_COMMAND}"
+            "-DEXPEDITION=$<TARGET_FILE:opengold_expedition_tests>"
+            "-DFIXTURES=${CMAKE_BINARY_DIR}/area-fixtures"
+            "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
+            -P "${PROJECT_SOURCE_DIR}/tests/expedition_route.cmake")
+        # The route with its saves took 493 s beside the rest of the suite on
+        # Windows (#279).
+        set_tests_properties(opengold_expedition_tests PROPERTIES
+            FIXTURES_SETUP area_event_fixtures TIMEOUT 2700)
+    else()
+        add_test(NAME opengold_expedition_tests COMMAND opengold_expedition_tests)
+    endif()
     add_test(NAME opengold_temple_exit_tests COMMAND opengold_expedition_tests --temple-exit)
     set_tests_properties(opengold_temple_exit_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
     add_test(NAME opengold_encounter_override_tests

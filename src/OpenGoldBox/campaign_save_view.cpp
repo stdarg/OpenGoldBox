@@ -17,6 +17,7 @@
 #include "save_slots.h"
 #include "game_folder_questions.h"
 #include "opengold/campaign_save.h"
+#include "opengold/save_file.h"
 #include "opengold/campaign_session.h"
 #include "opengold/diagnostic_log.h"
 #include "opengold/ua_session.h"
@@ -239,14 +240,90 @@ void CharacterCreationView::show_note(const String &note)
     }
 }
 
+namespace
+{
+constexpr std::size_t max_dialogue_history = settings::dialogue_history_sizes_kib.back() * 1024U;
+
+std::filesystem::path dialogue_file(std::filesystem::path save)
+{
+    save += ".dialogue.txt";
+    return save;
+}
+
+void write_dialogue_history(const std::filesystem::path &save, const String &transcript)
+{
+    try
+    {
+        const auto utf8 = transcript.utf8();
+        write_save_file(dialogue_file(save),
+                        std::string_view(utf8.get_data(), static_cast<std::size_t>(utf8.length())),
+                        max_dialogue_history);
+    }
+    catch (const std::exception &failure)
+    {
+        log_diagnostic(LogPriority::warning, "save", failure.what());
+    }
+}
+
+std::optional<String> read_dialogue_history(const std::filesystem::path &save)
+{
+    const auto file = dialogue_file(save);
+    try
+    {
+        if (std::filesystem::exists(file))
+        {
+            const auto transcript = read_save_file(file, max_dialogue_history);
+            return String::utf8(transcript.data(), static_cast<std::int64_t>(transcript.size()));
+        }
+    }
+    catch (const std::exception &failure)
+    {
+        log_diagnostic(LogPriority::warning, "save", failure.what());
+    }
+    return std::nullopt;
+}
+} // namespace
+
+void RolfTourView::track_dialogue_save(std::filesystem::path path)
+{
+    dialogue_save_ = std::move(path);
+}
+
+String RolfTourView::dialogue_history() const
+{
+    return required_node<RichTextLabel>(*this, "%Dialogue").call("history_text");
+}
+
+void RolfTourView::restore_dialogue_history(const String &transcript)
+{
+    required_node<RichTextLabel>(*this, "%Dialogue").call("restore_history", transcript);
+}
+
+void RolfTourView::persist_dialogue_history() const
+{
+    if (!dialogue_save_.empty())
+    {
+        write_dialogue_history(dialogue_save_, dialogue_history());
+    }
+}
+
 void CharacterCreationView::save_campaign(const std::filesystem::path &path)
 {
     if (campaign_defeated_)
     {
         throw std::runtime_error("Load a saved game after defeat");
     }
-    const auto *town = Object::cast_to<RolfTourView>(get_node_or_null("CampaignTown"));
+    auto *town = Object::cast_to<RolfTourView>(get_node_or_null("CampaignTown"));
     write_campaign_file(path, encoded_campaign(application_settings(*this), *campaign_, town));
+    if (town)
+    {
+        town->track_dialogue_save(path);
+        town->persist_dialogue_history();
+    }
+    else if (std::filesystem::exists(dialogue_file(path)))
+    {
+        write_dialogue_history(path, String());
+    }
     error_ = i18n::text("Campaign saved.");
     refresh_party();
 }
@@ -302,7 +379,7 @@ void CharacterCreationView::load_campaign(const std::filesystem::path &path)
         presentation::guarded(this, &CharacterCreationView::ask_save_folders).call_deferred();
         return;
     }
-    load_campaign_bytes(bytes);
+    load_campaign_bytes(bytes, path);
 }
 
 // The save's game's folders, from the questions startup asks; closing them
@@ -328,7 +405,8 @@ void CharacterCreationView::ask_save_folders()
             });
 }
 
-void CharacterCreationView::load_campaign_bytes(const std::string &bytes)
+void CharacterCreationView::load_campaign_bytes(const std::string &bytes,
+                                                const std::filesystem::path &path)
 {
     if (campaign_->in_combat())
     {
@@ -400,6 +478,23 @@ void CharacterCreationView::load_campaign_bytes(const std::string &bytes)
     if (other_game)
     {
         next_portraits.emplace(PortraitCatalog::load(application_settings(*this)));
+    }
+    std::optional<String> dialogue;
+    if (path.empty())
+    {
+        // The in-memory art reload has no save to read back from.
+        if (town)
+        {
+            dialogue = town->dialogue_history();
+        }
+    }
+    else
+    {
+        if (town)
+        {
+            town->persist_dialogue_history();
+        }
+        dialogue = read_dialogue_history(path);
     }
     // Another game's exploration screen is not this one's: the save's game
     // opens its own.
@@ -484,6 +579,18 @@ void CharacterCreationView::load_campaign_bytes(const std::string &bytes)
     else if (town)
     {
         presentation::detach_child(*this, *town).reset();
+        town = nullptr;
+    }
+    if (town)
+    {
+        if (!path.empty())
+        {
+            town->track_dialogue_save(path);
+        }
+        if (dialogue)
+        {
+            town->restore_dialogue_history(*dialogue);
+        }
     }
     required_node<CharacterPoolDialog>(*this, "PoolModal").mark_added(*campaign_);
     completed_.reset();

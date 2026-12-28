@@ -28,6 +28,9 @@ func _ready() -> void:
     actions.get_parent().get_parent().resized.connect(_fit_action_buttons, CONNECT_DEFERRED)
     theme_changed.connect(_fit_action_buttons, CONNECT_DEFERRED)
     _fit_action_buttons.call_deferred()
+    get_node("%Turns").resized.connect(_fit_navigation_buttons, CONNECT_DEFERRED)
+    theme_changed.connect(_fit_navigation_buttons, CONNECT_DEFERRED)
+    _fit_navigation_buttons.call_deferred()
     var dialogue: Control = get_node("%DialogueBounds")
     dialogue.get_parent().resized.connect(_fit_upper_area, CONNECT_DEFERRED)
     dialogue.minimum_size_changed.connect(_fit_upper_area, CONNECT_DEFERRED)
@@ -63,6 +66,31 @@ func _fit_action_buttons() -> void:
         height = maxf(height, ceilf(label_height + padding.y))
     for button: Button in actions.get_children():
         button.custom_minimum_size = Vector2(width, height)
+
+
+func set_overland_navigation(overland: bool) -> void:
+    var down: Button = get_node("%TurnAround")
+    var label := tr("↓ Move south") if overland else tr("↓ Turn around")
+    if down.text != label:
+        down.text = label
+        down.tooltip_text = tr("Move south with Down or numpad 2.") if overland \
+            else tr("Turn around with Down or numpad 2.")
+        _fit_navigation_buttons.call_deferred()
+
+
+func _fit_navigation_buttons() -> void:
+    var turns: GridContainer = get_node("%Turns")
+    for control in turns.get_children():
+        var key := control as Button
+        if not key or key.size.x <= 0:
+            continue
+        var font := key.get_theme_font("font")
+        var padding := key.get_theme_stylebox("normal").get_minimum_size()
+        var width := maxf(1.0, key.size.x - padding.x)
+        var label_size := font.get_multiline_string_size(key.tr(key.text), HORIZONTAL_ALIGNMENT_CENTER,
+            width, key.get_theme_font_size("font_size"),
+            TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE)
+        key.custom_minimum_size.y = maxf(40.0, ceilf(label_size.y + padding.y))
 
 
 func _fit_upper_area() -> void:
@@ -201,8 +229,9 @@ func fit_party_columns() -> void:
     var coordinates: Label = get_node("%Coordinates")
     front.custom_minimum_size.y = coordinates.get_minimum_size().y
     var ranks_height := front.get_combined_minimum_size().y
-    if rows.columns == 1 and rear.visible:
-        ranks_height += rear.get_minimum_size().y
+    if rear.visible:
+        var rear_height := rear.get_combined_minimum_size().y
+        ranks_height = maxf(ranks_height, rear_height) if rows.columns == 2 else ranks_height + rear_height
     # The dialogue is below the same eight-slot roster with or without hirelings.
     var row_count := 4 if rows.columns == 2 else 8
     var gap := rows.get_theme_constant("v_separation")

@@ -71,9 +71,10 @@ func run_checks() -> void:
 	await settle()
 	require(not FileAccess.file_exists(bank), "No winning party is banked before the win")
 	require(await press(town().get_node("%Forward")), "The final forward key is available")
-	# The closing scene's pages pause between them; Continue takes each one.
-	var start := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - start < 120000:
+	# The closing scene's pages pause between them; Continue takes each one. The
+	# scene moves on a sixtieth of a second each frame: five minutes of it.
+	var give_up := Engine.get_process_frames() + 5 * 60 * 60
+	while Engine.get_process_frames() < give_up:
 		if FileAccess.file_exists(bank): break
 		var combat: Control = node("CampaignCombat")
 		require(combat == null or not combat.is_visible_in_tree(), "The final reference step must not start a new fight")

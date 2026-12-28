@@ -16,6 +16,7 @@
 #include "png_size_only.h"
 #include "installed_games.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include <algorithm>
 #include <array>
 #include <fstream>
@@ -147,21 +148,8 @@ void combat_body_assignments()
             catalog.assign_body(7, {"type_23"});
         });
 
-    struct TemporaryCatalog
-    {
-        std::filesystem::path path =
-            std::filesystem::temp_directory_path() /
-            ("opengold-catalog-" +
-             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".tsv");
-
-        ~TemporaryCatalog()
-        {
-            std::error_code error;
-            std::filesystem::remove(path, error);
-        }
-    } temporary;
-
-    const auto &path = temporary.path;
+    const opengold::test::TemporaryDirectory scratch("opengold-catalog");
+    const auto path = scratch.path() / "catalog.tsv";
     {
         std::ofstream out(path, std::ios::binary);
         for (unsigned id = 0; id < 33; ++id)
@@ -1808,7 +1796,7 @@ void standalone_checkpoints()
 class InvalidInitialSession final : public CombatSession
 {
   public:
-    Snapshot snapshot() const override
+    Snapshot build_snapshot() const override
     {
         return {};
     }
@@ -2140,12 +2128,12 @@ void unloadable_combat_looks()
     const auto missing = por::load_combat_looks(folder / "no-such-looks.tsv", options);
     check(!missing.looks && missing.problem.find("no-such-looks.tsv") != std::string::npos,
           "Missing combat looks are named");
-    const auto broken = std::filesystem::temp_directory_path() / "opengold-broken-looks.tsv";
+    const opengold::test::TemporaryDirectory scratch("opengold-broken-looks");
+    const auto broken = scratch.path() / "broken-looks.tsv";
     std::ofstream(broken) << "not\ta\tcatalog\n";
     const auto unreadable = por::load_combat_looks(folder / "combat-body-looks.tsv", broken);
     check(!unreadable.looks && unreadable.problem.find(broken.string()) != std::string::npos,
           "Combat looks that cannot be read are named");
-    std::filesystem::remove(broken);
     const auto directory =
         opengold::test::installed_game_folder(opengold::GoldBoxGame::pool_of_radiance);
     if (directory.empty())

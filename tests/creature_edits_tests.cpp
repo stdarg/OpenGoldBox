@@ -3,7 +3,7 @@
 // repository's files.
 #include "../tools/creature_edits.h"
 #include "test_support.h"
-#include <chrono>
+#include "temporary_directory.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -58,40 +58,28 @@ unsigned shipped_version()
 // The files the importer reads and writes, copied, with an edits file.
 struct Repository
 {
-    fs::path directory =
-        fs::temp_directory_path() /
-        ("opengold-creature-edits-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    opengold::test::TemporaryDirectory directory{"opengold-creature-edits"};
 
     Repository()
     {
         for (const auto &file : imported_files)
         {
-            fs::create_directories((directory / file).parent_path());
-            fs::copy_file(root / file, directory / file);
+            fs::create_directories((directory.path() / file).parent_path());
+            fs::copy_file(root / file, directory.path() / file);
         }
-    }
-
-    Repository(const Repository &) = delete;
-    Repository &operator=(const Repository &) = delete;
-
-    ~Repository()
-    {
-        std::error_code ignored;
-        fs::remove_all(directory, ignored);
     }
 
     [[nodiscard]] std::string text(const fs::path &file) const
     {
-        return read(directory / file);
+        return read(directory.path() / file);
     }
 
     ImportReport import(const std::string &edits, bool write = true) const
     {
-        std::ofstream(directory / "edits.json")
+        std::ofstream(directory.path() / "edits.json")
             << R"({"format": "opengold-creature-edits-v1", "edits": [)" << edits << "]}";
         return import_edits(
-            {directory, directory / "edits.json", std::nullopt, write, "2026-11-04"});
+            {directory.path(), directory.path() / "edits.json", std::nullopt, write, "2026-11-04"});
     }
 
     // Whether every file is as the repository has it.
@@ -112,8 +100,11 @@ const std::string sturdier_knights =
 void nothing_to_import()
 {
     const Repository repository;
-    const auto report = import_edits(
-        {repository.directory, repository.directory / "none.json", {}, true, "2026-11-04"});
+    const auto report = import_edits({repository.directory.path(),
+                                      repository.directory.path() / "none.json",
+                                      {},
+                                      true,
+                                      "2026-11-04"});
     check(report.edits.empty() && report.files.empty() && repository.unchanged(),
           "Without an edits file nothing changes");
     check(repository.import("").files.empty() && repository.unchanged(),
@@ -136,16 +127,16 @@ void hit_points_edit()
               rules_change->before == repository.text("data/rules/srd-5.2.1/combat.rules") &&
               rules_change->after.find("creature castle-knight 18 60 ") != std::string::npos,
           "The report holds each file's text before and after, for the editor's diff");
-    const auto held = import_edits({repository.directory, {}, std::nullopt, false, "2026-11-04"},
-                                   R"({"format": "opengold-creature-edits-v1", "edits": [)" +
-                                       sturdier_knights + "]}",
-                                   "the editor's edits");
+    const auto held = import_edits(
+        {repository.directory.path(), {}, std::nullopt, false, "2026-11-04"},
+        R"({"format": "opengold-creature-edits-v1", "edits": [)" + sturdier_knights + "]}",
+        "the editor's edits");
     check(held.files.size() == 4 && repository.unchanged(),
           "Edits the editor holds import without an edits file");
     try
     {
-        (void)import_edits({repository.directory, {}, std::nullopt, false, "2026-11-04"}, "{}",
-                           "the editor's edits");
+        (void)import_edits({repository.directory.path(), {}, std::nullopt, false, "2026-11-04"},
+                           "{}", "the editor's edits");
         check(false, "Edits without a format are refused");
     }
     catch (const ImportError &error)

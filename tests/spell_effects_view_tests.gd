@@ -142,9 +142,10 @@ func check_magic_missile(combat: Control) -> void:
         await settle(1)
         seen = maxi(seen, purple_pixels(screen(), untouched))
     require(seen >= 12, "The glowing darts reach the screen: " + str(seen))
-    # In seconds, not frames: the darts fly in real time however fast frames come.
-    var give_up_at := Time.get_ticks_msec() + 10000
-    while Time.get_ticks_msec() < give_up_at and not combat.spell_effects_in_play().is_empty():
+    # Ten seconds of the game's clock: --fixed-fps makes each frame a sixtieth, so
+    # slow frames cannot land the darts before they are looked at.
+    var give_up_at := Engine.get_process_frames() + 10 * 60
+    while Engine.get_process_frames() < give_up_at and not combat.spell_effects_in_play().is_empty():
         await settle(1)
     require(combat.spell_effects_in_play().is_empty(), "The darts land and the effect ends")
 

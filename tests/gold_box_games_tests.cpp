@@ -41,6 +41,7 @@
 #include "original_creation_support.h"
 #include "installed_games.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include "dark_queen_route.h"
 
 #include <array>
@@ -83,14 +84,7 @@ constexpr std::array<std::string_view, 10> learned_first{
 using opengold::GoldBoxGame;
 using opengold::test::check;
 using opengold::test::rejects;
-
-std::filesystem::path empty_folder(const std::string &name)
-{
-    const auto folder = std::filesystem::temp_directory_path() / ("opengold-games-" + name);
-    std::filesystem::remove_all(folder);
-    std::filesystem::create_directories(folder);
-    return folder;
-}
+using opengold::test::TemporaryDirectory;
 
 void each_game_is_told_apart_by_its_files()
 {
@@ -104,12 +98,12 @@ void each_game_is_told_apart_by_its_files()
         {"CKIT.EXE", GoldBoxGame::unlimited_adventures}};
     for (const auto &[marker, game] : markers)
     {
-        const auto folder = empty_folder(marker);
+        const TemporaryDirectory scratch("opengold-games-" + marker);
+        const auto &folder = scratch.path();
         std::ofstream(folder / "GEO1.DAX").put('\0');
         std::ofstream(folder / marker).put('\0');
         check(opengold::identify_game(folder) == game,
               marker + " must identify " + std::string(opengold::game_title(game)));
-        std::filesystem::remove_all(folder);
     }
     // SHIPS.DAX marks Buck Rogers, and BUCKA.XMI or ECL6.DAX beside it the game.
     const std::vector<std::pair<std::vector<std::string>, std::optional<GoldBoxGame>>> buck_rogers{
@@ -120,7 +114,8 @@ void each_game_is_told_apart_by_its_files()
         {{"ECL6.DAX"}, std::nullopt}};
     for (const auto &[files, game] : buck_rogers)
     {
-        const auto folder = empty_folder("buck-rogers");
+        const TemporaryDirectory scratch("opengold-games-buck-rogers");
+        const auto &folder = scratch.path();
         std::ofstream(folder / "GEO1.DAX").put('\0');
         std::string named;
         for (const auto &file : files)
@@ -131,12 +126,11 @@ void each_game_is_told_apart_by_its_files()
         check(opengold::identify_game(folder) == game,
               named + "must identify " +
                   (game ? std::string(opengold::game_title(*game)) : "no game"));
-        std::filesystem::remove_all(folder);
     }
-    const auto folder = empty_folder("none");
+    const TemporaryDirectory scratch("opengold-games-none");
+    const auto &folder = scratch.path();
     std::ofstream(folder / "GEO1.DAX").put('\0');
     check(!opengold::identify_game(folder), "A folder without a game's files is no game");
-    std::filesystem::remove_all(folder);
 
     // Every real game's folder the developer has is its own game: no two games
     // are found in one folder.
@@ -11082,8 +11076,9 @@ void secret_vault_keeps_what_is_left()
         std::cout << "Secret's files are not here; its vault is not visited.\n";
         return;
     }
-    const auto vaults = std::filesystem::temp_directory_path() / "opengold-secret-vaults";
-    std::filesystem::remove_all(vaults);
+    // The first party to leave the vault makes its folder.
+    const TemporaryDirectory scratch("opengold-secret-vaults");
+    const auto vaults = scratch.path() / "vaults";
     const auto &original = vaults;
     const auto added = [](opengold::Purse first, const opengold::Purse &second)
     {
@@ -11167,7 +11162,6 @@ void secret_vault_keeps_what_is_left()
               restored.town->snapshot().choices.end(),
           "A loaded save of Secret finds the one vault as the other party left it");
     leave_secret_vault(*restored.town);
-    std::filesystem::remove_all(vaults);
 }
 
 // Gateway's, Pools of Darkness's and Treasures' vaults open their originals'
@@ -14600,10 +14594,16 @@ using opengold::test::DarkQueenProgress;
     return hash;
 }
 
-// Winning tries, indexed by fight order in the route. Use the read-only seed
-// when it is newer than the build's record, and save only changed winners. A
-// line holds a fight's first dice seed, its winning try, the try's score, and
-// the fingerprint of its play.
+// Winning tries, indexed by fight order in the route, from the build's record
+// and the read-only seed (the committed record). A route with a committed
+// record replays it and nothing else: a fight it does not settle stops the
+// route (replays_only), since the search that would mend it can take most of
+// an hour and every fresh build would repeat it. OPENGOLD_FIGHT_RECORD_RENEW=1
+// searches instead, as a route with no committed record does: the newer file's
+// winner is tried first and the other's next, so a record another branch left
+// stale costs one replay, not a search. Save only changed winners. A line holds
+// a fight's first dice seed, its winning try, the try's score, and the
+// fingerprint of its play.
 class FightRecord
 {
   public:
@@ -14626,27 +14626,29 @@ class FightRecord
             return;
         }
         path_ = path;
-        auto input = path_;
-        if (const char *seed = std::getenv("OPENGOLD_FIGHT_RECORD_SEED");
-            seed && *seed && std::filesystem::is_regular_file(seed) &&
-            (!std::filesystem::exists(path_) ||
-             std::filesystem::last_write_time(seed) > std::filesystem::last_write_time(path_)))
+        winners_ = read(path_);
+        const char *seed = std::getenv("OPENGOLD_FIGHT_RECORD_SEED");
+
+        if (!seed || !*seed || !std::filesystem::is_regular_file(seed))
         {
-            input = seed;
+            return;
         }
-        std::ifstream file(input);
-        std::string line;
 
-        while (std::getline(file, line))
+        const char *renew = std::getenv("OPENGOLD_FIGHT_RECORD_RENEW");
+
+        if (!renew || !*renew)
         {
-            std::istringstream fields(line);
-            Winner winner;
+            replays_only_ = true;
+            winners_ = read(seed);
+            return;
+        }
 
-            if (fields >> winner.first_seed >> winner.try_number >> winner.score)
-            {
-                fields >> winner.fingerprint;
-                winners_.push_back(winner);
-            }
+        other_winners_ = read(seed);
+
+        if (!std::filesystem::exists(path_) ||
+            std::filesystem::last_write_time(seed) > std::filesystem::last_write_time(path_))
+        {
+            std::swap(winners_, other_winners_);
         }
     }
 
@@ -14655,14 +14657,28 @@ class FightRecord
         return !path_.empty();
     }
 
-    // The winner kept for this fight, if its tries played these dice.
-    [[nodiscard]] std::optional<Winner> find(std::size_t fight, std::uint64_t first_seed) const
+    // Whether every fight must replay its committed winner: the route has a
+    // committed record and the run is not renewing it.
+    [[nodiscard]] bool replays_only() const
     {
-        if (fight >= winners_.size() || winners_[fight].first_seed != first_seed)
+        return replays_only_;
+    }
+
+    // The winners kept for this fight whose tries played these dice, newest first.
+    [[nodiscard]] std::vector<Winner> find(std::size_t fight, std::uint64_t first_seed) const
+    {
+        std::vector<Winner> found;
+
+        for (const auto *kept : {&winners_, &other_winners_})
         {
-            return std::nullopt;
+            if (fight < kept->size() && (*kept)[fight].first_seed == first_seed &&
+                std::ranges::find(found, (*kept)[fight]) == found.end())
+            {
+                found.push_back((*kept)[fight]);
+            }
         }
-        return winners_[fight];
+
+        return found;
     }
 
     // Save only changed winners. Replace the file atomically so a run stopped
@@ -14686,8 +14702,31 @@ class FightRecord
     }
 
   private:
+    [[nodiscard]] static std::vector<Winner> read(const std::filesystem::path &path)
+    {
+        std::vector<Winner> winners;
+        std::ifstream file(path);
+        std::string line;
+
+        while (std::getline(file, line))
+        {
+            std::istringstream fields(line);
+            Winner winner;
+
+            if (fields >> winner.first_seed >> winner.try_number >> winner.score)
+            {
+                fields >> winner.fingerprint;
+                winners.push_back(winner);
+            }
+        }
+
+        return winners;
+    }
+
     std::filesystem::path path_;
     std::vector<Winner> winners_;
+    std::vector<Winner> other_winners_;
+    bool replays_only_ = false;
 };
 
 struct CensusWalk
@@ -18216,6 +18255,21 @@ bool CensusWalk::run(GoldBoxGame game) const
         }
         return std::nullopt;
     };
+    // These routes use the original automatic weapon tactics in their
+    // scripted fights. Player Quick can choose weapons by hit chance; its
+    // decisions are covered by the focused Quick tests.
+    const auto native_quick =
+        [](const opengold::rules::CombatSession &battle, bool magic, opengold::Searching searching)
+    {
+        const auto offered = battle.legal_commands();
+        const std::string_view verb = magic ? "quick_magic" : "quick";
+        if (const auto command = std::ranges::find(offered, verb, &opengold::rules::Command::verb);
+            command != offered.end())
+        {
+            return *command;
+        }
+        return opengold::choose_quick_command(battle, magic, searching);
+    };
     // Whether the command begins a spell a player would not cast at iron
     // golems: fire (Fireball, Flame Strike, Meteor Swarm and the like) while
     // one stands on the other side, for fire heals it (EffIronGolem); and,
@@ -19499,19 +19553,19 @@ bool CensusWalk::run(GoldBoxGame game) const
                                      });
             if (sparing)
             {
-                held = opengold::choose_quick_command(battle, false, opengold::Searching::everyone);
+                held = native_quick(battle, false, opengold::Searching::everyone);
             }
-            auto chosen = held ? *held
-                          : member
-                              ? opengold::choose_quick_command(
-                                    battle,
-                                    (native_finale ? false
-                                     : earned_dark_queen
-                                         ? actor->name.starts_with("magic_user")
-                                         : tactic != 1 || actor->name.starts_with("magic_user")),
-                                    opengold::Searching::everyone)
-                              : opengold::choose_demo_command(battle, opengold::Searching::everyone,
-                                                              opengold::default_difficulty);
+            auto chosen =
+                held ? *held
+                : member
+                    ? native_quick(battle,
+                                   (native_finale ? false
+                                    : earned_dark_queen
+                                        ? actor->name.starts_with("magic_user")
+                                        : tactic != 1 || actor->name.starts_with("magic_user")),
+                                   opengold::Searching::everyone)
+                    : opengold::choose_demo_command(battle, opengold::Searching::everyone,
+                                                    opengold::default_difficulty);
             // A Secret or Pools of Darkness player casts no spell on iron golems that
             // heals them or does nothing to them (wasted_on_golems), as the
             // Quick computer would, whatever its tactic: the member fights
@@ -19521,8 +19575,7 @@ bool CensusWalk::run(GoldBoxGame game) const
                                      earned_death_knights;
             if (member && iron_golems && wasted_on_golems(state, chosen))
             {
-                chosen =
-                    opengold::choose_quick_command(battle, false, opengold::Searching::everyone);
+                chosen = native_quick(battle, false, opengold::Searching::everyone);
                 // Lightning slows an iron golem (EffIronGolem): a member with
                 // Lightning Bolt casts it at one instead.
                 if (const auto bolt = lightning_at_golems(battle))
@@ -19689,8 +19742,7 @@ bool CensusWalk::run(GoldBoxGame game) const
                 const auto next =
                     chosen ? *chosen
                     : member
-                        ? opengold::choose_quick_command(fighting, true,
-                                                         opengold::Searching::everyone)
+                        ? native_quick(fighting, true, opengold::Searching::everyone)
                         : opengold::choose_demo_command(fighting, opengold::Searching::everyone,
                                                         opengold::default_difficulty);
                 if (!combat.submit(next))
@@ -19752,8 +19804,7 @@ bool CensusWalk::run(GoldBoxGame game) const
                 const auto next =
                     chosen ? *chosen
                     : member
-                        ? opengold::choose_quick_command(fighting, true,
-                                                         opengold::Searching::everyone)
+                        ? native_quick(fighting, true, opengold::Searching::everyone)
                         : opengold::choose_demo_command(fighting, opengold::Searching::everyone,
                                                         opengold::default_difficulty);
                 if (font_retreat && std::getenv("OPENGOLD_FIGHT_CELLS"))
@@ -20353,24 +20404,40 @@ bool CensusWalk::run(GoldBoxGame game) const
         // search. One that no longer does is searched for afresh.
         const auto fight_number = fights_chosen++;
         const bool searching = route && !planning && !single_attempt;
-        const auto recorded =
-            searching ? fight_record.find(fight_number, first_seed) : std::nullopt;
-        const bool made_before_fingerprints = recorded && recorded->fingerprint == 0;
+        std::optional<FightRecord::Winner> recorded;
         std::optional<opengold::rules::Snapshot> replay;
-        if (recorded)
+
+        for (const auto &winner : searching ? fight_record.find(fight_number, first_seed)
+                                            : std::vector<FightRecord::Winner>{})
         {
+            recorded = winner;
+            const bool made_before_fingerprints = recorded->fingerprint == 0;
             party->restore(before);
             replay = play_try(recorded->try_number);
 
             // A record made before fingerprints has none to compare: a replay that
             // still scores as recorded is kept, and written with its fingerprint below.
-            if (score(*replay) != recorded->score ||
-                (!made_before_fingerprints && fight_fingerprint(*replay) != recorded->fingerprint))
+            if (score(*replay) == recorded->score &&
+                (made_before_fingerprints || fight_fingerprint(*replay) == recorded->fingerprint))
             {
-                std::cout << "  the fight record is out of date; searching again\n";
-                replay.reset();
-                party->restore(before);
+                break;
             }
+
+            replay.reset();
+            party->restore(before);
+        }
+
+        if (searching && !replay && fight_record.replays_only())
+        {
+            throw std::runtime_error(
+                "Fight " + std::to_string(fight_number + 1) +
+                " does not replay from the committed fight record: renew the record "
+                "(OPENGOLD_FIGHT_RECORD_RENEW=1; docs/PROJECT-REFERENCE.md, Fight records)");
+        }
+
+        if (recorded && !replay)
+        {
+            std::cout << "  the fight record is out of date; searching again\n";
         }
         const bool replayed = replay.has_value();
         fights_replayed += replayed ? 1 : 0;
@@ -20437,7 +20504,7 @@ bool CensusWalk::run(GoldBoxGame game) const
             party->restore(before);
             result = play_try(best_try);
         }
-        if (searching && (!replayed || made_before_fingerprints))
+        if (searching)
         {
             fight_record.keep(fight_number,
                               {first_seed, best_try, score(result), fight_fingerprint(result)});
@@ -21074,18 +21141,20 @@ bool CensusWalk::run(GoldBoxGame game) const
         {
             return;
         }
-        const auto assets = opengold::campaign_asset_identity(folder);
+        // `files` is the identity of the game's files, read once above: this runs
+        // at every step of play, and reading them here took nine tenths of the
+        // Dark Queen ending's time.
         const auto bank = winner_capture.observe(
             session.snapshot().game_won,
             session.can_leave() && session.snapshot().tour_finished && !party->in_combat(),
             party->state(),
             {[&]
              {
-                 return opengold::encode_campaign(*party, nullptr, assets, game);
+                 return opengold::encode_campaign(*party, nullptr, files, game);
              },
              [&]
              {
-                 return opengold::encode_campaign(*party, &session, assets, game);
+                 return opengold::encode_campaign(*party, &session, files, game);
              }});
         if (bank)
         {

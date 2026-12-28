@@ -35,12 +35,13 @@ func check() -> void:
     click.pressed = true
     # Dorian Nightwind and Merric Mistvale, both beside Kobold 3, attack it on
     # each of their turns until a blow fells it; the others end their turns.
-    # The dice decide which blow does it.
+    # The demo's fight has a fixed seed, so the same blow does it every time,
+    # but a change to the rules or the demo's party can make it another.
     var felled := false
-    # In seconds, not frames: creatures wait for shots to land in real time, so a
-    # fast machine spends far more frames on the same fight.
-    var give_up_at := Time.get_ticks_msec() + 200000
-    while Time.get_ticks_msec() < give_up_at:
+    # The creatures' pauses and shots run on the game's clock, which --fixed-fps
+    # moves on a sixtieth of a second each frame: 200 seconds of it, on any machine.
+    var give_up_at := Engine.get_process_frames() + 200 * 60
+    while Engine.get_process_frames() < give_up_at:
         var turn: String = combat.get_node("StatusStack/Turn").text
         # A Goliath's Reaction boon asks when a Kobold hits it; it is declined.
         var decline: Button = combat.get_node("%Decline")
@@ -91,10 +92,11 @@ func check() -> void:
     var first_path := ProjectSettings.globalize_path("res://../../../build/checks/combat-death-skull.png")
     first.save_png(first_path)
     combat.set_process(true)
-    var expires_at := Time.get_ticks_msec() + 5000
+    # The skull lasts one second of the game's time: sixty frames.
+    var expires_at := Engine.get_process_frames() + 5 * 60
     while combat.battlefield_visuals()["actors"].any(func(actor):
         return actor["cell"] == kobold_cell and actor.has("skull")):
-        if Time.get_ticks_msec() > expires_at:
+        if Engine.get_process_frames() > expires_at:
             push_error("The defeated Kobold's skull did not expire")
             quit(1)
             return

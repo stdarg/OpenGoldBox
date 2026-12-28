@@ -2,9 +2,9 @@
 #include "installed_games.h"
 #include "opengold/gold_box_game.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 
 #include <array>
-#include <chrono>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -83,7 +83,9 @@ void walls_load_beside_an_invalid_sky(GoldBoxGame game, const fs::path &scratch)
         check(static_cast<bool>(definitions) && !definitions.records.empty(),
               title + " disk " + number + " has wall definitions");
 
-        const auto beside = copy_with_invalid_sky(folder, disk, scratch / (title + number));
+        // Not the title: Windows allows no colon in a folder's name.
+        const auto copy_name = std::to_string(static_cast<unsigned>(game)) + "-" + number;
+        const auto beside = copy_with_invalid_sky(folder, disk, scratch / copy_name);
         const opengold::por::detail::AreaFiles files(folder, {}, {}, game);
         const opengold::por::detail::AreaFiles files_beside(beside, {}, {}, game);
 
@@ -122,21 +124,15 @@ void walls_load_beside_an_invalid_sky(GoldBoxGame game, const fs::path &scratch)
 
 int main()
 {
-    const auto scratch =
-        fs::temp_directory_path() /
-        ("opengold-buck-walls-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-
     try
     {
-        walls_load_beside_an_invalid_sky(GoldBoxGame::countdown_to_doomsday, scratch);
-        walls_load_beside_an_invalid_sky(GoldBoxGame::matrix_cubed, scratch);
-        fs::remove_all(scratch);
+        const opengold::test::TemporaryDirectory scratch("opengold-buck-walls");
+        walls_load_beside_an_invalid_sky(GoldBoxGame::countdown_to_doomsday, scratch.path());
+        walls_load_beside_an_invalid_sky(GoldBoxGame::matrix_cubed, scratch.path());
     }
     catch (const std::exception &error)
     {
         std::cerr << error.what() << '\n';
-        fs::remove_all(scratch);
         return 1;
     }
 

@@ -19,7 +19,10 @@ cmake --build "$build_dir" --target opengold_combat_tester -j6
 
 project_dir="$build_dir/project"
 mkdir -p "$project_dir"
-rsync -a --delete --exclude='.godot' --exclude='bin' \
+# data/ is synced below, folder by folder: deleting it here would take the rules
+# from a tester or check already running on this project.
+rsync -a --delete --exclude='.godot' --exclude='bin' --exclude='combat_tester' \
+    --exclude='data' \
     "$repo_dir/src/OpenGoldBox/godot/" "$project_dir/"
 mkdir -p "$project_dir/bin" "$project_dir/data/art" "$project_dir/data/rules" "$project_dir/combat_tester"
 mkdir -p "$project_dir/bin/portraits"

@@ -4,6 +4,7 @@
 // identify_game tells it by.
 #include "opengold/game_finder.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -29,11 +30,9 @@ class Scratch
 {
   public:
     explicit Scratch(const std::string &name)
-        : root_(fs::temp_directory_path() / ("opengold-game-finder-" + name))
+        : directory_("opengold-game-finder-" + name), root_(fs::canonical(directory_.path()))
     {
-        fs::remove_all(root_);
-        fs::create_directories(root_ / "home");
-        root_ = fs::canonical(root_);
+        fs::create_directory(home());
     }
 
     Scratch(const Scratch &) = delete;
@@ -41,9 +40,9 @@ class Scratch
 
     ~Scratch()
     {
+        // directory_ could not remove a folder still locked.
         std::error_code ignored;
         fs::permissions(root_ / "home" / "locked", fs::perms::owner_all, ignored);
-        fs::remove_all(root_, ignored);
     }
 
     [[nodiscard]] const fs::path &root() const noexcept
@@ -94,6 +93,7 @@ class Scratch
         }
     }
 
+    opengold::test::TemporaryDirectory directory_;
     fs::path root_;
 };
 

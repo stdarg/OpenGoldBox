@@ -42,6 +42,9 @@ void CharacterCreationView::attach_game_menu()
                   presentation::guarded(this, &CharacterCreationView::display_options_changed));
     menu->connect("adventure_clock_changed",
                   presentation::guarded(this, &CharacterCreationView::display_options_changed));
+    menu->connect(
+        "dialogue_history_size_changed",
+        presentation::guarded(this, &CharacterCreationView::dialogue_history_size_changed));
     menu->connect("art_changed", presentation::guarded(this, &CharacterCreationView::art_changed));
     menu->connect("new_art_changed",
                   presentation::guarded(this, &CharacterCreationView::new_art_changed));
@@ -271,5 +274,14 @@ void CharacterCreationView::game_menu_closed()
     if (auto *town = Object::cast_to<RolfTourView>(get_node_or_null("CampaignTown")))
     {
         town->apply_settings();
+    }
+}
+
+void CharacterCreationView::dialogue_history_size_changed()
+{
+    if (auto *town = Object::cast_to<RolfTourView>(get_node_or_null("CampaignTown")))
+    {
+        required_node<Node>(*town, "%Dialogue")
+            .call("set_history_limit", GameLifecycle::dialogue_history_limit_bytes());
     }
 }

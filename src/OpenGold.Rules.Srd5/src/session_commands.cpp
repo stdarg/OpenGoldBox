@@ -1,5 +1,6 @@
 #include "session.h"
 #include <algorithm>
+#include <tuple>
 
 // Session: the commands a fighter may give (legal and offered), compulsions
 // and movement reach.
@@ -74,6 +75,108 @@ std::vector<Command> Session::legal_commands() const
         }
     }
     return commands;
+}
+
+std::optional<Command> Session::quick_weapon_choice(const std::vector<Command> &offered) const
+{
+    const auto &fighter = actors_[turn_];
+    if (fighter.source.side != Side::party || !conscious(fighter))
+    {
+        return std::nullopt;
+    }
+    std::optional<Command> best;
+    bool can_swing = false, can_shoot = false;
+    std::tuple<bool, int, bool, bool> best_rank{};
+    const auto weigh = [&](const Actor &armed, std::span<const Command> attacks,
+                           const Command *preparation, bool moved, bool current_loadout)
+    {
+        for (const auto &attack : attacks)
+        {
+            const bool melee = attack.verb == "melee";
+            const bool draw = attack.verb == "shoot" || attack.verb == "throw";
+            if ((!melee && (moved || (!draw && attack.verb != "ranged"))) ||
+                attack.actor != fighter.source.id)
+            {
+                continue;
+            }
+            const auto *target = find_actor(attack.target);
+            if (!target || target->source.side == fighter.source.side || !conscious(*target) ||
+                absent(*target) || unseen(fighter, *target))
+            {
+                continue;
+            }
+            can_swing |= melee;
+            can_shoot |= !melee;
+            const bool adjacent = melee && !moved && distance(fighter, *target) <= 5;
+            const auto range = melee ? AttackRange::melee : AttackRange::ranged;
+            const int chance =
+                draw ? weapon_hit_chance(armed_for_attack(armed, attack), *target, range)
+                     : weapon_hit_chance(armed, *target, range);
+            const auto rank =
+                std::tuple{adjacent, chance, current_loadout && attack.equipped_attack, !moved};
+            if (!best || rank > best_rank)
+            {
+                best = preparation ? *preparation : attack;
+                best_rank = rank;
+            }
+        }
+    };
+
+    weigh(fighter, offered, nullptr, false, true);
+    auto projection = *this;
+    auto &armed = projection.actors_[turn_];
+    armed.movement = 0;
+    const auto weigh_moves = [&](const Command *swap)
+    {
+        if (std::get<0>(best_rank))
+        {
+            return;
+        }
+        for (const auto &move : offered)
+        {
+            if (move.verb != "move" || move.actor != fighter.source.id)
+            {
+                continue;
+            }
+            armed.source.cell = move.destination;
+            // Only spaces from which the loadout could make a melee attack.
+            if (std::ranges::none_of(actors_,
+                                     [&](const Actor &target)
+                                     {
+                                         return target.source.side != fighter.source.side &&
+                                                conscious(target) &&
+                                                distance(armed, target) <=
+                                                    projection.def(armed).reach;
+                                     }))
+            {
+                continue;
+            }
+            armed.moved = true;
+            const auto attacks = projection.offered_commands();
+            weigh(armed, attacks, swap ? swap : &move, true, !swap);
+        }
+        armed.source.cell = fighter.source.cell;
+        armed.moved = fighter.moved;
+    };
+    weigh_moves(nullptr);
+
+    if (!bound_to_cursed_item(fighter, true) && !transformed(fighter))
+    {
+        for (const auto &swap : offered)
+        {
+            if (swap.verb != "weapon_select" || swap.actor != fighter.source.id)
+            {
+                continue;
+            }
+            armed.selected_weapon = swap.item;
+            armed.definition = equipped_definition(armed, items_);
+            armed.drawn_weapon.clear();
+            const auto attacks = projection.offered_commands();
+            weigh(armed, attacks, &swap, false, false);
+            weigh_moves(&swap);
+        }
+    }
+    return can_swing && can_shoot ? best : std::nullopt;
 }
 
 std::vector<Command> Session::reaction_prompt_commands() const

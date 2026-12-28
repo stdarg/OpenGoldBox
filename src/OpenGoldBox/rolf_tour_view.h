@@ -1,6 +1,7 @@
 #ifndef OPENGOLD_ROLF_TOUR_VIEW_H
 #define OPENGOLD_ROLF_TOUR_VIEW_H
 
+#include <filesystem>
 #include "opengold/campaign_save.h"
 #include "opengold/exploration_session.h"
 #include "opengold/rolf_tour.h"
@@ -43,6 +44,11 @@ class RolfTourView : public godot::Control
     void _ready() override;
     void _process(double delta) override;
     void _input(const godot::Ref<godot::InputEvent> &event) override;
+
+    void track_dialogue_save(std::filesystem::path path);
+    void persist_dialogue_history() const;
+    [[nodiscard]] godot::String dialogue_history() const;
+    void restore_dialogue_history(const godot::String &transcript);
 
     enum class Entry
     {
@@ -318,6 +324,7 @@ class RolfTourView : public godot::Control
     // The rest checks' command-line flags, read once.
     bool rest_check_{}, mastery_rest_check_{};
     bool town_check_{}, embedded_party_{};
+    std::filesystem::path dialogue_save_;
     Entry entry_{Entry::new_campaign};
     unsigned shop_check_stage_{};
     // At a treasure: Leave was pressed once with items still in the pile; the

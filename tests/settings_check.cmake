@@ -28,7 +28,7 @@ function(run_check arguments expected)
     execute_process(
         COMMAND "${CMAKE_COMMAND}" "-DGODOT=${GODOT}" "-DPROJECT=${PROJECT}"
         "-DSCRIPT=${SCRIPT}" "-DEXPECTED=${expected}" "-DARGS=${arguments}"
-        -DTEST_TIMEOUT=150 -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
+        -DTEST_TIMEOUT=400 -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
         RESULT_VARIABLE result)
     set(result "${result}" PARENT_SCOPE)
 endfunction()

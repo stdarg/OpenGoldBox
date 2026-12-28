@@ -866,16 +866,23 @@ class Session final : public rules::CombatSession
     // The game's item types, which a hammer the fight conjures is made of.
     void know_item_types(std::vector<por::ItemTemplate> types)
     {
+        forget_snapshot();
         item_types_ = std::move(types);
     }
 
     // A Buck Rogers game's item words, which name what the fight offers to ready.
     void know_item_words(std::vector<std::string> words)
     {
+        forget_snapshot();
         item_words_ = std::move(words);
     }
 
-    [[nodiscard]] rules::Snapshot snapshot() const override;
+    [[nodiscard]] std::span<const rules::ProjectileCue> projectile_cues() const noexcept override
+    {
+        return projectile_cues_;
+    }
+
+    [[nodiscard]] rules::Snapshot build_snapshot() const override;
     [[nodiscard]] std::vector<rules::Command> legal_commands() const override;
     [[nodiscard]] std::vector<Cell> movement_reach(EntityId actor) const override;
     [[nodiscard]] std::vector<rules::MovePreview> move_previews() const override;
@@ -905,7 +912,10 @@ class Session final : public rules::CombatSession
     std::uint64_t revision_{1};
     EntityId actor_{};
     rules::Outcome outcome_{rules::Outcome::ongoing};
-    std::vector<rules::LogEntry> log_;
+    // Shared with the snapshots taken of it: log() copies the lines before it
+    // adds one while a snapshot still holds them (rules::SharedLog).
+    std::shared_ptr<rules::SharedLog::Lines> log_ = std::make_shared<rules::SharedLog::Lines>();
+    std::vector<rules::ProjectileCue> projectile_cues_;
     // The encounter's morale, 0 to 100, which the opposition's whole strength
     // is weighed against (the script's MORALE_THRESHOLD).
     unsigned morale_threshold_{100};
@@ -1288,7 +1298,13 @@ class Session final : public rules::CombatSession
     void toggle_readied(Fighter &f, std::size_t index);
     void conjure_hammer(Fighter &caster);
     void settle_hammers();
-    void equip_best(Fighter &f);
+    bool equip_for_quick(Fighter &f);
+    [[nodiscard]] int attack_armor(const Fighter &attacker, const Fighter &defender,
+                                   bool from_behind, bool backstab) const;
+    [[nodiscard]] bool can_backstab(const Fighter &attacker, const Fighter &defender) const;
+    [[nodiscard]] AttackModifiers weapon_modifiers(const Fighter &attacker,
+                                                   const Fighter &defender) const;
+    void equip_best(Fighter &f, std::optional<std::size_t> preferred = std::nullopt);
     [[nodiscard]] int weapon_priority(const Fighter &f, const Held &weapon, int other_hands) const;
     void next_actor();
     void end_round();
@@ -1312,6 +1328,7 @@ class Session final : public rules::CombatSession
     [[nodiscard]] std::optional<std::string> attack_verb(const Fighter &attacker,
                                                          const Fighter &target) const;
     [[nodiscard]] bool enemy_next_to(const Fighter &f) const;
+    [[nodiscard]] rules::Missile missile_kind(const Fighter &shooter) const;
     void shoot(Fighter &attacker, Fighter &target);
     bool sweep(Fighter &attacker, Fighter &defender);
     void step_to(Fighter &mover, Cell next);
@@ -1367,6 +1384,7 @@ class Session final : public rules::CombatSession
     [[nodiscard]] Fighter *strongest_undead(const Fighter &turner, int highest_level);
     void darkness_turn_undead(Fighter &cleric);
     void begin_cast(Fighter &caster, int spell_number);
+    void abort_cast(Fighter &caster);
     void start_aiming(Fighter &caster, int spell_number);
     void miscast(Fighter &caster);
     void leave_holds(Fighter &held);
@@ -1626,7 +1644,7 @@ class Session final : public rules::CombatSession
     void end_fight_by_escape(const Fighter &escaped);
     // The original's AI (combatai.pas).
     // A party member on Quick casts only with Quick magic on (`magic`).
-    void ai_turn(Fighter &f, bool magic);
+    void ai_turn(Fighter &f, bool magic, bool accurate_weapons);
     bool ai_use_item(Fighter &f);
     bool ai_cast(Fighter &f, bool magic);
     // The best aims found so far for area spells a party-side caster weighs
@@ -1658,7 +1676,7 @@ class Session final : public rules::CombatSession
     bool acquire_target(Fighter &f, int range, TargetChoice choice, TargetLock held);
     [[nodiscard]] std::vector<EntityId> enemies_within(const Fighter &f, int range,
                                                        bool sight) const;
-    bool ai_move_attack(Fighter &f);
+    bool ai_move_attack(Fighter &f, bool accurate_weapons);
     bool ai_step(Fighter &f, int &last_direction, int &stuck);
     bool take_ai_step(Fighter &f, int direction, int &last_direction);
     bool can_step(const Fighter &f, int direction, bool &edge) const;

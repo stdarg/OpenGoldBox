@@ -266,8 +266,10 @@ class Session final : public CombatSession
         }
     }
 
-    Snapshot snapshot() const override;
+    Snapshot build_snapshot() const override;
     std::vector<Command> legal_commands() const override;
+    [[nodiscard]] std::optional<Command>
+    quick_weapon_choice(const std::vector<Command> &offered) const override;
     [[nodiscard]] std::vector<Command> offered_commands() const;
     std::vector<Cell> movement_reach(EntityId actor) const override;
     [[nodiscard]] std::vector<MovePreview> move_previews() const override;
@@ -474,7 +476,6 @@ class Session final : public CombatSession
     };
 
     mutable std::array<std::optional<WalledBoard>, 2> walled_boards_;
-    std::shared_ptr<ProfileDefinitions> profiles_ = std::make_shared<ProfileDefinitions>();
     std::vector<ChampionMove> champion_offers_;
     std::optional<EffectReaction> effect_reaction_origin_;
     // Reactions to a hit (Shield, Deflect Attacks) land deep inside a command.
@@ -1512,6 +1513,9 @@ class Session final : public CombatSession
     [[nodiscard]] int weapon_magic(const Actor &a, const Actor &target, AttackRange range);
     [[nodiscard]] int weapon_magic_against(const Actor &a, const Actor &target,
                                            AttackRange range) const;
+    [[nodiscard]] int weapon_hit_chance(const Actor &a, const Actor &target,
+                                        AttackRange range) const;
+    [[nodiscard]] Actor armed_for_attack(const Actor &a, const Command &command) const;
     [[nodiscard]] int expected_damage(const Actor &a, const Actor &target, AttackRange range) const;
     [[nodiscard]] int expected_damage(const Actor &a, const Command &command) const;
     // Shillelagh is on the Club or Quarterstaff the creature holds.

@@ -82,7 +82,7 @@ func run_checks() -> void:
     elif game in ["COK", "DKK", "SECRET", "DARKNESS", "TREASURE"]:
         amount = 100
     require(header.ends_with(" " + unit) and not header.to_lower().contains("credits"), game + " inventory funds: " + header)
-    require(fee == "ID (%d %s)" % [amount, unit], game + " identification fee: " + fee)
+    require(fee == "ID (%d %s) [I]" % [amount, unit], game + " identification fee: " + fee)
     if scribe:
         await scribe_later_entry(town, panel, items)
         restore_files()

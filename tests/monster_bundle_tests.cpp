@@ -4,9 +4,9 @@
 #include "opengold/path_text.h"
 #include "png_size_only.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -18,6 +18,7 @@ using namespace opengold;
 using namespace opengold::por;
 using opengold::test::check;
 using opengold::test::png_size_only;
+using opengold::test::TemporaryDirectory;
 
 namespace
 {
@@ -117,28 +118,6 @@ void shipped()
           "No export, no new creatures");
 }
 
-struct Folder
-{
-    std::filesystem::path path =
-        std::filesystem::temp_directory_path() /
-        ("opengold-monsters-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-
-    Folder()
-    {
-        std::filesystem::create_directories(path);
-    }
-
-    Folder(const Folder &) = delete;
-    Folder &operator=(const Folder &) = delete;
-
-    ~Folder()
-    {
-        std::error_code ignored;
-        std::filesystem::remove_all(path, ignored);
-    }
-};
-
 const std::string copy_record = R"({"format": "opengold-monster-v1", "key": "CUSTOM:1_0",
     "creature_archive": "MON2CHA.DAX", "creature_record": 4, "copied_from": "MON2CHA.DAX:4",
     "origin_key": "MON2CHA.DAX:4", "name": "ORC CAPTAIN", "sprite_size": null,
@@ -172,15 +151,15 @@ void handmade()
             folder / "data", with_art ? folder / "art" : std::filesystem::path{}, png_size_only);
     };
     {
-        Folder folder;
-        write(folder.path, "custom_1_0", copy_record);
-        const auto bundle = load(folder.path);
+        const TemporaryDirectory folder("opengold-monsters");
+        write(folder.path(), "custom_1_0", copy_record);
+        const auto bundle = load(folder.path());
         const auto &copy = bundle.monsters.at("CUSTOM:1_0");
         check(copy.origin_key == "MON2CHA.DAX:4" && copy.name == "ORC CAPTAIN" &&
                   copy.equipment[1].source_index == -1 && art_scale(copy) == 2.1 &&
                   !bundle.creature(2, 4) && copy.variants.size() == 1,
               "A copy keeps its own name and gear, apart from its source");
-        const auto artless = load(folder.path, false);
+        const auto artless = load(folder.path(), false);
         check(artless.monsters.at("CUSTOM:1_0").name == "ORC CAPTAIN" &&
                   artless.monsters.at("CUSTOM:1_0").variants.empty() && artless.problems.empty(),
               "Without new art a creature keeps its name and gear, and no weapon sets");
@@ -210,10 +189,10 @@ void handmade()
                              const std::filesystem::path &file, bool keeps_creature,
                              const std::string &message)
     {
-        Folder folder;
+        const TemporaryDirectory folder("opengold-monsters");
         record.replace(record.find(from), from.size(), to);
-        write(folder.path, "custom_1_0", record);
-        left_out(folder.path, folder.path / file, keeps_creature, message);
+        write(folder.path(), "custom_1_0", record);
+        left_out(folder.path(), folder.path() / file, keeps_creature, message);
     };
     refused(copy_record, "item_000__one_hand/ready.png", "../ready.png",
             "art/custom_1_0/../ready.png", true,
@@ -222,27 +201,27 @@ void handmade()
             "data/custom_1_0/monster.json", false, "An unknown format is left out");
     refused(copy_record, "\"kind\": \"weapon\"", "\"kind\": \"wand\"",
             "data/custom_1_0/monster.json", false, "An unknown kind of item is left out");
-    Folder small;
-    write(small.path, "custom_1_0", copy_record);
-    const auto wrong_size = small.path / "art/custom_1_0/item_000__one_hand/ready.png";
+    const TemporaryDirectory small("opengold-monsters");
+    write(small.path(), "custom_1_0", copy_record);
+    const auto wrong_size = small.path() / "art/custom_1_0/item_000__one_hand/ready.png";
     std::ofstream(wrong_size, std::ios::binary)
         << text(root / "asset-pack/walls/WALLDEF1_DAX_1_1/far_front.png");
-    left_out(small.path, wrong_size, true,
+    left_out(small.path(), wrong_size, true,
              "Art that is not 128 x 128 is left out, and the creature kept");
-    Folder backup;
-    write(backup.path, "custom_1_0", copy_record);
-    const std::array roots{small.path / "art", backup.path / "art"};
-    const auto layered = load_monster_packs(small.path / "data", roots, png_size_only);
+    const TemporaryDirectory backup("opengold-monsters");
+    write(backup.path(), "custom_1_0", copy_record);
+    const std::array roots{small.path() / "art", backup.path() / "art"};
+    const auto layered = load_monster_packs(small.path() / "data", roots, png_size_only);
     check(layered.monsters.at("CUSTOM:1_0").variants.size() == 1 && layered.problems.size() == 1,
           "A bad first pose falls back to the next pack's complete pair");
     const std::array reversed{roots[1], roots[0]};
-    const auto preferred = load_monster_packs(small.path / "data", reversed, png_size_only);
+    const auto preferred = load_monster_packs(small.path() / "data", reversed, png_size_only);
     check(preferred.monsters.at("CUSTOM:1_0").variants.size() == 1 && preferred.problems.empty(),
           "The first usable pair wins without reading lower priority art");
-    Folder twice;
-    write(twice.path, "custom_1_0", copy_record);
-    write(twice.path, "custom_1_1", copy_record);
-    const auto bundle = load(twice.path);
+    const TemporaryDirectory twice("opengold-monsters");
+    write(twice.path(), "custom_1_0", copy_record);
+    write(twice.path(), "custom_1_1", copy_record);
+    const auto bundle = load(twice.path());
     check(bundle.monsters.size() == 1 && bundle.problems.size() == 1 &&
               bundle.problems[0].find("monster.json") != std::string::npos,
           "Of two folders exporting one creature, one loads and the other is named");

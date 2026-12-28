@@ -51,8 +51,10 @@ func select_save_slot(label: String) -> String:
             if action.disabled:
                 return "Load action disabled for %s: %s" % [label, status.text]
             action.pressed.emit()
-        var deadline := Time.get_ticks_msec() + 5000
-        while dialog.visible and Time.get_ticks_msec() < deadline:
+        # The press itself loads the save and closes the dialog, however long
+        # that takes, so a few frames are enough.
+        var give_up := Engine.get_process_frames() + 300
+        while dialog.visible and Engine.get_process_frames() < give_up:
             await process_frame
         if dialog.visible:
             return "Loading %s timed out: %s" % [label, status.text]

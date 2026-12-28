@@ -3064,6 +3064,19 @@ int Session::expected_damage(const Actor &a, const Actor &target, AttackRange ra
     return hits_of_400 * twice_average * attacks / 8;
 }
 
+Actor Session::armed_for_attack(const Actor &a, const Command &command) const
+{
+    // The weapon it would draw, in its hand as attack_as puts it there.
+    auto armed = a;
+    armed.definition =
+        thrown_loadout(a, command.verb == "shoot"
+                              ? carried_ranged_weapon(a)
+                              : std::string_view(items_.at(command.item - 1).definition))
+            .definition;
+    refresh_form(armed);
+    return armed;
+}
+
 int Session::expected_damage(const Actor &a, const Command &command) const
 {
     const auto &target = actor(command.target);
@@ -3079,15 +3092,43 @@ int Session::expected_damage(const Actor &a, const Command &command) const
     {
         return 0;
     }
-    // The weapon it would draw, in its hand as attack_as puts it there.
-    auto armed = a;
-    armed.definition =
-        thrown_loadout(a, command.verb == "shoot"
-                              ? carried_ranged_weapon(a)
-                              : std::string_view(items_.at(command.item - 1).definition))
-            .definition;
-    refresh_form(armed);
-    return expected_damage(armed, target, AttackRange::ranged);
+    return expected_damage(armed_for_attack(a, command), target, AttackRange::ranged);
+}
+
+// Number of hits out of 6,400 equally likely combinations. Unused dice
+// contribute the same outcome in every face, keeping the scores comparable.
+int Session::weapon_hit_chance(const Actor &a, const Actor &target, AttackRange range) const
+{
+    const auto &d = def(a);
+    const int stat = range == AttackRange::ranged ? d.ranged_bonus
+                     : shillelagh(a) ? std::max(casting_bonus(d, "shillelagh"), d.melee_bonus)
+                                     : d.melee_bonus;
+    const int sacred = range == AttackRange::melee ? sacred_weapon_bonus(a) : 0;
+    auto effects = target.effects;
+    const int sundering = detail::spend_sundering(effects, effect_source(a)) ? 5 : 0;
+    const int base =
+        stat + sacred + sundering + weapon_magic_against(a, target, range) - return_penalty(a);
+    const int mode = attack_modifiers(a, target, range, AttackSource::weapon).mode();
+    const int armor = armor_class(target);
+    const int bless_faces = detail::has_effect(a.effects, detail::EffectKind::bless) ? 4 : 1;
+    const int bane_faces = detail::has_effect(a.effects, detail::EffectKind::bane) ? 4 : 1;
+    int hits = 0;
+    for (int bless = 1; bless <= bless_faces; ++bless)
+    {
+        for (int bane = 1; bane <= bane_faces; ++bane)
+        {
+            const int bonus = base + (bless_faces == 4 ? bless : 0) - (bane_faces == 4 ? bane : 0);
+            int successes = 0;
+            for (int natural = 1; natural <= 20; ++natural)
+            {
+                successes += attack_hits(natural, bonus, armor);
+            }
+            hits += mode < 0   ? successes * successes
+                    : mode > 0 ? 400 - (20 - successes) * (20 - successes)
+                               : successes * 20;
+        }
+    }
+    return hits * (16 / (bless_faces * bane_faces));
 }
 
 int Session::magic_weapon_bonus(const Actor &a) const

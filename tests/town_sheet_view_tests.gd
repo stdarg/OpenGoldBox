@@ -497,9 +497,10 @@ func check_combat_icon() -> void:
 	var save: Button = current_scene.get_node("GameMenu/Menu/QuickSave")
 	# The rest of the test holds Rolf's opening at its first passage. Finish
 	# the escort before saving the edited sprite through the normal game UI.
-	var deadline := Time.get_ticks_msec() + 30_000
+	# The escort's script moves on a sixtieth of a second each frame: five minutes.
+	var give_up := Engine.get_process_frames() + 5 * 60 * 60
 	await press("CampaignTown/%Menu")
-	while save.disabled and Time.get_ticks_msec() < deadline:
+	while save.disabled and Engine.get_process_frames() < give_up:
 		await press("GameMenu/Menu/Resume")
 		if proceed.is_visible_in_tree() and not proceed.disabled:
 			if choices.is_visible_in_tree() and choices.item_count == 2:
@@ -649,9 +650,10 @@ func run_checks() -> void:
 	await resize(1120, 800, 200)
 	var passage := current_scene.get_node("CampaignTown/%Dialogue") as RichTextLabel
 	var proceed := current_scene.get_node("CampaignTown/%Continue") as Button
-	var deadline := Time.get_ticks_msec() + 8000
-	while proceed.disabled and Time.get_ticks_msec() < deadline:
-		await create_timer(0.05).timeout
+	# A minute of the town's clock, a sixtieth of a second each frame.
+	var give_up := Engine.get_process_frames() + 60 * 60
+	while proceed.disabled and Engine.get_process_frames() < give_up:
+		await process_frame
 	await settle()
 	require(passage.get_parsed_text().to_upper().contains("GREETINGS, COURAGEOUS") and
 		passage.get_visible_line_count() >= mini(3, passage.get_line_count()),

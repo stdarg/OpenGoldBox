@@ -22,7 +22,10 @@ cmake --build "$build_dir" --target opengold_party_tester -j6
 
 project_dir="$build_dir/project"
 mkdir -p "$project_dir"
+# data/ is synced below, folder by folder: deleting it here would take the rules
+# from a tester or check already running on this project.
 rsync -a --delete --exclude='.godot' --exclude='bin' --exclude='party_tester' \
+    --exclude='data' \
     "$repo_dir/src/OpenGoldBox/godot/" "$project_dir/"
 mkdir -p "$project_dir/bin/portraits" "$project_dir/data/art" "$project_dir/party_tester"
 cp "$tool_dir/godot/party_tester.gdextension" "$project_dir/bin/zz_party_tester.gdextension"

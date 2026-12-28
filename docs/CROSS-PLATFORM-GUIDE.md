@@ -224,6 +224,9 @@ and a single differently rounded number sends a route down another path.
 - **Case.** Windows and macOS find `Foo.h` when you write `foo.h`; Linux and an
   exported Godot game do not. Match a file's case exactly in includes,
   `res://` paths and data references.
+- **No title in a file name.** Windows rejects `: ? * " < > |`, and a game's
+  title can hold one: a folder named for "Buck Rogers: Countdown to Doomsday"
+  could not be made (`buck_rogers_walls_tests.cpp`).
 - **No POSIX-only calls or places.** `/tmp`, `HOME`, `<unistd.h>`, `popen` and
   `setenv` don't exist on Windows. Wrap them in `#ifdef _WIN32` as
   `diagnostic_log.cpp` and `save_file.cpp` do. Tests that need a home folder
@@ -280,11 +283,23 @@ machines run it more slowly than the Macs that wrote most checks.
 - Wait for a condition with a frame-counted or event-driven loop and a
   generous limit, never a fixed short wall-clock time. Leave a check's
   `TEST_TIMEOUT` room for a machine three times slower than yours.
+- **Limit a wait by the clock its work runs on.** Under `--fixed-fps 60` each
+  frame moves the game on a sixtieth of a second, however long the frame took.
+  Combat, scripts and animations run on that clock, so count frames
+  (`Engine.get_process_frames()`). Only worker threads, sound and other
+  processes run in real time.
 - A failed `require()` in a check must end the run (`quit(1)` and return). A
   check that keeps going after a failure, or retries, surfaces as a timeout
   and hides the real message.
+- **`quit(1)` alone does not fail a check.** The script runs on, and a later
+  `quit(0)` replaces the exit code. Follow it with `assert(condition, message)`,
+  whose script error `run_godot_test.cmake` looks for.
 - Don't share files, saves or settings between checks that can run at the same
-  time: give each its own `WORK` or `USER_HOME`.
+  time: give each its own `WORK` or `USER_HOME`. A native test takes a
+  `TemporaryDirectory` (`tests/temporary_directory.h`): the system's temporary
+  folder is shared with suites from other worktrees.
+- **Loading a save rolls new dice**, except on Easy. A check that needs the
+  save's own dice sets `game/difficulty` to `easy` in its settings.
 
 - **Press and release a synthetic click in the same frame.** A windowed check
   receives the real mouse as well. Windows sends a mouse move whenever a

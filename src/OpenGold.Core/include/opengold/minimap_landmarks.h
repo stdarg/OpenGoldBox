@@ -27,15 +27,16 @@ struct Landmark
     std::string name;
     std::string proprietor;
     bool entrance{};
+    bool show_symbol{true};
     bool operator==(const Landmark &) const = default;
 };
 
-// The visited squares in New Phlan and its service interiors. Map knowledge
-// already belongs to the campaign save; seeing a square through a door does
-// not reveal its service.
+// Discovered New Phlan landmarks and their revealed interior squares.
+// Map knowledge already belongs to the campaign save.
 [[nodiscard]] std::vector<std::optional<Landmark>>
 minimap_landmarks(unsigned area, const por::GeoMap &map, const por::MapKnowledge &visited,
-                  std::span<const ShopSite> shops, std::span<const TempleSite> temples);
+                  const por::MapKnowledge &seen, std::span<const ShopSite> shops,
+                  std::span<const TempleSite> temples);
 } // namespace opengold
 
 #endif

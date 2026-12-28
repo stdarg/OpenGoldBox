@@ -998,6 +998,15 @@ text = "Adventure clock"
 [node name="AdventureClockSpacer" type="Control" parent="Options/Interface/Page/Choices"]
 mouse_filter = 2
 
+[node name="DialogueHistoryLabel" type="Label" parent="Options/Interface/Page/Choices"]
+text = "Exploration dialogue history size"
+autowrap_mode = 3
+
+[node name="DialogueHistorySize" type="OptionButton" parent="Options/Interface/Page/Choices"]
+
+[node name="DialogueHistorySpacer" type="Control" parent="Options/Interface/Page/Choices"]
+mouse_filter = 2
+
 [node name="ZoomLabel" type="Label" parent="Options/Interface/Page/Choices"]
 text = "Combat zoom"
 

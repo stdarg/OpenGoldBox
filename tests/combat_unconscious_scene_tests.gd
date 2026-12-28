@@ -24,8 +24,9 @@ func check() -> void:
     for frame in range(8):
         await process_frame
     await keep_initiative(current_scene)
-    # Each enemy command waits 0.65 seconds; the first hero drops after about 2700
-    # frames, later under load or when an Orc's Relentless Endurance holds it up.
+    # Each enemy command waits 0.65 seconds of the game's clock, which --fixed-fps
+    # moves on a sixtieth each frame; the first hero drops after about 2700 frames,
+    # later when an Orc's Relentless Endurance holds it up.
     # Which hero drops first changes with the rules' rolls; Kobolds die at 0 Hit
     # Points, so only a hero falls unconscious.
     for frame in range(8000):

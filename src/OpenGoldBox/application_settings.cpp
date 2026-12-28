@@ -283,6 +283,19 @@ bool save_adventure_clock_format(opengold::por::AdventureClockFormat format)
            save("interface", "adventure_clock_format", String(adventure_clock_formats[index]));
 }
 
+int dialogue_history_size_kib()
+{
+    const auto kib = read("interface", "dialogue_history_kib").to_int();
+    const auto found = std::ranges::find(dialogue_history_sizes_kib, kib);
+    return found == dialogue_history_sizes_kib.end() ? dialogue_history_sizes_kib.front() : *found;
+}
+
+bool save_dialogue_history_size_kib(int kib)
+{
+    return std::ranges::find(dialogue_history_sizes_kib, kib) != dialogue_history_sizes_kib.end() &&
+           save("interface", "dialogue_history_kib", String::num_int64(kib));
+}
+
 int text_size_percent()
 {
     Ref<ConfigFile> config;

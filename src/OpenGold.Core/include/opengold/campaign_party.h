@@ -559,6 +559,7 @@ class CampaignParty
     // auto-equip judges it (EQUIP-1): Scale Mail on a Barbarian whose
     // Unarmored Defense is as good. A shop shows such an item in gray.
     [[nodiscard]] bool adds_no_armor_class(MemberId id, const por::Equipment &item) const;
+    [[nodiscard]] bool adds_no_armor_class(MemberId id, const InventoryItem &item) const;
     [[nodiscard]] ItemPreview preview(MemberId id, const por::Equipment &item) const;
     // The rules keys of the gear the member has readied, as profile() gives
     // them to the rules: one for each of PartyMember::equipped, in its order,
@@ -1087,6 +1088,7 @@ class CampaignParty
 
     [[nodiscard]] GearInPlace gear_in_place(const PartyMember &m, const por::Equipment &item) const;
     [[nodiscard]] GearInPlace gear_in_place(const PartyMember &m, std::string key) const;
+    [[nodiscard]] bool adds_no_armor_class(const PartyMember &m, const GearInPlace &item) const;
     std::optional<rules::HazardAttackResult> refuse_bound_weapon(MemberId id, std::uint64_t item);
     void take_into(PartyState &state, MemberId id, const por::Equipment &item,
                    ItemAcquisition acquisition) const;

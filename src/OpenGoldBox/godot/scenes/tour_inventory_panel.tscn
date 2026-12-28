@@ -58,20 +58,20 @@ theme_type_variation = &"HBoxContainerGap16"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 36)
 layout_mode = 2
-text = "Halve"
+text = "Halve [H]"
 
 [node name="Join" type="Button" parent="Margin/Rows/OriginalActions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 36)
 layout_mode = 2
-text = "Join"
+text = "Join [J]"
 
 [node name="Trade" type="MenuButton" parent="Margin/Rows/OriginalActions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 36)
 layout_mode = 2
 flat = false
-text = "Trade"
+text = "Trade [T]"
 
 [node name="Buttons" type="HFlowContainer" parent="Margin/Rows"]
 layout_mode = 2
@@ -80,25 +80,25 @@ layout_mode = 2
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 36)
 layout_mode = 2
-text = "Close inventory"
+text = "Close inventory [Esc]"
 
 [node name="Equip" type="Button" parent="Margin/Rows/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 36)
 layout_mode = 2
-text = "Equip"
+text = "Equip [E]"
 
 [node name="Unequip" type="Button" parent="Margin/Rows/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 36)
 layout_mode = 2
-text = "Unequip"
+text = "Unequip [U]"
 
 [node name="Identify" type="Button" parent="Margin/Rows/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(200, 36)
 layout_mode = 2
-text = "ID"
+text = "ID [I]"
 
 [node name="CastIdentify" type="Button" parent="Margin/Rows/Buttons"]
 unique_name_in_owner = true
@@ -116,17 +116,17 @@ text = "Use"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 36)
 layout_mode = 2
-text = "Sell"
+text = "Sell [S]"
 
 [node name="UndoSale" type="Button" parent="Margin/Rows/Buttons"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 disabled = true
-text = "Undo Last Sale"
+text = "Undo Last Sale [Z]"
 
 [node name="Drop" type="Button" parent="Margin/Rows/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 36)
 layout_mode = 2
-text = "Drop"
+text = "Drop [D]"

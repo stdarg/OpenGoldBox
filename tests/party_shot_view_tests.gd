@@ -55,6 +55,8 @@ func check() -> void:
     await settle()
     var canvas: Control = combat.get_node("BattlefieldScroll/Canvas")
     var point: Vector2 = canvas.get_global_transform_with_canvas() * ((Vector2(enemy) + Vector2(0.5, 0.5)) * combat.cell_pixels())
+    var log: RichTextLabel = combat.get_node("%Log")
+    var previous_log := log.get_parsed_text()
     for down in [true, false]:
         var event := InputEventMouseButton.new(); event.button_index = MOUSE_BUTTON_LEFT
         event.position = point; event.pressed = down; root.push_input(event, true)
@@ -62,5 +64,13 @@ func check() -> void:
     var flights: Array = combat.missiles_in_flight()
     require(not flights.is_empty() and flights[0]["actor"] == id, "The shot flies from the Rogue: " + str(flights))
     require(combat.weapon_sets_shown()[id].contains("bow"), "The Rogue shows its bow: " + str(combat.weapon_sets_shown()))
+    require(log.get_parsed_text() == previous_log,
+        "The SRD log withholds the shot result while the arrow is still at the shooter")
+    combat.set_process(true)
+    for frame in 90:
+        if log.get_parsed_text() != previous_log:
+            break
+        await process_frame
+    require(log.get_parsed_text() != previous_log, "The SRD result appears at arrival")
     print("Party shot checks passed")
     quit()

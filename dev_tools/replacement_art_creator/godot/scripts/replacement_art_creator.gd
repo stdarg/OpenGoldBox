@@ -697,9 +697,10 @@ func _run_check(output_folder: String) -> void:
             push_error(error)
             get_tree().quit(1)
             return
+        # Counted, not named: an earlier check's folder already holds numbered sets.
+        var sets_before := DirAccess.get_directories_at(output_folder).size()
         error = _export_set(output_folder, key, images, true)
-        var stem: String = key.replace(".", "_").replace(":", "_")
-        if not error.is_empty() or DirAccess.dir_exists_absolute(output_folder.path_join(stem + "-0002")):
+        if not error.is_empty() or DirAccess.get_directories_at(output_folder).size() != sets_before:
             push_error("A game export must replace the set in place: %s" % key)
             get_tree().quit(1)
             return

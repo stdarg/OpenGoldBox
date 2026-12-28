@@ -29,15 +29,28 @@ function(guard path expect_refusal what)
     endif()
 endfunction()
 
+# Waits until pgrep, which the guard asks, does or does not see the stand-in:
+# starting and stopping take longer on a busy machine. The guard then judges.
+function(wait_for_stand_in running)
+    foreach(attempt RANGE 300)
+        execute_process(COMMAND "${CMAKE_COMMAND}" "-DEXECUTABLE=${executable}" -P "${GUARD}"
+            RESULT_VARIABLE result OUTPUT_QUIET ERROR_QUIET)
+        if((running AND NOT result EQUAL 0) OR (NOT running AND result EQUAL 0))
+            return()
+        endif()
+        execute_process(COMMAND /bin/sleep 0.1)
+    endforeach()
+endfunction()
+
 guard("${executable}" FALSE "No game running")
 execute_process(COMMAND /bin/sh -c "\"$0\" >/dev/null 2>&1 & echo $!" "${executable}"
     OUTPUT_VARIABLE pid OUTPUT_STRIP_TRAILING_WHITESPACE)
-execute_process(COMMAND /bin/sleep 1)
+wait_for_stand_in(TRUE)
 guard("${executable}" TRUE "The game running")
 # Another game whose path begins the same is not this one.
 guard("${folder}/OpenGoldBo" FALSE "A game at a shorter path")
 execute_process(COMMAND /bin/kill "${pid}")
-execute_process(COMMAND /bin/sleep 1)
+wait_for_stand_in(FALSE)
 guard("${executable}" FALSE "The game quit")
 if(NOT failure STREQUAL "")
     message(FATAL_ERROR "${failure}")

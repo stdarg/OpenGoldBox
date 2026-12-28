@@ -61,12 +61,12 @@ func face(direction: String) -> void:
 # the party may move again; false when a wandering fight starts instead. While
 # the step's script still runs, Continue and the movement buttons are both
 # disabled, so a disabled Continue alone does not mean the messages have ended.
-# The script runs on the clock, and a headless game draws frames far faster
-# than one a sixtieth, so the wait is timed.
+# The script runs on the game's clock, which --fixed-fps moves on a sixtieth of
+# a second each frame: a minute of it, on any machine.
 func step_forward() -> bool:
     await press("CampaignTown/%Forward")
-    var give_up := Time.get_ticks_msec() + 20000
-    while Time.get_ticks_msec() < give_up:
+    var give_up := Engine.get_process_frames() + 60 * 60
+    while Engine.get_process_frames() < give_up:
         if in_combat(): return false
         if not town().get_node("%Forward").disabled: return true
         if town().get_node("%Continue").disabled:
@@ -129,6 +129,9 @@ func run_checks() -> void:
     require_at("Slums", "15, 4", "West")
     require(not town().get_node("%MapTitle").visible, "The Slums map shares the main location heading")
 
+    # No fight can start on the way back, so it needs no second try: a turn runs
+    # no script, the Slums' step off the map goes straight to New Phlan's script,
+    # and the gate's square there only has the City Watch eye the party.
     await face("East")
     require(await step_forward(), "The party walks back to New Phlan")
     require_at("New Phlan", "0, 4", "East")

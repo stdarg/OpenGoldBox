@@ -47,9 +47,10 @@ func run_checks() -> void:
     creation.get_node("PoolModal/Add").pressed.emit()
     creation.get_node("PoolModal/Close").pressed.emit()
     creation.call("start_check_fight")
-    await settle()
+    # Held before its first frame, so the Bandit cannot act and change the board.
     var combat: Control = creation.get_node("CampaignCombat")
     combat.set_process(false)
+    await settle()
     var scroll: ScrollContainer = combat.get_node("BattlefieldScroll")
     scroll.scroll_horizontal = 0
     scroll.scroll_vertical = 0

@@ -313,8 +313,9 @@ func check_name_tooltip(next: Button) -> void:
 	var hover := InputEventMouseMotion.new()
 	hover.position = next.get_global_rect().get_center()
 	root.push_input(hover, true)
-	var deadline := Time.get_ticks_msec() + 5000
-	while Time.get_ticks_msec() < deadline:
+	# The tooltip's delay runs on the game's clock: thirty seconds of its frames.
+	var give_up := Engine.get_process_frames() + 30 * 60
+	while Engine.get_process_frames() < give_up:
 		for label: Label in next.find_children("*", "Label", true, false):
 			if label.text == "Enter a character name" and label.is_visible_in_tree():
 				return
@@ -576,6 +577,8 @@ func roll_strength(page, lowest: int, highest: int) -> void:
 			await settle()
 			return
 		page._buttons.Roll.pressed.emit()
+		# Each roll rebuilds the tables; a frame frees the old ones.
+		if tries % 20 == 19: await process_frame
 	require(false, "No Strength from 18/%d to 18/%d rolled" % [lowest, highest])
 
 # Roll, Store and Restore lead the budget row, left of the attribute total.

@@ -267,6 +267,14 @@ void armor_that_adds_nothing()
               party.adds_no_armor_class(id, item(chain_mail)),
           "Armor no better than the Chain Mail worn adds nothing");
     check(!party.adds_no_armor_class(id, item(chain_mail, 1)), "Chain Mail +1 raises it");
+    const auto leather_id = gain(party, id, item(leather));
+    const auto held_leather = party.member(id).character.inventory().find(leather_id);
+    check(held_leather && party.adds_no_armor_class(id, held_leather->get()),
+          "Carried leather is styled as a non-improvement while Chain Mail is readied");
+    const auto shield_id = gain(party, id, item(shield));
+    const auto held_shield = party.member(id).character.inventory().find(shield_id);
+    check(held_shield && !party.adds_no_armor_class(id, held_shield->get()),
+          "A carried shield that improves AC keeps normal shop styling");
 
     const auto two_handed = party.add_pc(fighter());
     wield(party, two_handed, item(two_handed_sword));

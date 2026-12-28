@@ -115,6 +115,27 @@ func has_move_dot(image: Image, combat: Node, cell: Vector2i) -> bool:
     return center.g > 0.7 and center.b < 0.35
 
 
+func shows_moves(image: Image, combat: Node) -> bool:
+    return has_move_dot(image, combat, Vector2i(8, 5)) and not has_move_dot(image, combat, Vector2i(9, 5))
+
+
+# Draws until the screen shows what is expected, or for two seconds of the
+# game's time; the caller checks the picture it returns. A new window
+# size, layout or camera position can take several frames to reach the screen,
+# so a picture taken after a set number of them can come too early.
+func drawn_when(shown: Callable) -> Image:
+    var image: Image
+    for frame in 120:
+        await process_frame
+        # A hidden or minimized window skips drawing, so frame_post_draw may
+        # never come; draw explicitly after each processed frame.
+        RenderingServer.force_draw(false)
+        image = root.get_texture().get_image()
+        if shown.call(image):
+            break
+    return image
+
+
 # The viewport center is the pointer location throughout the resize. Derive
 # its world position from the actual canvas transform, independently of picking.
 func world_at_center(combat: Node) -> Vector2:
@@ -360,12 +381,8 @@ func check_demo() -> void:
     require(not combat.get_node("%React").visible and not combat.get_node("%Decline").visible,
         "Reaction choices stay hidden until a reaction is pending")
     require(combat.get_node("%ZoomLevel").text == "100%", "Showcase uses 100 percent zoom")
-    # A hidden or minimized window skips drawing, so frame_post_draw may never
-    # come; draw explicitly after one processed frame.
-    await process_frame
-    RenderingServer.force_draw(false)
-    var screenshot := root.get_texture().get_image()
-    require(has_move_dot(screenshot, combat, Vector2i(8, 5)) and not has_move_dot(screenshot, combat, Vector2i(9, 5)),
+    var screenshot := await drawn_when(shows_moves.bind(combat))
+    require(shows_moves(screenshot, combat),
         "A movement dot marks the reachable square and leaves the obstacle clear")
     var battlefield: ScrollContainer = combat.get_node("BattlefieldScroll")
     var original_pan := battlefield.scroll_horizontal
@@ -382,14 +399,14 @@ func check_demo() -> void:
     # Selecting Liora recenters the camera and can leave (8, 5) under
     # the scrollbar. Compare the same visible tile before and after.
     battlefield.scroll_horizontal = original_pan
-    await process_frame
-    RenderingServer.force_draw(false)
-    var other_selected := root.get_texture().get_image()
+    var plain_floor := func(image: Image) -> bool:
+        return board_color(image, combat, Vector2i(8, 5)).to_html(false) == "555555"
+    var other_selected := await drawn_when(plain_floor)
     require(combat.selected_character_id() == 1 and combat.selected_character_cell() == Vector2i(5, 5),
         "Selecting the portrait row selects its party character")
     require(first.theme_type_variation == &"SelectedMemberRow" and first.has_focus(),
         "Selected portrait row is visibly highlighted")
-    require(board_color(other_selected, combat, Vector2i(8, 5)).to_html(false) == "555555",
+    require(plain_floor.call(other_selected),
         "Off-turn portrait selection restores the plain gray floor")
     require(combat.get_node("%LogHeader").text.contains("It is not Liora Hallowgrove's turn."),
         "Off-turn selection explains why movement is unavailable")
@@ -402,14 +419,7 @@ func check_demo() -> void:
     click.position = board_point(combat, Vector2i(7, 5), Vector2(0.5, 0.5))
     click.pressed = true
     root.push_input(click, true)
-    # Under a full parallel test run a read can come a frame before the new
-    # highlight is drawn, so a few frames are drawn before the check fails.
-    for frame in 10:
-        await process_frame
-        RenderingServer.force_draw(false)
-        screenshot = root.get_texture().get_image()
-        if has_move_dot(screenshot, combat, Vector2i(8, 5)) and not has_move_dot(screenshot, combat, Vector2i(9, 5)):
-            break
+    screenshot = await drawn_when(shows_moves.bind(combat))
     require(combat.selected_character_id() == 3 and combat.selected_character_cell() == Vector2i(7, 5),
         "Selecting the combat sprite selects the same active party character")
     first.grab_focus()
@@ -424,7 +434,7 @@ func check_demo() -> void:
     click.position = board_point(combat, Vector2i(7, 5), Vector2(0.5, 0.5))
     root.push_input(click, true)
     require(combat.selected_character_id() == 3, "Clicking the battlefield returns focus to combat")
-    require(has_move_dot(screenshot, combat, Vector2i(8, 5)) and not has_move_dot(screenshot, combat, Vector2i(9, 5)),
+    require(shows_moves(screenshot, combat),
         "Sprite selection shows the active hero's legal movement squares")
     var blocked_key := InputEventKey.new()
     blocked_key.keycode = KEY_LEFT
@@ -491,20 +501,23 @@ func check_demo() -> void:
         "Action pose screenshot saves")
     await create_timer(1.1).timeout
     require(not combat.attack_pose_active(3), "Action pose ends after one second")
-    for frame in range(500):
+    # The Kobolds' pauses run on the game's clock, which --fixed-fps moves on a
+    # sixtieth of a second each frame: two minutes of it, on any machine.
+    var give_up := Engine.get_process_frames() + 120 * 60
+    while Engine.get_process_frames() < give_up:
         if combat.get_node("%Log").text.contains("Kobold 7 -> Dorian Nightwind"):
             break
         # Dorian's Stone's Endurance asks when a Kobold hits; it is declined.
         var decline: Button = combat.get_node("%Decline")
         if decline.visible and not decline.disabled:
             decline.pressed.emit()
-            await create_timer(0.02).timeout
+            await process_frame
             continue
         var end_key := InputEventKey.new()
         end_key.keycode = KEY_ENTER
         end_key.pressed = true
         root.push_input(end_key)
-        await create_timer(0.02).timeout
+        await process_frame
     require(combat.get_node("%Log").text.contains("Kobold 7 -> Dorian Nightwind"),
         "Kobold on the right attacks the hero to its left")
     require(combat.sprite_facing_left(1007), "Kobold faces left toward its attack target")

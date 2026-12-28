@@ -1,8 +1,8 @@
 #include "opengold/character_art.h"
 #include "support/synthetic_dax.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include <algorithm>
-#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -62,31 +62,14 @@ std::vector<DaxRecord> components(unsigned count, unsigned height)
 class Fixture
 {
   public:
-    Fixture()
-        : path_(std::filesystem::temp_directory_path() /
-                ("opengold-art-" +
-                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())))
-    {
-        check(std::filesystem::create_directory(path_), "Unique art fixture directory");
-    }
-
-    ~Fixture()
-    {
-        std::error_code ignored;
-        std::filesystem::remove_all(path_, ignored);
-    }
-
-    Fixture(const Fixture &) = delete;
-    Fixture &operator=(const Fixture &) = delete;
-
     const std::filesystem::path &path() const
     {
-        return path_;
+        return directory_.path();
     }
 
     void write(std::string_view name, const Bytes &bytes) const
     {
-        std::ofstream output(path_ / name, std::ios::binary);
+        std::ofstream output(path() / name, std::ios::binary);
         output.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
         if (!output)
         {
@@ -106,7 +89,7 @@ class Fixture
     }
 
   private:
-    std::filesystem::path path_;
+    TemporaryDirectory directory_{"opengold-art"};
 };
 
 CharacterArt archive_tests()

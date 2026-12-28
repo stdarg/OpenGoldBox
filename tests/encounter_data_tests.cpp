@@ -3,7 +3,7 @@
 #include "opengold/encounter_data.h"
 #include "opengold/srd5.h"
 #include "test_support.h"
-#include <chrono>
+#include "temporary_directory.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -30,28 +30,11 @@ std::string read(const std::filesystem::path &path)
 // A folder of encounter files, removed afterwards.
 struct Folder
 {
-    std::filesystem::path directory =
-        std::filesystem::temp_directory_path() /
-        ("opengold-encounter-data-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-
-    Folder()
-    {
-        std::filesystem::create_directories(directory);
-    }
-
-    Folder(const Folder &) = delete;
-    Folder &operator=(const Folder &) = delete;
-
-    ~Folder()
-    {
-        std::error_code ignored;
-        std::filesystem::remove_all(directory, ignored);
-    }
+    opengold::test::TemporaryDirectory directory{"opengold-encounter-data"};
 
     void write(const std::string &name, const std::string &text) const
     {
-        std::ofstream(directory / name) << text;
+        std::ofstream(directory.path() / name) << text;
     }
 };
 
@@ -69,7 +52,7 @@ EncounterData load_conversions(const std::string &text)
 {
     Folder folder;
     folder.write("conversions.json", text);
-    return load_encounter_data(folder.directory);
+    return load_encounter_data(folder.directory.path());
 }
 
 void rejected(std::string text, const std::string &from, const std::string &to,
@@ -212,7 +195,7 @@ EncounterData load_overrides(const std::string &text)
     Folder folder;
     folder.write("conversions.json", two_areas);
     folder.write("overrides.json", text);
-    return load_encounter_data(folder.directory);
+    return load_encounter_data(folder.directory.path());
 }
 
 void rejected_override(std::string text, const std::string &from, const std::string &to,
@@ -279,7 +262,7 @@ EncounterData load_chances(const std::string &text)
     Folder folder;
     folder.write("conversions.json", two_areas);
     folder.write("chances.json", text);
-    return load_encounter_data(folder.directory);
+    return load_encounter_data(folder.directory.path());
 }
 
 void rejected_chance(const std::string &from, const std::string &to, const std::string &message)

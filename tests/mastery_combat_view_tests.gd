@@ -37,7 +37,7 @@ func expect_native(name: String) -> void:
     var actual := checkpoint()
     var expected := FileAccess.get_file_as_bytes(fixtures.path_join(name + ".save"))
     if actual != expected:
-        var output := FileAccess.open("/tmp/mastery-ui-actual.save", FileAccess.WRITE); output.store_buffer(actual); output.close()
+        var output := FileAccess.open("user://mastery-ui-actual.save", FileAccess.WRITE); output.store_buffer(actual); output.close()
     require(actual == expected, "UI/native state match: " + name)
 func click_target() -> void:
     var point: Vector2

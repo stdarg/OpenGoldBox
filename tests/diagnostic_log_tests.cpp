@@ -1,6 +1,7 @@
 #include "opengold/diagnostic_log.h"
 #include "opengold/dice.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 
 #include <filesystem>
 #include <fstream>
@@ -30,11 +31,8 @@ int main()
     try
     {
         using namespace opengold;
-        const auto folder =
-            std::filesystem::temp_directory_path() / "opengold_diagnostic_log_tests";
-        std::filesystem::remove_all(folder);
-        std::filesystem::create_directories(folder);
-        const auto file = folder / "game.log";
+        const test::TemporaryDirectory folder("opengold-diagnostic-log");
+        const auto file = folder.path() / "game.log";
 
         check(!diagnostic_log_enabled(), "The log is off unless asked for");
         log_diagnostic(LogPriority::info, "event", "nobody reads this");
@@ -78,6 +76,9 @@ int main()
         check(folded.size() == 6 &&
                   folded[5].ends_with(" warning engine: first line / second line"),
               "A message of several lines stays one line of the log");
+
+        // Closes the log: Windows cannot remove an open file.
+        open_diagnostic_log({});
 
         std::cout << "Diagnostic log tests passed\n";
         return 0;

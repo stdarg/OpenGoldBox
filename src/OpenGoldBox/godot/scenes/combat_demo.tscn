@@ -616,6 +616,13 @@ custom_minimum_size = Vector2(130, 36)
 tooltip_text = "Show the acting character's spells (C)."
 text = "Cast (C)"
 
+[node name="AimShot" type="Button" parent="CommandScroll/Rows/TurnCommands"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(130, 36)
+text = "Aim Shot"
+tooltip_text = "Highlight enemies you can shoot with the equipped weapon."
+
 [node name="Inventory" type="Button" parent="CommandScroll/Rows/TurnCommands"]
 unique_name_in_owner = true
 visible = false

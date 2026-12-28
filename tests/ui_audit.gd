@@ -10,16 +10,20 @@ const EXPLORATION_INPUT = preload("exploration_test_input.gd")
 # (OPENGOLD_GAME_DIR), character creation and the party; with
 # Slums saves (--slums-fixtures or OPENGOLD_SLUMS_FIXTURES, written by
 # opengold_expedition_tests), the town, a story choice and a campaign fight.
+# --part=es audits one part alone, as each of the suite's checks does: a
+# locale at the three sizes ("en", "es", "fr") or "large-text", the 200% pass.
 # --audit-out=DIR also writes each screen's control tree as JSON there;
 # --capture=DIR, run in a window (not --headless), saves a screenshot of each
 # screen for tools/ui_snapshots.py to compare.
 #   godot --headless --path src/OpenGoldBox/godot --script $PWD/tests/ui_audit.gd -- \
-#       --playtest-fixtures=build/playtest-fixtures [--slums-fixtures=DIR] [--audit-out=DIR]
+#       --playtest-fixtures=build/playtest-fixtures [--slums-fixtures=DIR] [--part=es] [--audit-out=DIR]
 const SIZES := [Vector2i(1120, 800), Vector2i(1600, 1000), Vector2i(1920, 1080)]
 const LOCALES := ["en", "es", "fr"]
+const LARGE_TEXT := "large-text"
 
 var checks: GDScript
 var locale := "en"
+var part := ""
 var fixtures := ""
 var slums := ""
 var out := ""
@@ -27,6 +31,10 @@ var capture := ""
 var findings := PackedStringArray()
 var audited := []
 var save_path := ""
+# The game's own clock, which its scripts and fights run on. The checks run
+# under --fixed-fps, but tools/ui_snapshots.py runs in a window without it, where
+# a count of frames is no measure of the game's time.
+var game_seconds := 0.0
 var original: Variant = null
 
 func _initialize() -> void:
@@ -35,9 +43,14 @@ func _initialize() -> void:
         if arg.begins_with("--audit-out="): out = arg.trim_prefix("--audit-out=")
         if arg.begins_with("--capture="): capture = arg.trim_prefix("--capture=")
         if arg.begins_with("--slums-fixtures="): slums = arg.trim_prefix("--slums-fixtures=")
+        if arg.begins_with("--part="): part = arg.trim_prefix("--part=")
     if slums.is_empty(): slums = OS.get_environment("OPENGOLD_SLUMS_FIXTURES")
     checks = load(get_script().resource_path.get_base_dir().path_join("ui_audit_checks.gd"))
     call_deferred("run")
+
+func _process(delta: float) -> bool:
+    game_seconds += delta
+    return false
 
 func settle(frames := 8) -> void:
     for frame in range(frames): await process_frame
@@ -116,6 +129,25 @@ func load_slums(name: String) -> bool:
     if not town().visible: await press("PartyPanel/ActionRow2/Explore")
     return town().visible
 
+# Keeps the party's Initiative and waits for a turn the player controls, which
+# End shows, for up to five minutes of the fight's clock.
+func reach_party_turn(combat: Control) -> bool:
+    var initiative: Window = combat.get_node("InitiativeChoice")
+    var end: Button = combat.get_node("%End")
+    var decline: Button = combat.get_node("%Decline")
+    var give_up := game_seconds + 300
+    while game_seconds < give_up:
+        if initiative.visible:
+            (initiative.get_node("Keep") as Button).pressed.emit(); await settle()
+        elif end.is_visible_in_tree():
+            return true
+        elif decline.is_visible_in_tree():
+            decline.pressed.emit(); await settle()
+        else:
+            await process_frame
+    findings.append("the hobgoblins' fight never reached a party turn: " + combat.get_node("StatusStack/Turn").text)
+    return false
+
 # The town, then the hobgoblins' story with its choices, then their fight.
 func campaign(conditions := false) -> void:
     await open("res://scenes/character_creation.tscn")
@@ -138,10 +170,8 @@ func campaign(conditions := false) -> void:
         if proceed.disabled or not inside.grow(1).encloses(proceed.get_global_rect()):
             findings.append("The hobgoblin passage needs its response button at 200% in " + locale)
     var fight_choices := ["FIGHT", "BASH", str(TranslationServer.translate("Fight")).to_upper(), str(TranslationServer.translate("Bash")).to_upper()]
-    # The town's script runs on the clock, and a window kept in the background
-    # draws frames far faster than a sixtieth, so the wait is timed.
-    var give_up := Time.get_ticks_msec() + 30000
-    while Time.get_ticks_msec() < give_up:
+    var give_up := game_seconds + 90
+    while game_seconds < give_up:
         if in_combat(): break
         var choices: ItemList = town().get_node("%Choices")
         for i in range(choices.item_count):
@@ -155,9 +185,9 @@ func campaign(conditions := false) -> void:
     if not in_combat():
         findings.append("the hobgoblins' fight did not start"); return
     var combat := current_scene.get_node("CampaignCombat")
-    for frame in range(600):
-        if (combat.get_node("%End") as Button).is_visible_in_tree(): break
-        await process_frame
+    if not conditions and (combat.get_node("InitiativeChoice") as Window).visible:
+        await audit("campaign-initiative", combat)
+    if not await reach_party_turn(combat): return
     if conditions:
         await combat_conditions(combat)
         return
@@ -213,9 +243,9 @@ func combat_conditions(combat: Control) -> void:
         await settle()
     if not card.has_focus() or not rows.get_global_rect().encloses(poisoned.get_global_rect()):
         findings.append("The off-turn condition must be visible on its focusable card")
-    var until := Time.get_ticks_msec() + 20000
+    var give_up := game_seconds + 300
     var end: Button = combat.get_node("%End")
-    while Time.get_ticks_msec() < until and poisoned.get_parsed_text().contains("Poisoned"):
+    while game_seconds < give_up and poisoned.get_parsed_text().contains("Poisoned"):
         var decline: Button = combat.get_node("%Decline")
         if decline.is_visible_in_tree() and not decline.disabled:
             decline.pressed.emit()
@@ -258,12 +288,16 @@ func creation_pages() -> void:
         var name_edit: LineEdit = current_scene.get_node("Name")
         if name_edit.is_visible_in_tree() and name_edit.text.is_empty():
             name_edit.text = "Audit"; name_edit.text_changed.emit(name_edit.text); await settle()
-        # The ability page: roll, then drag each die onto its ability.
+        # The ability page: roll, then drag each die onto its ability. In a
+        # narrow window or at large text the page is a column that scrolls,
+        # so each row is brought into view first, as a player scrolls to it.
         var roll: Button = current_scene.get_node("Roll")
         if roll.is_visible_in_tree() and current_scene.get_node("Next").disabled:
             roll.pressed.emit(); await settle()
             for i in range(6):
-                await drag(current_scene.get_node("Dice%d" % i).get_global_rect().get_center(),
+                var die: Control = current_scene.get_node("Dice%d" % i)
+                current_scene.get_node("LargeTextForm").reveal(die); await settle(2)
+                await drag(die.get_global_rect().get_center(),
                     current_scene.get_node("Score%d" % i).get_global_rect().get_center())
         var choices: ItemList = current_scene.get_node("Choices")
         if choices.is_visible_in_tree() and choices.item_count and not choices.is_anything_selected():
@@ -392,6 +426,9 @@ func large_spanish_text() -> void:
         if not slums.is_empty():
             config.set_value("interface", "language", "en")
             config.set_value("step_time", "POOLRAD", 6)
+            # A load rolls new dice except on Easy, and the hobgoblins could then
+            # wound the healthy members the check compares with.
+            config.set_value("game", "difficulty", "easy")
             if config.save(settings) == OK:
                 locale = "en"
                 root.size = Vector2i(1920, 1080)
@@ -409,12 +446,15 @@ func run() -> void:
     DirAccess.make_dir_recursive_absolute(save_path.get_base_dir())
     if not out.is_empty(): DirAccess.make_dir_recursive_absolute(out)
     if not capture.is_empty(): DirAccess.make_dir_recursive_absolute(capture)
+    if not part.is_empty() and part != LARGE_TEXT and not LOCALES.has(part):
+        findings.append("--part names no part of the audit: " + part)
     for language in LOCALES:
+        if not part.is_empty() and part != language: continue
         locale = language
         for size in SIZES:
             root.size = size
             await screens()
-    await large_spanish_text()
+    if part.is_empty() or part == LARGE_TEXT: await large_spanish_text()
     if original == null:
         if FileAccess.file_exists(save_path): DirAccess.remove_absolute(save_path)
     else:

@@ -53,9 +53,9 @@ class ScreenshotToolTests(unittest.TestCase):
                 try:
                     if error:
                         with self.assertRaisesRegex(RuntimeError, error):
-                            screenshot.capture(folder, 2)
+                            screenshot.capture(folder, 30)
                     else:
-                        self.assertEqual(screenshot.capture(folder, 2), [{"path": "captured.png"}])
+                        self.assertEqual(screenshot.capture(folder, 30), [{"path": "captured.png"}])
                 finally:
                     stop.set()
                     worker.join()

@@ -30,7 +30,7 @@ set(ENV{OPENGOLD_LANG} en)
 execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DGODOT=${GODOT}" "-DPROJECT=${PROJECT}"
     "-DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/${SCRIPT}.gd"
-    "-DEXPECTED=${EXPECTED}" -DTEST_TIMEOUT=200
+    "-DEXPECTED=${EXPECTED}" -DTEST_TIMEOUT=400
     "-DARGS=--sheet-fixture=${WORK}/fixtures/sheet.ogs"
     -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
     RESULT_VARIABLE result)

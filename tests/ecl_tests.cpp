@@ -2,7 +2,7 @@
 #include "opengold/gold_box_game.h"
 #include "installed_games.h"
 #include "test_support.h"
-#include <chrono>
+#include "temporary_directory.h"
 #include <algorithm>
 #include <fstream>
 #include <iostream>
@@ -819,24 +819,7 @@ void installed_slums(const EclCatalog &catalog)
 
 struct Fixture
 {
-    std::filesystem::path path =
-        std::filesystem::temp_directory_path() /
-        ("opengold-ecl-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-
-    Fixture()
-    {
-        check(std::filesystem::create_directory(path), "Temporary directory");
-    }
-
-    ~Fixture()
-    {
-        std::error_code ec;
-        std::filesystem::remove_all(path, ec);
-    }
-
-    Fixture(const Fixture &) = delete;
-    Fixture &operator=(const Fixture &) = delete;
+    opengold::test::TemporaryDirectory directory{"opengold-ecl"};
 
     void write(const std::string &filename, bool invalid = false) const
     {
@@ -854,7 +837,7 @@ struct Fixture
         {
             dax.pop_back();
         }
-        std::ofstream out(path / filename, std::ios::binary);
+        std::ofstream out(directory.path() / filename, std::ios::binary);
         out.write(reinterpret_cast<const char *>(dax.data()),
                   static_cast<std::streamsize>(dax.size()));
         check(bool(out), "Write fixture");
@@ -867,13 +850,13 @@ void catalogs()
     rejects<EclError>(
         [&]
         {
-            (void)EclCatalog::load(f.path);
+            (void)EclCatalog::load(f.directory.path());
         });
     f.write("ecl1.dax");
     f.write("ECL2.DAX");
     std::shared_ptr<const EclProgram> held;
     {
-        const auto c = EclCatalog::load(f.path);
+        const auto c = EclCatalog::load(f.directory.path());
         check(c.all().size() == 2, "All banks loaded");
         held = c.find({"ECL1.DAX", 7});
         check(!c.find({"ECL1.DAX", 8}), "Missing script explicit");
@@ -884,7 +867,7 @@ void catalogs()
     rejects<EclError>(
         [&]
         {
-            (void)EclCatalog::load(f.path);
+            (void)EclCatalog::load(f.directory.path());
         });
     check(held->source() == "ECL1.DAX:7", "Failed reload leaves existing program valid");
     if (const auto directory =

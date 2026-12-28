@@ -322,7 +322,11 @@ const Fighter *Session::find(EntityId id) const
 
 void Session::log(Message message)
 {
-    log_.push_back({english(message), std::move(message)});
+    if (log_.use_count() > 1)
+    {
+        log_ = std::make_shared<rules::SharedLog::Lines>(*log_);
+    }
+    log_->push_back({english(message), std::move(message)});
 }
 
 // A creature's movement in squares before Haste and Slow (cbtacts.pas,
@@ -856,26 +860,9 @@ std::string Session::damage_roll_detail(std::span<const int> rolls, int sides, i
 // Curse and Gateway turn the defender only for its first attacker, and their
 // thief backstabs a defender of one square, in any armor, against its Armor
 // Class from behind less 4, for (level - 1) div 4 + 2 times the damage.
-void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind, bool ranged)
+bool Session::can_backstab(const Fighter &attacker, const Fighter &defender) const
 {
-    // The original counts its rounds from 0, so this round's is one less.
-    fight_end_round_ = round_ - 1 + rounds_without_attacks;
-    // Buck Rogers attacks are never made as from behind: the rear is found
-    // from the defender's facing (cbtacts.pas RollAttacks).
-    if (attacker.ground)
-    {
-        ground_attack(attacker, defender);
-        return;
-    }
     const bool later_backstab = treasures() || kit() || native_weighs_spells();
-    const int turns_while_below = curse_engine() || later_backstab ? 2 : 3;
-    if (defender.flank_count < turns_while_below && !from_behind)
-    {
-        defender.direction = direction_toward(defender.cell, attacker.cell);
-    }
-    attacker.direction = direction_toward(attacker.cell, defender.cell);
-    attacker.lock = defender.id;
-    attacker.facing_left = defender.cell.x < attacker.cell.x;
     const bool behind_its_back =
         defender.flank_count > 1 &&
         direction_toward(attacker.cell, defender.cell) == defender.direction;
@@ -891,7 +878,16 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
     {
         stabbable = one_square && adjacent(attacker, defender);
     }
-    const bool backstab = attacker.numbers.backstabs && behind_its_back && stabbable;
+    return attacker.numbers.backstabs && behind_its_back && stabbable;
+}
+
+int Session::attack_armor(const Fighter &attacker, const Fighter &defender, bool from_behind,
+                          bool backstab) const
+{
+    const bool later_backstab = treasures() || kit() || native_weighs_spells();
+    const bool behind_its_back =
+        defender.flank_count > 1 &&
+        direction_toward(attacker.cell, defender.cell) == defender.direction;
     const bool behind = from_behind || (behind_its_back && defender.flank_spread > 4);
     // Shield keeps the front Armor Class at 3 or better (effhndlr.pas, EffShield).
     const int front = defender.has(effect::shield) ? std::min(defender.numbers.armor_class, 3)
@@ -915,14 +911,65 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
     // backstab (RollAttacks).
     const int backstab_armor_class =
         rear + (secret_engine() || curse_engine() || later_backstab ? 4 : 2);
-    const int armor_class = (backstab ? backstab_armor_class
-                             : behind ? rear
-                             : coughs ? rear
-                                      : front) +
-                            sight_penalty;
+    return (backstab ? backstab_armor_class
+            : behind ? rear
+            : coughs ? rear
+                     : front) +
+           sight_penalty;
+}
+
+AttackModifiers Session::weapon_modifiers(const Fighter &attacker, const Fighter &defender) const
+{
+    auto modifiers = attack_modifiers(attacker, defender, game_);
+    modifiers.add("Prayer", prayer_bonus(attacker));
+    modifiers.add("Romance", love_modifier(attacker, defender));
+    modifiers.add("Undead bane", undead_bane_bonus(attacker, defender));
+    modifiers.add("Hoopak", hoopak_modifier(attacker, defender));
+    modifiers.add("Protective aura", aura_protects(attacker, defender) ? -2 : 0);
+    return modifiers;
+}
+
+void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind, bool ranged)
+{
+    // The original counts its rounds from 0, so this round's is one less.
+    fight_end_round_ = round_ - 1 + rounds_without_attacks;
+    // Buck Rogers attacks are never made as from behind: the rear is found
+    // from the defender's facing (cbtacts.pas RollAttacks).
+    if (attacker.ground)
+    {
+        ground_attack(attacker, defender);
+        return;
+    }
+    const auto missile =
+        ranged && attacker.side == Side::party ? missile_kind(attacker) : rules::Missile::none;
+    const auto show_projectile = [&](bool hit)
+    {
+        if (missile != rules::Missile::none)
+        {
+            const bool dead =
+                defender.condition == Condition::dead || defender.condition == Condition::gone;
+            const int hp =
+                defender.condition == Condition::dying ? -defender.overkill : defender.hit_points;
+            projectile_cues_.push_back({attacker.id, defender.id, missile, attacker.cell,
+                                        defender.cell, attacker.footprint, defender.footprint, hit,
+                                        hp, defender.able(), dead, log_->size()});
+        }
+    };
+    const bool later_backstab = treasures() || kit() || native_weighs_spells();
+    const int turns_while_below = curse_engine() || later_backstab ? 2 : 3;
+    if (defender.flank_count < turns_while_below && !from_behind)
+    {
+        defender.direction = direction_toward(defender.cell, attacker.cell);
+    }
+    attacker.direction = direction_toward(attacker.cell, defender.cell);
+    attacker.lock = defender.id;
+    attacker.facing_left = defender.cell.x < attacker.cell.x;
+    const bool backstab = can_backstab(attacker, defender);
+    const int armor_class = attack_armor(attacker, defender, from_behind, backstab);
     if (defender.helpless())
     {
         slay_helpless(attacker, defender);
+        show_projectile(true);
         return;
     }
     if (backstab)
@@ -955,12 +1002,7 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
             {
                 attacker.remove(effect::invisible);
             }
-            auto modifiers = attack_modifiers(attacker, defender, game_);
-            modifiers.add("Prayer", prayer_bonus(attacker));
-            modifiers.add("Romance", love_modifier(attacker, defender));
-            modifiers.add("Undead bane", undead_bane_bonus(attacker, defender));
-            modifiers.add("Hoopak", hoopak_modifier(attacker, defender));
-            modifiers.add("Protective aura", aura_protects(attacker, defender) ? -2 : 0);
+            const auto modifiers = weapon_modifiers(attacker, defender);
             const int modifier = modifiers.total;
             log_attack_roll(attacker, defender, natural, armor_class, modifiers);
             // One made helpless partway through is hit by the rest (cbtacts.pas, RollAttacks).
@@ -975,6 +1017,7 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
                     miss.arguments.push_back({"melee_attacker", std::to_string(attacker.id)});
                 }
                 log(std::move(miss));
+                show_projectile(false);
                 continue;
             }
             // A Secret creature that swallows whole does so on a natural 20,
@@ -982,6 +1025,7 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
             if (attacker.has(effect::swallows_whole) && natural == 20)
             {
                 swallow_whole(attacker, defender);
+                show_projectile(true);
                 continue;
             }
             std::vector<int> rolled;
@@ -1088,6 +1132,8 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
                 const int fire = roll(6) + roll(6) + roll(6) + roll(6);
                 nonweapon_damage(defender, fire, 2, saved, 9, attacker.numbers.level, 0, false);
             }
+
+            show_projectile(true);
 
             // Native MakeAttack stops the remaining blows of a disabled
             // attacker. The triggering hit still lands after retaliation;
@@ -1236,6 +1282,25 @@ bool Session::enemy_next_to(const Fighter &f) const
                        {
                            return other.side != f.side && other.able() && adjacent(f, other);
                        });
+}
+
+rules::Missile Session::missile_kind(const Fighter &shooter) const
+{
+    const auto type = static_cast<std::size_t>(shooter.numbers.weapon_type);
+    if (shooter.numbers.missile && !shooter.numbers.missile->thrown && type < item_types_.size())
+    {
+        namespace bit = por::item_property;
+        const auto &launcher = item_types_[type];
+        if (launcher.has(bit::fires_arrows) || launcher.has(bit::fires_quarrels))
+        {
+            return rules::Missile::arrow;
+        }
+        if (launcher.has(bit::fires_ammunition))
+        {
+            return rules::Missile::stone;
+        }
+    }
+    return rules::Missile::none;
 }
 
 // A missile attack spends a shot for each attack made (cbtacts.pas, MakeAttack).
@@ -2541,6 +2606,30 @@ void Session::empower(Fighter &drinker)
 
 // Choosing targets as the spell goes off (cbtacts.pas, SelectCombatTargets):
 // a spell on the caster goes off at once; others wait for their aim.
+void Session::abort_cast(Fighter &caster)
+{
+    if (caster.aiming == treasures_jump)
+    {
+        caster.aiming = caster.picks_left = 0;
+        caster.using_item = -1;
+        return;
+    }
+    log({"{name} aborts the spell.", {{"name", caster.name}}});
+    // An item's aim given up ends the turn but spends nothing; the
+    // original spent the charge (an obvious bug, fixed).
+    if (caster.using_item >= 0)
+    {
+        caster.aiming = caster.picks_left = 0;
+        caster.picked.clear();
+        caster.using_item = -1;
+    }
+    else
+    {
+        lose_spell(caster);
+    }
+    end_actions(caster);
+}
+
 void Session::start_aiming(Fighter &caster, int spell_number)
 {
     const auto &known = *game_spell(spell_number);
@@ -2565,6 +2654,15 @@ void Session::start_aiming(Fighter &caster, int spell_number)
         return;
     }
     caster.picks_left = area <= 7 ? (area & 3) + 1 : 1;
+    const auto choices = aiming_commands(caster);
+    if (std::ranges::none_of(choices,
+                             [](const auto &c)
+                             {
+                                 return c.verb != "quick" && c.verb != "abort";
+                             }))
+    {
+        abort_cast(caster);
+    }
 }
 
 // Whether the caster can single out a creature for its spell: within range,
@@ -4078,7 +4176,7 @@ int Session::weapon_priority(const Fighter &f, const Held &weapon, int other_han
 // is thrown with Strength or has no enemy next to it; else its best melee
 // weapon; and the shield of the best plus its hands leave room for. A cursed
 // item is never put away.
-void Session::equip_best(Fighter &f)
+void Session::equip_best(Fighter &f, std::optional<std::size_t> preferred)
 {
     if (!f.record)
     {
@@ -4190,7 +4288,7 @@ void Session::equip_best(Fighter &f)
     const bool shoots = best_ranged && !gateway_underwater_ &&
                         best_ranged_score > best_melee_score / 2 && supplied &&
                         (thrown_with_strength || !enemy_next_to(f));
-    const auto chosen = shoots ? best_ranged : best_melee;
+    const auto chosen = preferred ? preferred : shoots ? best_ranged : best_melee;
     const auto cursed = [&after](std::optional<std::size_t> at)
     {
         return at && after[*at].carried.item.cursed_raw != 0;
@@ -4231,6 +4329,206 @@ void Session::equip_best(Fighter &f)
         rework_gear(f, before, std::move(after));
         f.readied_changed = true;
     }
+}
+
+// Compare the first legal shot or swing with each gear setup the player
+// could ready this turn. Keep the original enemy and companion AI intact.
+bool Session::equip_for_quick(Fighter &f)
+{
+    if (!f.record || f.side != Side::party || f.numbers.morale >= non_player || f.fleeing)
+    {
+        return false;
+    }
+    constexpr std::uint8_t weapon_slot = 0, shield_slot = 1;
+    const auto held = held_now(f);
+    const auto is_ready = [](const Held &item)
+    {
+        return !item.gone && item.carried.item.readied();
+    };
+    auto equipped = std::ranges::find_if(held,
+                                         [&](const Held &item)
+                                         {
+                                             return is_ready(item) &&
+                                                    item.carried.type.worn_location == weapon_slot;
+                                         });
+    auto shield = std::ranges::find_if(held,
+                                       [&](const Held &item)
+                                       {
+                                           return is_ready(item) &&
+                                                  item.carried.type.worn_location == shield_slot;
+                                       });
+    namespace weapon_property = por::item_property;
+    const auto available_weapon = [&](const Held &item)
+    {
+        return !item.gone && item.carried.type.worn_location == weapon_slot &&
+               (is_ready(item) || (weapon_priority(f, item, 0) != 0 &&
+                                   !class_refusal(item.carried, item_user(*f.record), game_)));
+    };
+    const auto ranged_weapon = [](const Held &item)
+    {
+        const auto &type = item.carried.type;
+        return type.has(weapon_property::fires_ammunition) ||
+               (type.has(weapon_property::thrown) && type.range > 1);
+    };
+    // A single weapon usable both ways, or a collection of weapons of only
+    // one kind, uses the existing targeting and movement tactics.
+    const auto ranged =
+        std::ranges::find_if(held,
+                             [&](const Held &item)
+                             {
+                                 return available_weapon(item) && ranged_weapon(item);
+                             });
+    if (ranged == held.end() ||
+        std::ranges::none_of(held,
+                             [&](const Held &item)
+                             {
+                                 return &item != &*ranged && available_weapon(item) &&
+                                        !item.carried.type.has(weapon_property::fires_ammunition);
+                             }))
+    {
+        return false;
+    }
+    const auto reach = grid_for(f).reachable(f.half_moves);
+    std::optional<std::size_t> preferred;
+    EntityId best_target{};
+    std::tuple<bool, int, bool, bool> best_score{};
+    const auto consider = [&](Fighter armed, std::optional<std::size_t> candidate)
+    {
+        if (armed.attacks() <= 0)
+        {
+            return;
+        }
+        for (const auto &other : fighters_)
+        {
+            if (other.side == f.side || !other.able() || !can_be_hurt(other) ||
+                !can_target(f, other) || !sees(board_, f, other))
+            {
+                continue;
+            }
+            const auto check_from = [&](Cell cell, bool moved)
+            {
+                armed.cell = cell;
+                const auto verb = attack_verb(armed, other);
+                if (!verb || (moved && *verb != "melee") || !sees(board_, armed, other))
+                {
+                    return;
+                }
+                Fighter aimed = other;
+                const int turns =
+                    curse_engine() || treasures() || kit() || native_weighs_spells() ? 2 : 3;
+                if (aimed.flank_count < turns)
+                {
+                    aimed.direction = direction_toward(aimed.cell, armed.cell);
+                }
+                const auto *displaced = aimed.find_effect(effect::displacement);
+                const bool deflects = displaced && (displaced->strength & effect::displaced) == 0;
+                const int armor = attack_armor(armed, aimed, false, can_backstab(armed, aimed));
+                const int bonus = weapon_modifiers(armed, aimed).total;
+                int chance = aimed.helpless() ? 20 : 0;
+                if (!aimed.helpless() && !deflects)
+                {
+                    for (int roll = 1; roll <= 20; ++roll)
+                    {
+                        chance += attack_hits(roll, armed.numbers.thac0, armor, bonus);
+                    }
+                }
+                const auto score =
+                    std::tuple{!moved && *verb == "melee", chance, !candidate, !moved};
+                if (!best_target || score > best_score)
+                {
+                    best_score = score;
+                    best_target = other.id;
+                    preferred = candidate;
+                }
+            };
+            check_from(f.cell, false);
+            if (std::get<0>(best_score) ||
+                (armed.numbers.missile && !armed.numbers.missile->throwable))
+            {
+                continue;
+            }
+            for (int y = other.cell.y - f.footprint.height;
+                 y <= other.cell.y + other.footprint.height; ++y)
+            {
+                for (int x = other.cell.x - f.footprint.width;
+                     x <= other.cell.x + other.footprint.width; ++x)
+                {
+                    const Cell from{x, y};
+                    if (from != f.cell && board_.contains(from) && reach.cost_to(from))
+                    {
+                        check_from(from, true);
+                    }
+                }
+            }
+        }
+    };
+
+    consider(f, std::nullopt);
+    if (equipped == held.end() || equipped->carried.item.cursed_raw == 0)
+    {
+        for (std::size_t slot = 0; slot < held.size(); ++slot)
+        {
+            const auto &item = held[slot];
+            if (item.gone || is_ready(item) || item.carried.type.worn_location != weapon_slot ||
+                weapon_priority(f, item, 0) == 0 ||
+                too_heavy_a_boulder(item.carried.item, f.numbers.strength, game_))
+            {
+                continue;
+            }
+            const bool banked =
+                std::ranges::any_of(f.numbers.effects,
+                                    [slot](const Effect &power)
+                                    {
+                                        return power.code == effect::baaz_banked_weapon &&
+                                               power.strength == static_cast<int>(slot + 1);
+                                    });
+            if (banked)
+            {
+                continue;
+            }
+            auto loadout = held;
+            if (equipped != held.end())
+            {
+                place_readied(loadout, static_cast<std::size_t>(equipped - held.begin()), false);
+            }
+            if (item.carried.type.hands == 2 && shield != held.end() &&
+                shield->carried.item.cursed_raw == 0)
+            {
+                place_readied(loadout, static_cast<std::size_t>(shield - held.begin()), false);
+            }
+            std::vector<CarriedItem> readied;
+            for (const auto &gear : loadout)
+            {
+                if (is_ready(gear))
+                {
+                    readied.push_back(gear.carried);
+                }
+            }
+            if (readying_refusal(item.carried, readied, item_user(*f.record), game_))
+            {
+                continue;
+            }
+            place_readied(loadout, slot, true);
+            auto armed = f;
+            rework_gear(armed, held, loadout);
+            consider(armed, slot);
+        }
+    }
+    if (!best_target)
+    {
+        return false;
+    }
+    if (!preferred && equipped != held.end())
+    {
+        preferred = static_cast<std::size_t>(equipped - held.begin());
+    }
+    if (!preferred)
+    {
+        return false;
+    }
+    equip_best(f, preferred);
+    f.lock = best_target;
+    return true;
 }
 
 // Youth (Secret's item power 63, SpellYouth): its user becomes 1d4+1 years
@@ -8638,7 +8936,7 @@ int unread_spells(const UsableItem &scroll)
 }
 } // namespace
 
-rules::Snapshot Session::snapshot() const
+rules::Snapshot Session::build_snapshot() const
 {
     rules::Snapshot state;
     state.identity = identity_;
@@ -8660,7 +8958,7 @@ rules::Snapshot Session::snapshot() const
     state.battle_may_continue = may_continue_battle();
     state.allies_attacked = allies_attacked_;
     state.battlefield = board_;
-    state.log_entries = log_;
+    state.log_entries = rules::SharedLog(log_);
     // Buck Rogers chaff and aerosol mist are shown where they lie, as the
     // original draws its clouds: the player must see what stops a launched
     // missile or grenade (ground_launch) and some shots (CalcWeaponDamage).
@@ -8768,20 +9066,7 @@ rules::Snapshot Session::snapshot() const
             state.combatants.push_back(std::move(view));
             continue;
         }
-        const auto weapon_type = static_cast<std::size_t>(f->numbers.weapon_type);
-        if (f->numbers.missile && !f->numbers.missile->thrown && weapon_type < item_types_.size())
-        {
-            namespace bit = por::item_property;
-            const auto &launcher = item_types_[weapon_type];
-            if (launcher.has(bit::fires_arrows) || launcher.has(bit::fires_quarrels))
-            {
-                view.ranged_missile = rules::Missile::arrow;
-            }
-            else if (launcher.has(bit::fires_ammunition))
-            {
-                view.ranged_missile = rules::Missile::stone;
-            }
-        }
+        view.ranged_missile = missile_kind(*f);
         // What is left of a party member's items, for the game to trim its
         // inventory to: an item gone is 0, a scroll the bits of its spells
         // not read.
@@ -9159,6 +9444,11 @@ std::vector<rules::Command> Session::legal_commands() const
     if (actor->numbers.morale < non_player)
     {
         offer("quick_magic");
+        if (actor->side == Side::party)
+        {
+            offer("quick_accurate");
+            offer("quick_accurate_magic");
+        }
     }
     // Turn, once a fight for one with cleric levels (combat.pas, CombatMenu).
     // Secret has no turning (its CombatMenu offers none).
@@ -9306,6 +9596,8 @@ bool Session::submit(const rules::Command &command)
     {
         return false;
     }
+    forget_snapshot();
+    projectile_cues_.clear();
     if (command.verb == "continue_battle")
     {
         ++revision_;
@@ -9477,33 +9769,16 @@ bool Session::submit(const rules::Command &command)
     {
         resolve_spell(actor, actor.picked, find(actor.picked.back())->cell);
     }
-    else if (command.verb == "abort" && actor.aiming == treasures_jump)
-    {
-        actor.aiming = actor.picks_left = 0;
-        actor.using_item = -1;
-    }
     else if (command.verb == "abort")
     {
-        log({"{name} aborts the spell.", {{"name", actor.name}}});
-        // An item's aim given up ends the turn but spends nothing; the
-        // original spent the charge (an obvious bug, fixed).
-        if (actor.using_item >= 0)
-        {
-            actor.aiming = actor.picks_left = 0;
-            actor.picked.clear();
-            actor.using_item = -1;
-        }
-        else
-        {
-            lose_spell(actor);
-        }
-        end_actions(actor);
+        abort_cast(actor);
     }
     else if (command.verb == "flee")
     {
         attempt_flee(actor);
     }
-    else if (command.verb == "quick" || command.verb == "quick_magic")
+    else if (command.verb == "quick" || command.verb == "quick_magic" ||
+             command.verb == "quick_accurate" || command.verb == "quick_accurate_magic")
     {
         // A led NPC put on Quick stays the computer's for the rest of the
         // fight, as Space hands back only those without the NPC flag
@@ -9513,7 +9788,9 @@ bool Session::submit(const rules::Command &command)
         actor.remove(dq_effect::led_by_leader);
         if (!was_led || !check_morale(actor))
         {
-            ai_turn(actor, command.verb == "quick_magic");
+            const bool magic = command.verb.ends_with("_magic");
+            const bool accurate = command.verb.starts_with("quick_accurate");
+            ai_turn(actor, magic, accurate);
         }
     }
     else if (command.verb == "ready" || command.verb == "unready")
@@ -9574,6 +9851,7 @@ bool Session::submit(const rules::Command &command)
 // turns hostile and drops its target.
 void Session::turn_against_party(const std::vector<EntityId> &turning)
 {
+    forget_snapshot();
     allies_attacked_ = true;
     for (const auto id : turning)
     {
@@ -9598,6 +9876,7 @@ bool Session::sting_victory()
     {
         return false;
     }
+    forget_snapshot();
     log({"The Gods intervene!", {}});
     for (auto &f : fighters_)
     {

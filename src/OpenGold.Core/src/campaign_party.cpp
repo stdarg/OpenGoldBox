@@ -2679,14 +2679,27 @@ std::vector<std::string> CampaignParty::gear_with_weapon(MemberId id, std::uint6
 
 bool CampaignParty::adds_no_armor_class(MemberId id, const por::Equipment &item) const
 {
-    const auto preview_item = preview(id, item);
-    if (!preview_item.armor_class)
+    const auto &m = member(id);
+    return adds_no_armor_class(m, gear_in_place(m, item));
+}
+
+bool CampaignParty::adds_no_armor_class(MemberId id, const InventoryItem &item) const
+{
+    const auto &m = member(id);
+    return adds_no_armor_class(m, gear_in_place(m, rules_definition(m, item)));
+}
+
+bool CampaignParty::adds_no_armor_class(const PartyMember &m, const GearInPlace &item) const
+{
+    using rules::EquipmentSlot;
+    if (item.slot != EquipmentSlot::armor && item.slot != EquipmentSlot::shield)
     {
         return false;
     }
-    return preview_item.descending_armor_class
-               ? *preview_item.armor_class >= preview_item.armor_class_now
-               : *preview_item.armor_class <= preview_item.armor_class_now;
+    const auto now = known_gear_rating(m);
+    const auto after = rules_->gear_rating(m.character.sheet(), item.gear, rated_armor_class);
+    return now.descending_armor_class ? after.armor_class >= now.armor_class
+                                      : after.armor_class <= now.armor_class;
 }
 
 rules::EquipmentSlot CampaignParty::equipment_slot(const por::Equipment &item) const

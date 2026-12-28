@@ -7,6 +7,7 @@
 #include "opengold/original_combat.h"
 #include "opengold/ua_session.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include <iostream>
 #include <chrono>
 #include <fstream>
@@ -15,23 +16,6 @@ using namespace opengold;
 
 namespace
 {
-struct TestDirectory
-{
-    std::filesystem::path path =
-        std::filesystem::temp_directory_path() /
-        ("opengold-save-test-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    TestDirectory() = default;
-    TestDirectory(const TestDirectory &) = delete;
-    TestDirectory &operator=(const TestDirectory &) = delete;
-
-    ~TestDirectory()
-    {
-        std::error_code ignored;
-        std::filesystem::remove_all(path, ignored);
-    }
-};
-
 using opengold::test::check;
 using opengold::test::rejects;
 
@@ -493,7 +477,6 @@ void read_old_town(std::string_view version)
 
 void roundtrip(const std::filesystem::path &directory)
 {
-    std::filesystem::create_directories(directory);
     for (const auto *filename : {"../portrait.png", "a/b.png", "a\\b.png", "portrait.jpg"})
     {
         rejects(
@@ -1056,16 +1039,16 @@ int main()
         original_rules_saves_keep_their_aging();
         original_knight_petition_preparation_roundtrips();
         forgotten_animate_dead();
-        TestDirectory directory;
+        const opengold::test::TemporaryDirectory directory("opengold-save-test");
         schema_matches_its_version();
         migrate_frozen_buck_save_and_vault();
         migrate_original_friends();
         read_old_town("64");
         read_old_town("65");
-        roundtrip(directory.path);
-        level_four_roundtrip(directory.path);
-        fog_saves(directory.path);
-        file_safety(directory.path);
+        roundtrip(directory.path());
+        level_four_roundtrip(directory.path());
+        fog_saves(directory.path());
+        file_safety(directory.path());
         std::cout << "Campaign file save tests passed\n";
         return 0;
     }

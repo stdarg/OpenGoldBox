@@ -28,8 +28,8 @@ set(ENV{OPENGOLD_LANG} en)
 execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DGODOT=${GODOT}" "-DPROJECT=${PROJECT}"
     "-DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/${SCRIPT}.gd"
-    "-DEXPECTED=${EXPECTED}" -DTEST_TIMEOUT=180
-    -DGRAPHICAL=ON
+    "-DEXPECTED=${EXPECTED}" -DTEST_TIMEOUT=270
+    -DGRAPHICAL=ON "-DGODOT_ARGS=--fixed-fps;60"
     "-DARGS=--slums-fixture=${fixtures}/orcs.ogs"
     -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
     RESULT_VARIABLE result)

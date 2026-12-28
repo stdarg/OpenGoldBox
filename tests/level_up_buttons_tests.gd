@@ -108,8 +108,9 @@ func explore() -> void:
 	await press("PartyPanel/ActionRow2/Explore")
 	require(town().is_visible_in_tree(), "Begin Adventuring opens the town")
 	require(not row_button().visible, "No Level up during the town's welcome")
-	var give_up := Time.get_ticks_msec() + 180000
-	while not row_button().visible and Time.get_ticks_msec() < give_up:
+	# The welcome's script moves on a sixtieth of a second each frame: five minutes.
+	var give_up := Engine.get_process_frames() + 5 * 60 * 60
+	while not row_button().visible and Engine.get_process_frames() < give_up:
 		var next: Button = town().get_node("%Continue")
 		if next.is_visible_in_tree() and not next.disabled:
 			next.pressed.emit()

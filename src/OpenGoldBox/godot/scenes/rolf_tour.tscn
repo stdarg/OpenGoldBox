@@ -19,6 +19,9 @@
 [ext_resource type="Script" path="res://scenes/minimap_legend.gd" id="15_minimap_legend"]
 [ext_resource type="Script" path="res://scenes/minimap_tooltip.gd" id="16_minimap_tooltip"]
 
+[sub_resource type="StyleBoxEmpty" id="RankHeadingPadding"]
+content_margin_bottom = 2.0
+
 [node name="RolfTour" type="RolfTourView"]
 texture_filter = 1
 layout_mode = 3
@@ -90,6 +93,7 @@ script = ExtResource("6_rule_box")
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
+theme_type_variation = &"VBoxContainerGap8"
 script = ExtResource("6_rule_box")
 vertical = true
 metadata/share = 34.0
@@ -102,69 +106,7 @@ mouse_filter = 2
 metadata/aspect = 0.833333
 metadata/center_shape = true
 
-[node name="AboveTurns" type="Control" parent="Layout/Page/Body/SceneColumn"]
-layout_mode = 2
-size_flags_vertical = 3
-mouse_filter = 2
-
-[node name="Turns" type="GridContainer" parent="Layout/Page/Body/SceneColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"GridContainerGap6x4"
-columns = 3
-
-[node name="AcrossFromStepLeft" type="Control" parent="Layout/Page/Body/SceneColumn/Turns"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-
-[node name="Forward" type="Button" parent="Layout/Page/Body/SceneColumn/Turns"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
-size_flags_horizontal = 3
-autowrap_mode = 3
-tooltip_text = "Step forward with Up or numpad 8."
-clip_text = true
-text = "↑ Step\nNum 8"
-
-[node name="AcrossFromStepRight" type="Control" parent="Layout/Page/Body/SceneColumn/Turns"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-
-[node name="Left" type="Button" parent="Layout/Page/Body/SceneColumn/Turns"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
-size_flags_horizontal = 3
-autowrap_mode = 3
-tooltip_text = "Turn left with Left or numpad 4."
-clip_text = true
-text = "← Turn\nNum 4"
-
-[node name="TurnAround" type="Button" parent="Layout/Page/Body/SceneColumn/Turns"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
-size_flags_horizontal = 3
-autowrap_mode = 3
-tooltip_text = "Turn around with Down or numpad 2."
-clip_text = true
-text = "↓ Turn around\nNum 2"
-
-[node name="Right" type="Button" parent="Layout/Page/Body/SceneColumn/Turns"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
-size_flags_horizontal = 3
-autowrap_mode = 3
-tooltip_text = "Turn right with Right or numpad 6."
-clip_text = true
-text = "Turn →\nNum 6"
-
-[node name="BelowTurns" type="Control" parent="Layout/Page/Body/SceneColumn"]
+[node name="AboveActions" type="Control" parent="Layout/Page/Body/SceneColumn"]
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
@@ -219,6 +161,67 @@ layout_mode = 2
 tooltip_text = "Save game, Load game, Options and Exit (Escape)."
 text = "Menu (Esc)"
 
+[node name="Turns" type="GridContainer" parent="Layout/Page/Body/SceneColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"GridContainerGap6x4"
+columns = 3
+
+[node name="AcrossFromStepLeft" type="Control" parent="Layout/Page/Body/SceneColumn/Turns"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Forward" type="Button" parent="Layout/Page/Body/SceneColumn/Turns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"NavigationKeycap"
+autowrap_mode = 3
+tooltip_text = "Step forward with Up or numpad 8."
+clip_text = true
+text = "↑ Step\nNum 8"
+
+[node name="AcrossFromStepRight" type="Control" parent="Layout/Page/Body/SceneColumn/Turns"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Left" type="Button" parent="Layout/Page/Body/SceneColumn/Turns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"NavigationKeycap"
+autowrap_mode = 3
+tooltip_text = "Turn left with Left or numpad 4."
+clip_text = true
+text = "← Turn\nNum 4"
+
+[node name="TurnAround" type="Button" parent="Layout/Page/Body/SceneColumn/Turns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"NavigationKeycap"
+autowrap_mode = 3
+tooltip_text = "Turn around with Down or numpad 2."
+clip_text = true
+text = "↓ Turn around"
+
+[node name="Right" type="Button" parent="Layout/Page/Body/SceneColumn/Turns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"NavigationKeycap"
+autowrap_mode = 3
+tooltip_text = "Turn right with Right or numpad 6."
+clip_text = true
+text = "Turn →\nNum 6"
+
 [node name="Main" type="VBoxContainer" parent="Layout/Page/Body"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -262,13 +265,19 @@ theme_type_variation = &"GridContainerGap8"
 [node name="FrontRank" type="Label" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 visible = false
 layout_mode = 2
+size_flags_vertical = 1
+theme_override_styles/normal = SubResource("RankHeadingPadding")
 theme_type_variation = &"LabelGoldText16"
+vertical_alignment = 2
 text = "Front Rank"
 
 [node name="RearRank" type="Label" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 visible = false
 layout_mode = 2
+size_flags_vertical = 1
+theme_override_styles/normal = SubResource("RankHeadingPadding")
 theme_type_variation = &"LabelGoldText16"
+vertical_alignment = 2
 text = "Rear Rank"
 
 [node name="Member0" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
@@ -356,6 +365,7 @@ metadata/max_length = 430.0
 [node name="Coordinates" type="Label" parent="Layout/Page/Body/Main/Top/Side"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_styles/normal = SubResource("RankHeadingPadding")
 theme_type_variation = &"LabelText16"
 autowrap_mode = 3
 
@@ -653,6 +663,13 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"ItemListText17"
+
+[node name="ShopItemGuidance" type="Label" parent="Layout/Page/Body/Main/DialogueBounds/DialogueRows/DialogueBottom"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"LabelText16"
+autowrap_mode = 3
 
 [node name="LootItems" type="Tree" parent="Layout/Page/Body/Main/DialogueBounds/DialogueRows/DialogueBottom"]
 unique_name_in_owner = true

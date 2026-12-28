@@ -11,12 +11,15 @@ extends SceneTree
 # on a fresh screen, and a character made again on a fresh screen sees the same
 # pages. Prints one "BUG:" line per problem and fails if there is any.
 #
-# The suite runs a sample (opengold_godot_creation_explorer). Every
+# The suite runs a sample (opengold_godot_creation_explorer_0 and _1). Every
 # combination, both fill orders and the detours, one Godot per species:
 #   godot --headless --path src/OpenGoldBox/godot --script tests/creation_explorer_tests.gd \
 #       -- --race=Elf [--policy=1 --detours --shuffle=17 --fresh=5] [--trail]
 # --class=Cleric limits it to one class; --sample=3 makes every third
 # character; --fresh=5 makes every fifth character again on a fresh screen;
+# --shard=1/2 makes every second of the characters --sample leaves, from the
+# second, so two runs (0/2 and 1/2) make them all between them, and --fresh
+# makes the same ones again as an undivided run does;
 # --replay=LOG [--from=N --to=M] repeats a game log's clicks on the creation
 # screen instead (lines N to M), failing when a click does not stick or shows
 # an error; the dice are rolled for the class the log picks next.
@@ -46,6 +49,8 @@ var detours := false
 var shuffle_seed := 0
 var show_trail := false
 var sample := 1
+var shard := 0
+var shards := 1
 var fresh_every := 0
 var window := Vector2i(1120, 800)
 # The first page of a fresh screen, which every new character must match.
@@ -75,6 +80,10 @@ func _initialize() -> void:
 		if arg == "--detours": detours = true
 		if arg.begins_with("--shuffle="): shuffle_seed = int(arg.trim_prefix("--shuffle="))
 		if arg.begins_with("--sample="): sample = int(arg.trim_prefix("--sample="))
+		if arg.begins_with("--shard="):
+			var share := arg.trim_prefix("--shard=").split("/")
+			shard = int(share[0])
+			shards = maxi(1, int(share[1]) if share.size() > 1 else 1)
 		if arg.begins_with("--fresh="): fresh_every = int(arg.trim_prefix("--fresh="))
 		if arg.begins_with("--shots="): shots = arg.trim_prefix("--shots=")
 		if arg.begins_with("--limit="): limit = int(arg.trim_prefix("--limit="))
@@ -960,7 +969,7 @@ func run() -> void:
 					# meet every class with the species' first options.
 					if variant != variants[0] and b != (n % backgrounds.size()): continue
 					policy = n % 2 if forced_policy < 0 else forced_policy
-					if n % sample == 0 and (limit == 0 or characters < limit):
+					if n % sample == 0 and (n / sample) % shards == shard and (limit == 0 or characters < limit):
 						await make_character(race, variant, backgrounds[b], klass, n)
 						await finish_character()
 						if fresh_every > 0 and (n / sample) % fresh_every == fresh_every - 1:

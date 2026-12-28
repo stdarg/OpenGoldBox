@@ -1815,6 +1815,32 @@ void sting_wins_the_fight()
           "Only Pool of Radiance's fights have the STING victory");
 }
 
+// A fight builds its snapshot once for each state and shares its log's lines
+// with the snapshots it hands out (rules::CombatSession::shared_snapshot,
+// rules::SharedLog): a snapshot taken earlier must stay as it was while the
+// fight goes on, its log too.
+void a_snapshot_stays_as_it_was_while_the_fight_goes_on()
+{
+    auto fight = arrange({{"Fighter", rules::Side::party, {3, 3}, creature(50)},
+                          {"Kobold", rules::Side::opposition, {6, 3}, creature(50, 0)}},
+                         3);
+    auto &session = *fight.session;
+    until_turn_of(session, "Fighter");
+    const auto before = session.shared_snapshot();
+    const auto copied = session.snapshot();
+    const auto lines = before->log();
+    check(session.shared_snapshot() == before,
+          "A fight that has not changed hands out the snapshot it has");
+    check(session.submit(order(session, "guard")), "The fighter guards");
+    const auto after = session.shared_snapshot();
+    constexpr std::string_view stance = "Fighter takes a defensive stance.";
+    check(after != before && after->revision != before->revision &&
+              std::ranges::count(after->log(), stance) == 1,
+          "A command makes a new snapshot, with the command's line");
+    check(before->log() == lines && copied.log() == lines && std::ranges::count(lines, stance) == 0,
+          "A snapshot taken before a command keeps the log it had");
+}
+
 // A member of the party's side may strike its own side, which the original
 // asks first ("Attack Ally", cbtacts.pas CheckAttackAlly). Yes tells the
 // scripts the party attacked its own (Snapshot::allies_attacked, the cell
@@ -4651,6 +4677,36 @@ void mage_returns_to_finish_its_spell()
     check(session.submit(*aim) && logged(session, "{name} casts {spell}.") == 1 &&
               left_by_fight(session, "Mage").spells.empty() && actor_name(session) != "Mage",
           "Only completing the cast spends the memorized Fireball and ends its turn");
+}
+
+void original_cast_completion_with_no_target_input()
+{
+    using original::ClassSlot;
+    constexpr int shield = 19, magic_missile = 15;
+    for (const bool no_target : {false, true})
+    {
+        const int spell = no_target ? magic_missile : shield;
+        auto mage = caster(ClassSlot::magic_user, 5, {spell});
+        mage.initiative_bonus = 20;
+        auto orc = creature(100);
+        if (no_target)
+        {
+            mage.effects.push_back({25, 10, 0, false});
+            orc.effects.push_back({25, 10, 0, false});
+        }
+        auto fight = arrange({{"Mage", rules::Side::party, {1, 1}, mage},
+                              {"Orc", rules::Side::opposition, {5, 1}, orc}},
+                             3);
+        auto &session = *fight.session;
+        check(original::spell(spell, GoldBoxGame::pool_of_radiance)->casting_time / 3 == 0,
+              "The original table marks Shield and Magic Missile as instant");
+        const auto command = cast_command(session, spell);
+        check(command && session.submit(*command) && actor_name(session) != "Mage",
+              "An instant self-cast or an impossible cast ends the caster's turn");
+        check(logged(session, no_target ? "{name} loses a spell." : "{name} casts {spell}.") == 1 &&
+                  left_by_fight(session, "Mage").spells.empty(),
+              "The spell resolves or aborts exactly once, spending its memorized copy");
+    }
 }
 
 // Gateway's underwater fight, the squid tank's (its cell 4CF7h): no one
@@ -13472,6 +13528,83 @@ void a_blast_waits()
           "It goes off on its square when its rounds are up");
 }
 
+void quick_ranks_original_weapons_by_accuracy()
+{
+    namespace bit = por::item_property;
+    constexpr int sword_slot = 18, bow_slot = 44;
+    auto record = kobold_record();
+    record.race = 6;
+    record.item_limit = 255;
+    record.base_thac0 = 19;
+    record.current.hit_points_raw = record.max_hit_points = 100;
+    std::vector<por::ItemTemplate> types(45);
+    auto &sword_type = types[sword_slot];
+    sword_type.hands = 1;
+    sword_type.class_restrictions = 255;
+    sword_type.properties = bit::strength_bonus;
+    sword_type.small_medium_damage = sword_type.large_damage = {2, 12, 0};
+    auto &bow_type = types[bow_slot];
+    bow_type.hands = 2;
+    bow_type.class_restrictions = 255;
+    bow_type.range = 8;
+    bow_type.rate_of_fire = 2;
+    bow_type.properties = bit::fires_arrows | bit::fires_ammunition | bit::dexterity_missile;
+    bow_type.small_medium_damage = bow_type.large_damage = {1, 4, 0};
+    for (const auto &[more_accurate, adjacent, cursed] :
+         {std::array{true, false, false}, std::array{false, false, false},
+          std::array{true, true, false}, std::array{true, false, true}})
+    {
+        por::ItemRecord sword;
+        sword.type = sword_slot;
+        sword.readied_raw = 1;
+        sword.cursed_raw = cursed ? 1 : 0;
+        sword.magic_bonus = more_accurate ? 0 : 3;
+        por::ItemRecord bow;
+        bow.type = bow_slot;
+        bow.magic_bonus = more_accurate ? 3 : 0;
+        sword.stack_size = bow.stack_size = 1;
+        sword.write_item_fields();
+        bow.write_item_fields();
+        const std::array<original::CarriedItem, 2> gear{{{sword, sword_type}, {bow, bow_type}}};
+        auto archer = original::combatant_from_record(record, gear);
+        archer.initiative_bonus = 20;
+        const auto enemy = adjacent ? rules::Cell{3, 2} : rules::Cell{5, 2};
+        auto armored = creature(100);
+        armored.armor_class = armored.rear_armor_class = -5;
+        auto exposed = creature(100);
+        exposed.armor_class = exposed.rear_armor_class = 10;
+        auto encounter = arrange(
+            {{"Fighter", rules::Side::party, {2, 2}, archer},
+             {"Armored", rules::Side::opposition, enemy, armored},
+             {"Exposed", rules::Side::opposition, {6, 3}, exposed}},
+            4, {}, 100, GoldBoxGame::pool_of_radiance, false, false,
+            [&](rules::Encounter &battle)
+            {
+                auto &member = battle.participants.front();
+                member.character_record = original::encode_fight_record(record);
+                member.inventory = {{7, por::original_item_key(sword), 1, 0, "Sword"},
+                                    {8, por::original_item_key(bow), 1, -1, "Bow"}};
+            },
+            types);
+        until_turn_of(*encounter.session, "Fighter");
+        const auto exposed_id = view_of(encounter.session->snapshot(), "Exposed").id;
+        check(encounter.session->submit(choose_quick_command(*encounter.session, false)),
+              "The Original Quick turn is legal");
+        const bool shot = !encounter.session->projectile_cues().empty();
+        check(shot == (more_accurate && !adjacent && !cursed),
+              "Original Quick weighs hit chance, adjacent melee, and a cursed readied weapon "
+              "(more accurate bow " +
+                  std::to_string(more_accurate) + ", adjacent hostile " + std::to_string(adjacent) +
+                  ", cursed sword " + std::to_string(cursed) + ", fired " + std::to_string(shot) +
+                  ")");
+        if (shot)
+        {
+            check(encounter.session->projectile_cues().front().target == exposed_id,
+                  "Original Quick shoots at the target it has the best chance of hitting");
+        }
+    }
+}
+
 // The fight the original rules' combat view check plays (tests/
 // original_combat_view_tests.gd): a magic-user's Fire Shield coming due,
 // its flames to choose, and a Delayed Blast Fireball to cast.
@@ -13501,6 +13634,30 @@ void write_view_fixture()
     std::ofstream out(folder / "fire_shield.save", std::ios::binary);
     out << session.save();
     check(bool(out), "The view fixture is written");
+
+    auto fireball =
+        arrange({{"Mage", rules::Side::party, {1, 2}, caster(ClassSlot::magic_user, 5, {47})},
+                 {"Vanguard", rules::Side::party, {1, 5}, creature(100)},
+                 {"Orc", rules::Side::opposition, {6, 2}, creature(100)}},
+                16);
+    until_turn_of(*fireball.session, "Mage");
+    const auto round = fireball.session->snapshot().round;
+    check(fireball.session->submit(*cast_command(*fireball.session, 47)), "Fireball is begun");
+    play_until(
+        *fireball.session,
+        [&](const std::string &)
+        {
+            return order(*fireball.session, "end");
+        },
+        [&]
+        {
+            return aim_at_cell(*fireball.session, {6, 2}).has_value();
+        });
+    check(fireball.session->snapshot().round == round,
+          "The fixture resumes Fireball the same round");
+    std::ofstream fireball_fixture(folder / "finish_fireball.save", std::ios::binary);
+    fireball_fixture << fireball.session->save();
+    check(bool(fireball_fixture), "Write the view's pending Fireball fixture");
 
     auto moving = arrange({{"Walker", rules::Side::party, {4, 2}, creature(50)},
                            {"Kobold", rules::Side::opposition, {7, 7}, creature(50)}},
@@ -13562,9 +13719,56 @@ void write_view_fixture()
     archer.weapon_type = 44; // Pool of Radiance's short bow.
     archer.missile = original::Missile{
         .range = 7, .rate_per_two_rounds = 4, .loaded = true, .needs_no_ammunition = true};
-    auto shooting = arrange({{"Archer", rules::Side::party, {2, 2}, archer},
-                             {"Orc", rules::Side::opposition, {6, 2}, creature(30)}},
-                            4);
+    std::vector<por::ItemTemplate> bow_types(45);
+    bow_types[44].properties =
+        por::item_property::fires_arrows | por::item_property::fires_ammunition;
+    auto shooting =
+        arrange({{"Archer", rules::Side::party, {2, 2}, archer},
+                 {"Orc", rules::Side::opposition, {6, 2}, creature(30)}},
+                4, {}, 100, GoldBoxGame::pool_of_radiance, false, false, nullptr, bow_types);
+    for (const bool expect_hit : {true, false})
+    {
+        archer.thac0 = expect_hit ? 0 : 40;
+        auto battle =
+            arrange({{"Archer", rules::Side::party, {2, 2}, archer},
+                     {"Orc", rules::Side::opposition, {6, 2}, creature(30)}},
+                    4, {}, 100, GoldBoxGame::pool_of_radiance, false, false, nullptr, bow_types);
+        for (const std::string_view verb : {"quick", "quick_magic"})
+        {
+            auto probe = battle.module->restore(battle.session->save());
+            check(probe->submit(order(*probe, verb)), "A Quick archer acts");
+            const auto shots = probe->projectile_cues();
+            check(!shots.empty() && shots.front().hit == expect_hit &&
+                      shots.front().missile == rules::Missile::arrow &&
+                      shots.front().from == rules::Cell{2, 2} &&
+                      shots.front().aim == rules::Cell{6, 2},
+                  "Quick reports each real launch, including arrows that miss");
+            auto checkpoint = probe->save();
+            check(battle.module->restore(checkpoint)->projectile_cues().empty(),
+                  "Projectile events are transient and only play once");
+        }
+    }
+    for (const bool lethal : {false, true})
+    {
+        auto test_archer = archer;
+        test_archer.thac0 = lethal ? 0 : 40;
+        test_archer.attacks[0] = {2, 1, 1, 30};
+        test_archer.missile->rate_per_two_rounds = 2;
+        auto impact =
+            arrange({{"Archer", rules::Side::party, {2, 2}, test_archer},
+                     {"Orc", rules::Side::opposition, {6, 2}, creature(10)}},
+                    4, {}, 100, GoldBoxGame::pool_of_radiance, false, false, nullptr, bow_types);
+        auto probe = impact.module->restore(impact.session->save());
+        check(probe->submit(order(*probe, "ranged", "Orc")) &&
+                  view_of(probe->snapshot(), "Orc").dead == lethal &&
+                  !probe->projectile_cues().empty() &&
+                  probe->projectile_cues().front().hit == lethal,
+              "The impact fixture gives a predictable lethal bow shot or miss");
+        std::ofstream fixture(folder / (lethal ? "bow_lethal.save" : "bow_miss.save"),
+                              std::ios::binary);
+        fixture << impact.session->save();
+        check(bool(fixture), "Write the bow impact fixture");
+    }
     std::ofstream shot(folder / "bow_shot.save", std::ios::binary);
     shot << shooting.session->save();
     check(bool(shot), "Write the original bow shot fixture");
@@ -14942,6 +15146,7 @@ int main()
         quick_victory_asks_before_another_turn();
         a_member_may_attack_an_ally();
         sting_wins_the_fight();
+        a_snapshot_stays_as_it_was_while_the_fight_goes_on();
         a_fighter_sweeps_level_0_enemies();
         pools_and_treasures_keep_ordinary_melee_targets();
         champions_sweeps_use_native_warrior_levels();
@@ -15038,6 +15243,7 @@ int main()
         a_giant_bane_weapon_bites_giants();
         a_blast_waits();
         write_view_fixture();
+        quick_ranks_original_weapons_by_accuracy();
         sleep_takes_the_weak();
         sleep_follows_the_native_budget_and_target_order();
         charm_person_turns_a_foe();
@@ -15053,6 +15259,7 @@ int main()
         treasures_creatures_join_late();
         fireball_burns_all_around();
         mage_returns_to_finish_its_spell();
+        original_cast_completion_with_no_target_input();
         gateway_water_stops_missiles_and_fireballs();
         haste_doubles_attacks();
         original_effect_strengths();

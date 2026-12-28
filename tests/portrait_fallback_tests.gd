@@ -59,7 +59,7 @@ func choose_new_art(creation: Control, folder: String) -> void:
     creation.asset_pack_enabled("POOLRAD")
     creation.get_node("GameMenu/Options/InterfaceTab").pressed.emit()
     var packs := creation.get_node("GameMenu/AssetPacks")
-    packs.set("_next_refresh", int(Time.get_unix_time_from_system()) + 60)
+    packs.set("_next_refresh", int(Time.get_unix_time_from_system()) + 86400)
     choose.pressed.emit()
     require(packs.is_visible_in_tree(), "Manage asset packs opens from Interface")
     packs.get_node("%File").dir_selected.emit(folder)

@@ -60,6 +60,8 @@ void add_symbol_font()
 
 void GameLifecycle::_bind_methods()
 {
+    ClassDB::bind_static_method("GameLifecycle", D_METHOD("dialogue_history_limit_bytes"),
+                                &GameLifecycle::dialogue_history_limit_bytes);
     ClassDB::bind_static_method("GameLifecycle", D_METHOD("text_size_percent"),
                                 &settings::text_size_percent);
     ClassDB::bind_static_method("GameLifecycle", D_METHOD("save_text_size", "percent"),
@@ -69,6 +71,11 @@ void GameLifecycle::_bind_methods()
                                 &settings::asset_pack_root);
     ClassDB::bind_static_method("GameLifecycle", D_METHOD("new_art_directory"),
                                 &settings::new_art_directory);
+}
+
+std::int64_t GameLifecycle::dialogue_history_limit_bytes()
+{
+    return static_cast<std::int64_t>(settings::dialogue_history_size_kib()) * 1024;
 }
 
 settings::Settings &application_settings(const Node &node)

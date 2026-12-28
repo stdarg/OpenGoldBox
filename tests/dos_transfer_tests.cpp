@@ -2,6 +2,7 @@
 // removed characters. Countdown's records are made by its character creator.
 #include "installed_games.h"
 #include "test_support.h"
+#include "temporary_directory.h"
 #include "opengold/buck_rogers_characters.h"
 #include "opengold/buck_rogers_rules.h"
 #include "opengold/campaign_save.h"
@@ -12,7 +13,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -389,44 +389,15 @@ void verify(const fs::path &root, const fs::path &source, const fs::path &destin
               << game_folder(link.sequel) << '\n';
 }
 
-struct TemporaryDirectory
-{
-    fs::path path;
-
-    TemporaryDirectory()
-    {
-        const auto prefix =
-            fs::temp_directory_path() /
-            ("opengold-dos-transfer-" +
-             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-        // Parallel processes can read the same clock tick. Claim a directory
-        // atomically and retry with another name if it already exists.
-        for (unsigned suffix = 0;; ++suffix)
-        {
-            path = prefix;
-            path += "-" + std::to_string(suffix);
-            if (fs::create_directory(path))
-            {
-                break;
-            }
-        }
-    }
-
-    ~TemporaryDirectory()
-    {
-        std::error_code ignored;
-        fs::remove_all(path, ignored);
-    }
-};
-
 } // namespace
 
 int main(int argc, char **argv)
 {
     try
     {
-        std::optional<TemporaryDirectory> temporary;
-        const auto root = argc >= 2 ? fs::path(argv[1]) : temporary.emplace().path;
+        std::optional<test::TemporaryDirectory> temporary;
+        const auto root =
+            argc >= 2 ? fs::path(argv[1]) : temporary.emplace("opengold-dos-transfer").path();
         for (const auto &link : links)
         {
             if (argc == 3 && game_folder(link.earlier) != argv[2])

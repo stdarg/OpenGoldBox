@@ -93,13 +93,13 @@ class CombatView : public godot::Control
     [[nodiscard]] bool defeated() const
     {
         return campaign_ && demo_ && demo_->has_combat() &&
-               demo_.snapshot().outcome == opengold::rules::Outcome::defeat;
+               visible_combat().outcome == opengold::rules::Outcome::defeat;
     }
 
     [[nodiscard]] bool can_leave() const
     {
         return !defeated() && (!demo_ || !demo_->has_combat() ||
-                               demo_.snapshot().outcome != opengold::rules::Outcome::ongoing);
+                               visible_combat().outcome != opengold::rules::Outcome::ongoing);
     }
 
     void campaign_encounter(opengold::CampaignEncounter encounter)
@@ -126,7 +126,8 @@ class CombatView : public godot::Control
         {
             return {};
         }
-        const auto &s = demo_.snapshot();
+        // The return to exploration follows the last arrow's impact.
+        const auto &s = visible_combat();
         // A win the player may still fight on from is not over yet.
         return s.outcome == opengold::rules::Outcome::ongoing || demo_->asking_to_continue()
                    ? std::nullopt
@@ -220,11 +221,18 @@ class CombatView : public godot::Control
         opengold::rules::Missile missile{};
         godot::Vector2 from, to, target;
         double elapsed{}, seconds{};
+
+        std::optional<opengold::rules::ProjectileCue> impact;
+        [[nodiscard]] bool reached_target() const;
     };
 
+    [[nodiscard]] const opengold::rules::Snapshot &visible_combat() const;
     void launch_missile(const opengold::rules::Command &command,
                         const opengold::rules::Snapshot &before,
                         const opengold::rules::Snapshot &after);
+    void queue_projectile(opengold::rules::EntityId actor, opengold::rules::Missile missile,
+                          godot::Vector2 from, godot::Vector2 aim, bool hit,
+                          double start_seconds = 0.0);
     [[nodiscard]] godot::Ref<godot::ImageTexture>
     missile_texture(const MissileFlight &flight) const;
 
@@ -246,6 +254,10 @@ class CombatView : public godot::Control
 
     MissileArt missile_art_;
     std::vector<MissileFlight> missile_flights_;
+    // The rules have committed the result; the player still sees the field
+    // and log from before the attack until the projectile reaches its target.
+    std::optional<opengold::rules::Snapshot> before_arrow_impact_;
+    void advance_arrows();
     std::vector<SpellCast> spell_casts_;
     std::unique_ptr<opengold::por::SoundPlayer> attack_sound_;
     std::unique_ptr<opengold::por::SoundPlayer> effect_sound_;
