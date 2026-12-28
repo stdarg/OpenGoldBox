@@ -8085,26 +8085,26 @@ void native_party_fireball_takes_the_best_outlook(const std::vector<Placed> &pla
 
     check(best.has_value() && before.empty(), "Some square is worth a Fireball");
 
-    const auto quick = session.area_judgements(mage, 47);
-    check(!quick.empty() && std::ranges::all_of(
-                                quick,
-                                [&](const auto &entry)
-                                {
-                                    const auto &[aim, judgement] = entry;
-                                    const auto outlook = session.area_outlook(mage, 47, aim);
+    // The fight sets no limits of its own, so the session judges by the defaults.
+    const rules::AreaSpellLimits default_limits;
+    const auto judged_as_its_outlook = [&](const rules::JudgedAim &judged)
+    {
+        const auto aim_outlook = session.area_outlook(mage, 47, judged.aim);
 
-                                    if (!outlook)
-                                    {
-                                        return false;
-                                    }
+        if (!aim_outlook)
+        {
+            return false;
+        }
 
-                                    const auto whole = rules::judge_area_spell(*outlook, {});
-                                    return judgement.cast == whole.cast &&
-                                           judgement.hurts_party_badly == whole.hurts_party_badly &&
-                                           judgement.gain == whole.gain &&
-                                           judgement.cost == whole.cost &&
-                                           judgement.score == whole.score;
-                                }),
+        const auto whole = rules::judge_area_spell(*aim_outlook, default_limits);
+        return judged.judgement.cast == whole.cast &&
+               judged.judgement.hurts_party_badly == whole.hurts_party_badly &&
+               judged.judgement.gain == whole.gain && judged.judgement.cost == whole.cost &&
+               judged.judgement.score == whole.score;
+    };
+    const auto judged_aims = session.area_judgements(mage, 47);
+
+    check(!judged_aims.empty() && std::ranges::all_of(judged_aims, judged_as_its_outlook),
           what + ": every aim is judged as its outlook is");
 
     play_until(

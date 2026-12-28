@@ -20369,7 +20369,7 @@ msgstr "Jet de sauvegarde de Sagesse de {name} : d20 {roll} + {bonus} (Aura de p
 msgid "{name} Wisdom save: d20 {roll} + {bonus} vs DC {dc} ({result})."
 msgstr "Jet de sauvegarde de Sagesse de {name} : d20 {roll} + {bonus} contre DD {dc} ({result})."
 
-#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1348 src/OpenGold.Rules.Original/src/combat_session.cpp:2617 src/OpenGold.Rules.Original/src/monster_ai.cpp:1344 src/OpenGold.Rules.Original/src/monster_ai.cpp:1587
+#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1347 src/OpenGold.Rules.Original/src/combat_session.cpp:2617 src/OpenGold.Rules.Original/src/monster_ai.cpp:1344 src/OpenGold.Rules.Original/src/monster_ai.cpp:1587
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} aborts the spell."
 msgstr "{name} annule le sort."

@@ -58,10 +58,9 @@ class Session::Forecast
 
     // The verdict on every aim the rules let the caster give the spell that
     // reaches anyone, under the player's limits.
-    [[nodiscard]] std::vector<std::pair<Cell, rules::AreaSpellJudgement>>
-    judged_aims(const rules::AreaSpellLimits &limits)
+    [[nodiscard]] std::vector<rules::JudgedAim> judged_aims(const rules::AreaSpellLimits &limits)
     {
-        std::vector<std::pair<Cell, rules::AreaSpellJudgement>> verdicts;
+        std::vector<rules::JudgedAim> verdicts;
         std::map<std::vector<std::int64_t>, rules::AreaSpellJudgement> judged;
         // Terms judged by another search's limits would not hold.
         terms_.clear();
@@ -90,7 +89,7 @@ class Session::Forecast
                 verdict = found->second;
             }
 
-            verdicts.emplace_back(aim, *verdict);
+            verdicts.push_back({aim, *verdict});
         }
 
         return verdicts;
@@ -1370,19 +1369,19 @@ std::optional<rules::AreaOutlook> Session::area_outlook(EntityId caster, unsigne
     return forecast.outlook(aim);
 }
 
-std::vector<std::pair<Cell, rules::AreaSpellJudgement>>
-Session::area_judgements(EntityId caster, unsigned spell) const
+std::vector<rules::JudgedAim> Session::area_judgements(EntityId caster, unsigned spell) const
 {
-    const auto *f = find(caster);
+    const auto *casting_fighter = find(caster);
     const int number = static_cast<int>(spell);
     const auto *known = game_spell(number);
 
-    if (!f || !known || !Forecast::weighs(number))
+    if (!casting_fighter || !known || !Forecast::weighs(number))
     {
         return {};
     }
 
-    Forecast forecast(*this, *f, number, caster_level(*f, *known, game_));
+    Forecast forecast(*this, *casting_fighter, number,
+                      caster_level(*casting_fighter, *known, game_));
     return forecast.judged_aims(party_spell_limits_);
 }
 
