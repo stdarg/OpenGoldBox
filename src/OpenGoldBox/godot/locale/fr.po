@@ -755,7 +755,7 @@ msgstr "Une meute d’esprits animaux apparaît."
 msgid "A party holds 3 rangers at most."
 msgstr "Un groupe compte 3 rôdeurs au plus."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10510
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10519
 msgid "A party member has no original-rules profile: "
 msgstr "Un membre du groupe n’a pas de profil selon les règles initiales : "
 
@@ -1863,7 +1863,7 @@ msgstr "Attaché"
 msgid "Attack"
 msgstr "Attaquer"
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10221 src/OpenGoldBox/ally_attack_controls.cpp:15
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10230 src/OpenGoldBox/ally_attack_controls.cpp:15
 msgid "Attack Ally"
 msgstr "Attaquer un allié"
 
@@ -4462,7 +4462,7 @@ msgstr "Prévoyance : {spell} prend effet sur {name}."
 msgid "Continue"
 msgstr "Continuer"
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:9105 src/OpenGold.Rules.Original/src/combat_session_impl.h:1270 src/OpenGoldBox/continue_battle_controls.cpp:15
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:9105 src/OpenGold.Rules.Original/src/combat_session_impl.h:1285 src/OpenGoldBox/continue_battle_controls.cpp:15
 msgid "Continue Battle"
 msgstr "Continuer le combat"
 
@@ -4808,7 +4808,7 @@ msgstr "Chance du ténébreux utilisée"
 msgid "Dark One's Own Luck: a failed save or ability check you could still pass gains 1d10, as many times as your Charisma modifier (at least once) per Long Rest."
 msgstr "Chance du ténébreux : un jet de sauvegarde ou un test de caractéristique échoué que vous pourriez encore réussir gagne 1d10, autant de fois que votre modificateur de Charisme (au moins une fois) par repos long."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10590
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10599
 msgid "Dark Queen effect "
 msgstr "Effet de Reine Noire "
 
@@ -8689,7 +8689,7 @@ msgstr "Pack incorrect ou jeu incompatible."
 msgid "Invalid recorded hall petition"
 msgstr "Demande d’admission enregistrée auprès de l’ordre invalide"
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10345
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10354
 msgid "Invalid scroll bundle"
 msgstr "Lot de parchemins invalide"
 
@@ -11183,7 +11183,7 @@ msgstr "Personne n’a attaqué depuis 15 rounds. Le combat prend fin."
 msgid "No one in the party needs {spell}."
 msgstr "Aucun membre du groupe n’a besoin de {spell}."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10581 src/OpenGold.Rules.Original/src/rules_module.cpp:1295
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10590 src/OpenGold.Rules.Original/src/rules_module.cpp:1295
 msgid "No original-rules record for "
 msgstr "Aucun enregistrement dans les règles originales pour "
 
@@ -16430,7 +16430,7 @@ msgstr "La salle des guerriers forme les guerriers, les barbares, les paladins e
 msgid "The Forcecage holds {name}."
 msgstr "La cage de force emprisonne {name}."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10252
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10261
 msgid "The Gods intervene!"
 msgstr "Les dieux interviennent !"
 
@@ -20504,7 +20504,7 @@ msgstr "{item} / {price} pièces de platine"
 msgid "{item} is an item of {game}, which this game cannot take."
 msgstr "{item} provient de {game} et ne peut pas être importé dans ce jeu."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:4184 src/OpenGold.Rules.Original/src/combat_session.cpp:9892
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:4184 src/OpenGold.Rules.Original/src/combat_session.cpp:9901
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{item} is cursed and cannot be put away."
 msgstr "{item} : objet maudit, impossible à ranger."
@@ -21159,12 +21159,12 @@ msgstr "Jet de sauvegarde contre la mort de {name} : {roll} + {bonus} (Aura de p
 msgid "{name} deflects {damage} damage."
 msgstr "{name} dévie l’attaque et réduit les dégâts de {damage}."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10047
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10056
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} detects evil in {target}."
 msgstr "{name} détecte le mal chez {target}."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10048
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10057
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} detects no evil in {target}."
 msgstr "{name} ne détecte pas le mal chez {target}."
@@ -21764,7 +21764,7 @@ msgstr "{name} a atteint le niveau maximal."
 msgid "{name} is bandaged and stable."
 msgstr "Les bandages stabilisent {name}."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10191 src/OpenGold.Rules.Original/src/ground_combat.cpp:1114
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10200 src/OpenGold.Rules.Original/src/ground_combat.cpp:1114
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} is bandaged."
 msgstr "{name} reçoit un bandage."
@@ -22059,7 +22059,7 @@ msgstr "{name} n’est pas en état d’essayer."
 msgid "{name} is intimidated."
 msgstr "{name} se laisse intimider."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:1693 src/OpenGold.Rules.Original/src/combat_session.cpp:1702 src/OpenGold.Rules.Original/src/combat_session_impl.h:1420 src/OpenGold.Rules.Original/src/ground_combat.cpp:894
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:1693 src/OpenGold.Rules.Original/src/combat_session.cpp:1702 src/OpenGold.Rules.Original/src/combat_session_impl.h:1435 src/OpenGold.Rules.Original/src/ground_combat.cpp:894
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} is killed."
 msgstr "{name} meurt."
@@ -22604,7 +22604,7 @@ msgstr "{name} déplace {target} de {feet} pieds."
 msgid "{name} must obey {caster}'s Command: {option}."
 msgstr "{name} doit obéir à l’Injonction de {caster}: {option}."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10069
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10078
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} oops!"
 msgstr "{name} a fait une erreur !"
@@ -23089,7 +23089,7 @@ msgstr "{name} suffoque."
 msgid "{name} surrenders."
 msgstr "{name} se rend."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10172 src/OpenGold.Rules.Original/src/ground_combat.cpp:1388 src/OpenGold.Rules.Original/src/monster_ai.cpp:304
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10181 src/OpenGold.Rules.Original/src/ground_combat.cpp:1388 src/OpenGold.Rules.Original/src/monster_ai.cpp:304
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} takes a defensive stance."
 msgstr "{name} adopte une posture défensive."
@@ -23709,7 +23709,7 @@ msgstr "{name} utilise Métabolisme prodigieux."
 msgid "{name} uses Wholeness of Body."
 msgstr "{name} utilise la plénitude physique."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10065 src/OpenGold.Rules.Original/src/monster_ai.cpp:799
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10074 src/OpenGold.Rules.Original/src/monster_ai.cpp:799
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} uses an item."
 msgstr "{name} utilise un objet."
