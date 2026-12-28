@@ -1192,6 +1192,7 @@ bool Session::across_wind_wall(Cell from, Cell to) const
 
 void Session::turn_against_party(const std::vector<EntityId> &turning)
 {
+    forget_snapshot();
     allies_attacked_ = true;
     for (auto &a : actors_)
     {

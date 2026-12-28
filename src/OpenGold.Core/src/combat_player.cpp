@@ -280,7 +280,7 @@ bool shows_spell(const CombatantView &unit, std::string_view label)
 Command choose_demo_command(const CombatSession &session, Searching searching,
                             Difficulty difficulty)
 {
-    return choose_from(session.snapshot(), session.legal_commands(), searching, difficulty,
+    return choose_from(*session.shared_snapshot(), session.legal_commands(), searching, difficulty,
                        &session);
 }
 
@@ -2350,7 +2350,8 @@ Command choose_quick_command(const CombatSession &session, bool magic, Searching
     {
         searching = Searching::party;
     }
-    const auto state = session.snapshot();
+    const auto snapshot = session.shared_snapshot();
+    const auto &state = *snapshot;
     auto offered = session.legal_commands();
     const std::string_view accurate = magic ? "quick_accurate_magic" : "quick_accurate";
     if (const auto own_ai = std::ranges::find(offered, accurate, &Command::verb);
@@ -2387,7 +2388,8 @@ Command choose_quick_command(const CombatSession &session, bool magic, Searching
 Command choose_flee_command(const CombatSession &session, bool magic, Searching searching,
                             Difficulty difficulty)
 {
-    const auto state = session.snapshot();
+    const auto snapshot = session.shared_snapshot();
+    const auto &state = *snapshot;
     const auto offered = session.legal_commands();
     const auto active = std::find_if(state.combatants.begin(), state.combatants.end(),
                                      [&](const auto &a)

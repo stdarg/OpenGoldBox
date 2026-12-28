@@ -8,8 +8,10 @@
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 #include <algorithm>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace presentation
 {
@@ -32,10 +34,11 @@ namespace presentation
     return godot::ImageTexture::create_from_image(rgba_image(source));
 }
 
-// Newer race heads are packaged PNGs, not DAX records. Art loaded from the game
-// files needs them before it can compose those characters' portraits.
-inline void load_additional_portrait_heads(opengold::por::CharacterArt &art)
+// The newer race heads, each fitted to the original's head panel, in the order
+// of opengold::por::additional_portrait_heads().
+[[nodiscard]] inline std::vector<opengold::Image> prepared_additional_portrait_heads()
 {
+    std::vector<opengold::Image> prepared;
     for (const auto &head : opengold::por::additional_portrait_heads())
     {
         const auto path =
@@ -57,7 +60,25 @@ inline void load_additional_portrait_heads(opengold::por::CharacterArt &art)
         decoded.width = static_cast<uint16_t>(source->get_width());
         decoded.height = static_cast<uint16_t>(source->get_height());
         decoded.rgba = std::vector<std::uint8_t>(pixels.ptr(), pixels.ptr() + pixels.size());
-        art.add_portrait_head(head.id, opengold::por::prepare_portrait_head(decoded, head.id));
+        prepared.push_back(opengold::por::prepare_portrait_head(decoded, head.id));
+    }
+    return prepared;
+}
+
+// Newer race heads are packaged PNGs, not DAX records. Art loaded from the game
+// files needs them before it can compose those characters' portraits.
+inline void load_additional_portrait_heads(opengold::por::CharacterArt &art)
+{
+    // Decoding the large packaged pictures took about half the time the
+    // creation screen needed to open, and they cannot change while the game
+    // runs, so the fitted heads are made once: ten of 88 x 40 pixels, about
+    // 140 KB. The pictures are kept, not their textures: a Godot resource must
+    // not outlive the engine, as a static one would.
+    static const std::vector<opengold::Image> prepared = prepared_additional_portrait_heads();
+    const auto heads = opengold::por::additional_portrait_heads();
+    for (std::size_t i = 0; i < heads.size(); ++i)
+    {
+        art.add_portrait_head(heads[i].id, prepared[i]);
     }
 }
 } // namespace presentation

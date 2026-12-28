@@ -5588,11 +5588,11 @@ void CombatView::advance_arrows()
         }
         if (hit.log_end > visible.log_entries.size() && hit.log_end <= resolved.log_entries.size())
         {
-            visible.log_entries.insert(visible.log_entries.end(),
-                                       resolved.log_entries.begin() +
-                                           static_cast<std::ptrdiff_t>(visible.log_entries.size()),
-                                       resolved.log_entries.begin() +
-                                           static_cast<std::ptrdiff_t>(hit.log_end));
+            SharedLog::Lines shown(visible.log_entries.begin(), visible.log_entries.end());
+            shown.insert(shown.end(),
+                         resolved.log_entries.begin() + static_cast<std::ptrdiff_t>(shown.size()),
+                         resolved.log_entries.begin() + static_cast<std::ptrdiff_t>(hit.log_end));
+            visible.log_entries = SharedLog(std::move(shown));
         }
         changed = true;
     }

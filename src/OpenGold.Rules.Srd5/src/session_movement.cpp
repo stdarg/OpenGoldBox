@@ -448,7 +448,7 @@ Message bonus_action_label(const std::string &verb, EntityId actor,
 }
 } // namespace
 
-Snapshot Session::snapshot() const
+Snapshot Session::build_snapshot() const
 {
     Snapshot s;
     s.identity = content_->identity;
@@ -555,7 +555,7 @@ Snapshot Session::snapshot() const
             s.spirits.insert(s.spirits.end(), zone.cells.begin(), zone.cells.end());
         }
     }
-    s.log_entries = log_;
+    s.log_entries = SharedLog(log_);
     s.log_entries_discarded = log_entries_discarded_;
     if (!initiative_choices_.empty())
     {

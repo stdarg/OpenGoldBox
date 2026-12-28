@@ -134,8 +134,8 @@ std::string Session::save() const
             out(at);
         }
     }
-    out(log_.size());
-    for (const auto &entry : log_)
+    out(log_->size());
+    for (const auto &entry : *log_)
     {
         const bool has_detail = !entry.message.detail.empty();
         out(entry.message.source, entry.message.arguments.size() + has_detail);
@@ -665,7 +665,7 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
                 message.arguments.push_back(std::move(argument));
             }
         }
-        session->log_.push_back({english(message), std::move(message)});
+        session->log_->push_back({english(message), std::move(message)});
     }
     if (session->buck_rogers())
     {

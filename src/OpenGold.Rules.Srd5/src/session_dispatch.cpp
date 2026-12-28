@@ -32,6 +32,7 @@ bool Session::submit(const Command &command)
     {
         return false;
     }
+    forget_snapshot();
     // A command applies completely or not at all: an exception part way
     // through restores the session as it was (Effective C++ Item 29). The
     // restore moves, so it cannot itself fail part way.

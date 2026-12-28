@@ -10,16 +10,20 @@ const EXPLORATION_INPUT = preload("exploration_test_input.gd")
 # (OPENGOLD_GAME_DIR), character creation and the party; with
 # Slums saves (--slums-fixtures or OPENGOLD_SLUMS_FIXTURES, written by
 # opengold_expedition_tests), the town, a story choice and a campaign fight.
+# --part=es audits one part alone, as each of the suite's checks does: a
+# locale at the three sizes ("en", "es", "fr") or "large-text", the 200% pass.
 # --audit-out=DIR also writes each screen's control tree as JSON there;
 # --capture=DIR, run in a window (not --headless), saves a screenshot of each
 # screen for tools/ui_snapshots.py to compare.
 #   godot --headless --path src/OpenGoldBox/godot --script $PWD/tests/ui_audit.gd -- \
-#       --playtest-fixtures=build/playtest-fixtures [--slums-fixtures=DIR] [--audit-out=DIR]
+#       --playtest-fixtures=build/playtest-fixtures [--slums-fixtures=DIR] [--part=es] [--audit-out=DIR]
 const SIZES := [Vector2i(1120, 800), Vector2i(1600, 1000), Vector2i(1920, 1080)]
 const LOCALES := ["en", "es", "fr"]
+const LARGE_TEXT := "large-text"
 
 var checks: GDScript
 var locale := "en"
+var part := ""
 var fixtures := ""
 var slums := ""
 var out := ""
@@ -39,6 +43,7 @@ func _initialize() -> void:
         if arg.begins_with("--audit-out="): out = arg.trim_prefix("--audit-out=")
         if arg.begins_with("--capture="): capture = arg.trim_prefix("--capture=")
         if arg.begins_with("--slums-fixtures="): slums = arg.trim_prefix("--slums-fixtures=")
+        if arg.begins_with("--part="): part = arg.trim_prefix("--part=")
     if slums.is_empty(): slums = OS.get_environment("OPENGOLD_SLUMS_FIXTURES")
     checks = load(get_script().resource_path.get_base_dir().path_join("ui_audit_checks.gd"))
     call_deferred("run")
@@ -283,12 +288,16 @@ func creation_pages() -> void:
         var name_edit: LineEdit = current_scene.get_node("Name")
         if name_edit.is_visible_in_tree() and name_edit.text.is_empty():
             name_edit.text = "Audit"; name_edit.text_changed.emit(name_edit.text); await settle()
-        # The ability page: roll, then drag each die onto its ability.
+        # The ability page: roll, then drag each die onto its ability. In a
+        # narrow window or at large text the page is a column that scrolls,
+        # so each row is brought into view first, as a player scrolls to it.
         var roll: Button = current_scene.get_node("Roll")
         if roll.is_visible_in_tree() and current_scene.get_node("Next").disabled:
             roll.pressed.emit(); await settle()
             for i in range(6):
-                await drag(current_scene.get_node("Dice%d" % i).get_global_rect().get_center(),
+                var die: Control = current_scene.get_node("Dice%d" % i)
+                current_scene.get_node("LargeTextForm").reveal(die); await settle(2)
+                await drag(die.get_global_rect().get_center(),
                     current_scene.get_node("Score%d" % i).get_global_rect().get_center())
         var choices: ItemList = current_scene.get_node("Choices")
         if choices.is_visible_in_tree() and choices.item_count and not choices.is_anything_selected():
@@ -437,12 +446,15 @@ func run() -> void:
     DirAccess.make_dir_recursive_absolute(save_path.get_base_dir())
     if not out.is_empty(): DirAccess.make_dir_recursive_absolute(out)
     if not capture.is_empty(): DirAccess.make_dir_recursive_absolute(capture)
+    if not part.is_empty() and part != LARGE_TEXT and not LOCALES.has(part):
+        findings.append("--part names no part of the audit: " + part)
     for language in LOCALES:
+        if not part.is_empty() and part != language: continue
         locale = language
         for size in SIZES:
             root.size = size
             await screens()
-    await large_spanish_text()
+    if part.is_empty() or part == LARGE_TEXT: await large_spanish_text()
     if original == null:
         if FileAccess.file_exists(save_path): DirAccess.remove_absolute(save_path)
     else:

@@ -8,7 +8,8 @@
 #   --test=NAME[,NAME...]
 #               after building, run only the named tests, such as
 #               --test=town_services,localization_check; a name may leave out
-#               its opengold_ or opengold_godot_ prefix
+#               its opengold_ or opengold_godot_ prefix, and also runs the
+#               numbered checks a test is divided into (town_services_0, ...)
 #   --package   macOS: also write the disk image players download
 #   <preset>    build another CMake preset: default (native core and tests,
 #               build/), debug (the same, unoptimized), macos-universal, linux
@@ -93,12 +94,12 @@ case "$TESTS" in
         # A misspelt name stops the run rather than leaving its test out.
         for name in $(echo "$NAMES" | tr ',' ' '); do
             if ! ctest --preset "$PRESET" --show-only \
-                    --tests-regex "^(opengold_(godot_)?)?$name\$" | grep -q 'Total Tests: [1-9]'; then
+                    --tests-regex "^(opengold_(godot_)?)?$name(_[0-9]+)?\$" | grep -q 'Total Tests: [1-9]'; then
                 echo "No test is named $name" >&2
                 exit 2
             fi
         done
         ctest --preset "$PRESET" -j "$JOBS" --output-on-failure \
-            --tests-regex "^(opengold_(godot_)?)?($(echo "$NAMES" | tr ',' '|'))\$"
+            --tests-regex "^(opengold_(godot_)?)?($(echo "$NAMES" | tr ',' '|'))(_[0-9]+)?\$"
         ;;
 esac
