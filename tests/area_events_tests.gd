@@ -1,6 +1,4 @@
-extends SceneTree
-
-const EXPLORATION_INPUT = preload("exploration_test_input.gd")
+extends "town_screen_check.gd"
 
 # Every event of a map through the real town screen. Each save in --fixtures
 # (opengold_expedition_tests: OPENGOLD_SLUMS_EVENT_FIXTURES for the Slums,
@@ -81,27 +79,6 @@ func bug(kind: String, detail: String) -> void:
 		print("BUG: ", key, " | ", context)
 	bugs[key].append(context)
 
-func settle(frames := 4) -> void:
-	for frame in range(frames):
-		await process_frame
-
-func node(path: String) -> Node:
-	return current_scene.get_node_or_null(path)
-
-func town() -> Node:
-	return node("CampaignTown")
-
-func press(path: String) -> bool:
-	var button: Button = node(path)
-	if button == null or button.disabled:
-		return false
-	if button.is_visible_in_tree():
-		button.pressed.emit()
-	elif not EXPLORATION_INPUT.move(root, button.name):
-		return false
-	await settle()
-	return true
-
 # In a shop or at a treasure pile the news follows the header's divider.
 func dialogue() -> String:
 	return str(town().get_node("%Dialogue").call("current_passage")).strip_edges().trim_prefix("|").strip_edges()
@@ -118,9 +95,6 @@ func pick(index: int) -> void:
 	list.select(index)
 	list.item_selected.emit(index)
 	await press("CampaignTown/%Continue")
-
-func exploring() -> bool:
-	return not town().get_node("%Forward").disabled
 
 func fighting() -> bool:
 	var combat := node("CampaignCombat")
@@ -203,26 +177,6 @@ func party_names() -> Array:
 		if row and row.visible: names.append(row.tooltip_text.split("\n")[0].trim_prefix("★ ").strip_edges())
 	return names
 
-func slot_path(slot: String) -> String:
-	return ProjectSettings.globalize_path("user://saves/" + slot.to_utf8_buffer().hex_encode() + ".ogs")
-
-# Opens Load game on the screens already built; false where there are none. A
-# town left in an event or a shop refuses to load, so it is dropped first and
-# the load builds another.
-func open_town_load() -> bool:
-	if current_scene == null or town() == null or node("CampaignCombat") != null:
-		return false
-	if town().visible and exploring() and not shopping() and not at_treasure():
-		if not await press("CampaignTown/%Menu") or not await press("GameMenu/Menu/Load"):
-			return false
-	else:
-		var left := town()
-		current_scene.remove_child(left)
-		left.queue_free()
-		node("PartyPanel/Load").pressed.emit()
-		await settle()
-	return node("SaveSlots").visible
-
 func load_fixture(file: String) -> bool:
 	var slot := file.get_basename()
 	var path := slot_path(slot)
@@ -231,24 +185,9 @@ func load_fixture(file: String) -> bool:
 		var out := FileAccess.open(path, FileAccess.WRITE)
 		out.store_buffer(FileAccess.get_file_as_bytes(fixtures.path_join(file)))
 		out.close()
-	# Building the character screen takes far longer than an event, so the town's
-	# own Load is used whenever it can be, and the screen is built when not.
-	if not await open_town_load():
-		change_scene_to_file("res://scenes/character_creation.tscn")
-		await settle(8)
-		await press("Party")
-		await press("PartyPanel/Load")
-	var list: ItemList = node("SaveSlots/Slots")
-	for i in range(list.item_count):
-		if list.get_item_text(i) == slot:
-			list.select(i)
-			list.item_selected.emit(i)
-	await press("SaveSlots/Action")
-	await press("SaveSlots/Action")
-	if not await press("PartyPanel/ActionRow2/Explore") or town() == null:
+	if not await load_slot(slot):
 		bug("a save does not load", slot)
 		return false
-	await settle(8)
 	return true
 
 # Plays one branch: steps in, then answers each decision with the next entry

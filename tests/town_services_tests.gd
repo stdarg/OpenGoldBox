@@ -1,6 +1,4 @@
-extends SceneTree
-
-const EXPLORATION_INPUT = preload("exploration_test_input.gd")
+extends "town_screen_check.gd"
 
 # New Phlan's shops, temples and inns through the real town screen. Each save
 # in --fixtures (written by opengold_expedition_tests,
@@ -78,27 +76,10 @@ func bug(kind: String, detail: String) -> void:
 		if show_trail: print("    trail: ", " > ".join(trail.slice(-25)))
 	bugs[key].append(context)
 
-func settle(frames := 4) -> void:
-	for frame in range(frames):
-		await process_frame
-
-func node(path: String) -> Node:
-	return current_scene.get_node_or_null(path)
-
-func town() -> Node:
-	return node("CampaignTown")
-
 func press(path: String) -> bool:
-	var button: Button = node(path)
-	if button == null or button.disabled:
+	if not await super(path):
 		return false
-	var action := path.get_file().trim_prefix("%")
-	if button.is_visible_in_tree():
-		button.pressed.emit()
-	elif not EXPLORATION_INPUT.move(root, button.name):
-		return false
-	trail.append("[" + action + "]")
-	await settle()
+	trail.append("[" + path.get_file().trim_prefix("%") + "]")
 	return true
 
 # In a shop or at a treasure pile the news follows the header's divider.
@@ -138,9 +119,6 @@ func choose(text: String) -> bool:
 			return true
 	return false
 
-func exploring() -> bool:
-	return not town().get_node("%Forward").disabled
-
 func shopping() -> bool:
 	return town().get_node("%LeaveShop").is_visible_in_tree()
 
@@ -161,10 +139,7 @@ func member_hp() -> Dictionary:
 		if found: result[name] = [int(found.get_string(1)), int(found.get_string(2))]
 	return result
 
-func slot_path(slot: String) -> String:
-	return ProjectSettings.globalize_path("user://saves/" + slot.to_utf8_buffer().hex_encode() + ".ogs")
-
-# Loads a fixture as a player does: Party, Load, its slot, Explore.
+# Loads a fixture as a player does: Load, its slot, Explore.
 # `saved_as` names another slot.
 func load_fixture(file: String, saved_as := "") -> bool:
 	var slot := file.get_basename() if saved_as.is_empty() else saved_as
@@ -176,34 +151,10 @@ func load_fixture(file: String, saved_as := "") -> bool:
 	out.close()
 	return await load_slot(slot)
 
-# Opens Load game from the town's menu. False where there is no town to load
-# from, or where it is in a fight, an event, or a shop.
-func open_town_load() -> bool:
-	if current_scene == null or town() == null or not town().visible or node("CampaignCombat") != null:
-		return false
-	if not await press("CampaignTown/%Menu") or not await press("GameMenu/Menu/Load"):
-		return false
-	return node("SaveSlots").visible
-
 func load_slot(slot: String) -> bool:
-	# Building the character screen takes far longer than an event, so the town's
-	# own Load is used whenever it can be, and the screen is built when not.
-	if not await open_town_load():
-		change_scene_to_file("res://scenes/character_creation.tscn")
-		await settle(8)
-		await press("Party")
-		await press("PartyPanel/Load")
-	var list: ItemList = node("SaveSlots/Slots")
-	for i in range(list.item_count):
-		if list.get_item_text(i) == slot:
-			list.select(i)
-			list.item_selected.emit(i)
-	await press("SaveSlots/Action")
-	await press("SaveSlots/Action")
-	if not await press("PartyPanel/ActionRow2/Explore") or town() == null:
+	if not await super(slot):
 		bug("a save does not load into the town", slot)
 		return false
-	await settle(8)
 	return true
 
 # Steps through the door and answers until `ready` holds, choosing a greeting's

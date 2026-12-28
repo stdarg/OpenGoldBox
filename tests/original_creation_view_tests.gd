@@ -5,6 +5,8 @@ extends SceneTree
 # allows, an alignment its class allows, the roll kept or rolled again, and the
 # sheet with the original's numbers. Run with --original-rules.
 
+const RAISED_ERRORS = preload("raised_errors.gd")
+
 var captures := ""
 
 func _initialize() -> void:
@@ -445,17 +447,10 @@ func check_budget_row(page) -> void:
 	page._arrow(2, false).pressed.emit()
 	await settle()
 
-# The engine's errors while it is added, such as a signal connected twice.
-class RaisedErrors extends Logger:
-	var messages: Array[String] = []
-
-	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _editor_notify: bool, _error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
-		messages.append(rationale if not rationale.is_empty() else code)
-
 # On the stacked page at 200% text, adjusting a score pins the budget row and
 # that score's effects to the bottom of the window, below the score (#824).
 func check_pinned_strip(page) -> void:
-	var errors := RaisedErrors.new()
+	var errors := RAISED_ERRORS.new()
 	OS.add_logger(errors)
 	root.get_node("DisplayLayout").set_text_size(200)
 	await settle()

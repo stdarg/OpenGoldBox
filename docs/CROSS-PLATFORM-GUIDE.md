@@ -327,8 +327,7 @@ machines run it more slowly than the Macs that wrote most checks.
   handler that connects signals there must check `is_connected` first, or
   each move logs "Signal is already connected" errors (`game_lifecycle.cpp`,
   `connect_once`). A check can catch engine errors with a GDScript `Logger`
-  added by `OS.add_logger` (`original_creation_view_tests.gd`,
-  `RaisedErrors`).
+  added by `OS.add_logger` (`tests/raised_errors.gd`).
 - To flush out a flaky check, run the Godot checks repeatedly under load:
   `ctest --preset game -j12 -L godot --repeat until-fail:3`, then repeat the
   one that failed alone with `--repeat until-fail:20`.
