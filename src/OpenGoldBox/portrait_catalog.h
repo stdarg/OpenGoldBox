@@ -88,6 +88,9 @@ class PortraitCatalog
     // The original game's portrait heads and bodies, with the heads of races
     // the original lacks; read from the game's files when first needed.
     [[nodiscard]] const opengold::por::CharacterArt &original_art();
+    // Where the smaller copy of a portrait file is, if the build has made one
+    // (tools/portrait_copies.gd).
+    [[nodiscard]] static godot::String small_copy(const godot::String &file);
 
   private:
     // The new portrait's texture; null, and logged once, when it cannot load.

@@ -246,6 +246,17 @@ if(OPENGOLD_BUILD_TESTS)
         COMMAND "${Python3_EXECUTABLE}" -B "${PROJECT_SOURCE_DIR}/tools/localization.py" --check)
     # These checks use synthetic combat and first-run setup, without original
     # game files, export templates, or a packaged application.
+    # The portraits' small copies. The script remakes only those whose
+    # original's contents changed.
+    set(portrait_folder "${PROJECT_SOURCE_DIR}/asset-pack/portraits")
+    set(portrait_stamp "${CMAKE_CURRENT_BINARY_DIR}/portrait-copies.stamp")
+    file(GLOB portrait_originals CONFIGURE_DEPENDS "${portrait_folder}/*.png")
+    add_custom_command(OUTPUT "${portrait_stamp}"
+        COMMAND "${OPENGOLDBOX_GODOT}" --headless --script "${PROJECT_SOURCE_DIR}/tools/portrait_copies.gd"
+            -- "${portrait_folder}"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${portrait_stamp}"
+        DEPENDS "${PROJECT_SOURCE_DIR}/tools/portrait_copies.gd" ${portrait_originals} VERBATIM)
+    add_custom_target(opengoldbox_portrait_copies DEPENDS "${portrait_stamp}")
     add_custom_target(opengoldbox_test_project
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/opengold.gdextension" "${game_project}/bin/opengold.gdextension"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/data/rules/srd-5.2.1" "${game_project}/data/rules/srd-5.2.1"
@@ -255,7 +266,7 @@ if(OPENGOLD_BUILD_TESTS)
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/data/default_parties" "${game_project}/data/default_parties"
         ${wall_art_project_commands}
         COMMAND "${OPENGOLDBOX_GODOT}" --headless --editor --path "${game_project}" --import --quit
-        DEPENDS opengoldbox_game opengoldbox_assets VERBATIM)
+        DEPENDS opengoldbox_game opengoldbox_assets opengoldbox_portrait_copies VERBATIM)
     add_test(NAME opengold_godot_prepare COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}"
         --target opengoldbox_test_project --config $<CONFIG>)
     set_tests_properties(opengold_godot_prepare PROPERTIES FIXTURES_SETUP godot_project TIMEOUT 600 LABELS godot)
