@@ -9,6 +9,7 @@
 #include <godot_cpp/classes/texture2d.hpp>
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -34,34 +35,48 @@ namespace presentation
     return godot::ImageTexture::create_from_image(rgba_image(source));
 }
 
+// A newer race head's packaged picture, at its full size.
+[[nodiscard]] inline opengold::Image
+decoded_portrait_head(const opengold::por::AdditionalPortraitHead &head)
+{
+    const auto path =
+        godot::String::utf8(("res://bin/portraits/" + std::string(head.filename)).c_str());
+    godot::Ref<godot::Texture2D> texture = godot::ResourceLoader::get_singleton()->load(path);
+
+    if (texture.is_null())
+    {
+        throw std::runtime_error("Missing portrait: " + std::string(head.filename) +
+                                 ". Run build-opengoldbox.cmd and opengoldbox.exe.");
+    }
+
+    auto source = texture->get_image();
+
+    if (source.is_null() || (source->is_compressed() && source->decompress() != godot::OK))
+    {
+        throw std::runtime_error("Cannot decode portrait: " + std::string(head.filename));
+    }
+
+    source->convert(godot::Image::FORMAT_RGBA8);
+    const auto pixels = source->get_data();
+    opengold::Image decoded;
+    decoded.width = static_cast<std::uint16_t>(source->get_width());
+    decoded.height = static_cast<std::uint16_t>(source->get_height());
+    decoded.rgba = std::vector<std::uint8_t>(pixels.ptr(), pixels.ptr() + pixels.size());
+    return decoded;
+}
+
 // The newer race heads, each fitted to the original's head panel, in the order
 // of opengold::por::additional_portrait_heads().
 [[nodiscard]] inline std::vector<opengold::Image> prepared_additional_portrait_heads()
 {
     std::vector<opengold::Image> prepared;
+
     for (const auto &head : opengold::por::additional_portrait_heads())
     {
-        const auto path =
-            godot::String::utf8(("res://bin/portraits/" + std::string(head.filename)).c_str());
-        godot::Ref<godot::Texture2D> texture = godot::ResourceLoader::get_singleton()->load(path);
-        if (texture.is_null())
-        {
-            throw std::runtime_error("Missing portrait: " + std::string(head.filename) +
-                                     ". Run build-opengoldbox.cmd and opengoldbox.exe.");
-        }
-        auto source = texture->get_image();
-        if (source.is_null() || (source->is_compressed() && source->decompress() != godot::OK))
-        {
-            throw std::runtime_error("Cannot decode portrait: " + std::string(head.filename));
-        }
-        source->convert(godot::Image::FORMAT_RGBA8);
-        const auto pixels = source->get_data();
-        opengold::Image decoded;
-        decoded.width = static_cast<uint16_t>(source->get_width());
-        decoded.height = static_cast<uint16_t>(source->get_height());
-        decoded.rgba = std::vector<std::uint8_t>(pixels.ptr(), pixels.ptr() + pixels.size());
-        prepared.push_back(opengold::por::prepare_portrait_head(decoded, head.id));
+        prepared.push_back(
+            opengold::por::prepare_portrait_head(decoded_portrait_head(head), head.id));
     }
+
     return prepared;
 }
 
