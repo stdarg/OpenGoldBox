@@ -68,9 +68,8 @@ String substitute(const String &message, std::initializer_list<i18n::Argument> a
 
 namespace i18n
 {
-void prepare_ui(Node &root)
+static void translate_ui(Node &root)
 {
-    root.set_auto_translate_mode(Node::AUTO_TRANSLATE_MODE_DISABLED);
     const String context = root.get_meta("i18n_context", String());
     const auto translate_string = [&context](const String &value)
     {
@@ -107,8 +106,16 @@ void prepare_ui(Node &root)
     }
     for (int i = 0; i < root.get_child_count(); ++i)
     {
-        prepare_ui(*root.get_child(i));
+        translate_ui(*root.get_child(i));
     }
+}
+
+void prepare_ui(Node &root)
+{
+    // The screen's nodes inherit this. Each call notifies the whole subtree, which
+    // re-themes every control in it, so it is made once, not once a node.
+    root.set_auto_translate_mode(Node::AUTO_TRANSLATE_MODE_DISABLED);
+    translate_ui(root);
 }
 
 static String translate_template(std::string_view source)
