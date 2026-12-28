@@ -299,7 +299,8 @@ machines run it more slowly than the Macs that wrote most checks.
   `TemporaryDirectory` (`tests/temporary_directory.h`): the system's temporary
   folder is shared with suites from other worktrees.
 - **Loading a save rolls new dice**, except on Easy. A check that needs the
-  save's own dice sets `game/difficulty` to `easy` in its settings.
+  save's own dice sets `game/difficulty` to `easy` in its settings, or passes
+  `--fixed-seed` to keep them at any difficulty.
 
 - **Press and release a synthetic click in the same frame.** A windowed check
   receives the real mouse as well. Windows sends a mouse move whenever a

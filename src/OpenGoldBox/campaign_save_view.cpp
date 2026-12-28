@@ -128,7 +128,9 @@ class SavedGameChoice
 
 void CharacterCreationView::setup_saves()
 {
-    save_read_check_ = OS::get_singleton()->get_cmdline_user_args().has("--save-check-read");
+    const auto args = OS::get_singleton()->get_cmdline_user_args();
+    save_read_check_ = args.has("--save-check-read");
+    fixed_seed_ = args.has("--fixed-seed");
     auto dialog = presentation::make_node<SaveSlots>();
     dialog->set_name("SaveSlots");
     dialog->connect_host(
@@ -459,7 +461,7 @@ void CharacterCreationView::load_campaign_bytes(const std::string &bytes,
         (saved.town && saved.town->snapshot().game_won) || (design && design->snapshot().game_won);
     // The restart check compares what it loads with the file, dice and all, and
     // --fixed-seed repeats the same rolls, so a check's fight goes the same way.
-    if (!save_read_check_ && !OS::get_singleton()->get_cmdline_user_args().has("--fixed-seed"))
+    if (!save_read_check_ && !fixed_seed_)
     {
         const auto microseconds = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::system_clock::now().time_since_epoch());

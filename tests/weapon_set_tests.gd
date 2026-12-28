@@ -6,6 +6,8 @@ extends "save_fixture.gd"
 # orc carries a sword and shield and a bow, each with its own new art (#274): it
 # stands in its staged set and holds the set it attacks with, its bow to shoot.
 const SLOT = "Weapon set fixture"
+# In the order the Options screen lists them.
+const DIFFICULTIES := ["easy", "normal", "hard"]
 var fixture := ""
 
 func _initialize() -> void:
@@ -111,14 +113,14 @@ func enemy_sets(combat: Control) -> Dictionary:
 
 # Ends the party's turns until an orc has shot, checking the set each
 # enemy shows along the way, and has both hit and missed with its arrows. False
-# when the party falls first or the fight runs too long.
-func check_weapon_sets() -> bool:
+# when the party falls first or the fight runs too long, never past run_give_up.
+func check_weapon_sets(run_give_up: int) -> bool:
     var combat: Control = current_scene.get_node("CampaignCombat")
     var sets := enemy_sets(combat)
     require(not sets.is_empty() and sets.values().all(func(s): return s == "staged"), "Every orc stands in its staged set before it attacks: " + str(sets))
     combat.set_process(true)
     # Ninety seconds of the game's clock, as in the wait for the fight.
-    var give_up := Engine.get_process_frames() + 90 * 60
+    var give_up := mini(Engine.get_process_frames() + 90 * 60, run_give_up)
     while Engine.get_process_frames() < give_up:
         await settle(2)
         sets = enemy_sets(combat)
@@ -135,9 +137,19 @@ func check_weapon_sets() -> bool:
 # Sets the difficulty the next load plays at, in the check's own settings.cfg.
 func set_difficulty(settings_path: String, difficulty: String) -> void:
     var settings := ConfigFile.new()
-    settings.load(settings_path)
+    if FileAccess.file_exists(settings_path):
+        require(settings.load(settings_path) == OK, "Cannot read the settings")
     settings.set_value("game", "difficulty", difficulty)
     require(settings.save(settings_path) == OK, "Cannot set the difficulty")
+
+# The Options screen shows the difficulty the game itself read.
+func require_difficulty(difficulty: String) -> void:
+    await press("CampaignTown/%Menu")
+    await press("GameMenu/Menu/Options")
+    var choice: OptionButton = current_scene.get_node("GameMenu/Options/Gameplay/Scroll/Page/Choices/Difficulty")
+    require(choice.selected == DIFFICULTIES.find(difficulty), "The game plays on %s: %s" % [difficulty, choice.text])
+    await press("GameMenu/Options/Close")
+    await press("GameMenu/Menu/Resume")
 
 func run_checks() -> void:
     require(not fixture.is_empty(), "--slums-fixture required")
@@ -155,9 +167,12 @@ func run_checks() -> void:
     # the arrow needs one, which it draws itself (check_missiles).
     RenderingServer.render_loop_enabled = false
     var settings_path := OS.get_environment("OPENGOLD_SETTINGS_FILE")
-    if settings_path.is_empty(): settings_path = ProjectSettings.globalize_path("res://settings.cfg")
+    require(not settings_path.is_empty(), "OPENGOLD_SETTINGS_FILE required")
     originals[settings_path] = FileAccess.get_file_as_bytes(settings_path) if FileAccess.file_exists(settings_path) else null
-    for difficulty in ["easy", "normal", "hard"]:
+    # All the fights together get 150 seconds of the game's clock, so a failure
+    # is reported before TEST_TIMEOUT.
+    var run_give_up := Engine.get_process_frames() + 150 * 60
+    for difficulty in DIFFICULTIES:
         set_difficulty(settings_path, difficulty)
         hit_seen = false
         miss_seen = false
@@ -166,8 +181,10 @@ func run_checks() -> void:
         await press("Party")
         await press("PartyPanel/Load"); await open_slot(SLOT)
         if not town().visible: await press("PartyPanel/ActionRow2/Explore")
+        await require_difficulty(difficulty)
         await start_the_fight()
-        require(await check_weapon_sets(), "An orc holds its bow, hits and misses, and its arrow reaches the screen, on %s: hit %s, missed %s, drawn %s" % [difficulty, hit_seen, miss_seen, missile_drawn])
+        require(await check_weapon_sets(run_give_up), "An orc holds its bow, hits and misses, and its arrow reaches the screen, on %s: hit %s, missed %s, drawn %s" % [difficulty, hit_seen, miss_seen, missile_drawn])
+    RenderingServer.render_loop_enabled = true
     restore_files()
     print("Weapon set checks passed")
     quit(0)

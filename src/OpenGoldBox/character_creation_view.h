@@ -369,6 +369,8 @@ class CharacterCreationView : public godot::Control
     void save_checkpoint_check(const std::string &name);
     void load_checkpoint_check();
     bool save_read_check_{};
+    // --fixed-seed: a loaded save keeps its dice.
+    bool fixed_seed_{};
     unsigned save_capture_frames_{};
     void capture_save_ui();
     // The party panel's commands, named so a call says which one it means
