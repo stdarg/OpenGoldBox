@@ -74,6 +74,8 @@ void prepare_ui(Node &root)
     // has no mode of its own, so only the top of a prepared part needs the
     // mode. Each change tells every node below that the language changed:
     // setting it on all of them took a tenth of a typical Godot check's time.
+    // A node below the top must therefore stay under a prepared parent: moved
+    // out of one, it would take its new parent's mode and be translated again.
     if (root.can_auto_translate())
     {
         root.set_auto_translate_mode(Node::AUTO_TRANSLATE_MODE_DISABLED);

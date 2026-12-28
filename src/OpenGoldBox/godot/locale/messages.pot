@@ -20018,7 +20018,7 @@ msgstr ""
 msgid "{helper}'s antidote cures {patient}."
 msgstr ""
 
-#: src/OpenGoldBox/localization.cpp:299
+#: src/OpenGoldBox/localization.cpp:301
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{high},{low}"
 msgstr ""
@@ -20043,7 +20043,7 @@ msgstr ""
 msgid "{item}"
 msgstr ""
 
-#: src/OpenGoldBox/localization.cpp:159
+#: src/OpenGoldBox/localization.cpp:161
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{item} (Fast Hands)"
 msgstr ""
@@ -20063,7 +20063,7 @@ msgstr ""
 msgid "{item} (readied, quantity {count})"
 msgstr ""
 
-#: src/OpenGoldBox/localization.cpp:170
+#: src/OpenGoldBox/localization.cpp:172
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{item} (unidentified magic)"
 msgstr ""
@@ -23854,27 +23854,27 @@ msgstr ""
 msgid "{spell}"
 msgstr ""
 
-#: src/OpenGoldBox/localization.cpp:150
+#: src/OpenGoldBox/localization.cpp:152
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{spell} (Divine Intervention)"
 msgstr ""
 
-#: src/OpenGoldBox/localization.cpp:185
+#: src/OpenGoldBox/localization.cpp:187
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{spell} (Mystic Arcanum)"
 msgstr ""
 
-#: src/OpenGoldBox/localization.cpp:192
+#: src/OpenGoldBox/localization.cpp:194
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{spell} (Natural Recovery)"
 msgstr ""
 
-#: src/OpenGoldBox/localization.cpp:219
+#: src/OpenGoldBox/localization.cpp:221
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{spell} (level {level} slot)"
 msgstr ""
 
-#: src/OpenGoldBox/localization.cpp:177
+#: src/OpenGoldBox/localization.cpp:179
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{spell} (scroll)"
 msgstr ""
@@ -23909,7 +23909,7 @@ msgstr ""
 msgid "{spell} takes hold of {name}."
 msgstr ""
 
-#: src/OpenGoldBox/localization.cpp:201
+#: src/OpenGoldBox/localization.cpp:203
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{spell} with {name}"
 msgstr ""
