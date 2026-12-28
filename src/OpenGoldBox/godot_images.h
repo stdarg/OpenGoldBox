@@ -8,8 +8,7 @@
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 #include <algorithm>
-#include <cstdint>
-#include <map>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -35,52 +34,51 @@ namespace presentation
     return godot::ImageTexture::create_from_image(rgba_image(source));
 }
 
-// A packaged race head, ready to compose. The files cannot change while the game
-// runs and decoding them is slow, so each is decoded once and kept.
-[[nodiscard]] inline const opengold::Image &
-additional_portrait_head(const opengold::por::AdditionalPortraitHead &head)
+// The newer race heads, each fitted to the original's head panel, in the order
+// of opengold::por::additional_portrait_heads().
+[[nodiscard]] inline std::vector<opengold::Image> prepared_additional_portrait_heads()
 {
-    static std::map<unsigned, opengold::Image> kept;
-
-    if (const auto found = kept.find(head.id); found != kept.end())
+    std::vector<opengold::Image> prepared;
+    for (const auto &head : opengold::por::additional_portrait_heads())
     {
-        return found->second;
+        const auto path =
+            godot::String::utf8(("res://bin/portraits/" + std::string(head.filename)).c_str());
+        godot::Ref<godot::Texture2D> texture = godot::ResourceLoader::get_singleton()->load(path);
+        if (texture.is_null())
+        {
+            throw std::runtime_error("Missing portrait: " + std::string(head.filename) +
+                                     ". Run build-opengoldbox.cmd and opengoldbox.exe.");
+        }
+        auto source = texture->get_image();
+        if (source.is_null() || (source->is_compressed() && source->decompress() != godot::OK))
+        {
+            throw std::runtime_error("Cannot decode portrait: " + std::string(head.filename));
+        }
+        source->convert(godot::Image::FORMAT_RGBA8);
+        const auto pixels = source->get_data();
+        opengold::Image decoded;
+        decoded.width = static_cast<uint16_t>(source->get_width());
+        decoded.height = static_cast<uint16_t>(source->get_height());
+        decoded.rgba = std::vector<std::uint8_t>(pixels.ptr(), pixels.ptr() + pixels.size());
+        prepared.push_back(opengold::por::prepare_portrait_head(decoded, head.id));
     }
-
-    const auto path =
-        godot::String::utf8(("res://bin/portraits/" + std::string(head.filename)).c_str());
-    godot::Ref<godot::Texture2D> texture = godot::ResourceLoader::get_singleton()->load(path);
-
-    if (texture.is_null())
-    {
-        throw std::runtime_error("Missing portrait: " + std::string(head.filename) +
-                                 ". Run build-opengoldbox.cmd and opengoldbox.exe.");
-    }
-
-    auto source = texture->get_image();
-
-    if (source.is_null() || (source->is_compressed() && source->decompress() != godot::OK))
-    {
-        throw std::runtime_error("Cannot decode portrait: " + std::string(head.filename));
-    }
-
-    source->convert(godot::Image::FORMAT_RGBA8);
-    const auto pixels = source->get_data();
-    opengold::Image decoded;
-    decoded.width = static_cast<uint16_t>(source->get_width());
-    decoded.height = static_cast<uint16_t>(source->get_height());
-    decoded.rgba = std::vector<std::uint8_t>(pixels.ptr(), pixels.ptr() + pixels.size());
-    return kept.emplace(head.id, opengold::por::prepare_portrait_head(decoded, head.id))
-        .first->second;
+    return prepared;
 }
 
 // Newer race heads are packaged PNGs, not DAX records. Art loaded from the game
 // files needs them before it can compose those characters' portraits.
 inline void load_additional_portrait_heads(opengold::por::CharacterArt &art)
 {
-    for (const auto &head : opengold::por::additional_portrait_heads())
+    // Decoding the large packaged pictures took about half the time the
+    // creation screen needed to open, and they cannot change while the game
+    // runs, so the fitted heads are made once: ten of 88 x 40 pixels, about
+    // 140 KB. The pictures are kept, not their textures: a Godot resource must
+    // not outlive the engine, as a static one would.
+    static const std::vector<opengold::Image> prepared = prepared_additional_portrait_heads();
+    const auto heads = opengold::por::additional_portrait_heads();
+    for (std::size_t i = 0; i < heads.size(); ++i)
     {
-        art.add_portrait_head(head.id, additional_portrait_head(head));
+        art.add_portrait_head(heads[i].id, prepared[i]);
     }
 }
 } // namespace presentation

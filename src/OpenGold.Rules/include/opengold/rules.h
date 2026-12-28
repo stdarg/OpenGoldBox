@@ -1207,6 +1207,35 @@ struct LogEntry
     Message message;
 };
 
+// A snapshot's log lines, oldest first: a view of lines it shares with the
+// session that logged them and with that session's other snapshots, so that
+// copying a snapshot copies no line. A long fight logs thousands, and every
+// command takes several snapshots. The lines one holds never change: a
+// session that adds a line while a snapshot shares them copies them first.
+class SharedLog : public std::span<const LogEntry>
+{
+  public:
+    using Lines = std::vector<LogEntry>;
+
+    SharedLog() = default;
+
+    explicit SharedLog(std::shared_ptr<const Lines> lines)
+        : std::span<const LogEntry>(*lines), lines_(std::move(lines))
+    {
+    }
+
+    explicit SharedLog(Lines lines) : SharedLog(std::make_shared<const Lines>(std::move(lines)))
+    {
+    }
+
+    // No move: one moved from would still view lines it had given up.
+    SharedLog(const SharedLog &) = default;
+    SharedLog &operator=(const SharedLog &) = default;
+
+  private:
+    std::shared_ptr<const Lines> lines_;
+};
+
 [[nodiscard]] std::vector<Message> opening_opposition(std::span<const std::string> enemy_types);
 
 struct Snapshot
@@ -1218,7 +1247,7 @@ struct Snapshot
     Outcome outcome{};
     Battlefield battlefield;
     std::vector<CombatantView> combatants; // Initiative order.
-    std::vector<LogEntry> log_entries;     // Oldest first.
+    SharedLog log_entries;                 // Oldest first.
     std::size_t log_entries_discarded{};   // Older entries omitted from this snapshot.
     bool reaction_pending{};
     // Spells whose aiming was cancelled this turn. The computer does not choose them
@@ -1467,7 +1496,27 @@ class CombatSession
 {
   public:
     virtual ~CombatSession() = default;
-    [[nodiscard]] virtual Snapshot snapshot() const = 0;
+
+    // The fight as it stands, copied from shared_snapshot().
+    [[nodiscard]] Snapshot snapshot() const
+    {
+        return *shared_snapshot();
+    }
+
+    // The fight as it stands, built once for each state of the fight and
+    // handed out without a copy: the board, the roster and what each creature
+    // keeps are costly to work out, and a command asks for them several
+    // times. One handed out stays as it was while the fight goes on. A
+    // session is used from one thread at a time (Effective Modern C++ Item 16).
+    [[nodiscard]] std::shared_ptr<const Snapshot> shared_snapshot() const
+    {
+        if (!snapshot_)
+        {
+            snapshot_ = std::make_shared<const Snapshot>(build_snapshot());
+        }
+        return snapshot_;
+    }
+
     [[nodiscard]] virtual std::vector<Command> legal_commands() const = 0;
     // Preview the remaining movement range of a combatant, including one
     // selected outside its turn. Only legal_commands() can authorize a move.
@@ -1521,6 +1570,7 @@ class CombatSession
     // A battlefield preference applied by the application to new and restored fights.
     void block_downed_monsters(bool block) noexcept
     {
+        forget_snapshot();
         block_downed_monsters_ = block;
     }
 
@@ -1533,6 +1583,7 @@ class CombatSession
     // on the final downing, before the usual end-of-round resolution.
     void offer_continue_immediately(bool offer) noexcept
     {
+        forget_snapshot();
         offer_continue_immediately_ = offer;
     }
 
@@ -1564,7 +1615,19 @@ class CombatSession
     CombatSession &operator=(const CombatSession &) = default;
     CombatSession &operator=(CombatSession &&) = default;
 
+    // An implementation calls this before it changes anything a snapshot
+    // shows, in each of its operations that change the fight. A module sets a
+    // new session up before anyone can have asked for a snapshot of it.
+    void forget_snapshot() noexcept
+    {
+        snapshot_.reset();
+    }
+
   private:
+    // What snapshot() and shared_snapshot() hand out, worked out anew.
+    [[nodiscard]] virtual Snapshot build_snapshot() const = 0;
+
+    mutable std::shared_ptr<const Snapshot> snapshot_;
     bool block_downed_monsters_{};
     bool offer_continue_immediately_{};
 };

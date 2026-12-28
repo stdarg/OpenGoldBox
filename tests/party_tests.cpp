@@ -1796,7 +1796,7 @@ void standalone_checkpoints()
 class InvalidInitialSession final : public CombatSession
 {
   public:
-    Snapshot snapshot() const override
+    Snapshot build_snapshot() const override
     {
         return {};
     }

@@ -70,7 +70,14 @@ namespace i18n
 {
 void prepare_ui(Node &root)
 {
-    root.set_auto_translate_mode(Node::AUTO_TRANSLATE_MODE_DISABLED);
+    // Godot leaves alone the text of a node and of every node below it that
+    // has no mode of its own, so only the top of a prepared part needs the
+    // mode. Each change tells every node below that the language changed:
+    // setting it on all of them took a tenth of a typical Godot check's time.
+    if (root.can_auto_translate())
+    {
+        root.set_auto_translate_mode(Node::AUTO_TRANSLATE_MODE_DISABLED);
+    }
     const String context = root.get_meta("i18n_context", String());
     const auto translate_string = [&context](const String &value)
     {

@@ -65,18 +65,23 @@ namespace
 {
 // A Godot check runs this binary only for the save fixtures its environment
 // names; once each is written, the rest of the expedition need not run.
-constexpr std::array<const char *, 13> fixture_variables{
+constexpr std::array<const char *, 12> fixture_variables{
     "OPENGOLD_SHOP_FIXTURE",          "OPENGOLD_HALL_FIXTURE",
     "OPENGOLD_ORIGINAL_HALL_FIXTURE", "OPENGOLD_REST_CHOICE_FIXTURE",
     "OPENGOLD_OHLO_FIXTURE",          "OPENGOLD_SLUMS_FIXTURES",
     "OPENGOLD_KUTO_WELL_FIXTURE",     "OPENGOLD_KUTO_NORRIS_FIXTURE",
     "OPENGOLD_GATE_FIXTURE",          "OPENGOLD_WHOLE_MAP_FIXTURE",
-    "OPENGOLD_TOWN_SERVICE_FIXTURES", "OPENGOLD_SLUMS_EVENT_FIXTURES",
-    "OPENGOLD_AREA_EVENT_FIXTURES"};
+    "OPENGOLD_TOWN_SERVICE_FIXTURES", "OPENGOLD_SLUMS_EVENT_FIXTURES"};
 std::set<std::string, std::less<>> written_fixtures;
 
 bool requested_fixtures_written()
 {
+    // The other maps' event saves need the whole route, and the suite plays
+    // that once: the run that writes them goes on to the route's last checks.
+    if (std::getenv("OPENGOLD_AREA_EVENT_FIXTURES"))
+    {
+        return false;
+    }
     bool requested = false;
     for (const auto *variable : fixture_variables)
     {
@@ -10813,11 +10818,6 @@ void installed_first_expedition(const std::filesystem::path &executable,
         if (area_events)
         {
             write_area_event_fixtures(directory, area_events, assets);
-            written_fixtures.insert("OPENGOLD_AREA_EVENT_FIXTURES");
-            if (requested_fixtures_written())
-            {
-                return;
-            }
         }
     }
 

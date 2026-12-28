@@ -322,7 +322,11 @@ const Fighter *Session::find(EntityId id) const
 
 void Session::log(Message message)
 {
-    log_.push_back({english(message), std::move(message)});
+    if (log_.use_count() > 1)
+    {
+        log_ = std::make_shared<rules::SharedLog::Lines>(*log_);
+    }
+    log_->push_back({english(message), std::move(message)});
 }
 
 // A creature's movement in squares before Haste and Slow (cbtacts.pas,
@@ -948,7 +952,7 @@ void Session::make_attack(Fighter &attacker, Fighter &defender, bool from_behind
                 defender.condition == Condition::dying ? -defender.overkill : defender.hit_points;
             projectile_cues_.push_back({attacker.id, defender.id, missile, attacker.cell,
                                         defender.cell, attacker.footprint, defender.footprint, hit,
-                                        hp, defender.able(), dead, log_.size()});
+                                        hp, defender.able(), dead, log_->size()});
         }
     };
     const bool later_backstab = treasures() || kit() || native_weighs_spells();
@@ -8932,7 +8936,7 @@ int unread_spells(const UsableItem &scroll)
 }
 } // namespace
 
-rules::Snapshot Session::snapshot() const
+rules::Snapshot Session::build_snapshot() const
 {
     rules::Snapshot state;
     state.identity = identity_;
@@ -8954,7 +8958,7 @@ rules::Snapshot Session::snapshot() const
     state.battle_may_continue = may_continue_battle();
     state.allies_attacked = allies_attacked_;
     state.battlefield = board_;
-    state.log_entries = log_;
+    state.log_entries = rules::SharedLog(log_);
     // Buck Rogers chaff and aerosol mist are shown where they lie, as the
     // original draws its clouds: the player must see what stops a launched
     // missile or grenade (ground_launch) and some shots (CalcWeaponDamage).
@@ -9592,6 +9596,7 @@ bool Session::submit(const rules::Command &command)
     {
         return false;
     }
+    forget_snapshot();
     projectile_cues_.clear();
     if (command.verb == "continue_battle")
     {
@@ -9846,6 +9851,7 @@ bool Session::submit(const rules::Command &command)
 // turns hostile and drops its target.
 void Session::turn_against_party(const std::vector<EntityId> &turning)
 {
+    forget_snapshot();
     allies_attacked_ = true;
     for (const auto id : turning)
     {
@@ -9870,6 +9876,7 @@ bool Session::sting_victory()
     {
         return false;
     }
+    forget_snapshot();
     log({"The Gods intervene!", {}});
     for (auto &f : fighters_)
     {

@@ -866,12 +866,14 @@ class Session final : public rules::CombatSession
     // The game's item types, which a hammer the fight conjures is made of.
     void know_item_types(std::vector<por::ItemTemplate> types)
     {
+        forget_snapshot();
         item_types_ = std::move(types);
     }
 
     // A Buck Rogers game's item words, which name what the fight offers to ready.
     void know_item_words(std::vector<std::string> words)
     {
+        forget_snapshot();
         item_words_ = std::move(words);
     }
 
@@ -879,7 +881,8 @@ class Session final : public rules::CombatSession
     {
         return projectile_cues_;
     }
-    [[nodiscard]] rules::Snapshot snapshot() const override;
+
+    [[nodiscard]] rules::Snapshot build_snapshot() const override;
     [[nodiscard]] std::vector<rules::Command> legal_commands() const override;
     [[nodiscard]] std::vector<Cell> movement_reach(EntityId actor) const override;
     [[nodiscard]] std::vector<rules::MovePreview> move_previews() const override;
@@ -907,7 +910,9 @@ class Session final : public rules::CombatSession
     std::uint64_t revision_{1};
     EntityId actor_{};
     rules::Outcome outcome_{rules::Outcome::ongoing};
-    std::vector<rules::LogEntry> log_;
+    // Shared with the snapshots taken of it: log() copies the lines before it
+    // adds one while a snapshot still holds them (rules::SharedLog).
+    std::shared_ptr<rules::SharedLog::Lines> log_ = std::make_shared<rules::SharedLog::Lines>();
     std::vector<rules::ProjectileCue> projectile_cues_;
     // The encounter's morale, 0 to 100, which the opposition's whole strength
     // is weighed against (the script's MORALE_THRESHOLD).

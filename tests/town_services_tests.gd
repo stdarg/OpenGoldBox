@@ -23,10 +23,16 @@ const EXPLORATION_INPUT = preload("exploration_test_input.gd")
 # armor, weapons, other goods or all of them.
 # Prints one "BUG:" line per problem and fails if there is any.
 #   godot --headless --path src/OpenGoldBox/godot --script tests/town_services_tests.gd \
-#       -- --fixtures=DIR [--only=temple-11-3] [--trail]
+#       -- --fixtures=DIR [--only=temple-11-3] [--except=shop,temple] [--trail]
+# --only takes the saves whose names begin with it; --except takes all but
+# those beginning with one of its names. The suite shares the folder between
+# three checks that way: the shops, the temples, and everything else. The
+# exploration screen's own checks are made from the folder's first save, and
+# a run that takes every shop must have made each check the shops make once.
 
 var fixtures := ""
 var only := ""
+var except := PackedStringArray()
 var show_trail := false
 var bugs := {}
 var context := ""
@@ -60,6 +66,7 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--fixtures="): fixtures = arg.trim_prefix("--fixtures=")
 		if arg.begins_with("--only="): only = arg.trim_prefix("--only=")
+		if arg.begins_with("--except="): except = arg.trim_prefix("--except=").split(",", false)
 		if arg == "--trail": show_trail = true
 	call_deferred("run")
 
@@ -1283,6 +1290,13 @@ func check_proclamation_notice(commission: String) -> void:
 	if party_place() == old_place:
 		bug("the party cannot turn after the proclamation", str(old_place))
 
+# Whether this run takes a save, or the city watch's fight ("watch").
+func takes(name: String) -> bool:
+	if only != "" and not name.begins_with(only): return false
+	for prefix in except:
+		if name.begins_with(prefix): return false
+	return true
+
 func run() -> void:
 	root.gui_embed_subwindows = true
 	load_records()
@@ -1290,7 +1304,7 @@ func run() -> void:
 	files.sort()
 	var places := 0
 	for file in files:
-		if only != "" and not file.begins_with(only): continue
+		if not takes(file): continue
 		var parts: PackedStringArray = file.get_basename().split("-")
 		var kind := parts[0]
 		var x := int(parts[1])
@@ -1304,7 +1318,7 @@ func run() -> void:
 			await check_proclamation_notice(party)
 			continue
 		check_hit_point_colors()
-		if places == 1:
+		if file == files[0]:
 			if current_scene.get_node("ReturnParty").is_visible_in_tree():
 				bug("Return to Party is still visible during exploration", "")
 			if town().get_node("%Party").is_visible_in_tree():
@@ -1324,22 +1338,23 @@ func run() -> void:
 		if kind == "shop": await check_shop(x, y, party)
 		elif kind == "temple": await check_temple(x, y, party)
 		elif kind == "inn": await check_inn(x, y, party)
-	if only == "" or "watch".begins_with(only):
+	if takes("watch"):
 		context = "watch"
 		trail = []
 		if await load_fixture("shop-15-8.ogs"):
 			places += 1
 			await check_watch()
-	var shops := files.filter(func(f): return f.begins_with("shop-") and (only == "" or f.begins_with(only)))
-	if not shops.is_empty() and only == "" and not sold_and_dropped:
+	var shops := files.filter(func(f): return f.begins_with("shop-"))
+	var every_shop: bool = not shops.is_empty() and shops.all(takes)
+	if every_shop and not sold_and_dropped:
 		bug("Sell and Drop were never checked", "")
-	if not shops.is_empty() and only == "" and not checked_units:
+	if every_shop and not checked_units:
 		bug("no shop checked the units setting", "")
-	if not shops.is_empty() and only == "" and auto_equipped == 0:
+	if every_shop and auto_equipped == 0:
 		bug("auto-equip never put on a bought weapon, armor or shield", "")
-	if not shops.is_empty() and only == "" and (weapon_hovers == 0 or armor_hovers == 0):
+	if every_shop and (weapon_hovers == 0 or armor_hovers == 0):
 		bug("no shop's hover told a weapon's roll to hit or armor's Armor Class", str(weapon_hovers) + " weapons, " + str(armor_hovers) + " armor")
-	if not shops.is_empty() and only == "" and double_click_buys == 0:
+	if every_shop and double_click_buys == 0:
 		bug("a double click never bought an item", "")
 	print("Checked ", places, " places; ", bugs.size(), " distinct problems; ", auto_equipped, " purchases auto-equipped")
 	for key in bugs:

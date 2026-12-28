@@ -420,19 +420,25 @@ if(OPENGOLD_BUILD_TESTS)
         --reset-game-path --shutdown-dialog --shutdown-paused)
     # Needs original files; skipped without Pool of Radiance's files. The
     # saves the checks below load, written once rather than once per check.
+    # The route writes them in its first steps and this run stops there, so
+    # the checks do not wait for the whole route. The other maps' event saves
+    # need all of it: opengold_expedition_tests writes those (area_event_fixtures).
     add_test(NAME opengold_expedition_fixtures COMMAND "${CMAKE_COMMAND}"
         "-DEXPEDITION=$<TARGET_FILE:opengold_expedition_tests>"
         "-DFIXTURES=${CMAKE_BINARY_DIR}/expedition-fixtures"
         "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
         -P "${PROJECT_SOURCE_DIR}/tests/expedition_fixtures.cmake")
-    # It took 493 s beside the rest of the suite on Windows (#279).
     set_tests_properties(opengold_expedition_fixtures PROPERTIES FIXTURES_SETUP expedition_fixtures
-        TIMEOUT 2700 SKIP_REGULAR_EXPRESSION "Skipped: ")
+        TIMEOUT 1300 SKIP_REGULAR_EXPRESSION "Skipped: ")
     # Every one of those saves loads as the game loads it and saves again byte
-    # for byte (#399).
+    # for byte (#399), and so does every save of the other maps' events.
     add_test(NAME opengold_expedition_saves_resave
         COMMAND opengold_expedition_tests --resave "${CMAKE_BINARY_DIR}/expedition-fixtures")
     set_tests_properties(opengold_expedition_saves_resave PROPERTIES FIXTURES_REQUIRED expedition_fixtures
+        TIMEOUT 600 SKIP_REGULAR_EXPRESSION "Skipped: ")
+    add_test(NAME opengold_area_event_resave
+        COMMAND opengold_expedition_tests --resave "${CMAKE_BINARY_DIR}/area-fixtures")
+    set_tests_properties(opengold_area_event_resave PROPERTIES FIXTURES_REQUIRED area_event_fixtures
         TIMEOUT 600 SKIP_REGULAR_EXPRESSION "Skipped: ")
     add_test(NAME opengold_godot_ohlo_save_route COMMAND "${CMAKE_COMMAND}"
         "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
@@ -460,15 +466,23 @@ if(OPENGOLD_BUILD_TESTS)
         -P "${PROJECT_SOURCE_DIR}/tests/shop_disclosure.cmake")
     set_tests_properties(opengold_godot_shop_disclosure PROPERTIES FIXTURES_REQUIRED "godot_project;expedition_fixtures"
         TIMEOUT 240 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
-    # Every New Phlan shop, temple and inn, with original files.
-    add_test(NAME opengold_godot_town_services COMMAND "${CMAKE_COMMAND}"
-        "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
-        "-DFIXTURES=${CMAKE_BINARY_DIR}/expedition-fixtures"
-        "-DWORK=${CMAKE_BINARY_DIR}/town-services"
-        "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
-        -P "${PROJECT_SOURCE_DIR}/tests/town_services.cmake")
-    set_tests_properties(opengold_godot_town_services PROPERTIES FIXTURES_REQUIRED "godot_project;expedition_fixtures"
-        TIMEOUT 1300 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
+    # Every New Phlan shop, temple and inn, with original files, as three
+    # checks side by side: the shops (1), the temples (2), and the inns, the
+    # notices, the city watch and whatever else the folder holds (0). The
+    # first's --except must name every --only of the others, so that no save
+    # is left out.
+    set(town_service_saves "--except=shop,temple" "--only=shop" "--only=temple")
+    foreach(shard RANGE 2)
+        list(GET town_service_saves ${shard} saves)
+        add_test(NAME opengold_godot_town_services_${shard} COMMAND "${CMAKE_COMMAND}"
+            "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
+            "-DFIXTURES=${CMAKE_BINARY_DIR}/expedition-fixtures"
+            "-DWORK=${CMAKE_BINARY_DIR}/town-services-${shard}" "-DSAVES=${saves}"
+            "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
+            -P "${PROJECT_SOURCE_DIR}/tests/town_services.cmake")
+        set_tests_properties(opengold_godot_town_services_${shard} PROPERTIES FIXTURES_REQUIRED "godot_project;expedition_fixtures"
+            TIMEOUT 1300 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
+    endforeach()
     # A sample of the Slums' event squares, every branch of each event, the
     # first fight of each played out, with original files.
     # These saves need only the Slums. Generate and resave them separately
@@ -497,15 +511,20 @@ if(OPENGOLD_BUILD_TESTS)
         set_tests_properties(opengold_godot_slums_events_${shard} PROPERTIES FIXTURES_REQUIRED "godot_project;slums_event_fixtures"
             TIMEOUT 1300 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
     endforeach()
-    # A sample of every other map's event squares, the same way.
-    add_test(NAME opengold_godot_area_events COMMAND "${CMAKE_COMMAND}"
-        "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
-        "-DFIXTURES=${CMAKE_BINARY_DIR}/expedition-fixtures"
-        "-DWORK=${CMAKE_BINARY_DIR}/area-events"
-        "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
-        -P "${PROJECT_SOURCE_DIR}/tests/area_events.cmake")
-    set_tests_properties(opengold_godot_area_events PROPERTIES FIXTURES_REQUIRED "godot_project;expedition_fixtures"
-        TIMEOUT 1300 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
+    # A sample of every other map's event squares, the same way, partitioned
+    # by index as the Slums' saves are.
+    set(area_shards 4)
+    math(EXPR last_shard "${area_shards} - 1")
+    foreach(shard RANGE ${last_shard})
+        add_test(NAME opengold_godot_area_events_${shard} COMMAND "${CMAKE_COMMAND}"
+            "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
+            "-DFIXTURES=${CMAKE_BINARY_DIR}/area-fixtures"
+            "-DWORK=${CMAKE_BINARY_DIR}/area-events-${shard}" "-DSHARD=${shard}" "-DSHARDS=${area_shards}"
+            "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
+            -P "${PROJECT_SOURCE_DIR}/tests/area_events.cmake")
+        set_tests_properties(opengold_godot_area_events_${shard} PROPERTIES FIXTURES_REQUIRED "godot_project;area_event_fixtures"
+            TIMEOUT 1300 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
+    endforeach()
     add_test(NAME opengold_godot_training_hall COMMAND "${CMAKE_COMMAND}"
         "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
         "-DFIXTURES=${CMAKE_BINARY_DIR}/expedition-fixtures"
@@ -532,9 +551,7 @@ if(OPENGOLD_BUILD_TESTS)
         "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
         -P "${PROJECT_SOURCE_DIR}/tests/slums_encounter.cmake")
     set_tests_properties(opengold_godot_slums_encounter PROPERTIES FIXTURES_REQUIRED "godot_project;expedition_fixtures"
-        TIMEOUT 450 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: "
-        # It adds stand-in troll art to the project's data for a moment, so it runs alone.
-        RUN_SERIAL TRUE)
+        TIMEOUT 450 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
     # A member's character sheet under the original rules (issue 862).
     add_test(NAME opengold_godot_town_sheet COMMAND "${CMAKE_COMMAND}"
         "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
@@ -575,17 +592,24 @@ if(OPENGOLD_BUILD_TESTS)
         -P "${PROJECT_SOURCE_DIR}/tests/weapon_sets.cmake")
     set_tests_properties(opengold_godot_sheet_keys_slums PROPERTIES FIXTURES_REQUIRED "godot_project;expedition_fixtures"
         TIMEOUT 300 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
-    add_test(NAME opengold_godot_slums_ui_audit COMMAND "${CMAKE_COMMAND}"
-        "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
-        "-DFIXTURES=${CMAKE_BINARY_DIR}/expedition-fixtures"
-        "-DPLAYTEST_FIXTURES=${PROJECT_BINARY_DIR}/playtest-fixtures"
-        "-DWORK=${CMAKE_BINARY_DIR}/slums-ui-audit"
-        "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
-        -P "${PROJECT_SOURCE_DIR}/tests/ui_audit.cmake")
-    # About three and a half minutes alone on a debug build, more beside other checks.
-    set_tests_properties(opengold_godot_slums_ui_audit PROPERTIES
-        FIXTURES_REQUIRED "godot_project;playtest_fixtures;expedition_fixtures"
-        TIMEOUT 1000 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
+    # The UI audit, a check for each of its parts: English (0), Spanish (1)
+    # and French (2) at the three window sizes, and the 200% text pass (3).
+    set(ui_audit_parts en es fr large-text)
+    foreach(shard RANGE 3)
+        list(GET ui_audit_parts ${shard} part)
+        add_test(NAME opengold_godot_slums_ui_audit_${shard} COMMAND "${CMAKE_COMMAND}"
+            "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"
+            "-DFIXTURES=${CMAKE_BINARY_DIR}/expedition-fixtures"
+            "-DPLAYTEST_FIXTURES=${PROJECT_BINARY_DIR}/playtest-fixtures"
+            "-DWORK=${CMAKE_BINARY_DIR}/slums-ui-audit-${shard}" "-DPART=${part}"
+            "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
+            -P "${PROJECT_SOURCE_DIR}/tests/ui_audit.cmake")
+        # The whole audit took about three and a half minutes alone on a debug
+        # build, more beside other checks.
+        set_tests_properties(opengold_godot_slums_ui_audit_${shard} PROPERTIES
+            FIXTURES_REQUIRED "godot_project;playtest_fixtures;expedition_fixtures"
+            TIMEOUT 1000 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
+    endforeach()
     # Godot checks with original files; skipped without Pool of Radiance's files. Each
     # keeps its Godot user data under WORK (see original_view_check.cmake).
     function(opengold_original_check name expected)
@@ -652,12 +676,17 @@ if(OPENGOLD_BUILD_TESTS)
     opengold_original_check(creation_replay "Creation replay passed"
         -DSCRIPT=creation_explorer_tests
         "-DARGS=--replay=${PROJECT_SOURCE_DIR}/tests/fixtures/creation_clicks.log")
-    opengold_original_check(creation_explorer "Creation explorer passed"
-        -DSCRIPT=creation_explorer_tests -DTEST_TIMEOUT=1200
-        "-DARGS=--race=Human\\;--policy=1\\;--detours\\;--shuffle=17\\;--sample=7\\;--fresh=3")
-    # Sixteen characters take about 90 s alone and over 300 s beside the
-    # suite's heavier checks.
-    set_tests_properties(opengold_godot_creation_explorer PROPERTIES TIMEOUT 1260)
+    # Two checks make the sample between them, every second character each.
+    # Among four, one would begin with a character that --fresh makes again:
+    # made on a fresh screen both times, it would compare nothing.
+    foreach(shard RANGE 1)
+        opengold_original_check(creation_explorer_${shard} "Creation explorer passed"
+            -DSCRIPT=creation_explorer_tests -DTEST_TIMEOUT=1200
+            "-DARGS=--race=Human\\;--policy=1\\;--detours\\;--shuffle=17\\;--sample=7\\;--fresh=3\\;--shard=${shard}/2")
+        # All sixteen characters took about 90 s alone and over 300 s beside
+        # the suite's heavier checks.
+        set_tests_properties(opengold_godot_creation_explorer_${shard} PROPERTIES TIMEOUT 1260)
+    endforeach()
     opengold_creation_check(portrait_fallback "Portrait fallback checks passed"
         -DSCRIPT=portrait_fallback_tests)
     opengold_creation_check(handoff "Combat handoff checks passed" -DSCRIPT=combat_handoff_tests)

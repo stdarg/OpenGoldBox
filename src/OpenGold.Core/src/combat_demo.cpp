@@ -273,7 +273,7 @@ std::string logged_line(const LogEntry &entry)
 
 // Writes the lines `after` has beyond those `before` ended with. The fight keeps
 // only its last 80 lines, so the oldest may have gone from its start.
-void log_new_fight_lines(const std::vector<LogEntry> &before, const std::vector<LogEntry> &after)
+void log_new_fight_lines(std::span<const LogEntry> before, std::span<const LogEntry> after)
 {
     std::size_t kept = std::min(before.size(), after.size());
     for (; kept > 0; --kept)
@@ -379,9 +379,9 @@ void CombatDemo::synchronize_party()
     {
         return;
     }
-    const auto state = impl_->combat_->snapshot();
-    impl_->campaign_->apply_combat(state);
-    finish_campaign_combat(state.outcome);
+    const auto state = impl_->combat_->shared_snapshot();
+    impl_->campaign_->apply_combat(*state);
+    finish_campaign_combat(state->outcome);
 }
 
 void CombatDemo::finish_campaign_combat(Outcome outcome)
@@ -426,13 +426,13 @@ void CombatDemo::install_combat(std::unique_ptr<CombatSession> next, std::string
     // Failed snapshot validation releases the edit lock and leaves the previous
     // session intact. Only a successful handoff transfers the lock to this owner.
     CampaignCombat ownership(impl_->campaign_);
-    const auto state = next->snapshot();
-    impl_->campaign_->apply_combat(state);
+    const auto state = next->shared_snapshot();
+    impl_->campaign_->apply_combat(*state);
     impl_->combat_ = std::move(next);
     impl_->campaign_combat_.emplace(std::move(ownership));
     impl_->reward_id_ = std::move(reward_id);
     impl_->continue_declined_ = false;
-    finish_campaign_combat(state.outcome);
+    finish_campaign_combat(state->outcome);
 }
 
 void CombatDemo::start_encounter(std::vector<Participant> enemies, std::string reward_id)
@@ -1185,7 +1185,8 @@ void CombatDemo::finish_combat()
     {
         return;
     }
-    const auto state = impl_->combat_->snapshot();
+    const auto snapshot = impl_->combat_->shared_snapshot();
+    const auto &state = *snapshot;
     if (state.outcome == Outcome::ongoing || asking_to_continue())
     {
         return;
@@ -1230,7 +1231,7 @@ bool CombatDemo::submit(const Command &command)
     // The log file names what each die is for and keeps every line of the
     // fight's log, with the dice behind each damage total.
     const bool logging = diagnostic_log_enabled();
-    const auto before = logging ? impl_->combat_->snapshot().log_entries : std::vector<LogEntry>{};
+    const auto before = logging ? impl_->combat_->snapshot().log_entries : SharedLog{};
     std::optional<RollPurpose> purpose;
     if (logging)
     {
@@ -1356,7 +1357,7 @@ void CombatDemo::ask_to_continue(bool ask) noexcept
 bool CombatDemo::asking_to_continue() const
 {
     return impl_->ask_to_continue_ && !impl_->continue_declined_ && impl_->combat_ &&
-           impl_->combat_->snapshot().battle_may_continue;
+           impl_->combat_->shared_snapshot()->battle_may_continue;
 }
 
 void CombatDemo::answer_continue(bool fight_on)
