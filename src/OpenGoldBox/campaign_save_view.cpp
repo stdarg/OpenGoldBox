@@ -457,8 +457,9 @@ void CharacterCreationView::load_campaign_bytes(const std::string &bytes,
     // A game saved already won is not won again by being shown.
     const bool won_already =
         (saved.town && saved.town->snapshot().game_won) || (design && design->snapshot().game_won);
-    // The restart check compares what it loads with the file, dice and all.
-    if (!save_read_check_)
+    // The restart check compares what it loads with the file, dice and all, and
+    // --fixed-seed repeats the same rolls, so a check's fight goes the same way.
+    if (!save_read_check_ && !OS::get_singleton()->get_cmdline_user_args().has("--fixed-seed"))
     {
         const auto microseconds = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::system_clock::now().time_since_epoch());

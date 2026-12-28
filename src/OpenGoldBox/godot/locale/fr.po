@@ -2793,7 +2793,7 @@ msgstr "Les actions du camp sont réservées aux membres actifs"
 msgid "Campaign details"
 msgstr "Détails de la campagne"
 
-#: src/OpenGoldBox/campaign_save_view.cpp:609
+#: src/OpenGoldBox/campaign_save_view.cpp:610
 msgid "Campaign loaded."
 msgstr "Campagne chargée."
 
@@ -13490,7 +13490,7 @@ msgstr "Se reposer jusqu’à guérison complète"
 msgid "Restart"
 msgstr "Recommencer"
 
-#: src/OpenGoldBox/campaign_save_view.cpp:708
+#: src/OpenGoldBox/campaign_save_view.cpp:709
 msgid "Restart test"
 msgstr "Redémarrer le test"
 
@@ -13570,7 +13570,7 @@ msgstr "Entravé (Toile d’araignée)"
 msgid "Restrained until it escapes or the spell ends."
 msgstr "Entravé jusqu’à ce qu’il s’échappe ou que le sort se termine."
 
-#: src/OpenGoldBox/campaign_save_view.cpp:734 src/OpenGoldBox/party_preview.cpp:803
+#: src/OpenGoldBox/campaign_save_view.cpp:735 src/OpenGoldBox/party_preview.cpp:803
 msgid "Resume Adventuring"
 msgstr "Reprendre l’aventure"
 

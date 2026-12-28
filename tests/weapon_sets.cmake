@@ -15,9 +15,12 @@ if(NOT EXISTS "${fixtures}/orcs.ogs")
     message(FATAL_ERROR "opengold_expedition_fixtures did not write the Slums fixtures")
 endif()
 
+set(arguments "--slums-fixture=${fixtures}/orcs.ogs")
+
 if(NOT DEFINED SCRIPT)
     set(SCRIPT weapon_set_tests)
     set(EXPECTED "Weapon set checks passed")
+    list(APPEND arguments --fixed-seed)
 endif()
 
 foreach(variable HOME APPDATA XDG_DATA_HOME)
@@ -30,7 +33,7 @@ execute_process(
     "-DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/${SCRIPT}.gd"
     "-DEXPECTED=${EXPECTED}" -DTEST_TIMEOUT=270
     -DGRAPHICAL=ON "-DGODOT_ARGS=--fixed-fps;60"
-    "-DARGS=--slums-fixture=${fixtures}/orcs.ogs"
+    "-DARGS=${arguments}"
     -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
     RESULT_VARIABLE result)
 if(NOT result STREQUAL "0")

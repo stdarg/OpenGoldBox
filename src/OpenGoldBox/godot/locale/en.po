@@ -2793,7 +2793,7 @@ msgstr "Camp actions are for active members"
 msgid "Campaign details"
 msgstr "Campaign details"
 
-#: src/OpenGoldBox/campaign_save_view.cpp:609
+#: src/OpenGoldBox/campaign_save_view.cpp:610
 msgid "Campaign loaded."
 msgstr "Campaign loaded."
 
@@ -13490,7 +13490,7 @@ msgstr "Rest until fully healed"
 msgid "Restart"
 msgstr "Restart"
 
-#: src/OpenGoldBox/campaign_save_view.cpp:708
+#: src/OpenGoldBox/campaign_save_view.cpp:709
 msgid "Restart test"
 msgstr "Restart test"
 
@@ -13570,7 +13570,7 @@ msgstr "Restrained (Web)"
 msgid "Restrained until it escapes or the spell ends."
 msgstr "Restrained until it escapes or the spell ends."
 
-#: src/OpenGoldBox/campaign_save_view.cpp:734 src/OpenGoldBox/party_preview.cpp:803
+#: src/OpenGoldBox/campaign_save_view.cpp:735 src/OpenGoldBox/party_preview.cpp:803
 msgid "Resume Adventuring"
 msgstr "Resume Adventuring"
 

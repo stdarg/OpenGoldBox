@@ -1681,7 +1681,7 @@ the game, prints that it passed and quits:
 | Option | Effect |
 | --- | --- |
 | `--original-rules` | Character creation starts under the original rules. |
-| `--fixed-seed` | Character creation rolls the same dice every time, so screenshots compare. |
+| `--fixed-seed` | Character creation rolls the same dice every time, so screenshots compare. A loaded save keeps its dice, as on Easy. |
 | `--character-check`, `--portrait-check` | Plays character creation, or its portraits. |
 | `--party-check` | Makes a party and plays the start of the campaign. |
 | `--adrenaline-check` | With `--party-check`: the party's Fighter is an Orc, and the check uses Adrenaline Rush. |

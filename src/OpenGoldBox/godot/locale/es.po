@@ -2793,7 +2793,7 @@ msgstr "Las acciones de campamento son para miembros activos"
 msgid "Campaign details"
 msgstr "Detalles de la campaña"
 
-#: src/OpenGoldBox/campaign_save_view.cpp:609
+#: src/OpenGoldBox/campaign_save_view.cpp:610
 msgid "Campaign loaded."
 msgstr "Campaña cargada."
 
@@ -13490,7 +13490,7 @@ msgstr "Descansar hasta curarse por completo"
 msgid "Restart"
 msgstr "Reiniciar"
 
-#: src/OpenGoldBox/campaign_save_view.cpp:708
+#: src/OpenGoldBox/campaign_save_view.cpp:709
 msgid "Restart test"
 msgstr "Prueba de reinicio"
 
@@ -13570,7 +13570,7 @@ msgstr "Apresado (Telaraña)"
 msgid "Restrained until it escapes or the spell ends."
 msgstr "Apresado hasta que escape o termine el conjuro."
 
-#: src/OpenGoldBox/campaign_save_view.cpp:734 src/OpenGoldBox/party_preview.cpp:803
+#: src/OpenGoldBox/campaign_save_view.cpp:735 src/OpenGoldBox/party_preview.cpp:803
 msgid "Resume Adventuring"
 msgstr "Reanudar la aventura"
 

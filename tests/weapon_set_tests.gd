@@ -111,14 +111,14 @@ func enemy_sets(combat: Control) -> Dictionary:
 
 # Ends the party's turns until an orc has shot, checking the set each
 # enemy shows along the way, and has both hit and missed with its arrows. False
-# when the party falls first or the fight runs too long, never past run_give_up.
-func check_weapon_sets(run_give_up: int) -> bool:
+# when the party falls first or the fight runs too long.
+func check_weapon_sets() -> bool:
     var combat: Control = current_scene.get_node("CampaignCombat")
     var sets := enemy_sets(combat)
     require(not sets.is_empty() and sets.values().all(func(s): return s == "staged"), "Every orc stands in its staged set before it attacks: " + str(sets))
     combat.set_process(true)
     # Ninety seconds of the game's clock, as in the wait for the fight.
-    var give_up := mini(Engine.get_process_frames() + 90 * 60, run_give_up)
+    var give_up := Engine.get_process_frames() + 90 * 60
     while Engine.get_process_frames() < give_up:
         await settle(2)
         sets = enemy_sets(combat)
@@ -132,8 +132,18 @@ func check_weapon_sets(run_give_up: int) -> bool:
     print("The fight ran too long: ", sets)
     return false
 
+# Sets the difficulty the next load plays at, in the check's own settings.cfg.
+func set_difficulty(settings_path: String, difficulty: String) -> void:
+    var settings := ConfigFile.new()
+    settings.load(settings_path)
+    settings.set_value("game", "difficulty", difficulty)
+    require(settings.save(settings_path) == OK, "Cannot set the difficulty")
+
 func run_checks() -> void:
     require(not fixture.is_empty(), "--slums-fixture required")
+    # Above Easy a load rolls new dice unless this keeps the saved ones, and
+    # then a fight's luck could down the party before an orc had hit and missed.
+    require(OS.get_cmdline_user_args().has("--fixed-seed"), "--fixed-seed required")
     var path := slot_path(SLOT)
     DirAccess.make_dir_recursive_absolute(path.get_base_dir())
     for suffix in ["", ".bak"]:
@@ -141,22 +151,23 @@ func run_checks() -> void:
     var f := FileAccess.open(path, FileAccess.WRITE); f.store_buffer(FileAccess.get_file_as_bytes(fixture)); f.close()
     root.gui_embed_subwindows = true
     TranslationServer.set_locale("en")
-    # Each load rolls new dice, and some let the orcs down the party before they
-    # have both hit and missed, or draw the fight out: as a player would, load
-    # the save and try again. All the fights together get 150 seconds of the
-    # game's clock, so a failure is reported before TEST_TIMEOUT.
-    var seen_all := false
-    var give_up := Engine.get_process_frames() + 150 * 60
-    for attempt in range(10):
-        if Engine.get_process_frames() >= give_up: break
+    # Drawing a frame takes far longer than playing it, and only the look for
+    # the arrow needs one, which it draws itself (check_missiles).
+    RenderingServer.render_loop_enabled = false
+    var settings_path := OS.get_environment("OPENGOLD_SETTINGS_FILE")
+    if settings_path.is_empty(): settings_path = ProjectSettings.globalize_path("res://settings.cfg")
+    originals[settings_path] = FileAccess.get_file_as_bytes(settings_path) if FileAccess.file_exists(settings_path) else null
+    for difficulty in ["easy", "normal", "hard"]:
+        set_difficulty(settings_path, difficulty)
+        hit_seen = false
+        miss_seen = false
+        missile_drawn = false
         change_scene_to_file("res://scenes/character_creation.tscn"); await settle()
         await press("Party")
         await press("PartyPanel/Load"); await open_slot(SLOT)
         if not town().visible: await press("PartyPanel/ActionRow2/Explore")
         await start_the_fight()
-        seen_all = await check_weapon_sets(give_up)
-        if seen_all: break
-    require(seen_all, "An orc holds its bow, hits and misses, and its arrow reaches the screen: hit %s, missed %s, drawn %s" % [hit_seen, miss_seen, missile_drawn])
+        require(await check_weapon_sets(), "An orc holds its bow, hits and misses, and its arrow reaches the screen, on %s: hit %s, missed %s, drawn %s" % [difficulty, hit_seen, miss_seen, missile_drawn])
     restore_files()
     print("Weapon set checks passed")
     quit(0)

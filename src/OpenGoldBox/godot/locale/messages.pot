@@ -2793,7 +2793,7 @@ msgstr ""
 msgid "Campaign details"
 msgstr ""
 
-#: src/OpenGoldBox/campaign_save_view.cpp:609
+#: src/OpenGoldBox/campaign_save_view.cpp:610
 msgid "Campaign loaded."
 msgstr ""
 
@@ -13490,7 +13490,7 @@ msgstr ""
 msgid "Restart"
 msgstr ""
 
-#: src/OpenGoldBox/campaign_save_view.cpp:708
+#: src/OpenGoldBox/campaign_save_view.cpp:709
 msgid "Restart test"
 msgstr ""
 
@@ -13570,7 +13570,7 @@ msgstr ""
 msgid "Restrained until it escapes or the spell ends."
 msgstr ""
 
-#: src/OpenGoldBox/campaign_save_view.cpp:734 src/OpenGoldBox/party_preview.cpp:803
+#: src/OpenGoldBox/campaign_save_view.cpp:735 src/OpenGoldBox/party_preview.cpp:803
 msgid "Resume Adventuring"
 msgstr ""
 
