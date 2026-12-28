@@ -68,8 +68,16 @@ String substitute(const String &message, std::initializer_list<i18n::Argument> a
 
 namespace i18n
 {
-static void translate_ui(Node &root)
+void prepare_ui(Node &root)
 {
+    // Godot leaves alone the text of a node and of every node below it that
+    // has no mode of its own, so only the top of a prepared part needs the
+    // mode. Each change tells every node below that the language changed:
+    // setting it on all of them took a tenth of a typical Godot check's time.
+    if (root.can_auto_translate())
+    {
+        root.set_auto_translate_mode(Node::AUTO_TRANSLATE_MODE_DISABLED);
+    }
     const String context = root.get_meta("i18n_context", String());
     const auto translate_string = [&context](const String &value)
     {
@@ -106,16 +114,8 @@ static void translate_ui(Node &root)
     }
     for (int i = 0; i < root.get_child_count(); ++i)
     {
-        translate_ui(*root.get_child(i));
+        prepare_ui(*root.get_child(i));
     }
-}
-
-void prepare_ui(Node &root)
-{
-    // The screen's nodes inherit this. Each call notifies the whole subtree, which
-    // re-themes every control in it, so it is made once, not once a node.
-    root.set_auto_translate_mode(Node::AUTO_TRANSLATE_MODE_DISABLED);
-    translate_ui(root);
 }
 
 static String translate_template(std::string_view source)

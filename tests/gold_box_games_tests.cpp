@@ -14595,10 +14595,15 @@ using opengold::test::DarkQueenProgress;
 }
 
 // Winning tries, indexed by fight order in the route, from the build's record
-// and the read-only seed. The newer file's winner is tried first and the other's
-// next, so a record another branch left stale costs one replay, not a search.
-// Save only changed winners. A line holds a fight's first dice seed, its winning
-// try, the try's score, and the fingerprint of its play.
+// and the read-only seed (the committed record). A route with a committed
+// record replays it and nothing else: a fight it does not settle stops the
+// route (replays_only), since the search that would mend it can take most of
+// an hour and every fresh build would repeat it. OPENGOLD_FIGHT_RECORD_RENEW=1
+// searches instead, as a route with no committed record does: the newer file's
+// winner is tried first and the other's next, so a record another branch left
+// stale costs one replay, not a search. Save only changed winners. A line holds
+// a fight's first dice seed, its winning try, the try's score, and the
+// fingerprint of its play.
 class FightRecord
 {
   public:
@@ -14629,6 +14634,15 @@ class FightRecord
             return;
         }
 
+        const char *renew = std::getenv("OPENGOLD_FIGHT_RECORD_RENEW");
+
+        if (!renew || !*renew)
+        {
+            replays_only_ = true;
+            winners_ = read(seed);
+            return;
+        }
+
         other_winners_ = read(seed);
 
         if (!std::filesystem::exists(path_) ||
@@ -14641,6 +14655,13 @@ class FightRecord
     [[nodiscard]] bool enabled() const
     {
         return !path_.empty();
+    }
+
+    // Whether every fight must replay its committed winner: the route has a
+    // committed record and the run is not renewing it.
+    [[nodiscard]] bool replays_only() const
+    {
+        return replays_only_;
     }
 
     // The winners kept for this fight whose tries played these dice, newest first.
@@ -14705,6 +14726,7 @@ class FightRecord
     std::filesystem::path path_;
     std::vector<Winner> winners_;
     std::vector<Winner> other_winners_;
+    bool replays_only_ = false;
 };
 
 struct CensusWalk
@@ -20404,6 +20426,14 @@ bool CensusWalk::run(GoldBoxGame game) const
             party->restore(before);
         }
 
+        if (searching && !replay && fight_record.replays_only())
+        {
+            throw std::runtime_error(
+                "Fight " + std::to_string(fight_number + 1) +
+                " does not replay from the committed fight record: renew the record "
+                "(OPENGOLD_FIGHT_RECORD_RENEW=1; docs/PROJECT-REFERENCE.md, Fight records)");
+        }
+
         if (recorded && !replay)
         {
             std::cout << "  the fight record is out of date; searching again\n";
@@ -21110,18 +21140,20 @@ bool CensusWalk::run(GoldBoxGame game) const
         {
             return;
         }
-        const auto assets = opengold::campaign_asset_identity(folder);
+        // `files` is the identity of the game's files, read once above: this runs
+        // at every step of play, and reading them here took nine tenths of the
+        // Dark Queen ending's time.
         const auto bank = winner_capture.observe(
             session.snapshot().game_won,
             session.can_leave() && session.snapshot().tour_finished && !party->in_combat(),
             party->state(),
             {[&]
              {
-                 return opengold::encode_campaign(*party, nullptr, assets, game);
+                 return opengold::encode_campaign(*party, nullptr, files, game);
              },
              [&]
              {
-                 return opengold::encode_campaign(*party, &session, assets, game);
+                 return opengold::encode_campaign(*party, &session, files, game);
              }});
         if (bank)
         {

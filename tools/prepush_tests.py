@@ -21,6 +21,7 @@ PLAYTHROUGH_INPUTS = (
     "src/OpenGold.Rules.Original/",
     "src/OpenGold.Rules.Srd5/",
     "data/",
+    "tests/fight-records/",
 )
 # Native test sources: the playthrough tests' own code is among them.
 NATIVE_TEST_SUFFIXES = (".cpp", ".h")
@@ -53,7 +54,8 @@ def main():
                         help="the branch the change will be pushed to")
     parser.add_argument("--full", action="store_true",
                         help="run the playthrough tests whatever changed")
-    parser.add_argument("--jobs", type=int, default=6)
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 6,
+                        help="tests run at once (default: one per processor)")
     parser.add_argument("ctest", nargs="*", help="more arguments for ctest, after --")
     options = parser.parse_args()
 
