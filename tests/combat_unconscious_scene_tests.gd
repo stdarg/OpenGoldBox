@@ -24,6 +24,9 @@ func check() -> void:
     for frame in range(8):
         await process_frame
     await keep_initiative(current_scene)
+    # Only the capture needs a picture, and drawing each of the thousands of
+    # frames before it took most of the check's time.
+    RenderingServer.render_loop_enabled = false
     # Each enemy command waits 0.65 seconds of the game's clock, which --fixed-fps
     # moves on a sixtieth each frame; the first hero drops after about 2700 frames,
     # later when an Orc's Relentless Endurance holds it up.
@@ -37,6 +40,7 @@ func check() -> void:
         if combat.get_node("%Log").text.contains(" falls unconscious."):
             # The combat view can stop requesting frames after this event; force
             # the capture instead of waiting forever for frame_post_draw.
+            RenderingServer.render_loop_enabled = true
             RenderingServer.force_draw(false)
             var path := ProjectSettings.globalize_path("res://../../../build/checks/combat-unconscious.png")
             if root.get_texture().get_image().save_png(path) != OK:

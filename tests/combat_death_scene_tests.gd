@@ -40,6 +40,9 @@ func check() -> void:
     # The demo's fight has a fixed seed, so the same blow does it every time,
     # but a change to the rules or the demo's party can make it another.
     var felled := false
+    # Only the two captures need a picture, and drawing every frame of the fight
+    # took most of the check's time.
+    RenderingServer.render_loop_enabled = false
     # The creatures' pauses and shots run on the game's clock, which --fixed-fps
     # moves on a sixtieth of a second each frame: 200 seconds of it, on any machine.
     var give_up_at := Engine.get_process_frames() + 200 * 60
@@ -82,6 +85,7 @@ func check() -> void:
     await process_frame
     BATTLEFIELD_SCROLL.show_cell(combat, kobold_cell)
     await process_frame
+    RenderingServer.render_loop_enabled = true
     RenderingServer.force_draw(false)
     var first := root.get_texture().get_image()
     var sample_in_canvas := Vector2(kobold_cell) * tile + Vector2(12, 12)
@@ -92,6 +96,7 @@ func check() -> void:
         return
     var first_path := ProjectSettings.globalize_path("res://../../../build/checks/combat-death-skull.png")
     first.save_png(first_path)
+    RenderingServer.render_loop_enabled = false
     combat.set_process(true)
     # The skull lasts one second of the game's time: sixty frames.
     var expires_at := Engine.get_process_frames() + 5 * 60
@@ -104,6 +109,7 @@ func check() -> void:
         await process_frame
     combat.set_process(false)
     await process_frame
+    RenderingServer.render_loop_enabled = true
     RenderingServer.force_draw(false)
     var after := root.get_texture().get_image()
     sample = canvas.get_global_transform_with_canvas() * sample_in_canvas
