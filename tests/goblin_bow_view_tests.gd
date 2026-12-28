@@ -21,6 +21,9 @@ func _initialize() -> void:
     for arg in OS.get_cmdline_user_args():
         if arg.begins_with("--goblin-fixtures="): fixtures = arg.trim_prefix("--goblin-fixtures=")
         if arg.begins_with("--capture="): capture = arg.trim_prefix("--capture=")
+    # The checks read the game's state, never the screen, and drawing each of
+    # the thousands of frames of a fight took most of their time.
+    RenderingServer.render_loop_enabled = false
     call_deferred("run_checks")
 
 func settle(frames := 5) -> void:
@@ -77,8 +80,10 @@ func pose_of(texture: Texture2D) -> String:
 
 func save_picture(name: String) -> void:
     if capture.is_empty() or FileAccess.file_exists(capture.path_join(name + ".png")): return
+    RenderingServer.render_loop_enabled = true
     RenderingServer.force_draw(false)
     root.get_texture().get_image().save_png(capture.path_join(name + ".png"))
+    RenderingServer.render_loop_enabled = false
 
 func leader_name_at(combat: Control, cell: Vector2i, weapon: String) -> String:
     BATTLEFIELD_SCROLL.show_cell(combat, cell)
