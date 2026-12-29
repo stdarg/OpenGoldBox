@@ -6,6 +6,7 @@ extends "save_fixture.gd"
 # tests/goblin_bow.cmake, whose writer names the two parties' saves.
 const EXPLORATION_INPUT = preload("exploration_test_input.gd")
 const BATTLEFIELD_SCROLL = preload("battlefield_scroll.gd")
+const RENDER_ONCE = preload("render_once.gd")
 # Pixels of the 24 x 24 icons: the raised sword, the nocked arrow, and the bow
 # with nothing beside it, which no other icon of the two rooms has.
 const SWORD := Vector2i(3, 5)
@@ -80,10 +81,7 @@ func pose_of(texture: Texture2D) -> String:
 
 func save_picture(name: String) -> void:
     if capture.is_empty() or FileAccess.file_exists(capture.path_join(name + ".png")): return
-    RenderingServer.render_loop_enabled = true
-    RenderingServer.force_draw(false)
-    root.get_texture().get_image().save_png(capture.path_join(name + ".png"))
-    RenderingServer.render_loop_enabled = false
+    RENDER_ONCE.picture(root).save_png(capture.path_join(name + ".png"))
 
 func leader_name_at(combat: Control, cell: Vector2i, weapon: String) -> String:
     BATTLEFIELD_SCROLL.show_cell(combat, cell)

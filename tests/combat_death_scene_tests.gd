@@ -1,6 +1,7 @@
 extends SceneTree
 
 const BATTLEFIELD_SCROLL = preload("battlefield_scroll.gd")
+const RENDER_ONCE = preload("render_once.gd")
 
 func _initialize() -> void:
     call_deferred("check")
@@ -85,9 +86,7 @@ func check() -> void:
     await process_frame
     BATTLEFIELD_SCROLL.show_cell(combat, kobold_cell)
     await process_frame
-    RenderingServer.render_loop_enabled = true
-    RenderingServer.force_draw(false)
-    var first := root.get_texture().get_image()
+    var first := RENDER_ONCE.picture(root)
     var sample_in_canvas := Vector2(kobold_cell) * tile + Vector2(12, 12)
     var sample := canvas.get_global_transform_with_canvas() * sample_in_canvas
     if first.get_pixelv(Vector2i(sample)).r < 0.6:
@@ -96,7 +95,6 @@ func check() -> void:
         return
     var first_path := ProjectSettings.globalize_path("res://../../../build/checks/combat-death-skull.png")
     first.save_png(first_path)
-    RenderingServer.render_loop_enabled = false
     combat.set_process(true)
     # The skull lasts one second of the game's time: sixty frames.
     var expires_at := Engine.get_process_frames() + 5 * 60
@@ -109,9 +107,7 @@ func check() -> void:
         await process_frame
     combat.set_process(false)
     await process_frame
-    RenderingServer.render_loop_enabled = true
-    RenderingServer.force_draw(false)
-    var after := root.get_texture().get_image()
+    var after := RENDER_ONCE.picture(root)
     sample = canvas.get_global_transform_with_canvas() * sample_in_canvas
     # Merric can still move into the emptied square, so it is lit grey (red about 0.31)
     # rather than dark; only a red-dominant pixel is the skull.

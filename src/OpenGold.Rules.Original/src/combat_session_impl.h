@@ -942,12 +942,6 @@ class Session final : public rules::CombatSession
     std::vector<Fighter> fighters_;
     std::vector<bool> summoning_ground_;
 
-    // The squares movement_reach() found for each creature last, which every
-    // command list asks for. A search is a pure function of its grid and
-    // budget, so an equal pair finds the same squares and nothing has to say
-    // when to forget them. One for each creature, because the turns of the
-    // others come between a creature's own. Shared, so copying a session costs
-    // a count for each.
     struct RememberedReach
     {
         rules::MovementGrid grid;
@@ -955,7 +949,16 @@ class Session final : public rules::CombatSession
         std::vector<Cell> cells;
     };
 
+    // The squares movement_reach() found for each creature last, which every
+    // command list asks for. A search is a pure function of its grid and
+    // budget, so an equal pair finds the same squares and nothing has to say
+    // when to forget them. One for each creature, because the turns of the
+    // others come between a creature's own. Shared, so copying a session costs
+    // a count for each. movement_reach() writes it although it is const, so
+    // one session is for one thread at a time. Fighters are never removed, so
+    // it holds no more than one search for each.
     mutable std::map<EntityId, std::shared_ptr<const RememberedReach>> remembered_reaches_;
+
     RandomState random_;
     unsigned round_{};
     std::uint64_t revision_{1};

@@ -1112,14 +1112,15 @@ void the_kept_reach_is_the_one_a_fresh_search_finds()
     matches_a_fresh_search("After a step");
     check(session.submit(order(session, "move", {}, rules::Cell{2, 2})), "The walker steps again");
     matches_a_fresh_search("After a second step");
-    if (offered(session, "undo_move"))
-    {
-        check(session.submit(order(session, "undo_move")), "The walker takes back its move");
-        matches_a_fresh_search("After undoing the move");
-        check(session.submit(order(session, "move", {}, rules::Cell{2, 2})),
-              "The walker steps again after undoing");
-    }
+    check(offered(session, "undo_move").has_value(), "The walker may take back its move");
+    check(session.submit(order(session, "undo_move")), "The walker takes back its move");
+    matches_a_fresh_search("After undoing the move");
+    check(session.submit(order(session, "move", {}, rules::Cell{2, 2})),
+          "The walker steps again after undoing");
     check(session.submit(order(session, "end")), "The walker ends its turn");
+    until_turn_of(session, "Kobold");
+    check(session.submit(order(session, "move", {}, rules::Cell{4, 4})),
+          "The kobold comes within the walker's reach");
     until_turn_of(session, "Walker");
     matches_a_fresh_search("On its next turn");
 }

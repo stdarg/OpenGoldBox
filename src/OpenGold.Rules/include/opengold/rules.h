@@ -711,7 +711,7 @@ struct Battlefield
         return index < terrain.size() ? terrain[index] : Terrain::obstacle;
     }
 
-    bool operator==(const Battlefield &) const = default;
+    [[nodiscard]] bool operator==(const Battlefield &) const = default;
 };
 
 // Positions are in battlefield squares, with a half-unit offset to the center.

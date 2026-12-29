@@ -1,5 +1,7 @@
 extends SceneTree
 
+const RENDER_ONCE = preload("render_once.gd")
+
 func _initialize() -> void:
     call_deferred("check")
 
@@ -40,10 +42,8 @@ func check() -> void:
         if combat.get_node("%Log").text.contains(" falls unconscious."):
             # The combat view can stop requesting frames after this event; force
             # the capture instead of waiting forever for frame_post_draw.
-            RenderingServer.render_loop_enabled = true
-            RenderingServer.force_draw(false)
             var path := ProjectSettings.globalize_path("res://../../../build/checks/combat-unconscious.png")
-            if root.get_texture().get_image().save_png(path) != OK:
+            if RENDER_ONCE.picture(root).save_png(path) != OK:
                 push_error("Could not capture the unconscious combatant")
                 quit(1)
                 return

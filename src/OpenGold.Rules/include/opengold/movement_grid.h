@@ -18,7 +18,7 @@ struct StepCosts
     int straight{5}, diagonal{5};
     int difficult_factor{2}, overgrown_factor{4};
     int crawling_extra{5};
-    bool operator==(const StepCosts &) const = default;
+    [[nodiscard]] bool operator==(const StepCosts &) const = default;
 };
 
 // Whose way of stepping a grid follows. The original games' (cbtmap.pas
@@ -86,8 +86,10 @@ class MovementGrid
     [[nodiscard]] std::optional<int> step_cost(rules::Cell from, rules::Cell to) const;
     [[nodiscard]] std::optional<StepPrice> step_price(rules::Cell from, rules::Cell to) const;
     [[nodiscard]] ReachableCells reachable(int budget) const;
-    // Equal grids find equal squares for an equal budget.
-    bool operator==(const MovementGrid &) const = default;
+
+    // Equal grids find equal squares for an equal budget. Every member is held
+    // by value, so equal means the same contents.
+    [[nodiscard]] bool operator==(const MovementGrid &) const = default;
 
   private:
     enum class Occupancy

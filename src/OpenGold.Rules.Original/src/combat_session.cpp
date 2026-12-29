@@ -9866,8 +9866,9 @@ std::vector<Cell> Session::movement_reach(EntityId id) const
             }
         }
     }
-    remembered =
-        std::make_shared<const RememberedReach>(RememberedReach{std::move(grid), budget, cells});
+    // Named first: GCC 16 misreports vectors built inside a temporary aggregate.
+    RememberedReach kept{std::move(grid), budget, cells};
+    remembered = std::make_shared<const RememberedReach>(std::move(kept));
     return cells;
 }
 
