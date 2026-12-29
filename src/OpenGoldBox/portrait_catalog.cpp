@@ -7,9 +7,11 @@
 #include "godot_images.h"
 #include "godot_path.h"
 #include "unloadable_art.h"
+#include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/json.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
@@ -230,8 +232,17 @@ Ref<ImageTexture> PortraitCatalog::texture(const opengold::por::CharacterAppeara
 
 String PortraitCatalog::small_copy(const String &file)
 {
-    return file.get_base_dir().path_join("small").path_join(file.get_file().get_basename() +
-                                                            ".jpg");
+    const auto folder =
+        ProjectSettings::get_singleton()->globalize_path("res://bin/portrait_copies");
+
+    // A game without copies must not pay for reading each original's hash.
+    if (!DirAccess::dir_exists_absolute(folder))
+    {
+        return String();
+    }
+
+    const auto copy = folder.path_join(FileAccess::get_sha256(file) + ".jpg");
+    return FileAccess::file_exists(copy) ? copy : String();
 }
 
 Ref<ImageTexture> PortraitCatalog::new_texture(const std::string &filename)
@@ -254,14 +265,17 @@ Ref<ImageTexture> PortraitCatalog::new_texture(const std::string &filename)
             // small copy decodes many times faster. The zoom reads the original.
             const auto copy = small_copy(*it);
             Ref<Image> image;
-            if (FileAccess::file_exists(copy))
+
+            if (!copy.is_empty())
             {
                 image = Image::load_from_file(copy);
             }
+
             if (image.is_null())
             {
                 image = Image::load_from_file(*it);
             }
+
             if (image.is_null())
             {
                 log_unloadable_art("Cannot load portrait " + std::string(it->utf8().get_data()));

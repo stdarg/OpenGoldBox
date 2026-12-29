@@ -76,4 +76,3 @@ dev_tools/tile_art_viewer/godot/icon.png.import
 
 # Python bytecode, written when a tool or test imports another
 __pycache__/
-asset-pack/portraits/small/

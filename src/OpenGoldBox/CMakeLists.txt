@@ -244,19 +244,23 @@ if(OPENGOLD_BUILD_TESTS)
     # The catalogs must list every message the game shows, with current references.
     add_test(NAME opengold_localization_check
         COMMAND "${Python3_EXECUTABLE}" -B "${PROJECT_SOURCE_DIR}/tools/localization.py" --check)
+    # The portraits' small copies, which only a checkout with the new art can
+    # make. The stamp lies with them, so deleting the folder remakes them.
+    set(portrait_folder "${PROJECT_SOURCE_DIR}/asset-pack/portraits")
+    set(portrait_copy_folder "${game_project}/bin/portrait_copies")
+    set(portrait_copy_outputs)
+    if(IS_DIRECTORY "${portrait_folder}")
+        set(portrait_copy_outputs "${portrait_copy_folder}/.stamp")
+        file(GLOB portrait_originals CONFIGURE_DEPENDS "${portrait_folder}/*.png")
+        add_custom_command(OUTPUT "${portrait_copy_outputs}"
+            COMMAND "${OPENGOLDBOX_GODOT}" --headless --script "${PROJECT_SOURCE_DIR}/tools/portrait_copies.gd"
+                -- "${portrait_folder}" "${portrait_copy_folder}"
+            COMMAND "${CMAKE_COMMAND}" -E touch "${portrait_copy_outputs}"
+            DEPENDS "${PROJECT_SOURCE_DIR}/tools/portrait_copies.gd" ${portrait_originals} VERBATIM)
+    endif()
+    add_custom_target(opengoldbox_portrait_copies DEPENDS ${portrait_copy_outputs})
     # These checks use synthetic combat and first-run setup, without original
     # game files, export templates, or a packaged application.
-    # The portraits' small copies. The script remakes only those whose
-    # original's contents changed.
-    set(portrait_folder "${PROJECT_SOURCE_DIR}/asset-pack/portraits")
-    set(portrait_stamp "${CMAKE_CURRENT_BINARY_DIR}/portrait-copies.stamp")
-    file(GLOB portrait_originals CONFIGURE_DEPENDS "${portrait_folder}/*.png")
-    add_custom_command(OUTPUT "${portrait_stamp}"
-        COMMAND "${OPENGOLDBOX_GODOT}" --headless --script "${PROJECT_SOURCE_DIR}/tools/portrait_copies.gd"
-            -- "${portrait_folder}"
-        COMMAND "${CMAKE_COMMAND}" -E touch "${portrait_stamp}"
-        DEPENDS "${PROJECT_SOURCE_DIR}/tools/portrait_copies.gd" ${portrait_originals} VERBATIM)
-    add_custom_target(opengoldbox_portrait_copies DEPENDS "${portrait_stamp}")
     add_custom_target(opengoldbox_test_project
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/opengold.gdextension" "${game_project}/bin/opengold.gdextension"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/data/rules/srd-5.2.1" "${game_project}/data/rules/srd-5.2.1"
