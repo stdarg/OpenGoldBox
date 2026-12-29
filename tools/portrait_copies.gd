@@ -4,6 +4,8 @@ extends SceneTree
 # that show one in a box far smaller than the original. The zoom reads the
 # original. A copy is named for its original's contents
 # (PortraitCatalog::small_copy), so a changed original never shows an old one.
+# The hash is MD5: it only names a cache entry, and it reads three times faster
+# than SHA-256.
 #
 #   godot --headless --script tools/portrait_copies.gd -- <art folder>/portraits <copies folder>
 
@@ -34,7 +36,7 @@ func make_copies(portraits: String, copies: String) -> bool:
         if file.get_extension() != "png":
             continue
         var original := portraits.path_join(file)
-        var copy := FileAccess.get_sha256(original) + ".jpg"
+        var copy := FileAccess.get_md5(original) + ".jpg"
         wanted[copy] = true
         if FileAccess.file_exists(copies.path_join(copy)):
             continue

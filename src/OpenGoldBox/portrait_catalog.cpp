@@ -241,7 +241,7 @@ String PortraitCatalog::small_copy(const String &file)
         return String();
     }
 
-    const auto copy = folder.path_join(FileAccess::get_sha256(file) + ".jpg");
+    const auto copy = folder.path_join(FileAccess::get_md5(file) + ".jpg");
     return FileAccess::file_exists(copy) ? copy : String();
 }
 
