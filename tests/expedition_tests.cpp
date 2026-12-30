@@ -9988,6 +9988,10 @@ void original_campaign(const std::filesystem::path &directory, const std::filesy
                 {
                     throw;
                 }
+
+                std::cout << "Stage " << name << " attempt failed the check \"" << error.what()
+                          << "\"\n"
+                          << std::flush;
             }
         }
         check(won_stage, "The earned party completes the stage through actual play");
