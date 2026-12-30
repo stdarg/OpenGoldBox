@@ -1,0 +1,54 @@
+# What paid off and what didn't
+
+Figures are from merged pull requests on one Linux laptop. Measure again on yours.
+
+## Paid off
+
+| Do this | PR | Effect |
+|---|---|---|
+| Renew stale fight records | #1226 | `treasure_earned_ending` 7,173 to 29 s |
+| Play identical fights once, copy a loaded campaign | #1225 | Treasure walk 6x faster |
+| Stop drawing frames nobody reads | #1278 | Death check 38 to 7 s |
+| Run headless checks with `--fixed-fps` | #1114 | `town_sheet` 26 s headless |
+| Keep values that can't change during a run | #1206, #1207, #1242 | SRD 5 party tests 149 to 31 s |
+| Compute per creature, not per aimed square | #1208 | `darkness_route` 99 to 51 s |
+| Skip pricing steps that can't shorten a path | #1227 | Treasure walk 23% fewer instructions |
+| Call recursive Godot setters on the root only | #1243 | Area events 190 to 125 s |
+| Reuse a built screen between cases | #1245 | Area events 122 to 68 s |
+| Keep a test's dice instead of retrying | #1244 | Weapon sets check down from up to 180 s |
+| Load small copies of large pictures | #1288 | Character check 15% fewer instructions |
+| Add missing glyphs as a fallback font | #1007 | No more system font searches |
+| Build the Linux preset with `-g1` | #1276 | Relink 12 to 8 s |
+
+Also check theme changes: each one re-themes every control, so build a theme and assign it once.
+
+## Dropped
+
+- Precompiled headers: 0 to 16% per file. Code generation dominates.
+- Caches keyed by modification time: a rewrite can keep the time. Hash the bytes.
+- Hiding work from a test (no portrait sheet): it moves the cost out of sight.
+- Micro-fixes (each under 0.5%): shared movement board, returning the command list by reference,
+  show/hide lookup cache, reused string stream.
+
+## Traps
+
+- A skipped game check takes half a second and reads as a huge gain.
+- `TMPDIR` needs a real disk with no `.git` above it.
+- A headless check can use 1.5 GB. On a shared machine use `--jobs 2` and `--parallel 2`.
+- `tools/prepush_tests.py` compares with `origin/main`. From a fork, pass `--base upstream/main`.
+- Moving lines in a file with translated strings requires `python3 tools/localization.py`.
+- Time one compile with `CCACHE_DISABLE=1` and a real output file.
+
+## Deeper
+
+Official Godot is stripped. For engine or `.gd` frames, build the same version with symbols, import
+the project once, and pass it to `profile --godot`. For exact call trees use callgrind on a short
+run. To find the commit that slowed a test, bisect on instructions.
+
+## Open
+
+- The goblin room check took 16 s at #1278 and 100 to 170 s on 2026-12-30 (limit 270 s).
+- Rebuild time: build only the target in use, split `campaign_party.h`, or add an `-O1` preset.
+- Skip the Godot editor import when its inputs haven't changed.
+- Unmerged when written: a font baked at build time, small copies for sheet thumbnails, and binary
+  `.mo` catalogs.
