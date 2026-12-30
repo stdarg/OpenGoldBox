@@ -17,9 +17,6 @@ import tempfile
 import time
 from pathlib import Path
 
-PREPARE = 'opengold_godot_prepare'
-
-
 def ctest(build, *arguments, **options):
     return subprocess.run(['ctest', '--test-dir', str(build), *arguments], capture_output=True,
                           text=True, errors='replace', **options)
@@ -27,18 +24,29 @@ def ctest(build, *arguments, **options):
 
 def listed_tests(build, pattern):
     """The tests whose names match, as CTest describes them."""
-    shown = ctest(build, '--show-only=json-v1', '-R', pattern)
+    # -FA keeps CTest from adding the fixture setups that the matches need.
+    shown = ctest(build, '--show-only=json-v1', '-FA', '.*', '-R', pattern)
     if shown.returncode != 0:
         sys.exit(shown.stderr)
-    return [t for t in json.loads(shown.stdout)['tests'] if t['name'] != PREPARE]
+    return json.loads(shown.stdout)['tests']
 
 
-def prepare(build, tests):
-    """Builds the Godot test project once, so that it is not timed with a test."""
-    if any(t['name'].startswith('opengold_godot_') for t in tests):
-        done = ctest(build, '-R', f'^{PREPARE}$', '--output-on-failure')
-        if done.returncode != 0:
-            sys.exit(done.stdout + done.stderr)
+def exactly(name):
+    return f'^{re.escape(name)}$'
+
+
+def prepare(build, name):
+    """Runs a test once, with the fixtures it needs, so that timed runs can leave them out."""
+    done = ctest(build, '-R', exactly(name), '-V')
+    require_ran(name, done)
+
+
+def require_ran(name, done):
+    # A skipped test takes no time, which would read as a large gain.
+    if '***Skipped' in done.stdout or '***Not Run' in done.stdout:
+        sys.exit(f'{name} did not run. Is OPENGOLD_GOLDBOX_DIR set to your games\' folder?')
+    if done.returncode != 0:
+        sys.exit((done.stdout + done.stderr)[-4000:] + f'\n{name} failed, so its time means nothing.')
 
 
 def slowest(args):
@@ -58,12 +66,31 @@ def slowest(args):
         print(f'{seconds:9.1f}  {name}')
 
 
+def counting(command, counts):
+    return ['perf', 'stat', '-x,', '-e', 'instructions:u', '-o', str(counts), '--', *command]
+
+
+def counted_instructions(counts):
+    """The total of perf's counts, or 0 when it could not count.
+
+    A hybrid CPU has a line for each kind of core. A machine without a
+    performance counter has words where the number goes.
+    """
+    total = 0
+    for line in counts.read_text().splitlines():
+        field = line.split(',')[0]
+        if 'instructions' in line and field.isdigit():
+            total += int(field)
+    return total
+
+
 def can_count_instructions():
     if not shutil.which('perf'):
         return False
-    probe = subprocess.run(['perf', 'stat', '-e', 'instructions:u', '--', sys.executable, '-c', ''],
-                           capture_output=True)
-    return probe.returncode == 0
+    with tempfile.TemporaryDirectory() as folder:
+        counts = Path(folder) / 'perf.csv'
+        probe = subprocess.run(counting([sys.executable, '-c', ''], counts), capture_output=True)
+        return probe.returncode == 0 and counted_instructions(counts) > 0
 
 
 def children_cpu_seconds():
@@ -77,12 +104,12 @@ def children_cpu_seconds():
 
 
 def one_run(build, name, count_instructions):
-    command = ['ctest', '--test-dir', str(build), '-FA', 'godot_project', '-V',
-               '-R', f'^{re.escape(name)}$']
+    # -FA leaves out every fixture's setup and cleanup, which prepare has run.
+    command = ['ctest', '--test-dir', str(build), '-FA', '.*', '-V', '-R', exactly(name)]
     with tempfile.TemporaryDirectory() as folder:
         counts = Path(folder) / 'perf.csv'
         if count_instructions:
-            command = ['perf', 'stat', '-x,', '-e', 'instructions:u', '-o', str(counts), '--', *command]
+            command = counting(command, counts)
 
         cpu_before = children_cpu_seconds()
         started = time.monotonic()
@@ -91,16 +118,9 @@ def one_run(build, name, count_instructions):
 
         if cpu_before is not None:
             result['cpu'] = children_cpu_seconds() - cpu_before
+        require_ran(name, done)
         if count_instructions:
-            for line in counts.read_text().splitlines():
-                if 'instructions' in line:
-                    result['instructions'] = int(line.split(',')[0])
-
-    # A skipped test takes no time, which would read as a large gain.
-    if '***Skipped' in done.stdout or '***Not Run' in done.stdout:
-        sys.exit(f'{name} did not run. Is OPENGOLD_GOLDBOX_DIR set to your games\' folder?')
-    if done.returncode != 0:
-        sys.exit(done.stdout[-4000:] + f'\n{name} failed, so its time means nothing.')
+            result['instructions'] = counted_instructions(counts)
     return result
 
 
@@ -108,11 +128,11 @@ def measure(args):
     tests = listed_tests(args.build, args.pattern)
     if not tests:
         sys.exit(f'No test matches {args.pattern!r}')
-    prepare(args.build, tests)
     count_instructions = can_count_instructions()
     results = {}
     for test in tests:
         name = test['name']
+        prepare(args.build, name)
         runs = [one_run(args.build, name, count_instructions) for _ in range(args.runs)]
         results[name] = {key: statistics.median(run[key] for run in runs) for key in runs[0]}
         print(name, describe(results[name]), flush=True)
@@ -120,6 +140,7 @@ def measure(args):
     if hasattr(os, 'getloadavg'):
         print(f'load average now: {os.getloadavg()[0]:.1f}')
     if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(results, indent=1))
 
 
@@ -145,6 +166,24 @@ def compare(args):
         print(f'{name}: only in one file')
 
 
+def without_arguments(symbol):
+    """A function's name without its argument list.
+
+    Only the list that ends the name is cut: parentheses also appear in template
+    arguments, in operator(), and in the function that holds a lambda.
+    """
+    name = symbol.removesuffix(' const')
+    if not name.endswith(')'):
+        return symbol
+    depth = 0
+    for at in range(len(name) - 1, -1, -1):
+        depth += {')': 1, '(': -1}.get(name[at], 0)
+        if depth == 0:
+            head = name[:at]
+            return symbol if not head or head.endswith('operator') else head
+    return symbol
+
+
 def fold(data):
     """One perf recording as folded stacks, which flamegraph.pl also reads."""
     stacks, frames, command = collections.Counter(), [], ''
@@ -155,7 +194,7 @@ def fold(data):
         if line.startswith(('\t', ' ')) and len(line.split()) > 1:
             symbol, _, library = line.strip().split(' ', 1)[1].rpartition(' (')
             symbol = symbol.replace('(anonymous namespace)::', '')
-            symbol = re.sub(r'<.{40,}>', '<...>', re.sub(r'\(.*', '', symbol) or symbol)
+            symbol = re.sub(r'<.{40,}>', '<...>', without_arguments(symbol))
             if symbol == '[unknown]':
                 symbol = '[' + os.path.basename(library.rstrip(')')) + ']'
             frames.append(symbol.replace(';', ':'))
@@ -191,10 +230,12 @@ def summarize(stacks, frequency):
 def profile(args):
     if not shutil.which('perf'):
         sys.exit('profile needs Linux perf. On macOS use Instruments (Time Profiler).')
-    tests = listed_tests(args.build, f'^{re.escape(args.test)}$')
+    # perf runs in the test's own folder, where a relative path would point elsewhere.
+    args.out = args.out.resolve()
+    tests = listed_tests(args.build, exactly(args.test))
     if len(tests) != 1:
         sys.exit(f'No test is named {args.test!r}')
-    prepare(args.build, tests)
+    prepare(args.build, args.test)
 
     test = tests[0]
     properties = {p['name']: p['value'] for p in test['properties']}
@@ -205,13 +246,15 @@ def profile(args):
 
     command = test['command']
     if args.godot:
+        godot = Path(args.godot).resolve()
         # A symbol build is slower, so give it longer than the test allows.
-        command = [f'-DGODOT={args.godot}' if part.startswith('-DGODOT=') else
+        command = [f'-DGODOT={godot}' if part.startswith('-DGODOT=') else
                    '-DTEST_TIMEOUT=900' if part.startswith('-DTEST_TIMEOUT=') else part
                    for part in command]
 
     args.out.mkdir(parents=True, exist_ok=True)
-    data = args.out / f'{args.test}.data'
+    file_name = re.sub(r'[^\w.-]', '_', args.test)
+    data = args.out / f'{file_name}.data'
     frequency = 199
     done = subprocess.run(['perf', 'record', '-q', '-e', 'task-clock', '-F', str(frequency),
                            '--call-graph', 'dwarf,16384', '-o', str(data), '--', *command],
@@ -222,11 +265,18 @@ def profile(args):
         sys.exit(output[-4000:] + f'\n{args.test} failed or was skipped')
 
     stacks = fold(data)
-    folded = args.out / f'{args.test}.folded'
+    folded = args.out / f'{file_name}.folded'
     folded.write_text(''.join(f'{stack} {count}\n' for stack, count in stacks.items()))
     data.unlink()
     summarize(stacks, frequency)
     print(f'\nFolded stacks: {folded}\nFor a flame graph: flamegraph.pl {folded} > graph.svg')
+
+
+def positive(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError('must be 1 or more')
+    return value
 
 
 def main():
@@ -249,7 +299,7 @@ def main():
     added = command('measure', measure, 'time matching tests, one at a time')
     build_option(added)
     added.add_argument('-R', '--pattern', required=True, help='CTest name pattern')
-    added.add_argument('--runs', type=int, default=3, help='runs of each test; the median counts')
+    added.add_argument('--runs', type=positive, default=3, help='runs of each test; the median counts')
     added.add_argument('--out', type=Path, help='write the results as JSON')
 
     added = command('compare', compare, 'compare two result files')
@@ -264,6 +314,8 @@ def main():
     added.add_argument('--out', type=Path, default=Path('build/speedup-profile'))
 
     args = parser.parse_args()
+    if 'build' in args:
+        args.build = args.build.resolve()
     args.run(args)
 
 
