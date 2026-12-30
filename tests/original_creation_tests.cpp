@@ -5359,13 +5359,13 @@ void pool_paladin_progression_and_camp()
     party.advance_time(std::chrono::minutes{6 * 1440});
     check(offers(cure), "The weekly cure refreshes after seven days");
 
-    for (const auto [level, xp] : {std::pair{2, 2751u},
-                                   {3, 5501u},
-                                   {4, 12001u},
-                                   {5, 24001u},
-                                   {6, 45001u},
-                                   {7, 95001u},
-                                   {8, 175001u}})
+    for (const auto &[level, xp] : {std::pair{2, 2751u},
+                                    {3, 5501u},
+                                    {4, 12001u},
+                                    {5, 24001u},
+                                    {6, 45001u},
+                                    {7, 95001u},
+                                    {8, 175001u}})
     {
         auto ready = party.checkpoint();
         ready.roster[0].experience = xp - 1;
