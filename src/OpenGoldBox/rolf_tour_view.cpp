@@ -1976,7 +1976,7 @@ void RolfTourView::inventory_selected(std::int64_t index)
 
 std::uint64_t RolfTourView::inventory_id_at(std::int64_t row) const
 {
-    const auto &list = required_node<ItemList>(*this, "InventoryPanel/%Items");
+    auto &list = required_node<ItemList>(*this, "InventoryPanel/%Items");
     if (row < 0 || row >= list.get_item_count())
     {
         return 0;
