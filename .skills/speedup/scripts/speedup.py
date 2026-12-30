@@ -17,6 +17,7 @@ import tempfile
 import time
 from pathlib import Path
 
+
 def ctest(build, *arguments, **options):
     return subprocess.run(['ctest', '--test-dir', str(build), *arguments], capture_output=True,
                           text=True, errors='replace', **options)
@@ -36,8 +37,9 @@ def exactly(name):
 
 
 def prepare(build, name):
-    """Runs a test once, with the fixtures it needs, so that timed runs can leave them out."""
-    done = ctest(build, '-R', exactly(name), '-V')
+    """Runs a test once, after the setups it needs, so that timed runs can leave them out."""
+    # -FC leaves out the cleanups, which would remove what the timed runs still need.
+    done = ctest(build, '-FC', '.*', '-R', exactly(name), '-V')
     require_ran(name, done)
 
 
@@ -104,7 +106,7 @@ def children_cpu_seconds():
 
 
 def one_run(build, name, count_instructions):
-    # -FA leaves out every fixture's setup and cleanup, which prepare has run.
+    # -FA leaves out every fixture's setup, which prepare has run, and cleanup.
     command = ['ctest', '--test-dir', str(build), '-FA', '.*', '-V', '-R', exactly(name)]
     with tempfile.TemporaryDirectory() as folder:
         counts = Path(folder) / 'perf.csv'
@@ -235,10 +237,14 @@ def profile(args):
     tests = listed_tests(args.build, exactly(args.test))
     if len(tests) != 1:
         sys.exit(f'No test is named {args.test!r}')
-    prepare(args.build, args.test)
 
     test = tests[0]
     properties = {p['name']: p['value'] for p in test['properties']}
+    if 'ENVIRONMENT_MODIFICATION' in properties:
+        sys.exit(f'{args.test} sets ENVIRONMENT_MODIFICATION, which profile does not apply, '
+                 'so it would not run as it does in the suite.')
+    prepare(args.build, args.test)
+
     environment = dict(os.environ)
     environment.update(entry.split('=', 1) for entry in properties.get('ENVIRONMENT', []))
     if args.live:

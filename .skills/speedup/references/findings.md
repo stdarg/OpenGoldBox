@@ -34,7 +34,8 @@ Also check theme changes: each one re-themes every control, so build a theme and
 
 - A skipped game check takes half a second and reads as a huge gain.
 - `TMPDIR` needs a real disk with no `.git` above it.
-- A headless check can use 1.5 GB. On a shared machine use `--jobs 2` and `--parallel 2`.
+- A headless check can use 1.5 GB. On a shared machine run `tools/prepush_tests.py --jobs 2` or
+  `ctest --parallel 2`.
 - `tools/prepush_tests.py` compares with `origin/main`. From a fork, pass `--base upstream/main`.
 - Moving lines in a file with translated strings requires `python3 tools/localization.py`.
 - Time one compile with `CCACHE_DISABLE=1` and a real output file.
