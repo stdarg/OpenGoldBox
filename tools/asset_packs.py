@@ -7,9 +7,8 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import zipfile
-
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "stdarg/OpenGoldBox-Packs"
@@ -26,6 +25,7 @@ WALLS = {
 }
 MAX_ZIP = 2**31 - 1
 MAX_FILE = 16 * 1024**2
+CATALOG = "catalog-v1.json"
 
 
 def require(condition, message):
@@ -109,6 +109,10 @@ def collect(source):
 
 
 def inspect_png(path, dimensions, preview):
+    # Imported here so that publishing, which runs beside the signing key, loads
+    # no third-party code.
+    from PIL import Image
+
     with Image.open(path, formats=["PNG"]) as image:
         require(max(image.size) <= 2048 and (not dimensions or image.size == dimensions)
                 and image.n_frames == 1, f"Invalid dimensions or animation in {path}")
@@ -122,10 +126,14 @@ def inspect_png(path, dimensions, preview):
             return base64.b64encode(data.getvalue()).decode()
 
 
+def validate_tag(tag):
+    require(re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,79}", tag), "Invalid release tag")
+
+
 def build(source, out, tag):
     meta = json.loads((source / MANIFEST).read_bytes())
     validate_metadata(meta)
-    require(re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,79}", tag), "Invalid release tag")
+    validate_tag(tag)
     files, groups, dimensions = collect(source)
     for key, artist in meta.get("credits", {}).items():
         require(key in groups and isinstance(artist, str) and 0 < len(artist.strip()) <= 200,
@@ -187,38 +195,70 @@ def sign(entries, key):
     return envelope
 
 
-def publish(entries, out, key, tag):
-    def gh(*args):
-        return subprocess.check_output(["gh", "release", *args, "--repo", REPO])
+def gh(*args):
+    return subprocess.check_output(["gh", "release", *args, "--repo", REPO])
 
-    require(len({e["id"] for e in entries}) == len(entries), "Duplicate catalog entry")
-    uploads = []
+
+def view_release(tag):
+    return json.loads(gh("view", tag, "--json", "assets,isDraft"))
+
+
+def archive_name(entry):
+    return f"{entry['id']}-{entry['version']}.zip"
+
+
+def require_asset(release, name, sha256, size):
+    require(any(a["name"] == name and a["digest"] == "sha256:" + sha256 and a["size"] == size
+                for a in release["assets"]), f"GitHub's copy of {name} is missing or different")
+
+
+def upload(entries, out, tag):
+    """Put new packs in a draft release, which players cannot see. Needs no key."""
+    validate_tag(tag)
+    archives = []
     for entry in entries:
         validate_metadata(entry)
-        name = f"{entry['id']}-{entry['version']}.zip"
-        if entry["tag"] == tag:
-            path = out / name
-            require(path.stat().st_size == entry["bytes"] and digest(path) == entry["sha256"], name)
-            uploads.append(path)
-        else:
-            assets = json.loads(gh("view", entry["tag"], "--json", "assets"))["assets"]
-            require(any(a["name"] == name and a["digest"] == "sha256:" + entry["sha256"]
-                        and a["size"] == entry["bytes"] for a in assets), name)
-    catalog = out / "catalog-v1.json"
-    catalog.write_bytes(sign(entries, key))
-    uploads.append(catalog)
+        archive = out / archive_name(entry)
+        require(entry["tag"] == tag, f"{archive.name} was built for release {entry['tag']}")
+        require(archive.stat().st_size == entry["bytes"] and digest(archive) == entry["sha256"],
+                f"{archive.name} does not match its catalog entry")
+        archives.append(archive)
+    gh("create", tag, "--draft", "--title", tag, "--notes", "Not published yet.", *archives)
+    release = view_release(tag)
+    for entry in entries:
+        require_asset(release, archive_name(entry), entry["sha256"], entry["bytes"])
+
+
+def release_notes(entries):
     notes = ["Use **Options → Interface → Manage asset packs** to download a pack, "
              "or choose **Add local pack** and open its ZIP. Priority 1 wins."]
     for entry in entries:
         notes.append(f"### {entry['name']} {entry['version']}\n\n{entry['description']}\n\n"
                      f"{entry['author']} · {entry['license']} · [Artwork source]({entry['source']})\n\n"
                      f"SHA-256 `{entry['sha256']}`")
-    gh("create", tag, "--draft", "--title", tag, "--notes", "\n\n".join(notes), *uploads)
-    assets = json.loads(gh("view", tag, "--json", "assets"))["assets"]
-    for path in uploads:
-        require(any(a["name"] == path.name and a["digest"] == "sha256:" + digest(path)
-                    and a["size"] == path.stat().st_size for a in assets), path.name)
-    gh("edit", tag, "--draft=false", "--latest")
+    return "\n\n".join(notes)
+
+
+def publish(entries, key, tag):
+    """Sign the catalog of all current packs and make the uploaded draft public."""
+    validate_tag(tag)
+    require(len({e["id"] for e in entries}) == len(entries), "Duplicate catalog entry")
+    draft = view_release(tag)
+    require(draft["isDraft"], f"Release {tag} is already published")
+    for entry in entries:
+        validate_metadata(entry)
+        release = draft if entry["tag"] == tag else view_release(entry["tag"])
+        require_asset(release, archive_name(entry), entry["sha256"], entry["bytes"])
+    listed = {archive_name(e) for e in entries if e["tag"] == tag}
+    unlisted = {a["name"] for a in draft["assets"]} - listed - {CATALOG}
+    require(not unlisted, f"No catalog entry for {', '.join(sorted(unlisted))}")
+    with tempfile.TemporaryDirectory() as folder:
+        catalog = Path(folder) / CATALOG
+        catalog.write_bytes(sign(entries, key))
+        # A run that failed after this step leaves its catalog in the draft.
+        gh("upload", tag, catalog, "--clobber")
+        require_asset(view_release(tag), CATALOG, digest(catalog), catalog.stat().st_size)
+    gh("edit", tag, "--draft=false", "--latest", "--notes", release_notes(entries))
 
 
 def main():
@@ -226,17 +266,24 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     make = commands.add_parser("build")
     make.add_argument("source", type=Path)
-    release = commands.add_parser("publish")
+    draft = commands.add_parser("upload", help="Upload new packs to a draft release")
+    draft.add_argument("entries", type=Path, nargs="+", help="The new packs' catalog entries")
+    for cmd in (make, draft):
+        cmd.add_argument("--out", required=True, type=Path)
+    release = commands.add_parser("publish", help="Sign the catalog and publish the draft")
     release.add_argument("--key", required=True, type=Path)
     release.add_argument("entries", type=Path, nargs="+", help="All current catalog entries")
-    for cmd in (make, release):
-        cmd.add_argument("--out", required=True, type=Path)
+    for cmd in (make, draft, release):
         cmd.add_argument("--tag", required=True)
     args = parser.parse_args()
     if args.action == "build":
         build(args.source, args.out, args.tag)
+        return
+    entries = [json.loads(p.read_bytes()) for p in args.entries]
+    if args.action == "upload":
+        upload(entries, args.out, args.tag)
     else:
-        publish([json.loads(p.read_bytes()) for p in args.entries], args.out, args.key, args.tag)
+        publish(entries, args.key, args.tag)
 
 
 if __name__ == "__main__":

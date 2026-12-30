@@ -1,7 +1,7 @@
 #!/bin/sh
-# Installs the systemd user timer that runs nightly_review.py at midnight local
-# time (docs/NIGHTLY-REVIEW.md), from the checkout this script is in, and makes
-# the private ntfy topic the phone subscribes to if there is none yet.
+# Installs the systemd user timer that runs nightly_review.py every hour
+# (docs/NIGHTLY-REVIEW.md), from the checkout this script is in, and makes the
+# private ntfy topic the phone subscribes to if there is none yet.
 #
 #   tools/nightly_review/install_timer.sh
 set -eu
@@ -16,7 +16,7 @@ search_path="$HOME/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr
 
 cat > "$units/opengold-nightly-review.service" <<EOF
 [Unit]
-Description=OpenGoldBox nightly pull request review
+Description=OpenGoldBox pull request review
 
 [Service]
 Type=oneshot
@@ -29,13 +29,12 @@ EOF
 
 cat > "$units/opengold-nightly-review.timer" <<EOF
 [Unit]
-Description=Review OpenGoldBox's pull requests at midnight
+Description=Review OpenGoldBox's pull requests every hour
 
 [Timer]
-OnCalendar=*-*-* 00:00:00
-# A night the machine was off runs at the next start.
+OnCalendar=hourly
+# Hours the machine was off or asleep are made up by one run when it is back.
 Persistent=true
-WakeSystem=true
 
 [Install]
 WantedBy=timers.target

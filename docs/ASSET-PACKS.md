@@ -30,6 +30,7 @@ bundled with the game: the packaging step fails if a package contains new art
 - [The load order](#asset-packs-load-order)
 - [How the game uses the installed packs](#asset-packs-runtime)
 - [Building and publishing](#asset-packs-publishing)
+- [Releasing packs without the signing key](#asset-packs-releasing)
   - [Category packs for Pool of Radiance](#category-packs-for-pool-of-radiance)
 - [Tests](#asset-packs-tests)
 - [Limits](#asset-packs-limits)
@@ -49,7 +50,7 @@ bundled with the game: the packaging step fails if a package contains new art
 | [`application_settings.cpp`](../src/OpenGoldBox/application_settings.cpp) | `asset_pack_root()` and `art_directories()`, which tell the game's art loaders which folders to read. |
 | [`game_menu_view.cpp`](../src/OpenGoldBox/game_menu_view.cpp) | Opens the screen from **Options → Interface** and signals the game when the load order changed. |
 | [`game_menu_host.cpp`](../src/OpenGoldBox/game_menu_host.cpp), [`game_lifecycle.cpp`](../src/OpenGoldBox/game_lifecycle.cpp) | What the background installer calls: the pack folder, whether the art may change now (`may_change_art`), and the reload when a pack is enabled (`asset_pack_enabled`). |
-| [`tools/asset_packs.py`](../tools/asset_packs.py) | Builds a pack's ZIP and catalog entry, and signs and publishes the catalog. |
+| [`tools/asset_packs.py`](../tools/asset_packs.py) | Builds a pack's ZIP and catalog entry, uploads new packs to a draft release, and signs and publishes the catalog. |
 | [`tests/asset_pack_tests.gd`](../tests/asset_pack_tests.gd), [`tests/asset_pack_fixtures.py`](../tests/asset_pack_fixtures.py) | The installer and load order checks and their ZIP fixtures. |
 
 All paths in the first column of the table are under `src/OpenGoldBox/`
@@ -60,8 +61,8 @@ unless they start with `tools/` or `tests/`.
 
 ```text
 tools/asset_packs.py build     ->  <id>-<version>.zip + catalog entry
-tools/asset_packs.py publish   ->  GitHub release in stdarg/OpenGoldBox-Packs:
-                                 the ZIPs and the signed catalog-v1.json
+tools/asset_packs.py upload    ->  draft release in stdarg/OpenGoldBox-Packs: the ZIPs
+tools/asset_packs.py publish   ->  the signed catalog-v1.json, and the release made public
 
 Manage asset packs screen
   fetch catalog-v1.json, verify its signature, keep a copy (catalog.json)
@@ -646,12 +647,16 @@ gives the commands. In terms of the mechanism above:
   reproducible: the same source gives the same bytes. It also writes the
   pack's catalog entry, with the ZIP's size and SHA-256, its coverage and up
   to four 192-pixel preview thumbnails.
-- `tools/asset_packs.py publish` takes every current catalog entry, checks each
-  ZIP against its entry (on disk for the new release, on GitHub for retained
-  ones), signs the catalog with the private key using OpenSSL, uploads to a
-  draft release, verifies GitHub's digests, and only then marks the release
-  as the latest. That last step is what makes the new catalog visible to the
-  game.
+- `tools/asset_packs.py upload` checks the new ZIPs against their entries, puts
+  them in a draft release and verifies GitHub's digests. It needs no key.
+- `tools/asset_packs.py publish` takes every current catalog entry, checks
+  GitHub's copy of each ZIP against its entry, signs the catalog with the
+  private key using OpenSSL, adds it to the draft, and only then marks the
+  release as the latest. That last step is what makes the new catalog visible
+  to the game. It runs in the pack repository's workflow, which holds the key.
+
+[Releasing packs without the signing key](#asset-packs-releasing) gives the steps
+of a release and explains how the key is protected.
 
 A catalog entry names its own release `tag`, so a pack that did not change
 stays in its older release. Older releases must stay available, because a
@@ -693,15 +698,108 @@ category. It keeps applicable credits and previews and uses
 catalog entry. The source images stay in place.
 
 Use **Add local pack** to check the resulting ZIPs. To make them downloadable
-in the game, include the four split pack entries in the signed catalog and use the
-existing maintainer publishing command. Leave Complete Art out of the new
+in the game, follow [the release steps](#asset-packs-releasing) with the
+four split pack entries. Leave Complete Art out of the new
 catalog. Keep previous releases available for players whose games still have
 cached catalogs. Installing a split pack
 alongside Complete Art leaves both on disk. Once the split packs you want are
 installed, uninstall Complete Art to reclaim the space used by the combined pack.
 
+<a id="asset-packs-releasing"></a>
+## Releasing packs without the signing key
+
+How a maintainer, or an agent working for one, releases packs from any computer.
+
+The game accepts a catalog only if it is signed with one private key. That key is
+stored in GitHub, as a secret of the
+[pack repository](https://github.com/stdarg/OpenGoldBox-Packs), and only its
+publishing workflow uses it. **Nobody needs the key on their own computer**: you
+build and upload the packs, and the workflow signs and publishes them once the
+owner approves.
+
+### Release packs
+
+You need Python 3.11 or later with Pillow, the [GitHub CLI](https://cli.github.com)
+signed in to an account that can write to the pack repository, and a clone of that
+repository. Run the commands from the game repository's root. The example releases
+two packs under the unused tag `packs-004`.
+
+1. Build the packs. [Building and publishing](#asset-packs-publishing) lists
+   the scripts and options.
+
+   ```sh
+   python tools/build_wall_pack.py asset-pack --out build/art-packs --tag packs-004 --version 1.0.0
+   python tools/build_misc_pack.py asset-pack --out build/art-packs --tag packs-004 --version 1.0.0
+   ```
+
+   Each script writes a ZIP and its catalog entry, a JSON file of the same name.
+   Try each ZIP in the game with **Add local pack**.
+
+2. Upload the ZIPs, naming the new catalog entries. This creates a draft release,
+   which players cannot see.
+
+   ```sh
+   python tools/asset_packs.py upload --tag packs-004 --out build/art-packs build/art-packs/<walls entry>.json build/art-packs/<misc entry>.json
+   ```
+
+3. Copy the new entries into `catalog/` in the pack repository, delete the entries
+   they replace, and get the change onto `main`. `catalog/` must hold every pack
+   players should see, with one entry per pack.
+
+4. Start the workflow:
+
+   ```sh
+   gh workflow run publish.yml --repo stdarg/OpenGoldBox-Packs -f tag=packs-004
+   ```
+
+5. Ask the owner to approve the run. It waits on the pack repository's **Actions**
+   page until they choose **Review deployments**. An agent must never approve a run,
+   even if its account is able to.
+
+The workflow checks GitHub's copy of every ZIP against the catalog, signs the
+catalog, and makes the release public as the latest one. If it stops with an error,
+the draft stays hidden: fix the cause and start the workflow again. To replace a ZIP
+already in a draft, delete the draft and upload again.
+
+Never delete an older release. Packs that did not change are still downloaded from
+it, and so are packs listed in a catalog a game has cached.
+
+### How the key is protected
+
+- The key is the secret `CATALOG_SIGNING_KEY` of the `release` environment. GitHub
+  does not show a stored secret again, to anyone.
+- Only a workflow on the pack repository's `main` branch can use the environment,
+  and each run waits for the owner's approval.
+- The workflow runs this repository's `tools/asset_packs.py` at one fixed commit, so
+  a change here cannot reach the key by itself. To use a newer version of the tool,
+  review it and then change the commit in the workflow.
+- Before publishing, the workflow checks that the key matches `catalog-v1.pub`.
+
+Someone who can both change the pack repository's `main` branch and approve a run
+could still take the key. Agents should therefore use an account or token that cannot
+approve runs, change workflows or push to that branch.
+
+Never put the key in a repository, issue, pull request, chat or log. The public key
+is built into the game, so replacing a leaked key means releasing a new version of
+the game.
+
+### Set up or restore the key
+
+The owner does this, with the private key's file, from a shell such as Bash:
+
+```sh
+gh secret set CATALOG_SIGNING_KEY --env release --repo stdarg/OpenGoldBox-Packs < path/to/private-key.pem
+```
+
+GitHub cannot give the key back, so the owner also keeps a backup in a password
+manager.
+
 <a id="asset-packs-tests"></a>
 ## Tests
+
+`opengold_asset_pack_release_tests` runs
+[`tests/asset_pack_release_tests.py`](../tests/asset_pack_release_tests.py), which
+checks uploading and publishing against a stand-in for GitHub.
 
 `opengold_godot_asset_packs` runs [`tests/asset_pack_tests.gd`](../tests/asset_pack_tests.gd)
 against ZIPs that `opengold_asset_pack_fixtures` builds with

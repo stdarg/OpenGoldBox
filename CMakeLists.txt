@@ -233,6 +233,10 @@ function(opengold_add_zstd)
     # Zstandard 1.5.7 enables generic ASM with MSVC but only compiles C sources there.
     if(MSVC AND POLICY CMP0194)
         set(CMAKE_POLICY_DEFAULT_CMP0194 OLD)
+        # Visual Studio's bundled CMake 4.3.1 also uses the unpadded policy number.
+        set(CMAKE_POLICY_DEFAULT_CMP194 OLD)
+        # Zstandard sets cache variables also provided by FetchContent.
+        set(CMAKE_POLICY_DEFAULT_CMP0126 NEW)
     endif()
     # Keep CMake 4.5's warnings about upstream directory-wide flags visible.
     if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
@@ -1088,6 +1092,8 @@ if(OPENGOLD_BUILD_TESTS)
                  COMMAND ${Python3_EXECUTABLE} -B ${PROJECT_SOURCE_DIR}/tests/release_tool_tests.py)
         add_test(NAME opengold_nightly_review_tests
                  COMMAND ${Python3_EXECUTABLE} -B ${PROJECT_SOURCE_DIR}/tests/nightly_review_tests.py)
+        add_test(NAME opengold_asset_pack_release_tests
+                 COMMAND ${Python3_EXECUTABLE} -B ${PROJECT_SOURCE_DIR}/tests/asset_pack_release_tests.py)
         # MSVC gives a lambda its own copy of a plain constexpr local table;
         # every function-local table must be static constexpr.
         add_test(NAME opengold_static_tables

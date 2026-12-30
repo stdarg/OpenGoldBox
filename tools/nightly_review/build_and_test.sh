@@ -12,13 +12,13 @@ suite=$1
 # JOBS comes from the host: nproc counts every core, not the container's share.
 : "${JOBS:?}"
 
-# godot-cpp comes from the host's copy: the container has no network.
-# The first configure records it in the cache, which build.sh's configure keeps.
-cmake_godot_cpp="-DFETCHCONTENT_SOURCE_DIR_GODOT_CPP=/work/deps/godot-cpp"
-
 cd /work/src
 echo "== configure and build"
-cmake --preset linux "$cmake_godot_cpp"
+# The fetched libraries come from the host's copies: the container has no network.
+# This first configure records them in the cache, which build.sh's configure keeps.
+cmake --preset linux \
+    -DFETCHCONTENT_SOURCE_DIR_GODOT_CPP=/work/deps/godot-cpp \
+    -DFETCHCONTENT_SOURCE_DIR_ZSTD=/work/deps/zstd
 ./build.sh linux
 
 echo "== test ($suite)"

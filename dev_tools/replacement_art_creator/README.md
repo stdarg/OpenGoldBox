@@ -694,21 +694,10 @@ the entry and source link to the [pack repository](https://github.com/stdarg/Ope
 
 ### Maintainer release
 
-Review each entry and its art. Use a fresh release tag, a new version for
-each changed pack, and the complete set of current entries in the catalog
-checkout. Place the new ZIPs in `$out`. With OpenSSL and an authenticated
-GitHub CLI, run the publishing command from the game checkout.
-
-```sh
-python3 tools/asset_packs.py publish --tag "$tag" --out "$out" --key "$private_key" "$catalog_checkout"/catalog/*.json
-```
-
-The command verifies retained release references, signs the catalog, uploads
-the changed files to a draft and verifies GitHub's digests before publishing
-it as latest. The private key stays outside both repositories. The public
-key in `asset_library.gd` verifies the signed payload. Check the public
-download without credentials and compare its digest. Keep previous releases
-available for cached catalogs.
+Review each entry and its art. Use a fresh release tag and a new version for
+each changed pack, then follow
+[the release steps](../../docs/ASSET-PACKS.md#asset-packs-releasing). Check the
+public download without credentials and compare its digest.
 
 [Source and dated verification record](https://github.com/stdarg/OpenGoldBox/blob/f76394242c2bd60934dc5280acf12a42b0df4586/new-art-pack/README.md).
 

@@ -11305,7 +11305,7 @@ void write_slums_take_all_fixture(const std::filesystem::path &directory,
         {
             party->train_by_sting(id, {});
         }
-        for (const auto [type, weight] : {std::pair{58u, 450u}, std::pair{59u, 1u}})
+        for (const auto &[type, weight] : {std::pair{58u, 450u}, std::pair{59u, 1u}})
         {
             por::Equipment armor;
             armor.stored.type = static_cast<std::uint8_t>(type);

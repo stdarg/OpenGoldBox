@@ -2,7 +2,7 @@
 # (docs/NIGHTLY-REVIEW.md). AlmaLinux 8 with GCC 14, as the Linux package is
 # built (tools/linux_release_build.sh), plus Xvfb for the Godot checks.
 # It holds no project code: nightly_review.py mounts each pull request's files,
-# a copy of godot-cpp, Godot and the game files when it runs.
+# copies of godot-cpp and Zstandard, Godot and the game files when it runs.
 #
 #   podman build -t opengold-nightly-build tools/nightly_review
 FROM docker.io/library/almalinux:8
