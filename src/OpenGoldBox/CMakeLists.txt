@@ -782,7 +782,10 @@ if(OPENGOLD_BUILD_TESTS)
     opengold_original_check(volume_options "Volume options passed"
         -DSCRIPT=volume_options_tests)
     opengold_creation_check(roster_layout "Roster layout checks passed"
-        -DSCRIPT=roster_layout_tests)
+        -DSCRIPT=roster_layout_tests
+        "-DARGS=--roster-overflow=${CMAKE_BINARY_DIR}/expedition-fixtures/roster-overflow.ogs")
+    set_tests_properties(opengold_godot_creation_roster_layout PROPERTIES
+        FIXTURES_REQUIRED "godot_project;expedition_fixtures")
     # Reads rendered pixels, so it needs a real window rather than --headless.
     opengold_original_check(creation_goliath "Goliath game rendering checks passed"
         -DSCRIPT=goliath_render_tests -DGRAPHICAL=ON "-DGODOT_ARGS=--fixed-fps\;60")

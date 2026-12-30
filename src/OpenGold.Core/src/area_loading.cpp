@@ -434,9 +434,21 @@ struct KeyedWalls
 
 // The walls with their new art, swapped in when first shown.
 DistrictWalls
-with_new_art_when_shown(KeyedWalls keyed,
+with_new_art_when_shown(KeyedWalls keyed, GoldBoxGame game,
                         const std::shared_ptr<const WallArtReplacements> &new_wall_art)
 {
+    if (game == GoldBoxGame::pool_of_radiance)
+    {
+        // Some open archways carry the same GEO door flag as a physical door.
+        // Resolve the actual WALLDEF record before interpreting an appearance.
+        for (std::size_t i = 0; i < keyed.keys.size(); ++i)
+        {
+            if (keyed.keys[i] == "WALLDEF2.DAX:1:3")
+            {
+                keyed.walls.passages.push_back(static_cast<unsigned>(i + 1));
+            }
+        }
+    }
     if (!new_wall_art)
     {
         return DistrictWalls{std::move(keyed.walls)};
@@ -559,7 +571,7 @@ DistrictWalls load_wall_art(const AreaFiles &files, unsigned disk,
             return DistrictWalls{std::move(walls)};
         }
 
-        return with_new_art_when_shown(std::move(keyed), new_wall_art);
+        return with_new_art_when_shown(std::move(keyed), files.game(), new_wall_art);
     }
     // The view draws every slot's walls from one space of symbols: blank, the
     // shared 45, then each slot's first 70. A slot left empty is blank, and a
@@ -629,7 +641,7 @@ DistrictWalls load_wall_art(const AreaFiles &files, unsigned disk,
         return DistrictWalls{std::move(walls)};
     }
 
-    return with_new_art_when_shown(std::move(keyed), new_wall_art);
+    return with_new_art_when_shown(std::move(keyed), files.game(), new_wall_art);
 }
 
 std::optional<Image> first_vga_frame(const AreaFiles &files, const std::string &archive,

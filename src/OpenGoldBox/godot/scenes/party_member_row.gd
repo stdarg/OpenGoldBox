@@ -26,6 +26,7 @@ const LINE_PITCH := 0.9
 var accept_opens_sheet := true
 var _card := {}
 var _record_pressed := false
+var _keyboard_focus := false
 var _party_slot := -1
 # Where a member dragged over the card would land: above it (-1), below it
 # (1) or not here (0).
@@ -83,6 +84,13 @@ func show_member(card: Dictionary) -> void:
 
 func mark_selected(selected: bool) -> void:
     theme_type_variation = &"SelectedMemberRow" if selected else &"ButtonText16"
+
+
+# A list can own the keyboard focus while its selected card draws the ring.
+func mark_keyboard_focus(focused: bool) -> void:
+    if _keyboard_focus != focused:
+        _keyboard_focus = focused
+        queue_redraw()
 
 
 # For a list that takes the mouse in the card's place.
@@ -248,10 +256,19 @@ func _layout_card() -> void:
     row.position.y = _weapon.get_rect().end.y
     var armor: String = _card.get("armor", "")
     _place_equipment_row(_armor, armor, tr("Armor: {armor}").format({"armor": armor}), row)
-    _status.text = _status_line(_text.size.x)
     var status_height := _status.get_theme_font("font").get_height(_status.get_theme_font_size("font_size"))
-    _status.size = Vector2(_text.size.x, status_height)
-    _status.position = Vector2(left, maxf(_armor.get_rect().end.y, portrait.end.y - status_height))
+    var status_top := maxf(_armor.get_rect().end.y, portrait.end.y - status_height)
+    var disable_quick := get_node_or_null("DisableQuick") as Button
+    if disable_quick and disable_quick.visible:
+        disable_quick.accessibility_name = tr("Disable Quick mode")
+        disable_quick.tooltip_text = disable_quick.accessibility_name
+        disable_quick.position = Vector2(left, status_top)
+        disable_quick.size = Vector2.ONE * status_height
+        left = disable_quick.get_rect().end.x + HEALTH_GAP
+    var status_width := maxf(1.0, right - left)
+    _status.text = _status_line(status_width)
+    _status.size = Vector2(status_width, status_height)
+    _status.position = Vector2(left, status_top)
     custom_minimum_size.y = ceilf(_status.get_rect().end.y + style.get_margin(SIDE_BOTTOM))
     queue_redraw()
 
@@ -334,6 +351,8 @@ func _draw() -> void:
         draw_texture_rect(picture, Rect2(frame.position + (frame.size - painted) / 2, painted), false)
     draw_rect(health_rect(), get_theme_color("combat_hp_track", "OpenGoldPalette"))
     draw_rect(health_fill_rect(), get_theme_color("combat_hp_fill", "OpenGoldPalette"))
+    if _keyboard_focus:
+        draw_style_box(get_theme_stylebox("focus"), Rect2(Vector2.ZERO, size))
     if _drop_edge != 0:
         var y := size.y - 2 if _drop_edge > 0 else 2.0
         draw_line(Vector2(0, y), Vector2(size.x, y), get_theme_color("gold", "OpenGoldPalette"), 3.0)

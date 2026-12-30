@@ -651,6 +651,37 @@ void wand_in_town_checks(const std::filesystem::path &directory)
           "A Long Rest gives the wand back 1d3 charges");
 }
 
+void wand_at_slums_cache(const std::filesystem::path &directory)
+{
+    auto party = party_with({rogue()});
+    const auto [holder, wand] = give_wand(*party, 1);
+    auto town = town_with_shops(directory);
+    town.campaign_party(party);
+    settle(town);
+    check(walk_to(town, 0, 4), "The party reaches the west gate");
+    face(town, MapDirection::west);
+    step(town, ExplorationCommand::forward);
+    check(town.snapshot().area_id == 20, "The party enters the Slums");
+    test::TourAccess::place(town, {1, 0, MapDirection::west});
+    check(town.map().at(1, 0).doors[index(MapDirection::west)] == 0,
+          "The cache is concealed before using the wand");
+    const auto sign = town.point_wand_of_secrets(holder, wand);
+    check(sign && sign->x == 1 && sign->y == 0 && sign->side == MapDirection::west &&
+              town.map().at(1, 0).doors[index(MapDirection::west)] == 1 &&
+              town.map().at(0, 0).doors[index(MapDirection::east)] == 1 &&
+              wand_charges(party->member(holder), wand) == 0,
+          "The wand spends a charge and reveals both faces of the same door");
+
+    test::TourAccess::place(town, {15, 4, MapDirection::east});
+    step(town, ExplorationCommand::forward);
+    check(town.snapshot().area_id == 0, "The party leaves the Slums");
+    face(town, MapDirection::west);
+    step(town, ExplorationCommand::forward);
+    check(town.snapshot().area_id == 20 &&
+              town.map().at(1, 0).doors[index(MapDirection::west)] == 1,
+          "The cache remains discovered after leaving and returning");
+}
+
 // Points the wand where Teleport took the party: the door it finds must be
 // `expected`, and the script's flag for it is then set.
 void point_on_map(RolfTourSession &town, MemberId user, std::uint64_t wand,
@@ -906,6 +937,7 @@ int main()
         knock_checks(directory);
         script_door_table_checks(directory);
         wand_in_town_checks(directory);
+        wand_at_slums_cache(directory);
         wand_on_script_doors(directory);
     }
     catch (const std::exception &e)

@@ -1,16 +1,10 @@
-extends SceneTree
+extends "save_fixture.gd"
 
 # The party roster at the smallest and the design window: the sheet keeps room to
 # read beside the portrait, the visible controls fit, and the old standalone
 # combat previews are absent. Uses the real character pool.
 func _initialize() -> void:
     call_deferred("run_checks")
-
-func require(ok: bool, message: String) -> void:
-    if not ok:
-        push_error(message)
-        quit(1)
-        assert(ok, message)
 
 func settle() -> void:
     for frame in range(4):
@@ -123,6 +117,79 @@ func check_toolbar(creation: Control) -> void:
     popup.hide()
     TranslationServer.set_locale("en")
 
+func check_roster_alignment(creation: Control) -> void:
+    var roster: ItemList = creation.get_node("PartyPanel/Roster")
+    var card: Button = roster.call("card_at", 0)
+    var bounds := card.get_global_rect()
+    require(roster.get_theme_stylebox("panel") is StyleBoxEmpty, "The roster has no surrounding frame")
+    require(bounds.position.x >= 8, "The cards keep a small outer margin")
+    for name in ["Title", "ActionRow1/Create", "Status"]:
+        require(absf(rect(creation, name).position.x - bounds.position.x) <= 1.0,
+            "%s aligns with the left edge of the cards: %s versus %s" % [name, rect(creation, name), bounds])
+    if root.size.x > 1600 and root.get_node("DisplayLayout").percent == 100:
+        var sheet: Control = creation.get_node("PartyPanel/CharacterSheet")
+        var gutter := rect(creation, "CharacterSheet" if sheet.visible else "Sheet").position.x - bounds.end.x
+        require(gutter >= 8 and gutter <= 16, "The cards occupy the width up to the detail gutter")
+
+
+func tap(key: Key) -> void:
+    for pressed in [true, false]:
+        var event := InputEventKey.new()
+        event.keycode = key
+        event.pressed = pressed
+        root.push_input(event, true)
+
+
+func check_hireling_overflow(creation: Control) -> void:
+    var fixture := ""
+    for arg in OS.get_cmdline_user_args():
+        if arg.begins_with("--roster-overflow="):
+            fixture = arg.trim_prefix("--roster-overflow=")
+    const SLOT := "Party with two hirelings"
+    var save := ProjectSettings.globalize_path("user://saves/" + SLOT.to_utf8_buffer().hex_encode() + ".ogs")
+    originals[save] = FileAccess.get_file_as_bytes(save) if FileAccess.file_exists(save) else null
+    DirAccess.make_dir_recursive_absolute(save.get_base_dir())
+    require(DirAccess.copy_absolute(fixture, save) == OK, "The roster overflow save includes two hirelings")
+    await load_fixture_slot(SLOT)
+    root.size = Vector2i(1120, 800)
+    root.get_node("DisplayLayout").set_text_size(200)
+    await settle()
+    check_roster_alignment(creation)
+    var roster: ItemList = creation.get_node("PartyPanel/Roster")
+    var scrollbar := roster.get_v_scroll_bar()
+    var first: Button = roster.call("card_at", 0)
+    require(roster.item_count == 8 and scrollbar.visible and scrollbar.max_value > scrollbar.page,
+        "Eight party members overflow the available height")
+    require(scrollbar.get_global_rect().end.x <= first.get_global_rect().position.x,
+        "The scrollbar sits to the left of the cards")
+    roster.grab_focus()
+    for step in range(roster.item_count):
+        tap(KEY_DOWN)
+        await process_frame
+    await settle()
+    var last_index := roster.item_count - 1
+    var last: Button = roster.call("card_at", last_index)
+    require(roster.get_selected_items() == PackedInt32Array([last_index]) and scrollbar.value > 0
+        and last.get_node("Name").text.contains("Second Hireling"),
+        "Keyboard navigation reaches and selects the last hireling (selected %s, scroll %.1f, name %s)" % [
+            roster.get_selected_items(), scrollbar.value, last.get_node("Name").text])
+    tap(KEY_UP)
+    await settle()
+    var exposed := last.get_global_rect().intersection(roster.get_global_rect()).intersection(root.get_visible_rect())
+    require(exposed.has_area(), "The last card can be clicked in the scrolled roster")
+    for pressed in [true, false]:
+        var click := InputEventMouseButton.new()
+        click.button_index = MOUSE_BUTTON_LEFT
+        click.pressed = pressed
+        click.position = exposed.get_center()
+        root.push_input(click, true)
+    await settle()
+    require(roster.get_selected_items() == PackedInt32Array([last_index]),
+        "Clicking the scrolled card selects that hireling")
+    root.get_node("DisplayLayout").set_text_size(100)
+    restore_files()
+
+
 func run_checks() -> void:
     TranslationServer.set_locale("en")
     change_scene_to_file("res://scenes/character_creation.tscn")
@@ -149,5 +216,7 @@ func run_checks() -> void:
         await check_layout(creation, size)
     await check_file_actions(creation)
     await check_toolbar(creation)
+    check_roster_alignment(creation)
+    await check_hireling_overflow(creation)
     print("Roster layout checks passed")
     quit()

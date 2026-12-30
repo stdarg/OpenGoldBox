@@ -111,23 +111,24 @@ CharacterCreationView::PlayState CharacterCreationView::play_state() const
     return {.fighting = (combat && combat->is_visible()) || ship_fight ||
                         (campaign_ && campaign_->in_combat()),
             .exploring = exploring,
-            .idle = !exploring || town->can_leave()};
+            .idle = !exploring || town->can_leave(),
+            .checkpoint = !exploring || town->can_save()};
 }
 
-bool CharacterCreationView::can_save_campaign() const
+bool CharacterCreationView::can_save_campaign(bool require_member) const
 {
     const auto play = play_state();
-    const bool party = campaign_ && campaign_->selected();
-    const auto *town = Object::cast_to<RolfTourView>(get_node_or_null("CampaignTown"));
-    const bool safe = play.idle || (town && town->can_save());
-    return party && !play.fighting && safe && !campaign_defeated_ && !training_open_;
+    return campaign_ && (!require_member || campaign_->selected()) && !play.fighting &&
+           play.checkpoint && !campaign_defeated_ && !training_open_;
 }
 
 bool CharacterCreationView::may_load() const
 {
     const auto play = play_state();
-    // A training's pages wait on the script, as the town's menu does.
-    return !play.fighting && (play.idle || campaign_defeated_) && !training_open_;
+    // Defeat keeps its last frame visible after the fight has ended. During
+    // exploration the same checkpoint rule covers the street and post-battle Loot.
+    const bool defeated = campaign_defeated_ && campaign_ && !campaign_->in_combat();
+    return !training_open_ && (defeated || (!play.fighting && play.checkpoint));
 }
 
 void CharacterCreationView::open_game_menu()

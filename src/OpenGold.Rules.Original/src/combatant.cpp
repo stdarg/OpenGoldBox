@@ -1612,8 +1612,9 @@ Combatant combatant_from_record(const por::CharacterRecord &record,
                 armored_movement(record.base_movement, r.item.weight, r.item.magic_bonus != 0);
         }
     }
-    c.movement = encumbered_movement(c.movement, load_of(record, carried),
-                                     weight_allowance(strength, exceptional));
+    parts.movement_before_load = c.movement;
+    parts.weight_allowance = weight_allowance(strength, exceptional);
+    c.movement = encumbered_movement(c.movement, load_of(record, carried), parts.weight_allowance);
     c.armor_class =
         stored(adjustments[0] + adjustments[1] + adjustments[2] + adjustments[3] + adjustments[4]);
     // From behind: the armor, its pluses and the ring, without Dexterity and

@@ -240,7 +240,8 @@ func check_turn_toolbar(combat: Node, expect_wrapped: bool, quick := false) -> v
     require(names == expected.filter(func(name: String) -> bool: return names.has(name)),
         "Visible toolbar actions follow the alphabetical order: %s" % [names])
     if quick:
-        require(names.has("QuickMagic") and names.has("TakeControl") and not names.has("ConfirmMove"),
+        require(names.has("QuickAll") and names.has("QuickMagic") and names.has("TakeControl")
+            and not names.has("ConfirmMove"),
             "Quick presents its controls in the same toolbar order")
     else:
         require(names.front() == "CombatActions" and names.has("ConfirmMove"),
@@ -256,12 +257,47 @@ func check_turn_toolbar(combat: Node, expect_wrapped: bool, quick := false) -> v
     require(not expect_wrapped or wrapped, "The compact toolbar actually wraps")
 
 
+func tap_key(code: Key, shift := false) -> void:
+    for down in [true, false]:
+        var key := InputEventKey.new()
+        key.keycode = code
+        key.pressed = down
+        key.shift_pressed = shift
+        root.push_input(key)
+
+
 func check_quick_roster(combat: Node, actor: Button) -> void:
     var status: Label = actor.get_node("Status")
     var reserved := status.get_rect()
     var processing := combat.is_processing()
     combat.set_process(false)
-    combat.get_node("%QuickAll").pressed.emit()
+    var quick_all: Button = combat.get_node("%QuickAll")
+    var members: Array = combat.get_node("PartyRowsBounds/Cards").get_children().filter(
+        func(card: Button) -> bool: return card.visible)
+    var on := func(card: Button) -> bool: return card.get("_card")["quick"]
+    require(quick_all.visible and quick_all.text == tr("Quick All") and not members.any(on),
+        "The party initially offers Quick All")
+    for keyboard: bool in [false, true]:
+        if keyboard:
+            tap_key(KEY_Q, true)
+        else:
+            quick_all.pressed.emit()
+        for frame in range(8): await process_frame
+        require(quick_all.visible and quick_all.text == tr("Quick All Off") and members.all(on)
+            and quick_all.tooltip_text.contains(tr("Return control of the party to the player."))
+            and quick_all.tooltip_text.contains("Shift+Q"),
+            "Enabling Quick for every eligible character offers Quick All Off and updates the hover text")
+        if keyboard:
+            tap_key(KEY_Q, true)
+        else:
+            quick_all.pressed.emit()
+        for frame in range(8): await process_frame
+        require(quick_all.visible and quick_all.text == tr("Quick All") and not members.any(on),
+            "Toggling Quick All Off restores manual control across the party")
+        if members.any(on):
+            combat.get_node("%TakeControl").pressed.emit()
+            for frame in range(8): await process_frame
+    quick_all.pressed.emit()
     for frame in range(8):
         if actor.get("_card")["quick"]:
             break
@@ -270,14 +306,55 @@ func check_quick_roster(combat: Node, actor: Button) -> void:
     require(combat.get_node("%TakeControl").visible and actor.get("_card")["quick"],
         "Quick mode offers Take control and marks the member as on Quick")
     check_roster_lines(actor)
-    require(status.text.is_empty() and status.get_rect() == reserved, "Quick mode occupies no card line")
-    combat.get_node("%TakeControl").pressed.emit()
-    for frame in range(8):
-        if not actor.get("_card")["quick"]:
+    var cards := combat.get_node("PartyRowsBounds/Cards")
+    var other: Button
+    for member: Button in cards.get_children():
+        if member != actor and member.visible:
+            other = member
             break
+    var disable := actor.get_node_or_null("DisableQuick") as Button
+    var other_disable := other.get_node_or_null("DisableQuick") as Button
+    require(disable != null and other_disable != null, "Quick offers an icon on each affected character's card")
+    if disable != null and other_disable != null:
+        var bounds := actor.get_rect()
+        require(disable.is_visible_in_tree() and other_disable.is_visible_in_tree()
+            and disable.text.is_empty() and disable.icon != null
+            and disable.accessibility_name == tr("Disable Quick mode")
+            and disable.tooltip_text.contains(tr("Disable Quick mode")),
+            "The Quick icon has the specified tooltip and accessible name: %s" % [
+                [disable.is_visible_in_tree(), other_disable.is_visible_in_tree(), disable.text,
+                 disable.icon, disable.accessibility_name, disable.tooltip_text, tr("Disable Quick mode")]])
+        require(disable.get_rect().end.x <= status.position.x and status.text.is_empty()
+            and status.position.y == reserved.position.y and status.size.y == reserved.size.y,
+            "The icon sits to the left on the existing status line")
+        actor.grab_focus()
+        tap_key(KEY_TAB)
+        require(disable.has_focus(), "Tab reaches the acting character's Quick icon from their card")
+        tap_key(KEY_SPACE)
+        for frame in range(8): await process_frame
+        require(not disable.visible and other_disable.visible and not actor.get("_card")["quick"]
+            and other.get("_card")["quick"] and combat.get_node("%End").visible
+            and quick_all.visible and quick_all.text == tr("Quick All")
+            and actor.get_rect() == bounds and status.get_rect() == reserved,
+            "Activating one icon restores only that character's turn without moving their card")
+        var rows: ScrollContainer = combat.get_node("PartyRowsBounds")
+        rows.ensure_control_visible(other_disable)
         await process_frame
+        var position := other_disable.get_global_rect().get_center()
+        require(rows.get_global_rect().has_point(position), "The second character's icon scrolls into view")
+        for down in [true, false]:
+            var click := InputEventMouseButton.new()
+            click.button_index = MOUSE_BUTTON_LEFT
+            click.pressed = down
+            click.position = position
+            root.push_input(click, true)
+        for frame in range(8): await process_frame
+        require(not other_disable.visible and not other.get("_card")["quick"] and combat.get_node("%End").visible,
+            "Clicking the other character's icon disables Quick without selecting them")
+    combat.get_node("%TakeControl").pressed.emit()
+    for frame in range(8): await process_frame
     require(combat.get_node("%End").visible and not actor.get("_card")["quick"] and status.get_rect() == reserved,
-        "Taking control restores turn controls without moving card text")
+        "Taking control of the party restores turn controls without moving card text")
     combat.set_process(processing)
 
 

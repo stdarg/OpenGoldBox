@@ -200,7 +200,10 @@ func _layout() -> void:
                 y += line_height + gap
                 x = 0
                 line_height = 0
-            control.size.x = field_width
+            # A control with a leading gutter can extend into the margin
+            # while its content follows the same alignment as the other rows.
+            var outset := float(control.get_meta("form_left_outset", 0.0))
+            control.size.x = field_width + outset
             if control.has_meta("form_list_width"):
                 (control.get_meta("form_list_width") as Callable).call()
             var height := control.get_combined_minimum_size().y
@@ -224,10 +227,10 @@ func _layout() -> void:
                 height = maxf(height, minf(extent.y * 0.55, maxf(item.reference.y, 180)))
             elif control is TextureRect or control.get_class() == "Control":
                 height = maxf(height, minf(extent.y * 0.4, item.reference.y))
-            control.size = Vector2(field_width, maxf(height, 32))
-            _positions[control] = Vector2(left_inset + margin + x, y)
+            control.size = Vector2(field_width + outset, maxf(height, 32))
+            _positions[control] = Vector2(left_inset + margin + x - outset, y)
             line_height = maxf(line_height, control.size.y)
-            x += control.size.x + gap
+            x += control.size.x - outset + gap
         if line_height > 0:
             y += line_height + gap
     _scroll.position = Vector2(extent.x - margin - _scroll.get_combined_minimum_size().x, margin)

@@ -156,8 +156,12 @@ unsigned finish_event(por::RolfTourSession &session)
         settle(session);
         if (session.snapshot().phase == TourPhase::treasure)
         {
-            check(!session.treasure_pile().empty(), "A treasure holds its items");
-            ++piles;
+            check(session.treasure_entry_count() != 0, "Loot holds coins or items");
+            piles += std::ranges::any_of(session.treasure_pile(),
+                                         [&](const auto &item)
+                                         {
+                                             return !por::valuable_kind(session.game(), item);
+                                         });
             check(session.leave_treasure(session.snapshot().continue_ticket), "Leave the treasure");
         }
         else if (session.snapshot().phase == TourPhase::awaiting_continue)

@@ -9,8 +9,8 @@ extends "town_screen_check.gd"
 # entry, each of --words (the game's passwords and a wrong word) for a typed
 # answer, 0 and 100 for a number. A branch ends back in the street, in a fight on the
 # combat screen, or in a shop. It fails on a notice that the event is not
-# supported, on a dead end (nothing to press), on a won fight's coins not
-# named on the town screen, on a treasure whose items cannot be taken or left,
+# supported, on a dead end (nothing to press), or on a treasure whose contents
+# cannot be taken or left,
 # or when an attempt runs long;
 # each branch's ending is printed with what it cost or gave the party.
 #   godot --headless --fixed-fps 60 --path src/OpenGoldBox/godot --script tests/area_events_tests.gd \
@@ -118,7 +118,9 @@ func take_treasure() -> String:
 		row.pressed.emit()
 		await settle()
 		var item: String = table.get_root().get_child(0).get_text(0)
+		var value: String = table.get_root().get_child(0).get_text(1)
 		var before: int = table.call("item_count")
+		var gold_before := party_gold()
 		table.call("select_row", 0)
 		await press("CampaignTown/%Continue")
 		var left: int = table.call("item_count")
@@ -128,8 +130,13 @@ func take_treasure() -> String:
 				bug("a refused item leaves the treasure", item)
 			continue
 		taken.append(item)
-		if not dialogue().contains(" takes " + item + ".") or left != before - 1:
-			bug("a treasure item is not taken", item + ": " + dialogue().right(160))
+		var receipt := " takes " + item + "."
+		if item == "Gold pieces":
+			receipt = "The party takes " + value + "."
+			if party_gold() != gold_before + int(value):
+				bug("gold did not reach the shared purse", value)
+		if not dialogue().contains(receipt) or left != before - 1:
+			bug("a treasure entry is not taken", item + ": " + dialogue().right(160))
 	# What is left is counted before leaving: once the treasure is left, the
 	# list may hold the next menu (a street group met as the script goes on).
 	var left_behind: int = table.call("item_count")
@@ -236,12 +243,8 @@ func play(path: Array) -> Dictionary:
 		if ending == "fight" and finish_fights and not finished.has(event):
 			finished[event] = true
 			taken.append("[fight]")
-			var gold_before_fight := party_gold()
 			var outcome := await finish_fight()
 			heard.append("[" + outcome + "]")
-			# The town names what the won fight gave the party.
-			if outcome == "won" and party_gold() > gold_before_fight and not dialogue().contains("The party takes "):
-				bug("a won fight's loot is not named", dialogue().substr(0, 160))
 			if outcome == "endless":
 				bug("a fight does not end", str(taken))
 				return {"ending": "endless fight", "heard": heard, "taken": taken, "gold": party_gold() - gold, "hp": party_hp() - hp}
@@ -344,7 +347,7 @@ func finish_fight() -> String:
 	var ended := [false]
 	var look_for_end := func() -> void:
 		var turn: String = combat.get_node("StatusStack/Turn").text
-		if not ended[0] and (turn.contains(tr("Victory")) or turn.contains("defeat")):
+		if not ended[0] and (turn.contains(tr("Victory")) or turn.to_lower().contains("defeat")):
 			ended[0] = true
 			check_quick_end(combat)
 	combat.tree_exiting.connect(look_for_end)
@@ -354,19 +357,20 @@ func finish_fight() -> String:
 		if not fighting():
 			outcome = "won"
 			break
-		if combat.get_node("StatusStack/Turn").text.contains("defeat"):
+		if combat.get_node("StatusStack/Turn").text.to_lower().contains("defeat"):
 			outcome = "defeat"
 			break
-		var quick := InputEventKey.new()
-		quick.keycode = KEY_Q
-		quick.pressed = true
-		quick.shift_pressed = true
-		root.push_input(quick)
-		for name in ["Decline", "Continue"]:
+		var quick_all: Button = combat.get_node("%QuickAll")
+		if quick_all.is_visible_in_tree() and not quick_all.disabled and quick_all.text == tr("Quick All"):
+			quick_all.pressed.emit()
+		for name in ["InitiativeChoice/Keep", "StatusStack/Continue", "%Decline", "Continue"]:
 			var button: Button = combat.get_node_or_null(name)
 			if button and button.is_visible_in_tree() and not button.disabled:
 				button.pressed.emit()
 				break
+	if outcome == "endless" and fighting():
+		print("Unfinished fight: ", combat.get_node("StatusStack/Turn").text,
+			" | ", combat.get_node("%Log").get_parsed_text().right(400))
 	Engine.time_scale = 1.0
 	await settle(8)
 	return outcome

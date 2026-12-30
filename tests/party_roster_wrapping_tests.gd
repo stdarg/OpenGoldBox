@@ -38,6 +38,7 @@ func complete_rows_fit(list: ItemList, people: Array) -> bool:
         var armor: Label = card.get_node("Armor")
         var status: Label = card.get_node("Status")
         var row := list.get_item_rect(index)
+        row.position.x = list.size.x - row.end.x
         row.position.y -= list.get_v_scroll_bar().value
         if card.get_script() != CARD or not row.encloses(card.get_rect()) or status.text != "Bless" \
                 or card.portrait_rect().size != Vector2(120, 120) \

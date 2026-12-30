@@ -1145,6 +1145,7 @@ int main()
         read_old_town("65");
         read_old_town("66");
         read_old_town("67");
+        read_old_town("68");
         planned_spell_preparation_roundtrips();
         legacy_converted_equipment_retains_usable_items();
         roundtrip(directory.path());

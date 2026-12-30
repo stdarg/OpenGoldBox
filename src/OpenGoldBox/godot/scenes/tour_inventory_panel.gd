@@ -64,7 +64,7 @@ func _fit_actions() -> void:
 
 
 func show_inventory(member: int, heading: String, entries: Array, strategy: Dictionary,
-        combat: bool, manage_pack: bool) -> void:
+        combat: bool, manage_pack: bool, load_summary: String) -> void:
     var retain: int = _items.selected_entry().get("id", 0) if _member == member else 0
     if _member != member:
         _items.reset_inventory_sort()
@@ -95,11 +95,17 @@ func show_inventory(member: int, heading: String, entries: Array, strategy: Dict
             %AutoEquipStrategy.add_item(choice)
         %AutoEquipStrategy.select(strategy.selected)
     _items.show_inventory_rows(entries, PackedColorArray(), retain)
+    show_load(load_summary)
     %Equip.visible = not combat or entries.any(func(row: Dictionary): return row.has("ready_command"))
     %UseItem.visible = combat and entries.any(func(row: Dictionary): return not row.get("uses", []).is_empty())
     _update_action()
     if entries.is_empty():
         show_status(tr("This character carries no items."))
+
+
+func show_load(summary: String) -> void:
+    %LoadSummary.text = summary
+    %LoadSummary.visible = not summary.is_empty()
 
 
 func show_status(message: String) -> void:

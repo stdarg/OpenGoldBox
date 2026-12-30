@@ -45,6 +45,16 @@ class TempleService
     [[nodiscard]] bool appraisal_chosen(std::size_t choice) const;
     void show_again(TownServiceHost &host);
 
+    // Every temple service screen ends its choices with the same departure.
+    [[nodiscard]] std::optional<std::size_t> leave_choice() const noexcept
+    {
+        if (!temple_visit_ || temple_visit_->choices.empty())
+        {
+            return std::nullopt;
+        }
+        return temple_visit_->choices.size() - 1;
+    }
+
     [[nodiscard]] bool visiting() const noexcept
     {
         return temple_visit_.has_value();

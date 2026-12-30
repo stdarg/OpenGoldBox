@@ -32,6 +32,10 @@ std::optional<unsigned> readable_version(std::string_view header)
     {
         return save_version;
     }
+    if (header == "68")
+    {
+        return 68;
+    }
     if (header == "67")
     {
         return 67;
@@ -1053,6 +1057,14 @@ std::uint64_t TreasureService::save_open_pile(Codec &codec, Treasure &treasure, 
 {
     codec.fields(treasure.treasure_pile_, treasure.treasure_request_,
                  treasure.treasure_conditions_);
+    if (codec.source_version >= 69)
+    {
+        codec.field(treasure.treasure_money_);
+    }
+    else if constexpr (Codec::reading)
+    {
+        treasure.treasure_money_ = 0; // Older saves already credited the coins.
+    }
     std::vector<std::array<std::uint16_t, 2>> writes;
     if constexpr (!Codec::reading)
     {
@@ -1174,7 +1186,7 @@ void TreasureService::save(Codec &codec, Treasure &treasure, GoldBoxGame game,
 
 template <class Codec, class Doors> void DoorHost::save(Codec &codec, Doors &doors)
 {
-    // The hidden entrances found or opened (SECRET-1), by their shop's id.
+    // The hidden entrances found or opened (SECRET-1), by their stable id.
     std::map<std::string, unsigned> entrances;
     if constexpr (!Codec::reading)
     {

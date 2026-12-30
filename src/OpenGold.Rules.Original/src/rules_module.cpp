@@ -849,6 +849,9 @@ class OriginalModule final : public RulesModule, public SheetDisplayRules
     script_has_effect(const CharacterProfile &, const VitalState &, unsigned) const override;
     [[nodiscard]] EquipmentInfo equipment_info(std::string_view) const override;
     [[nodiscard]] unsigned carrying_capacity_pounds(const CharacterSheet &) const override;
+    [[nodiscard]] InventoryLoad inventory_load(const CharacterSheet &sheet,
+                                               std::span<const std::string> gear, unsigned carried,
+                                               std::string_view record) const override;
     [[nodiscard]] bool can_use_item(const CharacterSheet &, std::string_view) const override;
     [[nodiscard]] std::vector<EquipmentChoice> equipment_choices(const CharacterSheet &,
                                                                  std::span<const std::string>,
@@ -1433,6 +1436,38 @@ unsigned OriginalModule::carrying_capacity_pounds(const CharacterSheet &sheet) c
     const int coins =
         weight_allowance(sheet.scores[Ability::strength], numbers.exceptional_strength) + 1500;
     return static_cast<unsigned>(std::max(coins, 0) / 10);
+}
+
+InventoryLoad OriginalModule::inventory_load(const CharacterSheet &sheet,
+                                             std::span<const std::string> gear, unsigned carried,
+                                             std::string_view record) const
+{
+    if (const auto buck = buck_rogers_record_of(record))
+    {
+        const auto &creature = buck->creature;
+        const auto strength =
+            creature.abilities[static_cast<std::size_t>(BuckRogersAbility::strength)];
+        const auto stats =
+            ground_numbers(creature, buck->items, content_.buck_rogers_item_types, false);
+        unsigned packed = 0;
+        for (const auto &item : buck->items)
+        {
+            packed += buck_rogers_carried_weight(item);
+        }
+        return {packed, static_cast<unsigned>(buck_rogers_weight_allowance(strength)), true,
+                creature.base_movement * 5, stats.movement * 5};
+    }
+    InventoryLoad result{carried, carrying_capacity_pounds(sheet) * 100u};
+    if (!is_buck_rogers(content_.game))
+    {
+        CombatantBreakdown parts;
+        (void)character_combatant(sheet, readied(gear), &parts);
+        result.free_movement_feet = parts.movement_before_load * 5;
+        result.loaded_movement_feet =
+            encumbered_movement(parts.movement_before_load, carried / 10u, parts.weight_allowance) *
+            5;
+    }
+    return result;
 }
 
 bool OriginalModule::can_use_item(const CharacterSheet &sheet, std::string_view key) const

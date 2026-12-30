@@ -727,21 +727,20 @@ movement units for the menu's escape check.
 Coin denominations and carried items are taken from the defeated original
 records. The four-orc group carries 96 silver and one magic item from record 13.
 The item's original bytes and provenance are retained; no unsupported magic
-effect is invented. Script suppression of monster item drops is honored. A
-full party purse defers collection without losing loot; deferred rewards survive saving.
-After a won fight, and after a script's treasure (the original's COMBAT with
-no monsters), the coins go straight to the party's purse and the town screen
-names them ("The party takes 96 sp."). The items lie in a treasure pile,
-listed the way a shop lists its stock, and the script waits. Highlight an item
-and click it or press Enter, and the selected member takes it for nothing;
-Tab, the number keys or a click on a member's row choose who takes; what that
-member cannot use fully is drawn in dark red ([party](CAMPAIGN-GUIDE.md#party)). A member
-who could not carry the item is refused ([carrying capacity](CAMPAIGN-GUIDE.md#party-carrying-capacity)). Leave goes on with the script; with items still
-in the pile it first asks, and the button reads "Leave it behind", as the
-original warned that treasure was left. Items left behind are gone. The game
-cannot be saved while the pile is open, since a script is waiting, so the save
-format is unchanged. Loot held back until the purse has room is still handed
-out to the members by itself when it is collected.
+effect is invented. Script suppression of monster item drops is honored.
+
+Loot from won battles and exploration caches shows coins, gems, jewelry, and
+equipment. **Take** or Enter collects the selected entry. **Take All** divides
+what fits among the party. Coins always go to the shared party purse, even when
+the selected character's pack is full. Gems go into the party's unappraised
+gem funds and can still pay scripted gem fees. Jewelry goes into the receiving
+character's inventory. Appraisal also accepts jewelry held in the shared
+purse by older saves. The appraised value
+stays with the piece if kept and is the price paid at sale.
+
+Leave asks for confirmation while any entries remain. Anything left behind is
+lost. Saving at the post-battle Loot screen preserves its uncollected entries.
+A full purse leaves a coin entry available until it is collected or left behind.
 
 The whole campaign is now playable; see the [whole-map audit](PROJECT-REFERENCE.md#docs-audits-whole-map).
 Unsupported paths retain explicit diagnostics and event rollback.
@@ -4045,14 +4044,14 @@ that treasure. Ohlo pays 150 pp, 1 jewelry and 1 random item.
 
 - **Money and items** are awarded by that COMBAT through the same atomic loot
   service as encounter loot. Its stable identity is the script and instruction:
-  `por:ECL2:20:treasure:a390:v1`. Money goes to the party purse; the items lie in a
-  treasure pile for the members to take ([Exploration and encounter conversion](CAMPAIGN-GUIDE.md#expedition)). Items keep
+  `por:ECL2:20:treasure:a390:v1`. Coins and valuables are part of the Loot pile.
+  Taking coins credits the party purse ([Exploration and encounter conversion](CAMPAIGN-GUIDE.md#expedition)). Items keep
   their original record as provenance.
 - **XP**: none under the SRD rules. Under the original rules the treasure's
   worth earns experience, as the original's COMBAT gives it
   (`postcbt.pas` `DetermineLootExp`).
-- **A full party purse** (over 4 billion of a coin) defers the whole award, items included, as pending loot saved
-  with the campaign and collected when a later event starts and there is room.
+- **A full party purse** leaves the coin entry in Loot. Equipment and valuables
+  can still be taken if a character has room.
   It is never split or paid twice.
 - Claim, purses, items, pending loot and the ECL flags commit with the event. A
   later failure in the same event rolls all of them back. A script reaching an

@@ -35,6 +35,14 @@ size_flags_vertical = 3
 theme_type_variation = &"ItemListText18"
 script = ExtResource("1_rows")
 
+[node name="LoadSummary" type="Label" parent="Margin/Rows"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"LabelText18"
+horizontal_alignment = 2
+autowrap_mode = 3
+
 [node name="Status" type="Label" parent="Margin/Rows"]
 unique_name_in_owner = true
 visible = false

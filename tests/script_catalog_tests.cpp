@@ -602,8 +602,12 @@ class StretchPlayer final : public test::Player
         }
     }
 
-    void treasure_lies(const std::vector<por::Equipment> &pile) override
+    void treasure_lies(const std::vector<por::Equipment> &pile, unsigned money) override
     {
+        if (money)
+        {
+            did_.add(money);
+        }
         did_.add(pile.size());
         for (const auto &item : pile)
         {

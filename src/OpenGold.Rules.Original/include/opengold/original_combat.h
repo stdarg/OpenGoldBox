@@ -1,6 +1,7 @@
 #ifndef OPENGOLD_ORIGINAL_COMBAT_H
 #define OPENGOLD_ORIGINAL_COMBAT_H
 #include "opengold/original_rules.h"
+#include "opengold/buck_rogers_combat.h"
 #include <functional>
 #include "opengold/pool_radiance.h"
 #include "opengold/rules.h"
@@ -399,6 +400,7 @@ struct CombatantBreakdown
     // The Armor Class parts in the original's order and scale, where more is
     // better: Dexterity, shield, other items, ring, body armor.
     std::array<int, 5> armor_adjustments{};
+    int movement_before_load{}, weight_allowance{};
     // The weapon, the body armor and the shield that count, among `carried`.
     const CarriedItem *weapon{}, *armor{}, *shield{};
 };
@@ -812,6 +814,7 @@ struct Content
     // A Buck Rogers game's item words, which name the items its fights offer
     // to ready (buck_rogers_combat.h, item_name).
     std::vector<std::string> buck_rogers_item_words;
+    std::vector<buck_rogers::ItemType> buck_rogers_item_types;
     // Whether fights move as the original does (the game's Original movement
     // option, on by default; rules::RulesModule::move_as_the_original): each
     // square's own cost, diagonals past a wall's corner, a large creature

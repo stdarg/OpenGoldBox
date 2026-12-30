@@ -582,6 +582,16 @@ struct Fighter
         return attacks_left[0] + attacks_left[1];
     }
 
+    [[nodiscard]] bool ai_holds_position() const noexcept
+    {
+        return !fleeing && level_in(numbers.class_levels, ClassSlot::magic_user) > 0 &&
+               std::ranges::count_if(numbers.class_levels,
+                                     [](int level)
+                                     {
+                                         return level > 0;
+                                     }) == 1;
+    }
+
     [[nodiscard]] bool has(int code) const noexcept
     {
         return std::any_of(numbers.effects.begin(), numbers.effects.end(),
@@ -765,6 +775,20 @@ struct Cloud
         }
         return around;
     }
+
+    [[nodiscard]] std::vector<Cell> covered_squares() const
+    {
+        const auto all = squares();
+        std::vector<Cell> covered;
+        for (std::size_t index = 0; index < all.size(); ++index)
+        {
+            if (covers[index])
+            {
+                covered.push_back(all[index]);
+            }
+        }
+        return covered;
+    }
 };
 
 // A spell's damage dice: so many dice of so many sides, plus a bonus.
@@ -918,8 +942,11 @@ class Session final : public rules::CombatSession
     [[nodiscard]] std::vector<Cell> movement_path(EntityId id, Cell destination) const override;
     [[nodiscard]] std::optional<std::vector<rules::Cell>>
     preview_area(const rules::Command &command, rules::Cell center) const override;
+    [[nodiscard]] std::optional<rules::Message>
+    ranged_target_refusal(EntityId target) const override;
     // The squares a burst at a square covers.
     [[nodiscard]] std::vector<Cell> burst_squares(Cell center, int radius) const;
+    [[nodiscard]] std::vector<Cell> spell_footprint(int number, Cell center) const;
     bool submit(const rules::Command &command) override;
     void turn_against_party(const std::vector<EntityId> &turning) override;
     [[nodiscard]] bool sting_victory() override;
@@ -1363,7 +1390,7 @@ class Session final : public rules::CombatSession
     [[nodiscard]] bool can_backstab(const Fighter &attacker, const Fighter &defender) const;
     [[nodiscard]] AttackModifiers weapon_modifiers(const Fighter &attacker,
                                                    const Fighter &defender) const;
-    void equip_best(Fighter &f, std::optional<std::size_t> preferred = std::nullopt);
+    void equip_best(Fighter &f);
     [[nodiscard]] int weapon_priority(const Fighter &f, const Held &weapon, int other_hands) const;
     [[nodiscard]] bool opposition_stands() const;
     void next_actor(bool settle_after_last_enemy = false);
@@ -1385,6 +1412,19 @@ class Session final : public rules::CombatSession
         return detail::can_target(attacker, target, game_);
     }
 
+    enum class AttackBlock
+    {
+        none,
+        hidden,
+        reach,
+        no_ammunition,
+        engaged,
+        underwater,
+        range,
+        wall
+    };
+
+    [[nodiscard]] AttackBlock attack_block(const Fighter &attacker, const Fighter &target) const;
     [[nodiscard]] std::optional<std::string> attack_verb(const Fighter &attacker,
                                                          const Fighter &target) const;
     [[nodiscard]] bool enemy_next_to(const Fighter &f) const;
@@ -1477,9 +1517,6 @@ class Session final : public rules::CombatSession
     void jump(Fighter &jumper, Cell to);
     void empower(Fighter &drinker);
     // Cues what the screen shows of a spell as it goes off.
-    void show_spell(const Fighter &caster, const Spell &known, int number,
-                    const std::vector<EntityId> &targets, Cell aim,
-                    std::optional<rules::GridPoint> impact);
     void resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell aim,
                        Flames flames = Flames::random);
     void lose_spell(Fighter &caster);
@@ -1599,8 +1636,9 @@ class Session final : public rules::CombatSession
     [[nodiscard]] int cloud_caster_level(CloudKind kind, int spell_number) const;
     bool lightning_at(Cell cell, int damage, int level, Save save = Save::spell, int element = 12,
                       int spell_number = 51);
-    void lightning_path(Cell origin, Cell aim, int length, int damage, int level, bool bounce,
-                        Save save = Save::spell, int element = 12, int spell_number = 51);
+    std::vector<Cell> lightning_path(Cell origin, Cell aim, int length, int damage, int level,
+                                     bool bounce, Save save = Save::spell, int element = 12,
+                                     int spell_number = 51);
     [[nodiscard]] bool turns_bolt(Cell cell) const;
     [[nodiscard]] bool ends_bolt_leg(Cell cell) const;
     template <typename Strike>

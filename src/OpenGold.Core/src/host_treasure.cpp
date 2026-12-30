@@ -5,6 +5,7 @@
 #include "opengold/random_treasure.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace opengold::por
@@ -101,20 +102,37 @@ void TreasureService::pile_loot(TownServiceHost &host)
         const auto &claimed = campaign->state().claimed_rewards;
         const bool repeat =
             std::find(claimed.begin(), claimed.end(), it->reward_id) != claimed.end();
-        if (!campaign->award_loot(it->wealth, {}, it->reward_id))
+        if (repeat)
+        {
+            it = pending_loot_.erase(it);
+            continue;
+        }
+        const auto rates = campaign->coin_rates();
+        const auto money = gold_value(it->wealth, rates, CoinRounding::up);
+        if (money > purse_limit - treasure_money_)
         {
             ++it;
             continue;
         }
-        if (!repeat)
+        for (const auto kind : {Coin::gems, Coin::jewelry})
         {
-            host.screen().loot_taken.push_back(
-                {.wealth = coin_receipt(it->wealth, campaign->coin_rates()).value()});
-            for (auto &item : it->items)
+            const auto count = coins(it->wealth, kind);
+            if (count != 0)
             {
-                treasure_pile_.push_back(std::move(item));
+                const auto valuable = make_valuable(host, kind, 0);
+                it->items.insert(it->items.end(), count, valuable);
+                coins(it->wealth, kind) = 0;
             }
         }
+        // The event can only offer its reward once, including when the party leaves it behind.
+        if (!campaign->award_loot({}, {}, it->reward_id))
+        {
+            ++it;
+            continue;
+        }
+        treasure_money_ += static_cast<unsigned>(money);
+        treasure_pile_.insert(treasure_pile_.end(), std::make_move_iterator(it->items.begin()),
+                              std::make_move_iterator(it->items.end()));
         it = pending_loot_.erase(it);
         ++host.screen().revision;
     }
@@ -124,7 +142,7 @@ void TreasureService::open_treasure(TownServiceHost &host, std::uint64_t request
                                     std::vector<EclMemoryWrite> writes,
                                     std::optional<EclConditions> conditions, bool after_combat)
 {
-    host.log_player("finds a treasure of " + std::to_string(treasure_pile_.size()) + " items");
+    host.log_player("finds a treasure of " + std::to_string(pile_size()) + " entries");
     treasure_request_ = request;
     after_combat_ = after_combat;
     treasure_writes_ = std::move(writes);
@@ -136,31 +154,90 @@ void TreasureService::open_treasure(TownServiceHost &host, std::uint64_t request
     treasure_conditions_ = conditions;
 }
 
-bool TreasureService::take_treasure(TownServiceHost &host, std::uint64_t ticket, std::size_t item)
+namespace
 {
-    if (host.screen().phase != TourPhase::treasure || !ticket ||
-        ticket != host.screen().continue_ticket || item >= treasure_pile_.size() ||
-        !host.campaign() || !host.campaign()->selected())
+bool credit_treasure(TownServiceHost &host, Coin kind, unsigned count)
+{
+    if (count == 0)
     {
         return false;
     }
-    auto *campaign = host.campaign();
-    const auto taker = campaign->selected();
-    host.log_player("takes " + treasure_pile_[item].label() + " (item " + std::to_string(item + 1) +
-                    " of " + std::to_string(treasure_pile_.size()) + ")");
-    host.screen().gear_changes.clear();
-    const auto before = host.held_items();
     try
     {
-        campaign->take_item(taker, treasure_pile_[item], ItemAcquisition::shop_or_loot);
+        host.campaign()->add_coins(kind, count);
     }
-    catch (const std::exception &e)
+    catch (const std::exception &error)
     {
-        host.screen().diagnostic = e.what();
+        host.screen().diagnostic = error.what();
         ++host.screen().revision;
         return false;
     }
-    host.equip_gained(before);
+    return true;
+}
+} // namespace
+
+bool TreasureService::take_money(TownServiceHost &host)
+{
+    const auto coin = static_cast<Coin>(host.campaign()->coin_rates().price_coin);
+    if (!credit_treasure(host, coin, treasure_money_))
+    {
+        return false;
+    }
+    host.log_player("takes " + std::to_string(treasure_money_) + " coins for the party");
+    treasure_money_ = 0;
+    return true;
+}
+
+bool TreasureService::take_treasure(TownServiceHost &host, std::uint64_t ticket, std::size_t item)
+{
+    if (host.screen().phase != TourPhase::treasure || !ticket ||
+        ticket != host.screen().continue_ticket || item >= pile_size() || !host.campaign())
+    {
+        return false;
+    }
+    if (item == treasure_pile_.size())
+    {
+        if (!take_money(host))
+        {
+            return false;
+        }
+        host.screen().diagnostic.clear();
+        host.screen().continue_ticket = host.new_ticket();
+        ++host.screen().revision;
+        return true;
+    }
+    auto *campaign = host.campaign();
+    const auto &entry = treasure_pile_[item];
+    host.screen().gear_changes.clear();
+    if (valuable_kind(host.game(), entry) == Coin::gems)
+    {
+        if (!credit_treasure(host, Coin::gems, 1))
+        {
+            return false;
+        }
+    }
+    else
+    {
+        const auto taker = campaign->selected();
+        if (!taker)
+        {
+            return false;
+        }
+        const auto before = host.held_items();
+        try
+        {
+            campaign->take_item(taker, entry, ItemAcquisition::shop_or_loot);
+        }
+        catch (const std::exception &e)
+        {
+            host.screen().diagnostic = e.what();
+            ++host.screen().revision;
+            return false;
+        }
+        host.equip_gained(before);
+    }
+    host.log_player("takes " + entry.label() + " (item " + std::to_string(item + 1) + " of " +
+                    std::to_string(treasure_pile_.size()) + ")");
     treasure_pile_.erase(treasure_pile_.begin() + static_cast<std::ptrdiff_t>(item));
     host.screen().diagnostic.clear();
     // A new ticket: the list the view shows has changed.
@@ -176,9 +253,8 @@ bool TreasureService::leave_treasure(TownServiceHost &host, std::uint64_t ticket
     {
         return false;
     }
-    host.log_player(treasure_pile_.empty()
-                        ? "leaves the treasure"
-                        : "leaves " + std::to_string(treasure_pile_.size()) + " items behind");
+    host.log_player(pile_size() == 0 ? "leaves the treasure"
+                                     : "leaves " + std::to_string(pile_size()) + " entries behind");
     // The script reads its character afresh: the member may have taken items.
     auto reply = host.character_reply(host.selected_character());
     reply.writes.insert(reply.writes.end(), treasure_writes_.begin(), treasure_writes_.end());
@@ -189,6 +265,7 @@ bool TreasureService::leave_treasure(TownServiceHost &host, std::uint64_t ticket
         return true;
     }
     treasure_pile_.clear();
+    treasure_money_ = 0;
     treasure_writes_.clear();
     treasure_request_ = 0;
     after_combat_ = false;
@@ -204,14 +281,36 @@ std::size_t TreasureService::collect(TownServiceHost &host, std::uint64_t ticket
                                      std::span<const LootPickup> pickups)
 {
     auto *campaign = host.campaign();
-    if (!campaign || !post_combat_loot() || host.screen().phase != TourPhase::treasure || !ticket ||
-        ticket != host.screen().continue_ticket || treasure_pile_.empty())
+    if (!campaign || host.screen().phase != TourPhase::treasure || !ticket ||
+        ticket != host.screen().continue_ticket || pile_size() == 0)
     {
         return 0;
     }
     const auto before = host.held_items();
+    std::vector<std::size_t> gems;
+    for (std::size_t item = 0; item < treasure_pile_.size(); ++item)
+    {
+        if (valuable_kind(host.game(), treasure_pile_[item]) == Coin::gems)
+        {
+            gems.push_back(item);
+        }
+    }
+    if (std::ranges::any_of(pickups,
+                            [&](const LootPickup &pickup)
+                            {
+                                return std::ranges::binary_search(gems, pickup.item);
+                            }))
+    {
+        throw std::logic_error("Shared gems do not belong in a pack assignment");
+    }
     auto taken = campaign->collect_loot(treasure_pile_, pickups);
-    if (taken.empty())
+    host.screen().diagnostic.clear();
+    if (credit_treasure(host, Coin::gems, static_cast<unsigned>(gems.size())))
+    {
+        taken.insert(taken.end(), gems.begin(), gems.end());
+    }
+    const auto count = taken.size() + take_money(host);
+    if (count == 0)
     {
         return 0;
     }
@@ -221,12 +320,11 @@ std::size_t TreasureService::collect(TownServiceHost &host, std::uint64_t ticket
         treasure_pile_.erase(treasure_pile_.begin() + static_cast<std::ptrdiff_t>(*it));
     }
     host.screen().gear_changes.clear();
-    host.screen().diagnostic.clear();
     host.screen().continue_ticket = host.new_ticket();
     ++host.screen().revision;
     host.equip_gained(before);
-    host.log_player("collects " + std::to_string(taken.size()) + " items from the treasure");
-    return taken.size();
+    host.log_player("collects " + std::to_string(count) + " entries from the treasure");
+    return count;
 }
 
 bool RolfTourSession::collecting_combat_loot() const noexcept
@@ -243,7 +341,27 @@ LootAppraisal RolfTourSession::appraise_treasure(std::size_t item) const
 
 LootPlanner RolfTourSession::plan_treasure_pickup(bool eligible_only) const
 {
-    return campaign_->plan_loot(treasure_pile(), {.town = town_stock()}, eligible_only);
+    std::vector<Equipment> personal;
+    std::vector<std::size_t> indices;
+    const auto &pile = treasure_pile();
+    for (std::size_t item = 0; item < pile.size(); ++item)
+    {
+        if (valuable_kind(game(), pile[item]) != Coin::gems)
+        {
+            personal.push_back(pile[item]);
+            indices.push_back(item);
+        }
+    }
+    auto plan = campaign_->plan_loot(personal, {.town = town_stock()}, eligible_only);
+    return [plan = std::move(plan), indices = std::move(indices)](const std::atomic_bool *stop)
+    {
+        auto pickups = plan(stop);
+        for (auto &pickup : pickups)
+        {
+            pickup.item = indices.at(pickup.item);
+        }
+        return pickups;
+    };
 }
 
 std::size_t RolfTourSession::collect_treasure(std::uint64_t ticket,
@@ -439,12 +557,9 @@ void RolfTourSession::stage_treasure(const EclRequest &request)
         {
             if (cache && item.stored.type == original_item::arrows && item.stored.stack_size == 20)
             {
-                auto record = item.stored;
-                constexpr std::uint8_t plus_one = 162, arrows_name = 61;
-                record.name_components = {0, plus_one, arrows_name};
-                record.magic_bonus = 1;
-                record.hidden_name_words = 0;
-                record.stored_name = "20 Arrows +1";
+                // Use the same lowest-bonus bundle as generated treasure.
+                auto record = plain_treasure_item(game(), item.stored.type);
+                record.stored_name = std::to_string(record.stack_size) + " Arrows +1";
                 record.raw.front() = static_cast<std::uint8_t>(record.stored_name.size());
                 std::ranges::copy(record.stored_name, record.raw.begin() + 1);
                 record.write_item_fields();

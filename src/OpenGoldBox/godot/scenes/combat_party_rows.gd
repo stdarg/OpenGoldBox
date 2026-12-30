@@ -7,6 +7,7 @@ extends ScrollContainer
 signal member_selected(slot: int)
 signal member_opened(slot: int)
 signal member_inventory_requested(slot: int)
+signal member_quick_disabled(slot: int)
 
 const CARD := preload("res://scenes/party_member_row.gd")
 const SLOTS := 8
@@ -28,6 +29,16 @@ func _ready() -> void:
         card.pressed.connect(member_selected.emit.bind(slot))
         card.opened.connect(_open.bind(slot))
         card.inventory_requested.connect(member_inventory_requested.emit.bind(slot))
+        var disable_quick := Button.new()
+        disable_quick.name = "DisableQuick"
+        disable_quick.icon = get_theme_icon("close", "Window")
+        disable_quick.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        disable_quick.expand_icon = true
+        disable_quick.set_meta("key_hint", "Space")
+        disable_quick.set_meta("key_hint_focus", NodePath("."))
+        disable_quick.hide()
+        disable_quick.pressed.connect(member_quick_disabled.emit.bind(slot))
+        card.add_child(disable_quick)
         card.hide()
         cards.add_child(card)
         _cards.append(card)
@@ -64,6 +75,11 @@ func set_rows(rows: Array) -> void:
         _cards[slot].visible = shown
         if shown:
             _order.append(slot)
+            var disable_quick: Button = _cards[slot].get_node("DisableQuick")
+            var was_focused := disable_quick.has_focus()
+            disable_quick.visible = rows[slot].get("can_disable_quick", false)
+            if was_focused and not disable_quick.visible:
+                _cards[slot].grab_focus()
             _cards[slot].show_member(rows[slot])
             if rows[slot].get("acting", false):
                 acting_slot = slot
@@ -72,8 +88,18 @@ func set_rows(rows: Array) -> void:
     for index in _order.size():
         var card := _cards[_order[index]]
         cards.move_child(card, index)
-        card.focus_previous = card.get_path_to(_cards[_order[index - 1]]) if index > 0 else NodePath()
-        card.focus_next = card.get_path_to(_cards[_order[index + 1]]) if index + 1 < _order.size() else NodePath()
+        var disable_quick: Button = card.get_node("DisableQuick")
+        var next: Button = _cards[_order[index + 1]] if index + 1 < _order.size() else null
+        var previous: Button = _cards[_order[index - 1]] if index > 0 else null
+        if previous and previous.get_node("DisableQuick").visible:
+            previous = previous.get_node("DisableQuick")
+        card.focus_previous = card.get_path_to(previous) if previous else NodePath()
+        if disable_quick.visible:
+            card.focus_next = card.get_path_to(disable_quick)
+            disable_quick.focus_previous = disable_quick.get_path_to(card)
+            disable_quick.focus_next = disable_quick.get_path_to(next) if next else NodePath()
+        else:
+            card.focus_next = card.get_path_to(next) if next else NodePath()
     # An empty list that stays visible can keep its scroll bar up.
     cards.visible = not _order.is_empty()
     if _order.is_empty():
@@ -101,4 +127,4 @@ func _show_actor() -> void:
 
 func member_has_focus() -> bool:
     var focused := get_viewport().gui_get_focus_owner() as Button
-    return focused != null and focused.get_parent() == cards
+    return focused != null and cards.is_ancestor_of(focused)

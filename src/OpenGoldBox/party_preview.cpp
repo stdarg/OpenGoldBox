@@ -955,7 +955,7 @@ void CharacterCreationView::refresh_party_inventory(MemberId id)
     required_node<Window>(*this, "PartyPanel/InventoryModal")
         .call("show_inventory", static_cast<std::int64_t>(id),
               i18n::format(N_("{name} · Inventory"), {{"name", gs(member.character.sheet().name)}}),
-              entries, strategy);
+              entries, strategy, false, false, inventory_load_text(*campaign_, id));
 }
 
 void CharacterCreationView::use_party_inventory_item(std::int64_t value)

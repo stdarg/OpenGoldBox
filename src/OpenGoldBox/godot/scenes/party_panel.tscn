@@ -38,6 +38,8 @@ text = "Party roster"
 autowrap_mode = 2
 
 [node name="Roster" type="ItemList" parent="."]
+layout_direction = 3
+theme_type_variation = &"PartyCardRoster"
 script = ExtResource("97_party_roster")
 anchor_bottom = 1.0
 offset_left = 24
@@ -230,6 +232,7 @@ text = "Member"
 
 [node name="LargeTextForm" type="Control" parent="."]
 script = ExtResource("large_text")
+left_inset = 4.0
 rows = PackedStringArray("Title", "InventoryAction Spells MakeLeader ActionRow2/Modifiers ActionRow2/SavingThrows MemberMenu LevelUp ActionRow1/Modify", "Save Load Pool FromPool", "Roster", "ActionRow1/Create", "Sheet", "CharacterSheet", "Portrait", "Status", "ActionRow2/Close ActionRow2/Explore")
 
 [node name="CharacterSheetHost" type="Node" parent="."]

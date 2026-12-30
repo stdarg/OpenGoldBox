@@ -308,10 +308,9 @@ bool RolfTourSession::leave_shop(std::uint64_t ticket)
 
 bool RolfTourSession::appraises() const noexcept
 {
-    return game() == GoldBoxGame::gateway_to_the_savage_frontier ||
+    return pool_appraisal_table(game()) || game() == GoldBoxGame::secret_of_the_silver_blades ||
            (campaign_ && campaign_->rule_module().plays_original_records() &&
-            (pool_appraisal_table(game()) || game() == GoldBoxGame::secret_of_the_silver_blades ||
-             vga_engine(game()) || krynn_game(game())));
+            (vga_engine(game()) || krynn_game(game())));
 }
 
 bool RolfTourSession::appraise_at_shop(std::uint64_t ticket)

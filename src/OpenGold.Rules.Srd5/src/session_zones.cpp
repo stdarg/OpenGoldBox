@@ -1,4 +1,5 @@
 #include "session.h"
+#include "opengold/area_geometry.h"
 #include "scope_guards.h"
 #include <cmath>
 #include <cstdlib>
@@ -145,12 +146,16 @@ std::vector<Cell> Session::area_cells(const detail::SpellDef &spell, std::string
     // origin: the caster for a cone, line or cube, the aimed square otherwise.
     const Cell point = spell.cone || spell.line || spell.cube ? origin : center;
     auto cells = area_shape(spell, verb, origin, center);
+    const bool force = spell.id == "fireball" || spell.id == "delayed_blast_fireball";
+    const auto &field = walled(force) ? walled_board(force) : board_;
+    const bool aim_on_wall = board_.at(point) == Terrain::obstacle;
     std::erase_if(cells,
                   [&](Cell cell)
                   {
-                      return spell.id == "fireball" || spell.id == "delayed_blast_fireball"
-                                 ? !line_of_effect(point, cell)
-                                 : !line_of_sight(point, cell);
+                      return field.at(cell) == Terrain::obstacle ||
+                             (aim_on_wall ? !clear_area_line(field, point, cell, point)
+                              : force     ? !line_of_effect(point, cell)
+                                          : !line_of_sight(point, cell));
                   });
     return cells;
 }

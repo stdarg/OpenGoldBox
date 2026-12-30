@@ -101,6 +101,44 @@ func check_tactics() -> void:
     tap(KEY_D)
     require(not move_dots().is_empty(), "D restores the movement dots")
 
+func check_downed_sprite_order() -> void:
+    var combat := current_scene
+    var tile := Vector2i(3, 2)
+    combat.set_process(true)
+    for fixture: String in ["downed_high.save", "downed_low.save"]:
+        require(combat.load_original_check(fixtures.path_join(fixture), 0), "Load " + fixture)
+        await settle()
+        var mover: int = combat.selected_character_id()
+        var before: Array = figures_at(tile)
+        require(before.size() == 1 and not before[0]["conscious"], "Only the downed ally starts on the square")
+        require((mover < int(before[0]["id"])) == (fixture == "downed_high.save"),
+                "The fixture varies which ally has the smaller ID")
+        await move_right_to(tile)
+        var together: Array = figures_at(tile)
+        require(together.size() == 2 and not together[0]["conscious"] and together[1]["id"] == mover,
+                "The battlefield must draw the standing ally last when both share a square: " + fixture)
+        await move_right_to(Vector2i(4, 2))
+        var after: Array = figures_at(tile)
+        require(after.size() == 1 and after[0]["id"] == before[0]["id"] and not after[0]["conscious"],
+                "The downed ally remains in place once the standing ally moves away")
+    combat.set_process(false)
+
+
+func figures_at(tile: Vector2i) -> Array:
+    return current_scene.battlefield_visuals()["actors"].filter(
+        func(figure: Dictionary) -> bool: return figure["cell"] == tile)
+
+
+func move_right_to(tile: Vector2i) -> void:
+    tap(KEY_RIGHT)
+    for frame in range(180):
+        await process_frame
+        if current_scene.selected_character_cell() == tile:
+            await settle()
+            return
+    require(false, "The standing ally finishes moving to " + str(tile))
+
+
 func check_finish_casting() -> void:
     var combat := current_scene
     require(combat.load_original_check(fixtures.path_join("finish_fireball.save"), 0),
@@ -219,6 +257,7 @@ func run_checks() -> void:
             require(not empty_cast.visible, "Escape closes the Cast dialog")
     TranslationServer.set_locale("en")
     await check_finish_casting()
+    await check_downed_sprite_order()
     require(current_scene.load_original_check(fixtures.path_join("enemy_hit.save"), 0),
             "Load the combat log of an original enemy attack")
     await settle()

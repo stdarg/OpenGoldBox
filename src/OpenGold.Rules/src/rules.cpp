@@ -1,4 +1,4 @@
-#include "opengold/rules.h"
+#include "opengold/area_geometry.h"
 #include "opengold/character_rules.h"
 #include "opengold/item_key.h"
 #include <cmath>
@@ -41,8 +41,10 @@ GridPoint square_midpoint(Cell cell)
     return {cell.x + 0.5, cell.y + 0.5};
 }
 
-std::optional<WallImpact> first_wall(const Battlefield &board, GridPoint from, GridPoint to,
-                                     WallGeometry geometry)
+namespace
+{
+std::optional<WallImpact> wall_impact(const Battlefield &board, GridPoint from, GridPoint to,
+                                      WallGeometry geometry, std::optional<Cell> aim = std::nullopt)
 {
     Cell current{static_cast<int>(std::floor(from.x)), static_cast<int>(std::floor(from.y))};
     const auto index = [&](Cell cell)
@@ -57,6 +59,10 @@ std::optional<WallImpact> first_wall(const Battlefield &board, GridPoint from, G
             : 0;
     const auto blocked = [&](Cell cell)
     {
+        if (aim == cell)
+        {
+            return false;
+        }
         return use_heights && board.contains(cell) && index(cell) < board.blocking.size()
                    ? board.blocking[index(cell)] > eye
                    : board.at(cell) == Terrain::obstacle;
@@ -90,6 +96,20 @@ std::optional<WallImpact> first_wall(const Battlefield &board, GridPoint from, G
         }
         current = next;
     }
+}
+
+} // namespace
+
+std::optional<WallImpact> first_wall(const Battlefield &board, GridPoint from, GridPoint to,
+                                     WallGeometry geometry)
+{
+    return wall_impact(board, from, to, geometry);
+}
+
+bool clear_area_line(const Battlefield &board, Cell from, Cell to, Cell aim)
+{
+    return !wall_impact(board, square_midpoint(from), square_midpoint(to),
+                        WallGeometry::opaque_terrain, aim);
 }
 
 bool has_line_of_sight(const Battlefield &board, Cell from, Cell to)

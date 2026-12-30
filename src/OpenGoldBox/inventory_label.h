@@ -186,9 +186,8 @@ inline godot::Dictionary inventory_display_row(std::int64_t id, const godot::Str
     const auto value = opengold::original::sale_price(item);
     row["value"] = i18n::format(N_("{amount} credits"), {{"amount", value}});
     row["value_amount"] = value;
-    const bool counted = item.quantity > 0 && (item.flags & 0x20) == 0;
     // Buck Rogers' original inventory reports the weight in record units.
-    const auto weight = item.weight * (counted ? item.quantity : 1u);
+    const auto weight = opengold::original::buck_rogers_carried_weight(item);
     row["weight"] = godot::String::num_uint64(weight);
     row["weight_amount"] = weight;
     if (item.quantity > 1)
@@ -198,18 +197,28 @@ inline godot::Dictionary inventory_display_row(std::int64_t id, const godot::Str
     return row;
 }
 
-inline std::optional<unsigned> remaining_item_uses(const opengold::rules::CombatantView *state,
-                                                   std::uint64_t item)
+inline godot::String inventory_load_text(const opengold::CampaignParty &party,
+                                         opengold::MemberId member,
+                                         const opengold::rules::CombatantView *combatant = nullptr)
 {
-    if (state)
+    const auto load = party.inventory_load(member, combatant);
+    const auto weight = [&](unsigned value)
     {
-        const auto use = std::ranges::find(state->item_uses_left, item,
-                                           &std::pair<std::uint64_t, unsigned>::first);
-        if (use != state->item_uses_left.end())
+        return load.native_units ? godot::String::num_uint64(value) : inventory_weight_text(value);
+    };
+    const auto remaining = load.capacity - std::min(load.capacity, load.carried);
+    auto text = i18n::format(N_("Carried {weight} · Can carry {remaining} more"),
+                             {{"weight", weight(load.carried)}, {"remaining", weight(remaining)}});
+    if (load.loaded_movement_feet < load.free_movement_feet)
+    {
+        const auto distance = [](int feet)
         {
-            return use->second;
-        }
+            return i18n::format(N_("{feet} ft"), {{"feet", display_units::distance(feet)}});
+        };
+        text += "\n" + i18n::format(N_("Encumbered: movement {before} → {after}"),
+                                    {{"before", distance(load.free_movement_feet)},
+                                     {"after", distance(load.loaded_movement_feet)}});
     }
-    return std::nullopt;
+    return text;
 }
 #endif

@@ -2657,6 +2657,11 @@ void installed_records_decode()
             enemy.dead = true;
             outcome.combatants.push_back(enemy);
             check(combat.resolve_combat(outcome), "Resolve the isolated native reward fixture");
+            if (combat.snapshot().phase == opengold::por::TourPhase::treasure)
+            {
+                check(combat.leave_treasure(combat.snapshot().continue_ticket),
+                      "Leaving the coins resumes native post-combat cleanup");
+            }
             combat.advance(1);
             check(combat.snapshot().diagnostic.empty() &&
                       party->member(hero).experience == before.roster.front().experience &&

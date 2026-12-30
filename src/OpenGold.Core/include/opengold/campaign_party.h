@@ -372,7 +372,7 @@ class CampaignParty
     // until the player takes control of the party or, unless Quick is kept,
     // the fight ends (CombatDemo::keep_quick). Settings, so they change during
     // a fight too.
-    void set_quick(MemberId id);
+    void set_quick(MemberId id, bool on = true);
     void set_gear_preference(MemberId id, GearPreference preference);
     // A new look, such as another portrait, which a player may choose at any time.
     void set_appearance(MemberId id, por::CharacterAppearance appearance);
@@ -563,6 +563,8 @@ class CampaignParty
     inventory_item_weight(const PartyMember &member, const InventoryItem &item,
                           std::optional<unsigned> remaining = std::nullopt) const;
     [[nodiscard]] unsigned carried_weight(MemberId id) const;
+    [[nodiscard]] rules::InventoryLoad
+    inventory_load(MemberId id, const rules::CombatantView *combatant = nullptr) const;
     // The most the member can carry, in pounds.
     [[nodiscard]] unsigned carrying_capacity(MemberId id) const;
     // Whether the member could use `item` fully (the rules' can_use_item):
@@ -686,6 +688,8 @@ class CampaignParty
     static void distribute_champions_wealth(PartyState &state);
     // Consume one unappraised gem or jewel and roll its value in the game's appraisal currency.
     [[nodiscard]] unsigned appraise_gem(Coin kind, GoldBoxGame game);
+    [[nodiscard]] unsigned appraise_valuable(MemberId owner, std::uint64_t item);
+    [[nodiscard]] bool unappraised_valuable(MemberId owner, std::uint64_t item) const;
     // Each living member gains `amount`, or only `only` when it is given (a
     // duel's champion, as the original's other members stand aside).
     void award_experience(unsigned amount, std::string reward_id, MemberId only = {});
@@ -1122,7 +1126,8 @@ class CampaignParty
     std::optional<rules::HazardAttackResult> refuse_bound_weapon(MemberId id, std::uint64_t item);
     void take_into(PartyState &state, MemberId id, const por::Equipment &item,
                    ItemAcquisition acquisition) const;
-    [[nodiscard]] unsigned carried_weight(const PartyMember &holder) const;
+    [[nodiscard]] unsigned carried_weight(const PartyMember &holder,
+                                          const rules::CombatantView *combatant = nullptr) const;
     [[nodiscard]] unsigned quote_sale(MemberId seller, const por::Equipment &item,
                                       unsigned quantity, const SaleMarket &market) const;
     std::unique_ptr<rules::RulesModule> rules_;

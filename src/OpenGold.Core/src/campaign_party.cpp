@@ -661,10 +661,17 @@ bool needs_item_uncursed(const rules::EquipmentRules &rules, const PartyMember &
 // The definitions of a member's equipped items, which the rules read as gear,
 // and of a Stone of Good Luck it carries, which works from the pack
 // (SECRET-1); a second stone adds nothing.
-std::vector<std::string> equipped_definitions(const PartyMember &member)
+std::vector<std::string> equipped_definitions(const PartyMember &member,
+                                              const rules::CombatantView *combatant = nullptr)
 {
+    if (combatant && combatant->equipment_destroyed)
+    {
+        return {};
+    }
     std::vector<std::string> definitions;
-    for (const auto equipped : member.equipped)
+    const auto &readied =
+        combatant && combatant->readied_items ? *combatant->readied_items : member.equipped;
+    for (const auto equipped : readied)
     {
         const auto item = member.character.inventory().find(equipped);
         if (!item)
@@ -1013,10 +1020,10 @@ void CampaignParty::make_leader(MemberId id)
     state_.leader = id;
 }
 
-void CampaignParty::set_quick(MemberId id)
+void CampaignParty::set_quick(MemberId id, bool on)
 {
     require_in_party(state_, id);
-    edit(id).quick = true;
+    edit(id).quick = on;
 }
 
 void CampaignParty::take_control()
@@ -2600,8 +2607,27 @@ unsigned CampaignParty::carried_weight(MemberId id) const
     return carried_weight(member(id));
 }
 
-unsigned CampaignParty::carried_weight(const PartyMember &m) const
+rules::InventoryLoad CampaignParty::inventory_load(MemberId id,
+                                                   const rules::CombatantView *combatant) const
 {
+    const auto &m = member(id);
+    const auto record = game_record(id);
+    const auto live_record = combatant && !combatant->persistent.resources.empty()
+                                 ? std::string_view(combatant->persistent.resources)
+                                 : std::string_view(record);
+    return rules_->inventory_load(m.character.sheet(), equipped_definitions(m, combatant),
+                                  carried_weight(m, combatant), live_record);
+}
+
+unsigned CampaignParty::carried_weight(const PartyMember &m,
+                                       const rules::CombatantView *combatant) const
+{
+    if (combatant && combatant->equipment_destroyed)
+    {
+        return 0;
+    }
+    const auto &worn =
+        combatant && combatant->readied_items ? *combatant->readied_items : m.equipped;
     std::uint64_t total = 0, readied = 0;
     bool bag = false;
     const bool pool = rules_->plays_original_records() &&
@@ -2609,9 +2635,14 @@ unsigned CampaignParty::carried_weight(const PartyMember &m) const
     for (const auto &item : m.character.inventory().items())
     {
         const auto source = m.item_sources.find(item.id);
-        const auto weight = inventory_item_weight(m, item);
+        const auto remaining = combatant ? combatant->remaining_item_uses(item.id) : std::nullopt;
+        if (remaining == 0u)
+        {
+            continue;
+        }
+        const auto weight = inventory_item_weight(m, item, remaining);
         total += weight;
-        if (pool && std::ranges::find(m.equipped, item.id) != m.equipped.end())
+        if (pool && std::ranges::find(worn, item.id) != worn.end())
         {
             readied += weight;
             bag = bag || (source != m.item_sources.end() &&
@@ -2892,6 +2923,10 @@ unsigned CampaignParty::sale_offer(MemberId id, std::uint64_t item, const SaleMa
 unsigned CampaignParty::quote_sale(MemberId id, const por::Equipment &item, unsigned quantity,
                                    const SaleMarket &market) const
 {
+    if (por::valuable_kind(game(), item))
+    {
+        return por::valuable_sale_price(*this, item);
+    }
     const auto charisma_modifier = [&](MemberId who)
     {
         return who ? member(who).character.sheet().modifiers[rules::Ability::charisma] : 0;
@@ -3073,6 +3108,10 @@ unsigned CampaignParty::sell(MemberId id, std::uint64_t item, const SaleMarket &
 void CampaignParty::sell_for(MemberId id, std::uint64_t item, Coin coin, unsigned offer)
 {
     editable();
+    if (unappraised_valuable(id, item))
+    {
+        throw std::runtime_error("Have the valuable appraised before selling it.");
+    }
     if (offer > purse_limit - coins(state_.wealth, coin))
     {
         throw std::runtime_error("The party purse cannot hold more coins");
@@ -3798,6 +3837,23 @@ constexpr std::array<JewelryValue, 7> jewelry_values{{{10, 100, 900},
                                                       {70, 1000, 5000},
                                                       {90, 2000, 6000},
                                                       {100, 2000, 10000}}};
+
+unsigned roll_appraisal(Coin kind, GoldBoxGame game, RandomState &random_state)
+{
+    const auto roll = static_cast<unsigned>(roll_die(random_state, 100));
+    const unsigned scale = por::pool_appraisal_table(game) ? 1 : 2;
+    if (kind == Coin::gems)
+    {
+        return gem_value(roll) / scale;
+    }
+    const auto &row = *std::ranges::find_if(jewelry_values,
+                                            [roll](const JewelryValue &value)
+                                            {
+                                                return roll <= value.highest_roll;
+                                            });
+    return row.base / scale +
+           static_cast<unsigned>(roll_die(random_state, static_cast<int>(row.span / scale))) - 1;
+}
 } // namespace
 
 unsigned CampaignParty::appraise_gem(Coin kind, GoldBoxGame game)
@@ -3815,21 +3871,39 @@ unsigned CampaignParty::appraise_gem(Coin kind, GoldBoxGame game)
     }
     --held;
     reconcile_wealth(state_);
-    const auto roll = static_cast<unsigned>(roll_die(state_.random_state, 100));
-    const unsigned scale = por::pool_appraisal_table(game) ? 1 : 2;
-    if (kind == Coin::gems)
+    return roll_appraisal(kind, game, state_.random_state);
+}
+
+bool CampaignParty::unappraised_valuable(MemberId owner, std::uint64_t item) const
+{
+    const auto &sources = member(owner).item_sources;
+    const auto source = sources.find(item);
+    return source != sources.end() && source->second.stored.value == 0 &&
+           por::valuable_kind(game(), source->second).has_value();
+}
+
+unsigned CampaignParty::appraise_valuable(MemberId owner, std::uint64_t item)
+{
+    editable();
+    auto &holder = edit(owner);
+    auto &source = holder.item_sources.at(item);
+    const auto kind = por::valuable_kind(game(), source);
+    if (!kind)
     {
-        return gem_value(roll) / scale;
+        throw std::runtime_error("Only gems and jewelry are appraised");
     }
-    const auto &row = *std::ranges::find_if(jewelry_values,
-                                            [roll](const JewelryValue &value)
-                                            {
-                                                return roll <= value.highest_roll;
-                                            });
-    return row.base / scale +
-           static_cast<unsigned>(
-               roll_die(state_.random_state, static_cast<int>(row.span / scale))) -
-           1;
+    if (source.stored.value == 0)
+    {
+        const auto value = roll_appraisal(*kind, game(), state_.random_state);
+        source.stored.value = static_cast<std::uint16_t>(
+            game() == GoldBoxGame::dark_queen_of_krynn ? 2U * value : value);
+        source.stored.write_item_fields();
+        source.decoded_name = source.unidentified_name;
+        auto inventory = holder.character.inventory();
+        inventory.rename(item, source.label());
+        holder.character.replace_inventory(std::move(inventory));
+    }
+    return por::valuable_sale_price(*this, source);
 }
 
 bool CampaignParty::award_loot(const std::array<unsigned, 7> &wealth,

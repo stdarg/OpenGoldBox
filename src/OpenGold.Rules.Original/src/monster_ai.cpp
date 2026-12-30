@@ -336,6 +336,19 @@ bool Session::ai_move_attack(Fighter &f, bool accurate_weapons, std::optional<Ce
         {
             return true;
         }
+        if (attack_from && f.cell != *attack_from && !f.fleeing)
+        {
+            const auto locked = f.lock;
+            if (!ai_step(f, last_direction, stuck, true, attack_from))
+            {
+                return true;
+            }
+            if (f.lock != locked)
+            {
+                attack_from.reset();
+            }
+            continue;
+        }
         const int reach = missile_in_hand(f) ? f.numbers.missile->range : 1;
         // The lock, when it is an enemy within reach and in sight. The
         // original skipped any lock on the party's side, so monsters never
@@ -362,8 +375,7 @@ bool Session::ai_move_attack(Fighter &f, bool accurate_weapons, std::optional<Ce
                     finish_round(f);
                     return true;
                 }
-                const bool quick_approach = attack_from && !f.fleeing && !missile_in_hand(f);
-                if (!ai_step(f, last_direction, stuck, quick_approach, attack_from))
+                if (!ai_step(f, last_direction, stuck))
                 {
                     return true;
                 }
@@ -588,15 +600,7 @@ std::optional<Session::Route> Session::route_to_enemy(const Fighter &f, bool qui
 bool Session::ai_step(Fighter &f, int &last_direction, int &stuck, bool quick_approach,
                       std::optional<Cell> attack_from)
 {
-    const bool lone_mage =
-        level_in(f.numbers.class_levels, ClassSlot::magic_user) > 0 &&
-        std::count_if(f.numbers.class_levels.begin(), f.numbers.class_levels.end(),
-                      [](int level)
-                      {
-                          return level > 0;
-                      }) == 1;
-    if (f.half_moves / 2 <= 0 || f.initiative <= 0 || !npc_dares_step(f) ||
-        (lone_mage && !f.fleeing))
+    if (f.half_moves / 2 <= 0 || f.initiative <= 0 || !npc_dares_step(f) || f.ai_holds_position())
     {
         finish_round(f);
         return false;

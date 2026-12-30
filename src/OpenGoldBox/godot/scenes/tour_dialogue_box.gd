@@ -27,6 +27,8 @@ var _reading_height_limit := INF
 @onready var _modal: Window = %ChoiceModal
 @onready var _contents: VBoxContainer = %ChoiceContents
 @onready var _prompt: RichTextLabel = %ChoicePassage
+@onready var _temple_actions: HBoxContainer = %TempleActions
+@onready var _leave_temple: Button = %LeaveTemple
 @onready var _keep_list_here: Control = %DialogueBottom
 @onready var _heading: Control = %Heading
 @onready var _service_log: Control = %ServiceLog
@@ -66,7 +68,8 @@ func show_mode(mode: String, service_log := false, loot_description := "") -> vo
     _dialogue.size_flags_vertical = SIZE_FILL if shopping and not service_log else SIZE_EXPAND_FILL
     for control: Control in [_keep_list_here, _choices]:
         control.size_flags_vertical = SIZE_EXPAND_FILL if shopping else SIZE_FILL
-    var choosing := mode == "multiple"
+    var temple := mode == "temple"
+    var choosing := mode == "multiple" or temple
     if choosing != _choosing:
         _choosing = choosing
         if choosing:
@@ -82,6 +85,14 @@ func show_mode(mode: String, service_log := false, loot_description := "") -> vo
             _continue.reparent(_keep_button_here, false)
             _keep_button_here.move_child(_continue, _continue_position)
             _choices.custom_minimum_size.y = 0
+    _temple_actions.visible = temple
+    if choosing:
+        var actions: Control = _temple_actions if temple else _contents
+        if _continue.get_parent() != actions:
+            _continue.reparent(actions, false)
+        if temple:
+            _temple_actions.move_child(_continue, 0)
+            _contents.move_child(_temple_actions, -1)
     _show_loot(mode == "treasure")
     _fit_text()
     _fit_modal.call_deferred()
@@ -192,13 +203,17 @@ func show_passage(passage: String, new_entry := false) -> void:
 
 
 func _fit_modal() -> void:
-    if not _choosing or not is_visible_in_tree() or not _choices.visible or _choices.item_count == 0:
+    var has_choices := _choices.visible and _choices.item_count > 0
+    if not _choosing or not is_visible_in_tree() or (not has_choices and not _temple_actions.visible):
         _modal.hide()
         return
     var pane := get_global_rect()
     var viewport := get_viewport_rect()
     var maximum := viewport.size - Vector2.ONE * CHOICE_MARGIN
-    var width := clampf(pane.size.x * 0.76, minf(300, maximum.x), maximum.x)
+    var minimum := 300.0
+    if _temple_actions.visible:
+        minimum = maxf(minimum, _temple_actions.get_combined_minimum_size().x + INSET * 2)
+    var width := clampf(pane.size.x * 0.76, minf(minimum, maximum.x), maximum.x)
     var inner_width := width - INSET * 2
     var font_size := _choices.get_theme_font_size("font_size")
     var line := _choices.get_theme_font("font").get_height(font_size)
@@ -206,12 +221,13 @@ func _fit_modal() -> void:
     _prompt.size.x = inner_width
     _prompt.visible = not _prompt.text.is_empty()
     _prompt.custom_minimum_size.y = minf(ceilf(_prompt.get_content_height()) + 4, available * 0.42)
-    _choices.force_update_list_size()
-    var first := _choices.get_item_rect(0)
-    var last := _choices.get_item_rect(mini(_choices.item_count, 5) - 1)
-    var frame := _choices.get_theme_stylebox("panel").get_minimum_size().y
-    _choices.custom_minimum_size.y = minf(ceilf(maxf(line, last.end.y - first.position.y) + frame) + 2,
-        available * 0.42)
+    if has_choices:
+        _choices.force_update_list_size()
+        var first := _choices.get_item_rect(0)
+        var last := _choices.get_item_rect(mini(_choices.item_count, 5) - 1)
+        var frame := _choices.get_theme_stylebox("panel").get_minimum_size().y
+        _choices.custom_minimum_size.y = minf(
+            ceilf(maxf(line, last.end.y - first.position.y) + frame) + 2, available * 0.42)
     var popup_size := Vector2(width, _contents.get_combined_minimum_size().y + INSET * 2)
     _modal.size = Vector2i(popup_size.ceil())
     var origin := pane.get_center() - popup_size * 0.5
@@ -219,7 +235,8 @@ func _fit_modal() -> void:
     _modal.position = Vector2i(origin.round())
     if not _modal.visible:
         _modal.popup()
-        _choices.grab_focus()
+        var focus: Control = _choices if has_choices else _leave_temple
+        focus.grab_focus()
 
 
 func _modal_input(event: InputEvent) -> void:

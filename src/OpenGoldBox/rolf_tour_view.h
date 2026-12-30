@@ -604,6 +604,7 @@ class RolfTourView : public godot::Control
     godot::ObjectID sheet_opener_;
     opengold::MemberId sheet_member_{};
     void leave_shop();
+    void leave_temple();
     // In a shop that appraises (Gateway's): the appraisal menu opens.
     void appraise_at_shop();
     // At a treasure: the selected member takes the pile's `item` (-1: none

@@ -26,9 +26,9 @@ func _ready() -> void:
 
 
 func show_inventory(member: int, heading: String, entries: Array, strategy: Dictionary,
-        combat := false, manage_pack := false) -> void:
+        combat := false, manage_pack := false, load_summary := "") -> void:
     title = heading
-    _panel.show_inventory(member, heading, entries, strategy, combat, manage_pack)
+    _panel.show_inventory(member, heading, entries, strategy, combat, manage_pack, load_summary)
 
 
 func set_inventory_columns(requested: Array) -> void:

@@ -746,7 +746,7 @@ bool RolfTourView::check_expedition_step()
     if (s.phase == TourPhase::treasure)
     {
         // The check takes the first item, then leaves the rest behind.
-        if (!dax_session().treasure_pile().empty() && treasure_notice_.is_empty())
+        if (dax_session().treasure_entry_count() && treasure_notice_.is_empty())
         {
             required_node<ItemList>(*this, "%Choices").select(0);
             required_node<Button>(*this, "%Continue").emit_signal("pressed");
@@ -852,7 +852,14 @@ void RolfTourView::check_recovery()
     }
     const auto choose = [&](std::size_t choice)
     {
-        required_node<ItemList>(*this, "%Choices").select(static_cast<std::int32_t>(choice));
+        const auto leave = dax_session().temple_leave_choice();
+        if (leave == choice)
+        {
+            required_node<Button>(*this, "%LeaveTemple").emit_signal("pressed");
+            return;
+        }
+        const auto row = leave && choice > *leave ? choice - 1 : choice;
+        required_node<ItemList>(*this, "%Choices").select(static_cast<std::int32_t>(row));
         required_node<Button>(*this, "%Continue").emit_signal("pressed");
     };
     if (s.phase == TourPhase::awaiting_continue)

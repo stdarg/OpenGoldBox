@@ -440,6 +440,12 @@ void apply_ground_numbers(Creature &creature, const GroundNumbers &numbers) noex
     creature.encumbrance = static_cast<std::uint16_t>(numbers.encumbrance);
 }
 
+unsigned buck_rogers_carried_weight(const Item &item) noexcept
+{
+    const bool counted = item.quantity > 0 && (item.flags & 0x20) == 0;
+    return item.weight * (counted ? item.quantity : 1u);
+}
+
 GroundNumbers ground_numbers(const Creature &creature, std::span<const Item> items,
                              std::span<const ItemType> types, bool side_tactics)
 {
@@ -452,8 +458,7 @@ GroundNumbers ground_numbers(const Creature &creature, std::span<const Item> ite
         {
             continue;
         }
-        const bool counted = item.quantity > 0 && (item.flags & 0x20) == 0;
-        numbers.encumbrance += item.weight * (counted ? item.quantity : 1);
+        numbers.encumbrance += static_cast<int>(buck_rogers_carried_weight(item));
     }
     for (std::size_t slot = 0; slot < numbers.damage.size(); ++slot)
     {

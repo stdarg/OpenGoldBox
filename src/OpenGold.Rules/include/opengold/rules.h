@@ -1097,6 +1097,18 @@ struct CombatantView
     // Charged items (MAGIC-3) by inventory ID: the charges, missiles or potions
     // left; the campaign trims its inventory to these counts.
     std::vector<std::pair<std::uint64_t, unsigned>> item_uses_left;
+
+    [[nodiscard]] std::optional<unsigned> remaining_item_uses(std::uint64_t item) const
+    {
+        for (const auto &[id, remaining] : item_uses_left)
+        {
+            if (id == item)
+            {
+                return remaining;
+            }
+        }
+        return std::nullopt;
+    }
     // Disintegrate removed this unit's carried equipment, including its unready gear.
     bool equipment_destroyed{};
     std::vector<BundleSpellUses> bundle_uses;
@@ -1644,6 +1656,12 @@ class CombatSession
     [[nodiscard]] virtual std::vector<Cell> movement_path(EntityId actor,
                                                           Cell destination) const = 0;
 
+    // Why the acting creature cannot use Aim Shot on the indicated enemy.
+    [[nodiscard]] virtual std::optional<Message> ranged_target_refusal(EntityId) const
+    {
+        return std::nullopt;
+    }
+
     // Project an offered area action without starting a cast or moving its cursor.
     // No value means this square is not a legal aim.
     [[nodiscard]] virtual std::optional<std::vector<Cell>> preview_area(const Command &, Cell) const
@@ -1889,6 +1907,13 @@ class CombatRules
     CombatRules &operator=(CombatRules &&) = default;
 };
 
+struct InventoryLoad
+{
+    unsigned carried{}, capacity{}; // Hundredths of a pound, or the native game's weight units.
+    bool native_units{};
+    int free_movement_feet{}, loaded_movement_feet{};
+};
+
 // Items: what they are, who can use them, and what coins buy them.
 class EquipmentRules
 {
@@ -1897,6 +1922,13 @@ class EquipmentRules
     [[nodiscard]] virtual EquipmentInfo equipment_info(std::string_view) const = 0;
     // The most weight, in pounds, the character can carry.
     [[nodiscard]] virtual unsigned carrying_capacity_pounds(const CharacterSheet &) const = 0;
+
+    [[nodiscard]] virtual InventoryLoad inventory_load(const CharacterSheet &sheet,
+                                                       std::span<const std::string>,
+                                                       unsigned carried, std::string_view) const
+    {
+        return {carried, carrying_capacity_pounds(sheet) * 100u};
+    }
     // Whether the character can use the item fully: trained with it when it
     // is a weapon, armor or a shield, and able to use it at all otherwise.
     // An item may still be carried, and gear equipped, when it cannot.

@@ -15,7 +15,7 @@ execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DGODOT=${GODOT}" "-DPROJECT=${PROJECT}"
     "-DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/slums_treasure_tests.gd"
     "-DEXPECTED=Slums treasure checks passed" -DTEST_TIMEOUT=120
-    "-DARGS=--fixture=${FIXTURES}/slums-treasure.ogs"
+    "-DARGS=--fixture=${FIXTURES}/slums-treasure.ogs;--fixed-seed"
     -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
     RESULT_VARIABLE result)
 if(NOT result STREQUAL "0")

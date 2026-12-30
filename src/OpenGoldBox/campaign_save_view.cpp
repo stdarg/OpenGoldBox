@@ -180,16 +180,8 @@ void CharacterCreationView::open_saves(bool saving)
         show_note(i18n::text(N_("Exit-Only Save is enabled.")));
         return;
     }
-    if (campaign_->in_combat())
-    {
-        return;
-    }
-    if (campaign_defeated_ && saving)
-    {
-        return;
-    }
-    if (auto *town = Object::cast_to<RolfTourView>(get_node_or_null("CampaignTown"));
-        town && !(saving ? town->can_save() : town->can_leave()) && !campaign_defeated_)
+    // The roster can save a new campaign before its first member is created.
+    if (!(saving ? can_save_campaign(false) : may_load()))
     {
         return;
     }
@@ -551,15 +543,13 @@ void CharacterCreationView::ask_save_folders()
 void CharacterCreationView::load_campaign_bytes(const std::string &bytes,
                                                 const std::filesystem::path &path)
 {
-    if (campaign_->in_combat())
+    if (!may_load())
     {
-        throw std::runtime_error("Finish combat before loading");
+        throw std::runtime_error(campaign_->in_combat()
+                                     ? "Finish combat before loading"
+                                     : "Finish the current event before loading");
     }
     auto *town = Object::cast_to<RolfTourView>(get_node_or_null("CampaignTown"));
-    if (town && !town->can_leave() && !campaign_defeated_)
-    {
-        throw std::runtime_error("Finish the current event before loading");
-    }
     // A save starts its own game, whichever game is being played.
     const auto rules = saved_campaign_rules(bytes);
     const auto game = rules.game;

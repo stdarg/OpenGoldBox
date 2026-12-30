@@ -6,12 +6,23 @@
 #include "opengold/message.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
+
+namespace opengold
+{
+class CampaignParty;
+}
 
 namespace opengold::por
 {
 class TownServiceHost;
+struct Equipment;
+
+[[nodiscard]] Equipment make_valuable(const TownServiceHost &host, Coin kind, unsigned value);
+[[nodiscard]] std::optional<Coin> valuable_kind(GoldBoxGame game, const Equipment &item) noexcept;
+[[nodiscard]] unsigned valuable_sale_price(const CampaignParty &party, const Equipment &item);
 
 // Pool, Curse and Gateway use the original gem prices and item words.
 [[nodiscard]] constexpr bool pool_appraisal_table(GoldBoxGame game) noexcept
@@ -24,7 +35,7 @@ class TownServiceHost;
 class AppraisalService
 {
   public:
-    // Shows the appraisal menu: the gems and jewelry the purse holds.
+    // Shows the gems and jewelry held by party members or in the legacy purse.
     void open(TownServiceHost &host);
     // The party chose the menu's `choice`. Returns false when the party is
     // done appraising, for the shop or temple to show its own menu again.
@@ -44,21 +55,33 @@ class AppraisalService
     }
 
   private:
-    enum class Choice
+    struct HeldValuable
+    {
+        std::uint32_t owner{};
+        std::uint64_t item{};
+    };
+    enum class Action
     {
         gem,
         jewelry,
+        carried,
         sell,
         keep,
         back
     };
 
-    // The gem or piece of jewelry just valued, which leaves the purse when
-    // it is valued and awaits the party's Sell or Keep.
+    struct Choice
+    {
+        Action action{};
+        HeldValuable held{};
+    };
+
     struct Appraised
     {
         Coin kind{};
-        unsigned value{};
+        unsigned price{};
+        unsigned legacy_value{};
+        HeldValuable held{};
     };
 
     bool open_{};

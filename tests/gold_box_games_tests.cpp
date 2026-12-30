@@ -9929,7 +9929,13 @@ void secret_opening_reaches_the_first_map()
     // gather (TREASURE with item list 18: twelve items, including 30 Arrows +1),
     // then tells it where to go.
     const auto &gear = session.treasure_pile();
-    check(snapshot.phase == TourPhase::treasure && gear.size() == 12 &&
+    const auto equipment_count =
+        std::ranges::count_if(gear,
+                              [&](const auto &item)
+                              {
+                                  return !opengold::por::valuable_kind(game, item);
+                              });
+    check(snapshot.phase == TourPhase::treasure && equipment_count == 12 &&
               std::ranges::any_of(gear,
                                   [](const opengold::por::Equipment &item)
                                   {
@@ -10477,7 +10483,9 @@ void settle_secret_town(opengold::por::RolfTourSession &session)
         }
         else if (s.phase == TourPhase::treasure)
         {
-            check(session.leave_treasure(s.continue_ticket), "The party leaves the pile");
+            (void)session.collect_treasure(s.continue_ticket, {});
+            check(session.leave_treasure(session.snapshot().continue_ticket),
+                  "The party leaves equipment after collecting party funds");
         }
         else
         {
@@ -13006,10 +13014,8 @@ std::vector<RouteBeat> death_knights_earned_route(DeathKnightsProgress progress)
     before_flare.cure_first = true;
     before_flare.cure_to_full = true;
     beats.push_back(before_flare);
-    auto prepare_flare = prepare_crypt;
-    prepare_flare.x = 11;
-    prepare_flare.y = 2;
-    beats.push_back(prepare_flare);
+    // Prepare at the entrance to the crypt. Camping beside the fleeing
+    // dragon triggers its reinforcing undead before the party can rest.
     RouteBeat fire_wards{49, 11, 2, D::east, {}};
     fire_wards.waiting = true;
     fire_wards.ward_each_with = "resist_fire";
@@ -22131,9 +22137,13 @@ bool CensusWalk::run(GoldBoxGame game) const
             }
             case TourPhase::treasure:
             {
+                if (session.collect_treasure(s.continue_ticket, {}) != 0)
+                {
+                    continue;
+                }
+                const auto &pile = session.treasure_pile();
                 // The route takes a wand for its magic-user, readied for a fight
                 // (the original's AI uses only readied items), as a player would.
-                const auto &pile = session.treasure_pile();
                 // OPENGOLD_ROUTE_PILES prints what each treasure holds (a
                 // planning aid, to name the items a beat takes).
                 if (std::getenv("OPENGOLD_ROUTE_PILES"))
@@ -23870,9 +23880,9 @@ bool CensusWalk::run(GoldBoxGame game) const
                             }
                             else if (finale && reload == 0)
                             {
-                                // The earned party has won with combat stream 11 and the
+                                // The earned party has won with combat stream 82 and the
                                 // first encounter script roll. A later reload changes both.
-                                beat_reloads += 11;
+                                beat_reloads += 82;
                             }
                             auto before_step =
                                 reloading ? std::optional(session.detached_copy()) : std::nullopt;

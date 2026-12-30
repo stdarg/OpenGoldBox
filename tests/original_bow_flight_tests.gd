@@ -116,6 +116,7 @@ func check_flight() -> void:
     await check_quick_flight(combat, true)
     await check_impact(combat, true)
     await check_impact(combat, false)
+    await check_composite_bow_targeting(combat)
     print("Original bow flight passed")
     quit(0)
 
@@ -235,3 +236,69 @@ func check_impact(combat: Control, lethal: bool) -> void:
             arrows[0].center.x >= TARGET.x and target_sprite(combat).get("conscious", false) and
             target_sprite(combat).get("hit_points", 0) == 10 and
             death_audio.stream == null, "The miss is logged as the arrow flies past the standing orc")
+
+
+func click_canvas(canvas: Control, point: Vector2) -> void:
+    for pressed in [true, false]:
+        var mouse := InputEventMouseButton.new()
+        mouse.button_index = MOUSE_BUTTON_LEFT
+        mouse.position = canvas.get_global_transform_with_canvas() * point
+        mouse.pressed = pressed
+        root.push_input(mouse, true)
+
+
+func check_composite_bow_targeting(combat: Control) -> void:
+    require(combat.load_original_check(fixtures.path_join("composite_bow_targets.save"), 0),
+        "Load the Original Rules composite longbow targeting fixture")
+    combat.set_process(false)
+    combat.get_node("%TakeControl").pressed.emit()
+    var canvas: Control = combat.get_node("BattlefieldScroll/Canvas")
+    combat.get_node("CombatLayout").call("center_on", Vector2i(4, 2), 1.0)
+    await settle(4)
+    var tile: float = combat.cell_pixels()
+    var aim: Button = combat.get_node("%AimShot")
+    aim.pressed.emit()
+    var legal: Array = combat.battlefield_visuals()["overlays"].filter(func(entry: Dictionary) -> bool:
+        return entry.kind == "target")
+    require(legal.any(func(entry: Dictionary) -> bool: return entry.cell == Vector2i(5, 2)) and
+        legal.any(func(entry: Dictionary) -> bool: return entry.cell == Vector2i(7, 3)) and
+        not legal.any(func(entry: Dictionary) -> bool: return entry.cell == Vector2i(6, 0)),
+        "Aim Shot highlights the near and far orcs and excludes the wall-blocked orc: " + str(legal))
+    combat.get_node("CombatLayout").call("center_on", Vector2i(6, 0), 1.0)
+    await settle(4)
+    var wall_target := Vector2(6.5, 0.5) * tile
+    var wall_pointer := canvas.get_global_transform_with_canvas() * wall_target
+    require(combat.get_node("BattlefieldScroll").get_global_rect().has_point(wall_pointer),
+        "The wall-obstructed orc is within the clickable battlefield")
+    click_canvas(canvas, wall_target)
+    await settle(2)
+    require(combat.missiles_in_flight().is_empty() and
+        combat.get_node("%LogHeader").text.contains("blocks this shot"),
+        "A click on the obstructed orc explains the wall and spends no ammunition: %s / %s"
+        % [combat.get_node("%LogHeader").text, combat.get_node("%Log").get_parsed_text()])
+    # An orc silhouette is allowed to protrude beyond the occupied square.
+    # Set the visible hit bounds directly so the test is independent of installed art.
+    combat.get_node("CombatLayout").call("center_on", Vector2i(5, 2), 1.0)
+    await settle(4)
+    var overhang := Vector2(5.5, 1.9) * tile
+    var texture := ImageTexture.create_from_image(Image.create_empty(8, 8, false, Image.FORMAT_RGBA8))
+    canvas.call("_remember_sprite", 3, texture, Rect2(0, 0, 8, 8),
+        Rect2(overhang - Vector2.ONE * 2, Vector2(4, 4)), 1.0)
+    click_canvas(canvas, overhang)
+    await settle(4)
+    var arrows: Array = combat.missiles_in_flight()
+    require(arrows.size() == 1 and arrows[0].missile == "arrow" and
+        arrows[0].target == Vector2(5.5, 2.5),
+        "Clicking the visible overhang fires at the same orc as its highlighted square")
+    require(combat.load_original_check(fixtures.path_join("composite_bow_second.save"), 0),
+        "The next fighter sees the same moved orc")
+    combat.set_process(false)
+    combat.get_node("%TakeControl").pressed.emit()
+    combat.get_node("CombatLayout").call("center_on", Vector2i(4, 2), 1.0)
+    await settle(4)
+    aim.pressed.emit()
+    click_canvas(canvas, Vector2(5.5, 2.5) * combat.cell_pixels())
+    arrows = combat.missiles_in_flight()
+    require(arrows.size() == 1 and arrows[0].from == Vector2(1.5, 5.5) and
+        arrows[0].target == Vector2(5.5, 2.5),
+        "The second fighter can fire at the orc from a different starting square")

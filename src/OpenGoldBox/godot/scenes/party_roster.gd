@@ -4,6 +4,7 @@ extends ItemList
 # the exploration screen's own cards (party_member_row.gd) in one column. The
 # native list underneath keeps the hit testing, the selection, the keyboard
 # search and the dragging; each card lies over its row and only shows.
+const SCROLLBAR_GAP := 4.0
 const CARD := preload("res://scenes/party_member_row.gd")
 const MemberTooltip := preload("res://scenes/member_tooltip.gd")
 
@@ -20,6 +21,11 @@ func _ready() -> void:
     theme_changed.connect(_format_cards, CONNECT_DEFERRED)
     resized.connect(_fit_later)
     get_v_scroll_bar().value_changed.connect(func(_value: float) -> void: _place_cards())
+    # Changing the selected member refreshes the native rows. Reveal the
+    # selection after that refresh has replaced their rectangles.
+    item_selected.connect(func(_row: int) -> void: ensure_current_is_visible(), CONNECT_DEFERRED)
+    focus_entered.connect(_place_cards)
+    focus_exited.connect(_place_cards)
     mouse_exited.connect(_hover.bind(-1))
 
 
@@ -47,6 +53,8 @@ func _card_of(member: int) -> Button:
     if card == null:
         card = CARD.new()
         card.name = "Member%d" % member
+        # The list mirrors its scrollbar; the card's text reads as before.
+        card.layout_direction = LAYOUT_DIRECTION_LTR
         card.mouse_filter = MOUSE_FILTER_IGNORE
         card.focus_mode = FOCUS_NONE
         add_child(card)
@@ -83,16 +91,17 @@ func _fit_later() -> void:
         fit_cards.call_deferred()
 
 
+# The left scrollbar has a permanent lane so a full roster keeps its alignment.
+func card_inset() -> float:
+    return get_v_scroll_bar().get_combined_minimum_size().x + SCROLLBAR_GAP
+
+
 # Each row keeps its shared card's height and scrolls into view.
 func fit_cards() -> void:
     _fit_pending = false
     if _cards.is_empty() or _cards.size() != item_count:
         return
-    var frame := get_theme_stylebox("panel").get_minimum_size()
-    # The scroll bar's room is always kept, so its coming changes no line.
-    var width := maxf(1.0, size.x - frame.x - get_v_scroll_bar().get_combined_minimum_size().x )
     for card: Button in _cards:
-        card.size.x = width
         card.size.y = card.custom_minimum_size.y
     for index in _cards.size():
         # An empty icon gives the native row its height.
@@ -107,9 +116,16 @@ func fit_cards() -> void:
 func _place_cards() -> void:
     if _cards.size() != item_count:
         return
+    var left := card_inset()
+    var scroll := get_v_scroll_bar().value
     for index in _cards.size():
-        _cards[index].position = get_item_rect(index).position - Vector2(0, get_v_scroll_bar().value)
-        _cards[index].mark_selected(is_selected(index))
+        var card := _cards[index]
+        var selected := is_selected(index)
+        var row := get_item_rect(index)
+        card.position = Vector2(left, row.position.y - scroll)
+        card.size.x = maxf(1.0, minf(size.x, row.end.x) - left)
+        card.mark_selected(selected)
+        card.mark_keyboard_focus(selected and has_focus())
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -158,7 +174,7 @@ func _notification(what: int) -> void:
 
 
 func set_advancement(active: bool) -> void:
-    theme_type_variation = &"LevelUpRoster" if active else &"ItemList"
+    theme_type_variation = &"LevelUpRoster" if active else &"PartyCardRoster"
 
 
 # The list draws itself again when a row is selected.

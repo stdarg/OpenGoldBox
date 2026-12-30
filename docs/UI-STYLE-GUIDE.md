@@ -169,6 +169,8 @@ Use proximity to show ownership, alignment to support comparison and space to se
 | Command bar | Group commands by target and frequency. Keep related controls together when wrapping. Separate irreversible actions from repeated ones. | Changing a selection moves a destructive command under the pointer. |
 | Dialog | Reserve interruption for a decision that must be resolved before returning. Show the object, consequence, explicit action and safe exit. Place the dialog over the current screen and keep its actions reachable. | Opening a dialog moves or resizes the screen behind it. |
 
+**Keep dialogue navigation visible.** Put actions that leave or navigate the dialogue in a fixed footer outside the scrolling list of choices. The temple dialogue keeps **Choose** at the lower left and **Leave** at the lower right.
+
 **Keep modal layouts stable.** Draw the modal over the existing screen. Keep the underlying panes and controls in their original positions and sizes while it is open. Set the modal bounds from the window and display settings. Keep those bounds fixed as the contents change, and scroll lists within them. In Loot, a short pile and a long pile use the same dialog and item-list space.
 
 **Space has a job.** A gap can separate groups, hold a wider translated label or keep a button steady as data changes. A panel should enclose its contents. If an edge crosses a line of text or a vast unused region sits beside clipped values, inspect the parent bounds and column allocation before changing the font.

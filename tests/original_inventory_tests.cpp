@@ -268,37 +268,21 @@ void acquisitions_respect_the_native_record_cap(GoldBoxGame game, por::RolfTourS
     party.restore(snapshot);
 }
 
-void purchased_darts_keep_the_readied_stack(por::RolfTourSession &world, CampaignParty &party,
-                                            MemberId buyer)
+por::Equipment dart_bundle(const por::RolfTourSession &world)
 {
-    const auto previous = party.checkpoint();
     por::Equipment dart;
     dart.stored.type = 9;
     dart.stored.stored_name = "Dart";
     dart.stored.stack_size = 4;
-    dart.stored.weight = 1;
+    dart.stored.weight = 5;
     dart.stored.write_item_fields();
     dart.base = world.resources()->item_templates.at(dart.stored.type);
-    party.purchase(buyer, dart, 0);
-    const auto id = party.member(buyer).character.inventory().items().back().id;
-    party.equip(buyer, id, rules::EquipmentOperation::equip);
-    party.purchase(buyer, dart, 0);
-    const auto count = [&]
-    {
-        const auto stack = party.member(buyer).character.inventory().find(id);
-        check(stack.has_value(), "The original dart stack retains its inventory ID");
-        return stack->get().quantity;
-    };
-    check(count() == 8 && party.member(buyer).character.inventory().items().size() == 1 &&
-              party.member(buyer).equipped == std::vector{id},
-          "Buying another four darts extends the original readied stack");
-    auto enchanted = dart;
-    enchanted.stored.magic_bonus = 1;
-    enchanted.stored.write_item_fields();
-    party.purchase(buyer, enchanted, 0);
-    check(count() == 8 && party.member(buyer).character.inventory().items().size() == 2,
-          "Enchanted darts stay separate from ordinary ones");
+    return dart;
+}
 
+void use_and_reload_darts(CampaignParty &party, MemberId buyer, std::uint64_t id, unsigned quantity)
+{
+    const auto initial_records = party.member(buyer).character.inventory().items().size();
     rules::Encounter encounter;
     encounter.battlefield = {8, 8, std::vector<rules::Terrain>(64, rules::Terrain::open)};
     encounter.participants = party.participants();
@@ -321,7 +305,11 @@ void purchased_darts_keep_the_readied_stack(por::RolfTourSession &world, Campaig
           "A lethal dart spends only one throw on its target");
     party.apply_combat(fight->snapshot());
     party.end_combat();
-    check(count() == 7 && party.member(buyer).equipped == std::vector{id},
+    const auto &inventory = party.member(buyer).character.inventory();
+    const auto after = inventory.find(id);
+    check(after && after->get().quantity == quantity - 1 &&
+              inventory.items().size() == initial_records &&
+              party.member(buyer).equipped == std::vector{id},
           "Combat consumes one dart from the same readied stack");
     const auto saved = encode_campaign(party, nullptr, "darts");
     const auto loaded =
@@ -330,9 +318,65 @@ void purchased_darts_keep_the_readied_stack(por::RolfTourSession &world, Campaig
     check(restored != loaded.party.roster.end(),
           "Reload preserves the fighter who bought the darts");
     const auto stack = restored->character.inventory().find(id);
-    check(stack && stack->get().quantity == 7 && restored->equipped == std::vector{id},
+    check(stack && stack->get().quantity == quantity - 1 &&
+              restored->character.inventory().items().size() == initial_records &&
+              restored->equipped == std::vector{id},
           "Reload preserves the readied dart stack and its remaining count");
+}
+
+void purchased_darts_keep_the_readied_stack(por::RolfTourSession &world, CampaignParty &party,
+                                            MemberId buyer)
+{
+    const auto previous = party.checkpoint();
+    const auto dart = dart_bundle(world);
+    party.purchase(buyer, dart, 0);
+    const auto id = party.member(buyer).character.inventory().items().back().id;
+    party.equip(buyer, id, rules::EquipmentOperation::equip);
+    party.purchase(buyer, dart, 0);
+    const auto count = [&]
+    {
+        const auto stack = party.member(buyer).character.inventory().find(id);
+        check(stack.has_value(), "The original dart stack retains its inventory ID");
+        return stack->get().quantity;
+    };
+    check(count() == 8 && party.member(buyer).character.inventory().items().size() == 1 &&
+              party.member(buyer).equipped == std::vector{id},
+          "Buying another four darts extends the original readied stack");
+    auto enchanted = dart;
+    enchanted.stored.magic_bonus = 1;
+    enchanted.stored.write_item_fields();
+    party.purchase(buyer, enchanted, 0);
+    check(count() == 8 && party.member(buyer).character.inventory().items().size() == 2,
+          "Enchanted darts stay separate from ordinary ones");
+
+    use_and_reload_darts(party, buyer, id, 8);
     party.restore(previous);
+}
+
+void joined_darts_keep_the_readied_stack(
+    const por::RolfTourSession &world, const std::shared_ptr<const rules::CharacterRules> &creation,
+    const std::filesystem::path &folder)
+{
+    CampaignParty party(
+        original::rules_module(load_original_content(folder, GoldBoxGame::pool_of_radiance)),
+        creation);
+    CharacterCreator mage(creation, 25);
+    mage.select(rules::CreationField::race, "human");
+    mage.select(rules::CreationField::character_class, "magic_user");
+    mage.name("Dart thrower");
+    test::walk_original_creation(mage);
+    const auto member = party.add_pc(mage.create_character());
+    const auto dart = dart_bundle(world);
+    for (unsigned pack = 0; pack < 15; ++pack)
+    {
+        party.take_item(member, dart, ItemAcquisition::native_import);
+    }
+    const auto &before = party.member(member).character.inventory();
+    check(before.items().size() == 15, "The magic-user carries fifteen original packs");
+    const auto id = before.items().front().id;
+    party.join_like_items(member, id);
+    party.equip(member, id, rules::EquipmentOperation::equip);
+    use_and_reload_darts(party, member, id, 60);
 }
 
 // Take All evens out the loads through the games' own pickup, which joins
@@ -766,14 +810,8 @@ void write_shop_trade_fixture(const std::filesystem::path &folder,
     test::walk_original_creation(mage);
     const auto recipient = party.add_pc(mage.create_character());
     check(party.member(recipient).equipped.empty(), "The magic-user starts without armor");
-    por::Equipment dart;
-    dart.stored.type = 9;
-    dart.stored.stack_size = 4;
-    dart.stored.weight = 1;
-    dart.stored.stored_name = "Dart";
-    dart.stored.write_item_fields();
-    dart.base = world.resources()->item_templates.at(dart.stored.type);
-    for (unsigned stack = 0; stack < 10; ++stack)
+    const auto dart = dart_bundle(world);
+    for (unsigned stack = 0; stack < 15; ++stack)
     {
         party.take_item(recipient, dart, ItemAcquisition::native_import);
     }
@@ -818,10 +856,18 @@ void write_shop_trade_fixture(const std::filesystem::path &folder,
     take_armor(55, "Chain Mail", false);
     take_armor(58, "Plate Mail", true);
     party.equip(donor, leather, rules::EquipmentOperation::equip);
-    for (unsigned index = 0; index < 16; ++index)
+    for (unsigned index = 0; index < 15; ++index)
     {
         party.take_item(full_pack, filler);
     }
+    auto heavy = filler;
+    heavy.stored.stored_name = "Heavy pack filler";
+    heavy.stored.weight = static_cast<std::uint16_t>(party.carrying_capacity(full_pack) * 10 - 15);
+    heavy.stored.write_item_fields();
+    party.take_item(full_pack, heavy);
+    const auto load = party.inventory_load(full_pack);
+    check(load.carried == load.capacity && load.loaded_movement_feet < load.free_movement_feet,
+          "The full pack reaches the rules' carrying limit and reduces movement");
 
     // Start on the street square outside Ashforge Arms (13, 8).
     for (const auto facing : {por::MapDirection::north, por::MapDirection::east,
@@ -883,6 +929,7 @@ void appraisal(GoldBoxGame game, const std::filesystem::path &fixture_folder)
     if (game == GoldBoxGame::pool_of_radiance)
     {
         purchased_darts_keep_the_readied_stack(world, *party, buyer);
+        joined_darts_keep_the_readied_stack(world, creation, folder);
     }
     share_a_native_pile(world, *party, buyer);
     split_join_and_trade_native_items(game, world, *party, buyer);
@@ -995,9 +1042,10 @@ void appraisal(GoldBoxGame game, const std::filesystem::path &fixture_folder)
                   record.name_components[2] == (early ? 214 : 123) && record.weight == 1 &&
                   record.value == jewel * (game == GoldBoxGame::dark_queen_of_krynn ? 2 : 1),
               std::string(game_title(game)) + " keeps the appraised native jewelry: " + kept.name);
+        const auto kept_choice = member.character.sheet().name + ": " + kept.name;
         check(party->state().wealth[6] == 0 &&
-                  site.snapshot().choices == std::vector<std::string>{"Back"},
-              "After the last item only Back remains");
+                  site.snapshot().choices == std::vector<std::string>{kept_choice, "Back"},
+              "The appraisal menu lists the piece now held by its owner");
         const auto data = encode_campaign(*party, nullptr, "appraisal", game);
         party->restore(
             decode_campaign(data, *creation, party->rule_module(), "appraisal", nullptr).party);
@@ -1005,6 +1053,48 @@ void appraisal(GoldBoxGame game, const std::filesystem::path &fixture_folder)
                   party->member(buyer).item_sources.at(kept.id).stored.value ==
                       jewel * (game == GoldBoxGame::dark_queen_of_krynn ? 2 : 1),
               "The appraised item's identity and value survive reloading");
+        if (game == GoldBoxGame::pool_of_radiance && !temple)
+        {
+            auto second = creator.create_character();
+            second.rename("Collector");
+            const auto other = party->add_pc(std::move(second));
+            auto unappraised = party->member(buyer).item_sources.at(kept.id);
+            unappraised.stored.value = 0;
+            unappraised.stored.write_item_fields();
+            unappraised.decoded_name = "Unappraised jewelry";
+            party->take_item(other, unappraised);
+            const auto personal = party->member(other).character.inventory().items().back();
+            const auto unappraised_choice =
+                party->member(other).character.sheet().name + ": " + personal.name;
+            check(party->unappraised_valuable(other, personal.id) &&
+                      party->sale_offer(other, personal.id, {}) == 0,
+                  "A character-held unappraised piece has no cash offer");
+            choose(site, "Back");
+            check(site.appraise_at_shop(site.snapshot().continue_ticket),
+                  "The shop shows jewelry from both packs");
+            const auto before = party->state().wealth[3];
+            choose(site, unappraised_choice);
+            const auto sale_choice = site.snapshot().choices.front();
+            const auto price = std::stoul(sale_choice.substr(std::string("Sell for ").size()));
+            choose(site, "Keep");
+            check(party->member(other).character.inventory().find(personal.id) &&
+                      party->sale_offer(other, personal.id, {}) == price &&
+                      party->state().wealth[3] == before,
+                  "Keeping appraised jewelry leaves it with its owner at the quoted value");
+            const auto label =
+                party->member(other).character.inventory().find(personal.id)->get().name;
+            const auto option = party->member(other).character.sheet().name + ": " + label;
+            // Sell from the owning pack through the ordinary inventory sale after keeping it.
+            const auto result = party->sell_with_receipt(other, personal.id, {});
+            check(result.amount == price && party->state().wealth[3] == before + price &&
+                      !party->member(other).character.inventory().find(personal.id),
+                  "The ordinary shop sale removes one piece and pays the full appraisal once");
+            choose(site, "Back");
+            check(site.appraise_at_shop(site.snapshot().continue_ticket) &&
+                      std::ranges::count(site.snapshot().choices, option) == 0 &&
+                      party->state().wealth[3] == before + price,
+                  "Reopening appraisal shows only the first owner's retained piece");
+        }
         if (!temple)
         {
             choose(site, "Back");

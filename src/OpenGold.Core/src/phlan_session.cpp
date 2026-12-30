@@ -4123,7 +4123,7 @@ bool RolfTourSession::handle_town_host(const EclRequest &request)
             // With no monsters loaded, the original COMBAT only hands out the treasure.
             read_character();
             award_staged_treasure();
-            if (!treasure_service_.treasure_pile().empty())
+            if (treasure_service_.pile_size() != 0)
             {
                 treasure_service_.open_treasure(*this, request.id, {},
                                                 vga_combat_conditions(game(), true));
@@ -5068,30 +5068,131 @@ void DoorHost::apply_map_state(TourHost &tour)
     }
 }
 
+namespace
+{
+struct EntranceEdge
+{
+    std::string_view id;
+    unsigned x, y;
+    MapDirection side;
+};
+
+struct EntranceFace
+{
+    std::uint8_t wall, door;
+};
+
+struct AuthoredEntrance
+{
+    const char *archive;
+    unsigned record, event;
+    EntranceEdge edge;
+    std::array<EntranceFace, 2> concealed, revealed;
+};
+
+// The east wall of the Slums cache. Conceal the door as local masonry on
+// each side and use the cache's existing door artwork when it is found.
+constexpr std::array authored_entrances{
+    AuthoredEntrance{"GEO2.DAX",
+                     20,
+                     12,
+                     {"slums-treasure-cache", 0, 0, MapDirection::east},
+                     {{{14, 0}, {7, 0}}},
+                     {{{15, 1}, {15, 1}}}}};
+
+bool on_entrance_map(TourHost &tour, const AuthoredEntrance &entrance)
+{
+    if (tour.game() != GoldBoxGame::pool_of_radiance ||
+        !tour.on_map(entrance.archive, entrance.record))
+    {
+        return false;
+    }
+    const auto &map = tour.loaded_map();
+    const auto &edge = entrance.edge;
+    const auto art_count = tour.loaded_wall_art().appearances.size();
+    const auto supported = [art_count](EntranceFace face)
+    {
+        return face.wall <= art_count;
+    };
+    return edge.x < map.width && edge.y < map.height &&
+           map.at(edge.x, edge.y).event_number() == entrance.event &&
+           std::ranges::all_of(entrance.concealed, supported) &&
+           std::ranges::all_of(entrance.revealed, supported);
+}
+
+std::vector<EntranceEdge> undiscovered_entrances(TourHost &tour,
+                                                 const std::map<std::string, EntranceState> &states)
+{
+    std::vector<EntranceEdge> sites;
+    const auto hidden = [&states](std::string_view id)
+    {
+        const auto state = states.find(std::string(id));
+        return state == states.end() || state->second == EntranceState::hidden;
+    };
+    for (const auto &shop : tour.shop_service().shops())
+    {
+        if (shop.entrance && tour.on_map(shop.archive, shop.record) && hidden(shop.id))
+        {
+            for (const auto &[x, y] : shop.markers)
+            {
+                sites.push_back({shop.id, x, y, shop.entrance->secret_door});
+            }
+        }
+    }
+    for (const auto &entrance : authored_entrances)
+    {
+        if (on_entrance_map(tour, entrance) && hidden(entrance.edge.id))
+        {
+            sites.push_back(entrance.edge);
+        }
+    }
+    return sites;
+}
+} // namespace
+
+void DoorHost::reveal_entrance(TourHost &tour, std::string_view id)
+{
+    entrances_[std::string(id)] = EntranceState::found;
+    apply_map_state(tour);
+    ++tour.screen().picture_revision;
+    ++tour.screen().revision;
+}
+
 void DoorHost::apply_entrances(TourHost &tour)
 {
     if (!tour.resources())
     {
         return;
     }
-    // Sets one side of a square and the facing side of its neighbour.
+    // Set the two faces of one physical edge together.
+    auto &map = tour.loaded_map();
     const auto set_edge =
-        [&tour](unsigned x, unsigned y, MapDirection side, std::uint8_t wall, std::uint8_t door)
+        [&map](unsigned x, unsigned y, MapDirection side, EntranceFace inward, EntranceFace outward)
     {
-        auto &cell = tour.loaded_map().cells[y * tour.loaded_map().width + x];
-        cell.walls[index(side)] = wall;
-        cell.doors[index(side)] = door;
+        auto &cell = map.cells[y * map.width + x];
+        cell.walls[index(side)] = inward.wall;
+        cell.doors[index(side)] = inward.door;
         const int nx = static_cast<int>(x) + step_x(side), ny = static_cast<int>(y) + step_y(side);
-        if (nx >= 0 && ny >= 0 && nx < static_cast<int>(tour.loaded_map().width) &&
-            ny < static_cast<int>(tour.loaded_map().height))
+        if (nx >= 0 && ny >= 0 && nx < static_cast<int>(map.width) &&
+            ny < static_cast<int>(map.height))
         {
             auto &other =
-                tour.loaded_map().cells[static_cast<unsigned>(ny) * tour.loaded_map().width +
-                                        static_cast<unsigned>(nx)];
-            other.walls[index(reversed(side))] = wall;
-            other.doors[index(reversed(side))] = door;
+                map.cells[static_cast<unsigned>(ny) * map.width + static_cast<unsigned>(nx)];
+            other.walls[index(reversed(side))] = outward.wall;
+            other.doors[index(reversed(side))] = outward.door;
         }
     };
+    for (const auto &entrance : authored_entrances)
+    {
+        if (on_entrance_map(tour, entrance))
+        {
+            const auto &edge = entrance.edge;
+            const auto state = entrances_.find(std::string(edge.id));
+            const bool found = state != entrances_.end() && state->second != EntranceState::hidden;
+            const auto &faces = found ? entrance.revealed : entrance.concealed;
+            set_edge(edge.x, edge.y, edge.side, faces[0], faces[1]);
+        }
+    }
     for (const auto &shop : tour.shop_service().shops())
     {
         if (!shop.entrance || !tour.on_map(shop.archive, shop.record))
@@ -5105,12 +5206,15 @@ void DoorHost::apply_entrances(TourHost &tour)
             tour.loaded_map().cells[y * tour.loaded_map().width + x].event_raw = 0;
             for (const auto &[side, wall] : entrance.walls)
             {
-                set_edge(x, y, side, wall, 0);
+                const EntranceFace face{wall, 0};
+                set_edge(x, y, side, face, face);
             }
             if (state != EntranceState::hidden)
             {
-                set_edge(x, y, entrance.secret_door, entrance.door_wall,
-                         state == EntranceState::found ? locked_door : 1);
+                const EntranceFace face{
+                    entrance.door_wall,
+                    static_cast<std::uint8_t>(state == EntranceState::found ? locked_door : 1)};
+                set_edge(x, y, entrance.secret_door, face, face);
             }
         }
     }
@@ -5176,7 +5280,7 @@ std::optional<WandSign> DoorHost::point_wand_of_secrets(TourHost &tour, MemberId
     std::optional<WandSign> sign;
     std::pair nearest{reach + 1, 0};
     const ScriptSecretDoor *script_door = nullptr;
-    const opengold::ShopSite *shop = nullptr;
+    std::optional<std::string_view> hidden_entrance;
     const ScriptTrap *trap = nullptr;
     const auto consider = [&](std::pair<std::pair<int, int>, WandSign> candidate)
     {
@@ -5187,7 +5291,7 @@ std::optional<WandSign> DoorHost::point_wand_of_secrets(TourHost &tour, MemberId
         nearest = candidate.first;
         sign = candidate.second;
         script_door = nullptr;
-        shop = nullptr;
+        hidden_entrance.reset();
         trap = nullptr;
         return true;
     };
@@ -5214,19 +5318,11 @@ std::optional<WandSign> DoorHost::point_wand_of_secrets(TourHost &tour, MemberId
             trap = &candidate;
         }
     }
-    for (const auto &site : tour.shop_service().shops())
+    for (const auto &site : undiscovered_entrances(tour, entrances_))
     {
-        if (!site.entrance || !tour.on_map(site.archive, site.record) ||
-            entrances_[site.id] != EntranceState::hidden)
+        if (consider(door_sign(site.x, site.y, site.side)))
         {
-            continue;
-        }
-        for (const auto &[x, y] : site.markers)
-        {
-            if (consider(door_sign(x, y, site.entrance->secret_door)))
-            {
-                shop = &site;
-            }
+            hidden_entrance = site.id;
         }
     }
     if (script_door)
@@ -5240,13 +5336,9 @@ std::optional<WandSign> DoorHost::point_wand_of_secrets(TourHost &tour, MemberId
     {
         wand_traps_.insert(trap->map * 256 + trap->y * 16 + trap->x);
     }
-    else if (shop)
+    else if (hidden_entrance)
     {
-        // The door now shows in the wall.
-        entrances_[shop->id] = EntranceState::found;
-        apply_entrances(tour);
-        ++tour.screen().picture_revision;
-        ++tour.screen().revision;
+        reveal_entrance(tour, *hidden_entrance);
     }
     return sign;
 }
@@ -5285,46 +5377,38 @@ void DoorHost::search_for_secret_door(TourHost &tour)
     {
         return;
     }
-    for (const auto &shop : tour.shop_service().shops())
+    for (const auto &site : undiscovered_entrances(tour, entrances_))
     {
-        if (!shop.entrance || !tour.on_map(shop.archive, shop.record) ||
-            entrances_[shop.id] != EntranceState::hidden)
+        const auto pose = tour.screen().pose;
+        const bool inside = pose.x == site.x && pose.y == site.y;
+        const int outside_x = static_cast<int>(site.x) + step_x(site.side),
+                  outside_y = static_cast<int>(site.y) + step_y(site.side);
+        if (!inside &&
+            (outside_x != static_cast<int>(pose.x) || outside_y != static_cast<int>(pose.y)))
         {
             continue;
         }
-        const auto side = shop.entrance->secret_door;
-        for (const auto &[x, y] : shop.markers)
+        const auto rolls = tour.campaign()->search_for_secret_door(tour.event_searched());
+        for (const auto &roll : rolls)
         {
-            const int outside_x = static_cast<int>(x) + step_x(side),
-                      outside_y = static_cast<int>(y) + step_y(side);
-            if (outside_x != static_cast<int>(tour.screen().pose.x) ||
-                outside_y != static_cast<int>(tour.screen().pose.y))
-            {
-                continue;
-            }
-            const auto rolls = tour.campaign()->search_for_secret_door(tour.event_searched());
-            for (const auto &roll : rolls)
-            {
-                tour.screen().secret_door_searches.push_back(
-                    {tour.campaign()->member(roll.member).character.sheet().name, roll.die,
-                     roll.needed});
-            }
-            if (rolls.empty() || rolls.back().die > rolls.back().needed)
-            {
-                return;
-            }
+            tour.screen().secret_door_searches.push_back(
+                {tour.campaign()->member(roll.member).character.sheet().name, roll.die,
+                 roll.needed});
+        }
+        if (!rolls.empty() && rolls.back().die <= rolls.back().needed)
+        {
             tour.screen().secret_door_found = true;
-            entrances_[shop.id] = EntranceState::found;
-            apply_entrances(tour);
+            reveal_entrance(tour, site.id);
             static constexpr std::array<std::string_view, 4> found{
                 "You find a secret door in the north wall.",
                 "You find a secret door in the east wall.",
                 "You find a secret door in the south wall.",
                 "You find a secret door in the west wall."};
-            tour.screen().dialogue += (tour.screen().dialogue.empty() ? "" : "\n") +
-                                      std::string(found[index(reversed(side))]);
-            return;
+            tour.screen().dialogue +=
+                (tour.screen().dialogue.empty() ? "" : "\n") +
+                std::string(found[index(inside ? site.side : reversed(site.side))]);
         }
+        return;
     }
 }
 

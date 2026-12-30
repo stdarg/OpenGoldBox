@@ -223,6 +223,7 @@ class Bench final : public Player
         shown.clear();
         fights.clear();
         treasures.clear();
+        treasure_coins.clear();
         frames.clear();
         phases.clear();
         fought_alone = false;
@@ -382,6 +383,7 @@ class Bench final : public Player
     // How many choices each menu had, the dialogue shown, and the fights'
     // enemies and the treasures' items by number.
     std::vector<std::size_t> menus, fights, treasures;
+    std::vector<unsigned> treasure_coins;
     std::string shown;
     // The distance sprite's frame at each menu, the phases the session waited
     // in, and whether one member fought alone.
@@ -423,9 +425,10 @@ class Bench final : public Player
         phases.insert(phase);
     }
 
-    void treasure_lies(const std::vector<por::Equipment> &pile) override
+    void treasure_lies(const std::vector<por::Equipment> &pile, unsigned money) override
     {
         treasures.push_back(pile.size());
+        treasure_coins.push_back(money);
     }
 };
 
@@ -1266,8 +1269,10 @@ inline void gives_treasure(Bench &bench)
     bench.run_on(script.op("COMBAT").op("EXIT"));
     const auto converted = whole_coins(amount * rates.worth[platinum],
                                        rates.worth[rates.price_coin], CoinRounding::up);
-    expect(total(rates.price_coin) - before, static_cast<unsigned>(converted),
-           "TREASURE's converted coin reward");
+    check(bench.treasure_coins.size() == 1, "TREASURE offers a coin entry in Loot");
+    expect(bench.treasure_coins.front(), static_cast<unsigned>(converted),
+           "TREASURE's converted coin entry");
+    expect(total(rates.price_coin), before, "Leaving the coins keeps the party purse unchanged");
 }
 
 inline CommandCase opens(std::string name, por::TourPhase phase, std::vector<Bytes> operands)

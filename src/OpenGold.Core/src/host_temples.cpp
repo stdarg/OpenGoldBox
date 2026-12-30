@@ -185,8 +185,8 @@ void TempleService::show_temple(TownServiceHost &host, std::vector<Message> noti
         {
             add({"Appraise gems and jewelry", {}}, {TempleChoice::Kind::appraise});
         }
-        add({"Leave", {}}, {TempleChoice::Kind::leave});
     }
+    add({"Leave", {}}, {TempleChoice::Kind::leave});
     host.show_host_menu(std::move(dialogue), std::move(choices));
 }
 

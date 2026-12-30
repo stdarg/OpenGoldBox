@@ -457,11 +457,11 @@ class CharacterCreationView : public godot::Control
     // save and quick load allow.
     struct PlayState
     {
-        bool fighting{}, exploring{}, idle{};
+        bool fighting{}, exploring{}, idle{}, checkpoint{};
     };
 
     [[nodiscard]] PlayState play_state() const;
-    [[nodiscard]] bool can_save_campaign() const;
+    [[nodiscard]] bool can_save_campaign(bool require_member = true) const;
     [[nodiscard]] bool may_load() const;
     void game_menu_closed();
     void refresh_autosave_settings();

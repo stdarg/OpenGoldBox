@@ -663,6 +663,26 @@ void fireball_stops_at_wall()
           "Fireball damages the near-side creature but never the target behind the wall");
 }
 
+void area_aims_at_solid_terrain()
+{
+    const Cell wall{5, 5};
+    const auto c =
+        fight({creature(caster, "mage", {2, 5}, Side::party), creature(target, "inept_1", {6, 5})},
+              1, {field_width, field_height}, std::array{wall, Cell{23, 5}});
+    check(submit(*c, "stinking_cloud_innate") && submit_cell(*c, "area_move", wall),
+          "Stinking Cloud can be centered on a wall");
+    const auto aiming = c->snapshot().area_targeting;
+    check(aiming && !aiming->cells.empty() &&
+              std::ranges::find(aiming->cells, wall) == aiming->cells.end(),
+          "SRD's cloud preview excludes the wall and includes reachable ground");
+    check(!submit_cell(*c, "area_move", {23, 5}) && submit(*c, "area_cast"),
+          "An out-of-range wall is unavailable without losing the chosen aim");
+    const auto &covered = c->snapshot().obscured;
+    check(std::ranges::find(covered, wall) == covered.end() &&
+              std::ranges::find(covered, Cell{6, 5}) != covered.end(),
+          "The persistent cloud occupies open terrain only");
+}
+
 // Whether the game shows the creature a condition whose name starts so.
 bool shows(const CombatSession &c, EntityId id, std::string_view condition)
 {
@@ -7090,6 +7110,7 @@ int main()
         report.attempt("Elemental Affinity", elemental_affinity);
         report.attempt("Pushed straight away", pushed_straight_away);
         report.attempt("Fireball at a wall", fireball_stops_at_wall);
+        report.attempt("Area spell with a wall aim", area_aims_at_solid_terrain);
         check_own_effects(report);
         report.check_complete();
         return report.finish();

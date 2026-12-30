@@ -11,7 +11,7 @@ namespace opengold::original::detail
 // clearance of the square looked from. Without heights an obstacle blocks and
 // nothing else does.
 std::optional<rules::Cell> first_blocked(const rules::Battlefield &board, rules::Cell from,
-                                         rules::Cell to)
+                                         rules::Cell to, std::optional<rules::Cell> aim)
 {
     const auto at = [&board](rules::Cell cell)
     {
@@ -34,7 +34,7 @@ std::optional<rules::Cell> first_blocked(const rules::Battlefield &board, rules:
     LineWalk line(from, to);
     do
     {
-        if (blocking(line.at) > eye)
+        if (line.at != aim && blocking(line.at) > eye)
         {
             return line.at;
         }

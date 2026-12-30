@@ -1246,7 +1246,28 @@ const NEEDS := {
 }
 
 func in_heal_list() -> bool:
-	return choices().has("Leave") and choices().any(func(c): return c.contains(" gp)"))
+	var leave := town().get_node_or_null("%LeaveTemple")
+	return (choices().has("Leave") or (leave and leave.is_visible_in_tree())) \
+		and choices().any(func(c): return c.contains(" gp)"))
+
+
+func check_bishop_office() -> void:
+	var before: Dictionary = town().tour_visuals().get("landmarks", {})
+	if position() != Vector2i(11, 5) or before.has(5 * 16 + 10):
+		bug("the bishop's office is marked before the party meets the guards", str(party_place()))
+	if not await enter(func() -> bool: return dialogue().to_lower().contains("bishop") and choices().size() > 1):
+		bug("the guards do not stop the party on the way to the bishop", dialogue())
+		return
+	var leave: Array = choices().filter(func(choice: String) -> bool: return choice.to_lower() == "leave")
+	if leave.is_empty() or not await choose(leave.front()):
+		bug("the guards do not let the party leave", str(choices()))
+		return
+	await answer_until_street()
+	check_landmark(10, 5, 1, "Bishop's Office")
+	var markers: Dictionary = town().tour_visuals().get("landmarks", {})
+	if not exploring() or markers.has(5 * 16 + 11) or not markers.get(5 * 16 + 10, {}).get("show_symbol", false):
+		bug("the temple marker must stay on the guarded office when the party leaves", str(markers))
+
 
 func check_temple(x: int, y: int, party: String) -> void:
 	var door_side := party_place()
@@ -1263,7 +1284,7 @@ func check_temple(x: int, y: int, party: String) -> void:
 	if not town().tour_visuals().has("picture"):
 		bug("the temple does not show its priest during services", str(party_place()))
 	var record := record_at("temple", x, y)
-	var listed: Array = choices().filter(func(c): return c != "Leave")
+	var listed: Array = choices()
 	var expected := []
 	if record.is_empty():
 		bug("a temple door has no temple record", "(" + str(x) + "," + str(y) + ")")
@@ -1285,7 +1306,7 @@ func check_temple(x: int, y: int, party: String) -> void:
 		# A party paying in platinum has the sick party's patients.
 		for service in listed:
 			await use_service(service, party if NEEDS.has(party) else "sick")
-	await choose("Leave")
+	await press("CampaignTown/%LeaveTemple")
 	for prompt in range(10):
 		if exploring(): break
 		if not await press("CampaignTown/%Continue"): await choose("")
@@ -1306,6 +1327,45 @@ func check_temple(x: int, y: int, party: String) -> void:
 	await choose("NO")
 	await leave_place()
 	check_outward_exit("declining temple services", door_side)
+
+func check_raise_dead_exit(file: String) -> void:
+	for leave_method: String in ["button", "escape", "before payment"]:
+		if not await load_fixture(file): return
+		var entrance := party_place()
+		if not await enter(in_heal_list):
+			bug("Raise Dead exit test did not reach temple services", dialogue())
+			return
+		var leave: Button = town().get_node_or_null("%LeaveTemple")
+		var confirm: Button = town().get_node("%Continue")
+		var list: ItemList = town().get_node("%Choices")
+		var modal: Window = town().get_node("%ChoiceModal")
+		if leave == null or choices().has("Leave") or leave.text != "Leave" or confirm.text != "Choose" \
+				or list.get_v_scroll_bar().max_value <= list.get_v_scroll_bar().page \
+				or confirm.get_global_rect().end.x > leave.get_global_rect().position.x \
+				or list.get_global_rect().end.y > leave.get_global_rect().position.y:
+			bug("temple navigation must stay outside the scrolling service list", str(choices()))
+		var gold := party_gold()
+		var raise_offer: Array = choices().filter(func(c): return c.begins_with("Raise Dead ("))
+		if raise_offer.is_empty():
+			bug("Raise Dead is missing from temple services", dialogue())
+			return
+		var price := gp(raise_offer.front().get_slice("(", 1).trim_suffix(" gp)"))
+		await choose("Raise Dead (")
+		await choose("Arden")
+		var paid := leave_method != "before payment"
+		if paid: await choose("Pay")
+		if leave_method == "button":
+			await press("CampaignTown/%LeaveTemple")
+		else:
+			EXPLORATION_INPUT.tap(modal, KEY_ESCAPE)
+			await settle()
+		if modal.visible:
+			bug("leaving Raise Dead still shows the service dialogue", leave_method)
+			continue
+		await leave_place()
+		check_outward_exit("leaving Raise Dead by " + leave_method, entrance)
+		if party_gold() != gold - (price if paid else 0) or (member_hp().get("Arden", [0])[0] > 0) != paid:
+			bug("leaving Raise Dead changes the result or fee", leave_method)
 
 func gp(text: String) -> int:
 	return int(text.replace(",", "").replace(".", ""))
@@ -1865,7 +1925,13 @@ func run() -> void:
 				await check_offer(x, y, 5, "Fighters' Hall", "Trains: Fighter, Paladin")
 			continue
 		if kind == "shop": await check_shop(x, y, party)
-		elif kind == "temple": await check_temple(x, y, party)
+		elif kind == "temple":
+			if party == "bishop":
+				await check_bishop_office()
+				continue
+			await check_temple(x, y, party)
+			if x == 11 and y == 3 and party == "dead":
+				await check_raise_dead_exit(file)
 		elif kind == "inn": await check_inn(x, y, party)
 	if takes("watch"):
 		context = "watch"

@@ -1,5 +1,6 @@
 #include "ai_scenario.h"
 #include "game_rules.h"
+#include "opengold/original_ammunition.h"
 #include "opengold/original_combat.h"
 #include "opengold/original_rules.h"
 #include "opengold/npc_shares.h"
@@ -10,6 +11,7 @@
 #include "opengold/character_creator.h"
 #include "opengold/coin_purse.h"
 #include "opengold/default_party.h"
+#include "opengold/dice.h"
 #include "opengold/directions.h"
 #include "opengold/ecl_party_host.h"
 #include "opengold/minimap_landmarks.h"
@@ -387,8 +389,20 @@ void take_treasure(por::RolfTourSession &town, CampaignParty &party)
     const auto selected = party.state().selected_slot;
     for (std::size_t item = 0; item < town.treasure_pile().size();)
     {
-        if ((!earned_campaign || town.treasure_pile()[item].stored.magic_bonus <= 0) &&
-            carried_by_party(town.treasure_pile()[item].label()))
+        const auto &entry = town.treasure_pile()[item];
+        const auto valuable = por::valuable_kind(town.game(), entry);
+        if (valuable == Coin::gems)
+        {
+            check(town.take_treasure(town.snapshot().continue_ticket, item),
+                  "The party takes a gem into its unappraised funds");
+            if (route.records(town))
+            {
+                route.take(item);
+            }
+            continue;
+        }
+        if ((!valuable || earned_campaign) && (!earned_campaign || entry.stored.magic_bonus <= 0) &&
+            carried_by_party(entry.label()))
         {
             ++item;
             continue;
@@ -459,6 +473,16 @@ void take_treasure(por::RolfTourSession &town, CampaignParty &party)
         check(town.treasure_pile().size() == left - 1, "A taken item leaves the pile");
     }
     party.select(selected);
+    if (town.treasure_money())
+    {
+        const auto index = town.treasure_pile().size();
+        check(town.take_treasure(town.snapshot().continue_ticket, index),
+              "The party collects the pending coins");
+        if (route.records(town))
+        {
+            route.take(index);
+        }
+    }
     if (route.records(town))
     {
         route.write("{\"t\":\"leave_treasure\"}");
@@ -745,6 +769,11 @@ bool settle_or_rollback(por::RolfTourSession &town, bool until_idle = true)
             continue;
         }
         // At a treasure the selected member takes everything it can.
+        if (town.treasure_money())
+        {
+            check(town.take_treasure(town.snapshot().continue_ticket, town.treasure_pile().size()),
+                  "Take pending coins from the treasure");
+        }
         while (!town.treasure_pile().empty() &&
                town.take_treasure(town.snapshot().continue_ticket, 0))
         {
@@ -970,12 +999,22 @@ std::shared_ptr<const por::EclProgram> treasure_program(bool guarded, bool faili
     return program(body);
 }
 
+std::shared_ptr<por::PhlanResources> treasure_test_resources()
+{
+    auto resources = std::make_shared<por::PhlanResources>();
+    resources->item_templates.resize(71);
+    resources->item_words.resize(215);
+    resources->item_words[101] = "Gem";
+    resources->item_words[214] = "Jewelry";
+    return resources;
+}
+
 void script_treasure_tests()
 {
     auto party = std::make_shared<CampaignParty>(module(), GoldBoxGame::pool_of_radiance);
     party->add_pc(character("Arden"));
     party->add_pc(character("Bryn", 2));
-    auto resources = std::make_shared<por::PhlanResources>();
+    auto resources = treasure_test_resources();
     por::RolfTourSession town({}, treasure_program(true, true), {}, 0x9914, {}, resources);
     town.campaign_party(party);
     settle_synthetic(town);
@@ -992,15 +1031,16 @@ void script_treasure_tests()
     party->select(PartySlot{0});
     check(look(town), "The retried event completes");
     const auto paid = party->checkpoint();
-    check(paid.wealth == Purse{0, 0, 0, 1500, 0, 0, 1} &&
+    check(paid.wealth == Purse{0, 0, 0, 1500, 0, 0, 0} &&
               claims_starting(paid, synthetic_treasure) == 1 &&
               town.script_variable(por::EclAddress{0x4A04}) == 255 &&
               paid.roster[0].experience == 0,
           "The party receives 1,500 gp and the jewelry once, with no XP");
     const auto &arden = paid.roster[0];
-    check(arden.character.inventory().items().size() == 1 && arden.item_sources.size() == 1 &&
-              paid.roster[1].character.inventory().items().empty(),
-          "The selected member takes the one random item from the treasure");
+    check(arden.character.inventory().items().size() == 2 && arden.item_sources.size() == 2 &&
+              paid.roster[1].character.inventory().items().empty() &&
+              party->unappraised_valuable(arden.id, arden.character.inventory().items().back().id),
+          "The selected member takes the random item and unappraised jewelry");
     const auto &item = arden.character.inventory().items().front();
     const auto &source = arden.item_sources.at(item.id);
     check(item.original_type == source.stored.type && source.stored.stored_name.empty() &&
@@ -1015,7 +1055,7 @@ void script_treasure_tests()
     settle_synthetic(again);
     check(look(again), "The same treasure runs in a second campaign");
     const auto &twin_member = twin->state().roster[0];
-    check(twin_member.item_sources.size() == 1 &&
+    check(twin_member.item_sources.size() == 2 &&
               twin_member.item_sources.begin()->second.stored.raw == source.stored.raw,
           "Random treasure is deterministic from the saved script random state");
 
@@ -1222,50 +1262,41 @@ void scanned_slot_save_tests()
     check(loaded.town.has_value(), "A save made after a script scanned slot 8 loads");
 }
 
-// A full party purse defers the treasure without loss; a reload keeps it pending.
+// A full purse can leave the coin entry pending while equipment is collected.
 void deferred_treasure_tests()
 {
     auto party = std::make_shared<CampaignParty>(module(), GoldBoxGame::pool_of_radiance);
     const auto arden = party->add_pc(character("Arden"));
     party->set_wealth({0, 0, 0, purse_limit - 100, 0, 0, 0});
     const auto script = treasure_program(true, false);
-    auto resources = std::make_shared<por::PhlanResources>();
+    auto resources = treasure_test_resources();
     resources->programs.emplace(0, script);
     por::RolfTourSession town({}, script, {}, 0x9914, {}, resources);
     town.campaign_party(party);
     settle_synthetic(town);
-
-    check(look(town) && town.script_variable(por::EclAddress{0x4A04}) == 255 &&
-              party->state().wealth == Purse{0, 0, 0, purse_limit - 100, 0, 0, 0} &&
-              claims_starting(party->checkpoint(), synthetic_treasure) == 0 &&
-              town.snapshot().dialogue.find("Loot is retained") != std::string::npos,
-          "A party purse without room defers the whole award and the quest still completes");
-    check(look(town) && party->state().wealth == Purse{0, 0, 0, purse_limit - 100, 0, 0, 0},
-          "The award stays pending while there is no room");
-
-    const auto rules = module();
-    const auto bytes = encode_campaign(*party, &town, "treasure");
-    auto loaded = decode_campaign(bytes, *srd5::character_rules(), *rules, "treasure", &town);
-    auto reloaded = std::make_shared<CampaignParty>(module(), GoldBoxGame::pool_of_radiance);
-    reloaded->restore(std::move(loaded.party));
-    auto restored = std::move(*loaded.town);
-    restored.attach_restored_party(reloaded);
-    check(encode_campaign(*reloaded, &restored, "treasure") == bytes,
-          "The pending treasure survives a reload");
-
-    check(party->member(arden).character.inventory().items().empty(),
-          "Deferred treasure holds back its item too");
-    reloaded->set_wealth({0, 0, 0, 0, 100, 0, 0});
-    const auto items = [&]
+    check(route_explore(town, por::ExplorationCommand::look), "The treasure event starts");
+    for (int step = 0; step < 100 && town.snapshot().phase == por::TourPhase::running; ++step)
     {
-        return reloaded->member(arden).character.inventory().items().size();
-    };
-    check(look(restored) && reloaded->state().wealth == Purse{0, 0, 0, 1500, 100, 0, 1} &&
-              items() == 1 && reloaded->member(arden).item_sources.size() == 1 &&
-              claims_starting(reloaded->checkpoint(), synthetic_treasure) == 1,
-          "Once there is room the deferred treasure and its item are collected exactly once");
-    check(look(restored) && reloaded->state().wealth == Purse{0, 0, 0, 1500, 100, 0, 1} &&
-              items() == 1,
+        town.advance(1);
+    }
+    const auto ticket = town.snapshot().continue_ticket;
+    check(town.snapshot().phase == por::TourPhase::treasure && town.treasure_money() == 1500 &&
+              !town.take_treasure(ticket, town.treasure_pile().size()),
+          "The oversized deposit stays in the open Loot dialog");
+    const auto count = town.collect_treasure(ticket, town.plan_treasure_pickup(false)(nullptr));
+    check(count == 2 && town.treasure_entry_count() == 1 && town.treasure_money() == 1500 &&
+              party->member(arden).character.inventory().items().size() == 2 &&
+              party->state().wealth[3] == purse_limit - 100,
+          "Take All collects the items and leaves the coins when the purse is full");
+    party->set_wealth({0, 0, 0, 0, 100, 0, 0});
+    check(town.collect_treasure(town.snapshot().continue_ticket, {}) == 1 &&
+              town.treasure_entry_count() == 0 &&
+              party->state().wealth == Purse{0, 0, 0, 1500, 100, 0, 0},
+          "Once there is room, Take All collects the gold once");
+    check(town.leave_treasure(town.snapshot().continue_ticket), "The script resumes after Loot");
+    settle_synthetic(town);
+    check(look(town) && party->state().wealth == Purse{0, 0, 0, 1500, 100, 0, 0} &&
+              claims_starting(party->checkpoint(), synthetic_treasure) == 1,
           "Collected treasure is not collected again");
 }
 
@@ -2992,6 +3023,7 @@ void post_battle_loot_save(const std::filesystem::path &directory)
     resources->monsters.reset();
     auto &orc = resources->encounter_creatures.at(4);
     orc.stored.wealth.fill(0);
+    orc.stored.wealth[static_cast<std::size_t>(Coin::silver)] = 96;
     orc.equipment.clear();
     for (const auto type : {36u, 59u})
     {
@@ -3019,9 +3051,11 @@ void post_battle_loot_save(const std::filesystem::path &directory)
                       (void)encode_campaign(*party, &town, "post-battle");
                   }),
           "An active fight cannot be saved");
+    const auto purse_before = party->state().wealth;
     fight(town, party);
     check(town.can_save() && town.snapshot().phase == por::TourPhase::treasure &&
-              town.treasure_pile().size() == 2,
+              town.treasure_pile().size() == 2 && town.treasure_money() == 5 &&
+              party->state().wealth == purse_before,
           "The party can save with the victory loot still on the ground");
     const auto selected = party->selected();
     const auto reloaded = [&](const std::string &saved)
@@ -3040,15 +3074,24 @@ void post_battle_loot_save(const std::filesystem::path &directory)
         return std::pair{std::move(loaded), next};
     };
     auto [first, first_party] = reloaded(encode_campaign(*party, &town, "post-battle"));
+    check(first.treasure_money() == 5 && first_party->state().wealth == purse_before,
+          "Restoring open Loot preserves the pending five gold pieces");
     const auto collected = first.treasure_pile().at(0).label();
     const auto remaining = first.treasure_pile().at(1).label();
     const auto item_count = first_party->member(selected).character.inventory().items().size();
     check(first.take_treasure(first.snapshot().continue_ticket, 0),
           "The selected member takes one item");
+    first_party->select(PartySlot{1});
+    auto purse_paid = purse_before;
+    coins(purse_paid, Coin::gold) += 5;
+    check(first.take_treasure(first.snapshot().continue_ticket, first.treasure_pile().size()) &&
+              !first.treasure_money() && first_party->state().wealth == purse_paid,
+          "Taking gold with the second character selected credits the shared purse");
     auto [second, second_party] = reloaded(encode_campaign(*first_party, &first, "post-battle"));
     const auto retained = second_party->member(selected).character.inventory().items();
     check(retained.size() == item_count + 1 && retained.back().name == collected &&
-              second.treasure_pile().size() == 1 &&
+              second.treasure_pile().size() == 1 && !second.treasure_money() &&
+              second_party->state().wealth == purse_paid &&
               second.treasure_pile().front().label() == remaining,
           "The collected item stays with its recipient and only the untaken gear remains");
     const auto experience = second_party->member(selected).experience;
@@ -3338,7 +3381,7 @@ void original_script_treasure_experience()
         }
         (void)party->add_pc(creator.create_character());
     }
-    auto resources = std::make_shared<por::PhlanResources>();
+    auto resources = treasure_test_resources();
     por::RolfTourSession town({}, treasure_program(true, true, 255), {}, 0x9914, {}, resources);
     town.campaign_party(party);
     settle_synthetic(town);
@@ -3916,8 +3959,8 @@ void check_ohlo_reward(const PartyState &before, const PartyState &after)
     claims.emplace_back(ohlo_reward);
     check(after.claimed_rewards == claims, "The hand-in claims only Ohlo's reward");
     check(after.wealth[3] == before.wealth[3] + 1500 && after.wealth[4] == before.wealth[4] &&
-              after.wealth[6] == before.wealth[6] + 1,
-          "The party receives Ohlo's reward as 1,500 gp and jewelry");
+              after.wealth[6] == before.wealth[6],
+          "The party receives Ohlo's coins in its shared purse");
     const auto original_items = [](const PartyState &state)
     {
         std::size_t count = 0;
@@ -3927,8 +3970,8 @@ void check_ohlo_reward(const PartyState &before, const PartyState &after)
         }
         return count;
     };
-    check(original_items(after) == original_items(before) + 1,
-          "Ohlo's random item is awarded once with its original record");
+    check(original_items(after) == original_items(before) + 2,
+          "Ohlo's jewelry and random item go into the characters' packs");
     for (std::size_t n = 0; n < after.roster.size(); ++n)
     {
         check(after.roster[n].experience == before.roster[n].experience,
@@ -5002,9 +5045,10 @@ void cadorna_payment(const std::filesystem::path &directory)
         call_on_clerk();
         auto paid = before;
         coins(paid, Coin::gems) += 20;
-        check(thanks == 1 && party->state().wealth == paid &&
-                  town.script_variable(por::EclAddress{0x4AB8}) == 255,
-              "City Hall's clerk pays 20 gems for Cadorna's sealed treasure, once");
+        check(
+            thanks == 1 && party->state().wealth == paid &&
+                town.script_variable(por::EclAddress{0x4AB8}) == 255,
+            "The party collects City Hall's 20 unappraised gems for Cadorna's sealed treasure once");
     }
 }
 
@@ -11075,6 +11119,19 @@ void write_town_service_fixtures(const std::filesystem::path &directory,
         write_campaign_file(folder / "inn-4-12-memorize.ogs",
                             encode_campaign(*party, &town, assets));
     }
+    {
+        auto [party, town] = create_party(directory);
+        for (const auto &[record, name] :
+             {std::pair{108, "First Hireling"}, {103, "Second Hireling"}})
+        {
+            auto companion = party->member(party->state().slots.front()).character;
+            companion.rename(name);
+            (void)party->recruit("por:MON3CHA:" + std::to_string(record), std::move(companion), 70);
+        }
+        check(party->state().slots[6] && party->state().slots[7], "Fill the extra hireling slots");
+        write_campaign_file(folder.parent_path() / "roster-overflow.ogs",
+                            encode_campaign(*party, &town, assets));
+    }
     auto probe = create_party(directory);
     por::MapKnowledge known;
     known.set();
@@ -11125,6 +11182,12 @@ void write_town_service_fixtures(const std::filesystem::path &directory,
         walk_to(town, party, 4, 5);
         face(town, party, static_cast<unsigned>(index(por::MapDirection::east)));
         write_campaign_file(folder / "office-5-5.ogs", encode_campaign(*party, &town, assets));
+    }
+    {
+        auto [party, town] = create_party(directory);
+        test::TourAccess::place(town, {11, 5, por::MapDirection::west});
+        write_campaign_file(folder / "temple-10-5-bishop.ogs",
+                            encode_campaign(*party, &town, assets));
     }
     for (const std::uint16_t commission : std::array<std::uint16_t, 2>{0, 1})
     {
@@ -11220,6 +11283,12 @@ void write_slums_treasure_fixture(const std::filesystem::path &directory,
     auto [party, town] = original_party_in_slums(directory);
     check(town.snapshot().area_id == 20 && town.map().at(0, 0).event_number() == 12,
           "The party reaches the Slums map with its original cache");
+    test::TourAccess::place(town, {9, 14, por::MapDirection::north});
+    write_campaign_file(fixture.parent_path() / "slums-archway.ogs",
+                        encode_campaign(*party, &town, assets));
+    test::TourAccess::place(town, {6, 11, por::MapDirection::north});
+    write_campaign_file(fixture.parent_path() / "slums-real-door.ogs",
+                        encode_campaign(*party, &town, assets));
     test::TourAccess::place(town, {1, 0, por::MapDirection::west});
 
     // One member has room, one has a full pack, and one can carry no more weight.
@@ -11242,7 +11311,153 @@ void write_slums_treasure_fixture(const std::filesystem::path &directory,
     check(party->carried_weight(full) < party->carrying_capacity(full) * 100 - 500 &&
               party->carried_weight(burdened) == party->carrying_capacity(burdened) * 100,
           "The fixture separates pack capacity from carrying weight");
+    // Every human rolls once on a failed Look. Choose a saved dice state
+    // with a failure followed by a success, so the UI exercises both results.
+    auto state = party->checkpoint();
+    const auto ready = std::ranges::count_if(state.slots,
+                                             [](MemberId id)
+                                             {
+                                                 return id != 0;
+                                             });
+    for (std::uint64_t seed = 1;; ++seed)
+    {
+        RandomState probe{seed};
+        unsigned finds[2]{};
+        for (auto &count : finds)
+        {
+            for (int member = 0; member < ready; ++member)
+            {
+                count += roll_die(probe, 6) == 1 ? 1u : 0u;
+            }
+        }
+        if (!finds[0] && finds[1])
+        {
+            state.random_state = RandomState{seed};
+            break;
+        }
+    }
+    party->restore(std::move(state));
     write_campaign_file(fixture, encode_campaign(*party, &town, assets));
+    const auto hides_the_door = [&]
+    {
+        return town.map().at(1, 0).doors[por::index(por::MapDirection::west)] == 0 &&
+               town.map().at(0, 0).doors[por::index(por::MapDirection::east)] == 0;
+    };
+    check(hides_the_door(), "The Slums cache starts concealed on both faces");
+    for (const bool found : {false, true})
+    {
+        check(route_explore(town, por::ExplorationCommand::look), "Search for the concealed cache");
+        settle_or_rollback(town);
+        check(town.snapshot().secret_door_found == found && hides_the_door() != found,
+              found ? "A successful search reveals the Slums cache"
+                    : "A failed search leaves the Slums cache concealed");
+    }
+
+    const auto purse_before = party->state().wealth;
+    for (unsigned step = 0; step < 100 && town.snapshot().phase != por::TourPhase::treasure; ++step)
+    {
+        const auto &view = town.snapshot();
+        if (view.phase == por::TourPhase::running)
+        {
+            town.advance(.5);
+        }
+        else if (view.phase == por::TourPhase::awaiting_continue)
+        {
+            const auto bash = std::ranges::find(view.choices, "Bash");
+            const auto choice = bash == view.choices.end()
+                                    ? 0u
+                                    : static_cast<std::size_t>(bash - view.choices.begin());
+            check(route_choose(town, view.continue_ticket, choice),
+                  "Continue into the Slums cache");
+        }
+        else
+        {
+            check(view.phase == por::TourPhase::completed &&
+                      route_explore(town, por::ExplorationCommand::forward),
+                  "Enter the Slums cache from its door");
+        }
+    }
+    const auto &pile = town.treasure_pile();
+    const auto count = [&](Coin kind)
+    {
+        return std::ranges::count_if(pile,
+                                     [kind](const por::Equipment &item)
+                                     {
+                                         return por::valuable_kind(GoldBoxGame::pool_of_radiance,
+                                                                   item) == kind &&
+                                                item.stored.value == 0;
+                                     });
+    };
+    check(pile.size() == 8 && town.treasure_money() == 842 && count(Coin::gems) == 4 &&
+              count(Coin::jewelry) == 2 && party->state().wealth == purse_before,
+          "The Slums cache offers the bow, ammunition, coins and unappraised valuables");
+    const auto purse_at_limit = [&]
+    {
+        auto value = purse_before;
+        coins(value, Coin::gold) = purse_limit;
+        return value;
+    }();
+    party->set_wealth(purse_at_limit);
+    const auto full_ticket = town.snapshot().continue_ticket;
+    check(!town.take_treasure(full_ticket, pile.size()) && town.treasure_money() == 842 &&
+              party->state().wealth == purse_at_limit,
+          "A full purse leaves the pending gold available");
+    party->set_wealth(purse_before);
+    party->select(PartySlot{2});
+    auto gold_taken = purse_before;
+    coins(gold_taken, Coin::gold) += 842;
+    check(town.take_treasure(full_ticket, pile.size()) && !town.treasure_money() &&
+              party->state().wealth == gold_taken,
+          "Coins go directly to the shared purse even when the selected pack cannot take gear");
+    const auto gem = std::ranges::find_if(
+        pile,
+        [](const auto &item)
+        {
+            return por::valuable_kind(GoldBoxGame::pool_of_radiance, item) == Coin::gems;
+        });
+    ++coins(gold_taken, Coin::gems);
+    check(gem != pile.end() &&
+              town.take_treasure(town.snapshot().continue_ticket,
+                                 static_cast<std::size_t>(gem - pile.begin())) &&
+              party->state().wealth == gold_taken,
+          "Taking a gem credits a single unappraised gem without needing pack space");
+    const auto arrows = std::ranges::find_if(pile,
+                                             [](const por::Equipment &item)
+                                             {
+                                                 return item.stored.type == original_item::arrows;
+                                             });
+    check(arrows != pile.end() && arrows->stored.stack_size == 10 &&
+              arrows->stored.magic_bonus == 1 && arrows->stored.value == 150,
+          "The cache offers ten Arrows +1 at the stored bundle value of 150 GP");
+    const auto arden = party->state().slots.front();
+    party->select(PartySlot{0});
+    check(town.take_treasure(town.snapshot().continue_ticket,
+                             static_cast<std::size_t>(arrows - pile.begin())),
+          "Arden takes the arrows from the Slums cache");
+    const auto &member = party->member(arden);
+    const auto &taken = member.character.inventory().items().back();
+    const auto &stored = member.item_sources.at(taken.id).stored;
+    check(taken.quantity == 10 && stored.magic_bonus == 1 && stored.value == 150,
+          "Taking the cache arrows retains their quantity, enchantment and stored value");
+    const auto jewelry = std::ranges::find_if(
+        pile,
+        [](const por::Equipment &item)
+        {
+            return por::valuable_kind(GoldBoxGame::pool_of_radiance, item) == Coin::jewelry;
+        });
+    check(jewelry != pile.end() &&
+              town.take_treasure(town.snapshot().continue_ticket,
+                                 static_cast<std::size_t>(jewelry - pile.begin())),
+          "Arden takes a piece of jewelry into their pack");
+    const auto jewel_id = member.character.inventory().items().back().id;
+    check(party->unappraised_valuable(arden, jewel_id) && party->state().wealth == gold_taken &&
+              throws(
+                  [&]
+                  {
+                      (void)party->sell(arden, jewel_id, {});
+                  }) &&
+              member.character.inventory().find(jewel_id),
+          "An unappraised piece is held personally and cannot be sold as ordinary gear");
 }
 
 void installed_first_expedition(const std::filesystem::path &executable,

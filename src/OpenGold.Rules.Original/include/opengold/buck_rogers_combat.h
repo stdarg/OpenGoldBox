@@ -197,6 +197,7 @@ struct GroundNumbers
     bool operator==(const GroundNumbers &) const = default;
 };
 
+[[nodiscard]] unsigned buck_rogers_carried_weight(const buck_rogers::Item &item) noexcept;
 [[nodiscard]] GroundNumbers ground_numbers(const buck_rogers::Creature &creature,
                                            std::span<const buck_rogers::Item> items,
                                            std::span<const buck_rogers::ItemType> types,

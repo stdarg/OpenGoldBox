@@ -35,6 +35,8 @@ struct WallArtSet
     std::vector<std::array<Image, 10>> appearances;
     // Library overlays can extend past a plain wall's anchor. Empty means zero.
     std::vector<std::array<WallPieceOffset, 10>> offsets;
+    // One-based wall appearances whose artwork is an open passage.
+    std::vector<unsigned> passages;
     // Pixels per original pixel: 1 for decoded art, more for new art.
     unsigned scale{1};
     // For each appearance new art replaced, its original pieces at the same

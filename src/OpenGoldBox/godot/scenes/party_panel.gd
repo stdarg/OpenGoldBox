@@ -1,6 +1,8 @@
 extends Control
 
 const MARGIN := 24.0
+const ROSTER_EDGE := 8.0
+const DETAIL_GUTTER := 12.0
 const GAP := 8.0
 const TOOLBAR_GAP := 16.0
 const MEMBER_ACTIONS := ["ActionRow1/Rejoin", "MakeLeader", "ExportPool"]
@@ -16,6 +18,7 @@ var _queued := false
 
 
 func _ready() -> void:
+    $Roster.set_meta("form_left_outset", $Roster.card_inset())
     _member_menu.icon = _member_menu.get_theme_icon("arrow", "OptionButton")
     var popup := _member_menu.get_popup()
     popup.theme_type_variation = &"PartyRosterPopup"
@@ -67,6 +70,10 @@ func _layout() -> void:
         return
     var right := size.x - MARGIN
     var content_x: float = $Sheet.position.x
+    var roster: ItemList = $Roster
+    var card_left := ROSTER_EDGE + float(roster.call("card_inset"))
+    $Title.offset_left = card_left
+    $Status.offset_left = card_left
     var file_width := _row_size(FILE_TOOLS).x
     var tools_width := _row_size(MEMBER_TOOLS).x
     var file_y := MARGIN
@@ -75,7 +82,7 @@ func _layout() -> void:
     var toolbar_end := maxf(_place_row(MEMBER_TOOLS, Vector2(content_x, MARGIN)),
         _place_row(FILE_TOOLS, Vector2(right - file_width, file_y)))
     var body_y := maxf($Title.get_rect().end.y, toolbar_end) + TOOLBAR_GAP
-    for field: Control in [$Roster, $Sheet, $CharacterSheet, $Portrait]:
+    for field: Control in [$Sheet, $CharacterSheet, $Portrait]:
         field.offset_top = body_y
 
     var status: Label = $Status
@@ -87,11 +94,13 @@ func _layout() -> void:
     _place_row(NAVIGATION, Vector2(right - navigation_size.x, navigation_y))
     var create: Button = $ActionRow1/Create
     var create_size := create.get_combined_minimum_size()
-    create.set_position(Vector2(MARGIN, footer_end - create_size.y))
+    create.set_position(Vector2(card_left, footer_end - create_size.y))
     create.set_size(create_size)
     var body_bottom := minf(create.position.y, navigation_y) - GAP - size.y
-    for field: Control in [$Roster, $Sheet, $CharacterSheet, $Portrait]:
+    for field: Control in [$Sheet, $CharacterSheet, $Portrait]:
         field.offset_bottom = body_bottom
+    roster.size = Vector2(content_x - DETAIL_GUTTER - ROSTER_EDGE, size.y + body_bottom - body_y)
+    roster.position = Vector2(ROSTER_EDGE, body_y)
 
 
 func _row_size(paths: Array) -> Vector2:

@@ -137,6 +137,9 @@ minimap_landmarks(unsigned area, const por::GeoMap &map, const por::MapKnowledge
         }
     };
     mark({civic, "City Hall", {}, true}, {{4, 4}});
+    // GEO3:0 event 5 is the guarded bishop's office. Its visit discloses the
+    // temple on the map even when the party declines to speak to the bishop.
+    mark({temple, "Bishop's Office", {}, true}, {{10, 5}});
     auto halls = training_halls(services);
     halls.entrance = true;
     mark(halls, {{6, 1}, {6, 2}});

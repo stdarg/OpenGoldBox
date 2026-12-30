@@ -1,4 +1,5 @@
 #include "session.h"
+#include "opengold/area_geometry.h"
 #include <algorithm>
 #include <tuple>
 
@@ -309,8 +310,25 @@ std::vector<Command> Session::area_target_commands(const PendingArea &aim,
         // Telekinesis moves its creature up to 30 feet.
         const bool within =
             spell.rider != detail::Rider::telekinesis || distance(actor(aim.companion), cell) <= 30;
-        return (!open_square || teleport_open(caster, cell, placed)) && (!door || free) && within &&
-               (!centered || bursts_on_wall || line_of_sight(caster, cell));
+        if ((open_square && !teleport_open(caster, cell, placed)) || (door && !free) || !within)
+        {
+            return false;
+        }
+        if (!centered || bursts_on_wall)
+        {
+            return true;
+        }
+        if (board_.at(cell) == Terrain::obstacle &&
+            (spell.area || spell.radius || spell.wall || spell.ring || spell.storm))
+        {
+            const auto &field = walled(false) ? walled_board(false) : board_;
+            return std::ranges::any_of(squares_of(caster),
+                                       [&](Cell from)
+                                       {
+                                           return clear_area_line(field, from, cell, cell);
+                                       });
+        }
+        return line_of_sight(caster, cell);
     };
     // Call Lightning's later bolts strike under its cloud, wherever the
     // caster has gone.

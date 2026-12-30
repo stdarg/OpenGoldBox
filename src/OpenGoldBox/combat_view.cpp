@@ -636,18 +636,31 @@ Array CombatView::ally_controls() const
     return allies;
 }
 
-bool CombatView::any_quick() const
+bool CombatView::can_set_quick(const CombatantView &member) const
 {
-    if (!campaign_ || !quick_.empty())
+    return member.side == rules::Side::party && !member.dead && !member.fled &&
+           !member.computer_plays &&
+           (!campaign_ || member.player_controls_ally ||
+            std::ranges::find(campaign_->state().slots, member.id) !=
+                campaign_->state().slots.end());
+}
+
+// No eligible members means the party command is unavailable.
+std::optional<bool> CombatView::all_quick(const Snapshot &state) const
+{
+    std::optional<bool> all;
+    for (const auto &member : state.combatants)
     {
-        return !quick_.empty();
+        if (can_set_quick(member))
+        {
+            if (!is_quick(member.id))
+            {
+                return false;
+            }
+            all = true;
+        }
     }
-    const auto &slots = campaign_->state().slots;
-    return std::any_of(slots.begin(), slots.end(),
-                       [&](auto id)
-                       {
-                           return is_quick(id);
-                       });
+    return all;
 }
 
 bool CombatView::quick_magic() const
@@ -655,23 +668,20 @@ bool CombatView::quick_magic() const
     return campaign_ ? campaign_->state().quick_magic : quick_magic_;
 }
 
-void CombatView::set_member_quick(EntityId id)
+void CombatView::set_member_quick(EntityId id, bool on)
 {
-    const auto &combatants = demo_.snapshot().combatants;
-    const auto member = std::ranges::find(combatants, id, &CombatantView::id);
-    if (member == combatants.end() || member->side != rules::Side::party || member->dead ||
-        member->fled)
-    {
-        return;
-    }
     if (campaign_ &&
         std::ranges::find(campaign_->state().slots, id) != campaign_->state().slots.end())
     {
-        campaign_->set_quick(id);
+        campaign_->set_quick(id, on);
     }
-    else if (!campaign_ || member->player_controls_ally)
+    else if (on)
     {
         quick_.insert(id);
+    }
+    else
+    {
+        quick_.erase(id);
     }
 }
 
@@ -682,20 +692,66 @@ void CombatView::quick()
     {
         return;
     }
-    set_member_quick(selected_ ? selected_ : demo_.snapshot().actor);
+    const auto &state = demo_.snapshot();
+    const auto id = selected_ ? selected_ : state.actor;
+    const auto member = std::ranges::find(state.combatants, id, &CombatantView::id);
+    if (member != state.combatants.end() && can_set_quick(*member))
+    {
+        set_member_quick(id, true);
+    }
     error_.clear();
     refresh();
 }
 
 void CombatView::quick_all()
 {
-    if (!demo_ || !demo_->has_combat() || demo_.snapshot().outcome != Outcome::ongoing)
+    if (!demo_ || !demo_->has_combat() || flee_mode_ ||
+        demo_.snapshot().outcome != Outcome::ongoing)
     {
         return;
     }
-    for (const auto &member : demo_.snapshot().combatants)
+    const auto &state = demo_.snapshot();
+    const auto all = all_quick(state);
+    if (!all)
     {
-        set_member_quick(member.id);
+        return;
+    }
+    for (const auto &member : state.combatants)
+    {
+        if (can_set_quick(member))
+        {
+            set_member_quick(member.id, !*all);
+        }
+    }
+    if (*all && !quick_turn(state))
+    {
+        ai_delay_ = 0;
+        select_acting_character();
+    }
+    error_.clear();
+    refresh();
+}
+
+void CombatView::disable_member_quick(int slot)
+{
+    if (!campaign_ || !demo_ || !demo_->has_combat() || flee_mode_ || slot < 0 ||
+        static_cast<std::size_t>(slot) >= campaign_->state().slots.size())
+    {
+        return;
+    }
+    const auto &state = demo_.snapshot();
+    const auto id = campaign_->state().slots[static_cast<std::size_t>(slot)];
+    const auto member = std::ranges::find(state.combatants, id, &CombatantView::id);
+    if (state.outcome != Outcome::ongoing || member == state.combatants.end() ||
+        !can_set_quick(*member))
+    {
+        return;
+    }
+    set_member_quick(id, false);
+    if (state.actor == id && !quick_turn(state))
+    {
+        ai_delay_ = 0;
+        select_acting_character();
     }
     error_.clear();
     refresh();
@@ -735,7 +791,7 @@ bool CombatView::quick_turn(const Snapshot &state) const
 }
 
 // Q applies to the selected member. Shift+Q, M and Space provide party-wide
-// Quick, Quick magic and Take control respectively.
+// Quick toggle, Quick magic and Take control respectively.
 bool CombatView::quick_key(Key key, bool shift)
 {
     const auto &state = demo_.snapshot();
@@ -1047,6 +1103,9 @@ void CombatView::_ready()
     required_node<Control>(*this, "PartyRowsBounds")
         .connect("member_inventory_requested",
                  presentation::guarded(this, &CombatView::open_party_inventory));
+    required_node<Control>(*this, "PartyRowsBounds")
+        .connect("member_quick_disabled",
+                 presentation::guarded(this, &CombatView::disable_member_quick));
     for (const auto &[node, verb] : action_buttons)
     {
         required_node<Button>(*this, node)
@@ -2468,7 +2527,7 @@ void CombatView::open_member_inventory(EntityId member)
     {
         for (const auto &item : member_record->character.inventory().items())
         {
-            const auto remaining = remaining_item_uses(&*unit, item.id);
+            const auto remaining = unit->remaining_item_uses(item.id);
             if (remaining == 0u)
             {
                 continue;
@@ -2575,7 +2634,8 @@ void CombatView::open_member_inventory(EntityId member)
     auto &window = required_node<Window>(*this, "CombatGear");
     window.call("show_inventory", static_cast<std::int64_t>(member),
                 i18n::format(N_("{name} · Inventory"), {{"name", gs(unit->name)}}), items,
-                Dictionary(), true);
+                Dictionary(), true, false,
+                member_record ? inventory_load_text(*campaign_, member, &*unit) : String());
     if (!blocker.is_empty())
     {
         window.call("show_status", blocker);
@@ -3345,6 +3405,17 @@ void CombatView::start_spell_effect(const presentation::SpellEffect &effect, Vec
     spell_casts_.push_back(std::move(cast));
 }
 
+void CombatView::start_area_spell_effect(const presentation::SpellEffect &effect, Vector2 from,
+                                         Vector2 center, Vector2 spread,
+                                         std::span<const Cell> cells, std::optional<Cell> impact,
+                                         double delay)
+{
+    float size = 1.0F;
+    auto arrivals = area_arrivals(cells, spread, size, impact);
+    start_spell_effect(effect, from, center, std::move(arrivals), delay, false);
+    spell_casts_.back().size_scale = size;
+}
+
 void CombatView::launch_spell_cues(double delay)
 {
     for (const auto &cue : demo_->combat().spell_cues())
@@ -3360,13 +3431,10 @@ void CombatView::launch_spell_cues(double delay)
                                                 : footprint_center(cue.from, cue.caster_size);
         if (!cue.area.empty())
         {
-            float size = 1.0F;
             const auto to = cue.projectile_impact ? grid_position(*cue.projectile_impact)
                                                   : square_center(cue.aim);
             const auto impact = cue.projectile_impact ? std::optional{cue.aim} : std::nullopt;
-            start_spell_effect(*effect, from, to, area_arrivals(cue.area, to, size, impact), delay,
-                               false);
-            spell_casts_.back().size_scale = size;
+            start_area_spell_effect(*effect, from, to, to, cue.area, impact, delay);
         }
         double wait = delay;
         for (const auto &target : cue.targets)
@@ -3407,6 +3475,29 @@ bool CombatView::showing_spell_resolution() const
                                });
 }
 
+namespace
+{
+bool received_spell_effect(const CombatantView &before, const CombatantView *after)
+{
+    if (!after || before.hit_points != after->hit_points ||
+        before.max_hit_points != after->max_hit_points ||
+        before.temporary_hp != after->temporary_hp || before.dead != after->dead ||
+        before.conscious != after->conscious || before.cell != after->cell ||
+        before.side != after->side || before.form != after->form ||
+        before.armor_class != after->armor_class || before.movement_feet != after->movement_feet)
+    {
+        return true;
+    }
+    return !std::ranges::equal(
+        before.status_effects, after->status_effects,
+        [](const rules::StatusEffectView &a, const rules::StatusEffectView &b)
+        {
+            return a.name.source == b.name.source && a.source == b.source && a.end == b.end &&
+                   a.remaining == b.remaining;
+        });
+}
+} // namespace
+
 // Starts what a cast spell looks like, once it has really been cast: choosing its
 // creatures or aiming its area shows nothing yet.
 void CombatView::launch_spell_effects(const Command &command, const Snapshot &before,
@@ -3439,24 +3530,37 @@ void CombatView::launch_spell_effects(const Command &command, const Snapshot &be
     {
         return;
     }
-    if (area)
+    if (area && effect->field_area)
     {
         const auto from =
             area->projectile ? square_center(area->projectile->origin) : combatant_center(*caster);
         const auto *wall =
             area->projectile && area->projectile->wall ? &*area->projectile->wall : nullptr;
         const auto center = wall ? grid_position(wall->point) : square_center(area->center);
-        float size = 1.0F;
-        auto arrivals = area_arrivals(area->cells, area->spell.from_caster ? from : center, size,
-                                      wall ? std::optional{wall->last_open} : std::nullopt);
-        start_spell_effect(*effect, from, center, std::move(arrivals), 0.0, false);
-        spell_casts_.back().size_scale = size;
+        start_area_spell_effect(*effect, from, center, area->spell.from_caster ? from : center,
+                                area->cells, wall ? std::optional{wall->last_open} : std::nullopt,
+                                0.0);
         if (area->projectile)
         {
             spell_casts_.back().caster = command.actor;
             spell_casts_.back().sound = spell_sound("Fireball");
         }
         return;
+    }
+    if (area)
+    {
+        targets.clear();
+        for (const auto &actor : before.combatants)
+        {
+            if (std::ranges::any_of(area->cells,
+                                    [&](Cell cell)
+                                    {
+                                        return rules::covers(actor.cell, actor.footprint, cell);
+                                    }))
+            {
+                targets.push_back(actor.id);
+            }
+        }
     }
     double delay = 0.0;
     for (const auto target : targets)
@@ -3465,18 +3569,24 @@ void CombatView::launch_spell_effects(const Command &command, const Snapshot &be
         const auto *target_before = combatant_of(before, target);
         const auto *target_after = combatant_of(after, target);
         const auto &aimed_at = target_before ? *target_before : *caster;
+        const auto *result = target_before ? target_after : combatant_of(after, caster->id);
+        const bool applied = received_spell_effect(aimed_at, result);
+        if (!applied && !effect->flies_past && effect->travel.empty())
+        {
+            continue;
+        }
         const auto [from, to] =
             effect->travel.empty()
                 ? std::pair{combatant_center(*caster), combatant_center(aimed_at)}
                 : projectile_line(before, caster->cell, caster->footprint, aimed_at.cell,
                                   aimed_at.footprint);
-        const bool struck = after.reaction_pending || !target_before || !target_after ||
-                            target_after->hit_points + target_after->temporary_hp.amount <
-                                target_before->hit_points + target_before->temporary_hp.amount;
-        const bool missed = effect->flies_past && !struck && to != from;
+        const bool missed = effect->flies_past && !applied && !after.reaction_pending && to != from;
         const auto line = to - from;
         PackedVector3Array arrivals;
-        arrivals.push_back(Vector3(to.x, to.y, 0.0F));
+        if (applied)
+        {
+            arrivals.push_back(Vector3(to.x, to.y, 0.0F));
+        }
         auto flight_end = missed ? to + line.normalized() * spell_miss_squares : to;
         if (missed)
         {
@@ -3485,7 +3595,8 @@ void CombatView::launch_spell_effects(const Command &command, const Snapshot &be
                 flight_end = grid_position(wall->point);
             }
         }
-        start_spell_effect(*effect, from, flight_end, std::move(arrivals), delay, missed);
+        start_spell_effect(*effect, from, flight_end, std::move(arrivals), delay,
+                           missed || !applied);
         delay += spell_target_delay_seconds;
     }
 }
@@ -4502,6 +4613,12 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
         get_viewport()->set_input_as_handled();
         return;
     }
+    if (targeting && mode_ == "aim_shot")
+    {
+        aim_shot_at(cell, canvas);
+        get_viewport()->set_input_as_handled();
+        return;
+    }
     // A click on an ally that the selected action can target casts on it
     // instead of selecting it; these modes always target.
     const auto &offered_here = demo_.legal_commands();
@@ -4509,8 +4626,7 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
         std::any_of(offered_here.begin(), offered_here.end(),
                     [&](const auto &c)
                     {
-                        if ((mode_ == "aim_shot" ? !aim_shot_target(s, c) : c.verb != mode_) ||
-                            !c.target)
+                        if (c.verb != mode_ || !c.target)
                         {
                             return false;
                         }
@@ -4586,7 +4702,7 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
     }
     for (const auto &c : offered_here)
     {
-        if ((mode_ == "aim_shot" ? aim_shot_target(s, c) : c.verb == mode_) && matches_item(c))
+        if (c.verb == mode_ && matches_item(c))
         {
             if ((c.verb == "move" || c.verb == "effect_push" || aims_square(c.verb) ||
                  (c.verb == "aim" && !c.target)) &&
@@ -4628,6 +4744,74 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
     get_viewport()->set_input_as_handled();
 }
 
+const CombatantView *CombatView::battlefield_character_at(const Snapshot &state, Cell cell,
+                                                          Vector2 canvas_point,
+                                                          bool opposing_only) const
+{
+    const auto visible = [&](const CombatantView &actor)
+    {
+        return !actor.dead && !actor.fled && !actor.surrendered && !actor.banished &&
+               actor.status != "waiting" && !hide_downed_monster(state, actor) &&
+               (!opposing_only || actor.side == rules::Side::opposition);
+    };
+    const auto occupant = std::ranges::find_if(
+        state.combatants,
+        [&](const CombatantView &actor)
+        {
+            return visible(actor) && rules::covers(actor.cell, actor.footprint, cell);
+        });
+    if (occupant != state.combatants.end())
+    {
+        return &*occupant;
+    }
+    // Prefer the occupied square when two figures overlap. Otherwise accept
+    // the visible part of the topmost sprite extending past its square.
+    const auto sprite = static_cast<EntityId>(
+        static_cast<std::int64_t>(required_node<Control>(*this, "BattlefieldScroll/Canvas")
+                                      .call("sprite_at_canvas", canvas_point)));
+    const auto *actor = sprite ? combatant_of(state, sprite) : nullptr;
+    return actor && visible(*actor) ? actor : nullptr;
+}
+
+void CombatView::aim_shot_at(Cell cell, Vector2 canvas_point)
+{
+    const auto &state = demo_.snapshot();
+    const auto *target = battlefield_character_at(state, cell, canvas_point, true);
+    if (target)
+    {
+        const auto &offered = demo_.legal_commands();
+        const auto shot = std::ranges::find_if(offered,
+                                               [&](const Command &command)
+                                               {
+                                                   return command.target == target->id &&
+                                                          aim_shot_target(state, command) &&
+                                                          matches_item(command);
+                                               });
+        if (shot != offered.end())
+        {
+            act(*shot);
+            return;
+        }
+        const auto refusal = demo_->combat().ranged_target_refusal(target->id);
+        if (refusal)
+        {
+            show_note(i18n::render(*refusal));
+            return;
+        }
+    }
+    if (!target)
+    {
+        const auto *ally = battlefield_character_at(state, cell, canvas_point);
+        if (ally && ally->side == rules::Side::party)
+        {
+            select_party(ally->id);
+            return;
+        }
+    }
+    show_note(i18n::text(target ? N_("There is no legal shot at this enemy from here.")
+                                : N_("Choose an enemy highlighted by Aim Shot.")));
+}
+
 void CombatView::update_hover(const Vector2 &pointer)
 {
     auto *panel = &required_node<PanelContainer>(*this, "HoverInfo");
@@ -4654,16 +4838,8 @@ void CombatView::update_hover(const Vector2 &pointer)
     {
         return;
     }
-    const auto found =
-        std::ranges::find_if(state.combatants,
-                             [&](const CombatantView &actor)
-                             {
-                                 return !actor.dead && !actor.fled && !actor.surrendered &&
-                                        !actor.banished && actor.status != "waiting" &&
-                                        !hide_downed_monster(state, actor) &&
-                                        rules::covers(actor.cell, actor.footprint, cell);
-                             });
-    if (found == state.combatants.end())
+    const auto *found = battlefield_character_at(state, cell, canvas);
+    if (!found)
     {
         return;
     }
@@ -5251,7 +5427,20 @@ void CombatView::refresh()
         move.set_visible(normal_turn);
         move.set_disabled(movement_route_.empty());
         required_node<Button>(*this, "%Quick").set_visible(normal_turn);
-        required_node<Button>(*this, "%QuickAll").set_visible(normal_turn);
+        auto &party_quick = required_node<Button>(*this, "%QuickAll");
+        const auto party_quick_state = all_quick(s);
+        const bool all_on_quick = party_quick_state.value_or(false);
+        party_quick.set_visible(loaded && s.outcome == Outcome::ongoing && party_quick_state &&
+                                !flee_mode_ && !aiming_spell && !s.reaction_pending &&
+                                !resolving_spell && (normal_turn || computer || all_on_quick));
+        const auto quick_label = i18n::text(all_on_quick ? N_("Quick All Off") : N_("Quick All"));
+        if (party_quick.get_text() != quick_label)
+        {
+            party_quick.set_text(quick_label);
+            party_quick.set_tooltip_text(
+                i18n::text(all_on_quick ? N_("Return control of the party to the player.")
+                                        : N_("Let the computer control the whole party.")));
+        }
         required_node<Button>(*this, "%TakeControl").set_visible(computer);
         // M switches Quick magic while the computer plays.
         required_node<Button>(*this, "%QuickMagic").set_visible(computer);
@@ -5675,6 +5864,10 @@ void CombatView::draw_view()
                 entry["acting"] = id == snapshot.actor && snapshot.outcome == Outcome::ongoing &&
                                   !showing_spell_resolution();
                 entry["quick"] = is_quick(id);
+                entry["can_disable_quick"] = campaign_->member(id).quick && !flee_mode_ &&
+                                             snapshot.outcome == Outcome::ongoing &&
+                                             found != snapshot.combatants.end() &&
+                                             can_set_quick(*found);
             }
             rows[slot] = entry;
         }
@@ -5848,6 +6041,14 @@ Dictionary CombatView::battlefield_visuals()
     for (const auto cell : area)
     {
         add_overlay(cell, "area");
+    }
+    if (preview_cell_ && !preview_cells_.empty())
+    {
+        add_overlay(*preview_cell_, "area_aim");
+    }
+    else if (s.area_targeting && !s.area_targeting->cells.empty())
+    {
+        add_overlay(s.area_targeting->center, "area_aim");
     }
     if (s.effect_targeting && active != s.combatants.end() && active->side == rules::Side::party)
     {

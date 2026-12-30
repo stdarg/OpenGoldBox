@@ -175,7 +175,9 @@ original::Content load_original_content(const std::filesystem::path &folder, Gol
     // Its items are named by the game's item words.
     if (is_buck_rogers(game))
     {
-        content.buck_rogers_item_words = load_buck_rogers_stock(folder, game).item_words;
+        auto stock = load_buck_rogers_stock(folder, game);
+        content.buck_rogers_item_words = std::move(stock.item_words);
+        content.buck_rogers_item_types = std::move(stock.types);
         return content;
     }
     const auto catalog = por::CreatureCatalog::load(folder, game);

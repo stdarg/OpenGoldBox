@@ -275,7 +275,7 @@ void TownSheetDialog::refresh_combat_inventory(Window &inventory, const CombatVi
             state && state->readied_items ? *state->readied_items : member.equipped;
         for (const auto &item : member.character.inventory().items())
         {
-            const auto remaining = remaining_item_uses(state ? &*state : nullptr, item.id);
+            const auto remaining = state ? state->remaining_item_uses(item.id) : std::nullopt;
             if (remaining != 0u)
             {
                 const auto source = member.item_sources.find(item.id);
@@ -295,7 +295,8 @@ void TownSheetDialog::refresh_combat_inventory(Window &inventory, const CombatVi
     inventory.call("show_inventory", static_cast<std::int64_t>(member_id),
                    i18n::format(N_("{name} · Inventory"),
                                 {{"name", String::utf8(member.character.sheet().name.c_str())}}),
-                   items, Dictionary(), true, manage_pack);
+                   items, Dictionary(), true, manage_pack,
+                   inventory_load_text(campaign, member_id, state ? &*state : nullptr));
 }
 
 void TownSheetDialog::combat_pack_action(std::int64_t member, std::int64_t item,

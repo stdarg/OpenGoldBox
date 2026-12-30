@@ -271,8 +271,13 @@ bool fireball_projectile(int spell)
 bool can_aim_at_ground(const rules::Battlefield &board, Cell caster, Cell aim, int range,
                        bool fireball)
 {
-    return board.contains(aim) && doubled_distance(caster, aim) / 2 <= range &&
-           (fireball || (!rules::blocks_movement(board.at(aim)) && clear_line(board, caster, aim)));
+    if (!board.contains(aim) || doubled_distance(caster, aim) / 2 > range)
+    {
+        return false;
+    }
+    const auto wall_aim =
+        board.at(aim) == rules::Terrain::obstacle ? std::optional{aim} : std::nullopt;
+    return fireball || !first_blocked(board, caster, aim, wall_aim);
 }
 
 bool can_aim_at_ground(const rules::Battlefield &board, Cell caster, Cell aim, int range)
@@ -1260,37 +1265,91 @@ AttackModifiers attack_modifiers(const Fighter &attacker, const Fighter &defende
     return modifiers;
 }
 
-// The attack the attacker can make on the target, if any (cbtacts.pas,
-// AimTargetMenu): melee next to it, without a missile weapon or with one it
-// can throw; otherwise a loaded missile weapon shoots a target it sees within
-// range, unless an enemy stands next to it and the weapon is not throwable.
-std::optional<std::string> Session::attack_verb(const Fighter &attacker,
-                                                const Fighter &target) const
+// The same checks serve the attack menu and the explanation when the
+// player aims at an enemy the menu left out.
+Session::AttackBlock Session::attack_block(const Fighter &attacker, const Fighter &target) const
 {
     if (!can_target(attacker, target))
     {
-        return std::nullopt;
+        return AttackBlock::hidden;
     }
     const auto &missile = attacker.numbers.missile;
     const bool next_to = adjacent(attacker, target);
     if (!missile)
     {
-        return next_to ? std::optional<std::string>("melee") : std::nullopt;
+        return next_to ? AttackBlock::none : AttackBlock::reach;
     }
-    if (!missile->loaded || (!missile->throwable && enemy_next_to(attacker)))
+    if (!missile->loaded)
     {
-        return std::nullopt;
+        return AttackBlock::no_ammunition;
+    }
+    if (!missile->throwable && enemy_next_to(attacker))
+    {
+        return AttackBlock::engaged;
     }
     if (next_to)
     {
-        return "melee";
+        return AttackBlock::none;
     }
-    if (underwater_ || gateway_underwater_ || distance(attacker, target) > missile->range ||
-        !sees(board_, attacker, target, true))
+    if (underwater_ || gateway_underwater_)
+    {
+        return AttackBlock::underwater;
+    }
+    if (distance(attacker, target) > missile->range)
+    {
+        return AttackBlock::range;
+    }
+    return sees(board_, attacker, target, true) ? AttackBlock::none : AttackBlock::wall;
+}
+
+// The attack the attacker can make on the target, if any (cbtacts.pas,
+// AimTargetMenu).
+std::optional<std::string> Session::attack_verb(const Fighter &attacker,
+                                                const Fighter &target) const
+{
+    if (attack_block(attacker, target) != AttackBlock::none)
     {
         return std::nullopt;
     }
-    return missile->thrown ? "throw" : "ranged";
+    if (adjacent(attacker, target))
+    {
+        return "melee";
+    }
+    return attacker.numbers.missile->thrown ? "throw" : "ranged";
+}
+
+std::optional<rules::Message> Session::ranged_target_refusal(EntityId id) const
+{
+    const auto *attacker = find(actor_);
+    const auto *target = find(id);
+    if (!attacker || !target || !target->able() || attacker->ground)
+    {
+        return std::nullopt;
+    }
+    if (attacker->attacks() <= 0)
+    {
+        return Message{"This character has already used their action.", {}};
+    }
+    switch (attack_block(*attacker, *target))
+    {
+    case AttackBlock::hidden:
+        return Message{"This character cannot see that enemy well enough to target it.", {}};
+    case AttackBlock::reach:
+        return Message{"This character has no readied ranged weapon.", {}};
+    case AttackBlock::no_ammunition:
+        return Message{"The readied ranged weapon has no ammunition.", {}};
+    case AttackBlock::engaged:
+        return Message{"An adjacent enemy prevents this shot.", {}};
+    case AttackBlock::underwater:
+        return Message{"This weapon cannot shoot underwater.", {}};
+    case AttackBlock::range:
+        return Message{"That enemy is beyond the weapon's range.", {}};
+    case AttackBlock::wall:
+        return Message{"A wall or other solid terrain blocks this shot.", {}};
+    case AttackBlock::none:
+        return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 bool Session::enemy_next_to(const Fighter &f) const
@@ -2864,7 +2923,7 @@ std::vector<rules::Command> Session::aiming_commands(const Fighter &caster) cons
     }
     else if (area >= 8 && area <= 14)
     {
-        // A square in range and in sight, open ground (cbtacts.pas, ManualAimCursor).
+        // A square in range, with a clear line up to the aim point.
         const int range = spell_range(known, caster_level(caster, known, game_));
         for (int y = 0; y < board_.height; ++y)
         {
@@ -2947,6 +3006,32 @@ std::vector<EntityId> Session::within(Cell aim, int radius) const
     return ids;
 }
 
+namespace
+{
+bool burst_reaches(const rules::Battlefield &board, Cell aim, Cell target)
+{
+    const auto wall_aim =
+        board.at(aim) == rules::Terrain::obstacle ? std::optional{aim} : std::nullopt;
+    return board.at(target) != rules::Terrain::obstacle &&
+           !first_blocked(board, aim, target, wall_aim);
+}
+
+std::optional<CloudKind> spell_cloud(int number)
+{
+    switch (number)
+    {
+    case 34:
+        return CloudKind::stinking;
+    case 191:
+        return CloudKind::deadly;
+    case 301:
+        return CloudKind::blades;
+    default:
+        return std::nullopt;
+    }
+}
+} // namespace
+
 // How far a burst at a square reaches to a creature: the doubled distance to
 // the nearest of its squares a line from the square reaches, 1000 for none.
 int Session::burst_gap(Cell aim, const Fighter &f) const
@@ -2954,7 +3039,7 @@ int Session::burst_gap(Cell aim, const Fighter &f) const
     int nearest = 1000;
     for (const auto square : squares_of(f))
     {
-        if (clear_line(board_, aim, square))
+        if (burst_reaches(board_, aim, square))
         {
             nearest = std::min(nearest, doubled_distance(aim, square));
         }
@@ -3053,29 +3138,6 @@ std::optional<int> feeblemind_save_change(const Fighter &target, GoldBoxGame gam
 }
 } // namespace
 
-void Session::show_spell(const Fighter &caster, const Spell &known, int number,
-                         const std::vector<EntityId> &targets, Cell aim,
-                         std::optional<rules::GridPoint> impact)
-{
-    rules::SpellCue cue{.caster = caster.id,
-                        .spell = std::string(known.name),
-                        .from = caster.cell,
-                        .aim = aim,
-                        .caster_size = caster.footprint,
-                        .projectile_impact = impact};
-    for (const auto id : targets)
-    {
-        const auto &target = *find(id);
-        cue.targets.push_back({target.cell, target.footprint});
-    }
-    if (const int area = known.area & 0x0F; area >= 8 && area <= 14)
-    {
-        const int radius = outdoors_ && (number == 47 || number == 64) ? 2 : area & 7;
-        cue.area = burst_squares(aim, radius);
-    }
-    spell_cues_.push_back(std::move(cue));
-}
-
 // The spell goes off at its targets (magic.pas, CastSpell): the caster turns
 // to its aim and shows itself, the memorized copy is spent, and its actions end.
 void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell aim, Flames flames)
@@ -3136,7 +3198,32 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
         end_actions(caster);
         return;
     }
-    show_spell(caster, known, number, targets, aim, impact);
+    rules::SpellCue cue{.caster = caster.id,
+                        .spell = std::string(known.name),
+                        .from = caster.cell,
+                        .aim = aim,
+                        .caster_size = caster.footprint,
+                        .projectile_impact = impact};
+    const auto outcome_of = [](const Fighter &fighter)
+    {
+        return std::tuple{fighter.hit_points, fighter.overkill, fighter.condition,
+                          fighter.side,       fighter.cell,     fighter.numbers};
+    };
+
+    struct SpellTargetBefore
+    {
+        EntityId id;
+        rules::SpellCue::Target position;
+        decltype(outcome_of(caster)) outcome;
+    };
+
+    std::vector<SpellTargetBefore> before;
+    before.reserve(fighters_.size());
+    for (const auto &fighter : fighters_)
+    {
+        before.push_back({fighter.id, {fighter.cell, fighter.footprint}, outcome_of(fighter)});
+    }
+    const auto clouds_before = clouds_.size();
     const auto roll_dice = [this](int count, int sides)
     {
         damage_dice_ = count;
@@ -3345,10 +3432,8 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
         }
         break;
     case 34:
-        lay_cloud(caster, level, aim, CloudKind::stinking);
-        break;
     case 191:
-        lay_cloud(caster, level, aim, CloudKind::deadly);
+        lay_cloud(caster, level, aim, *spell_cloud(number));
         break;
     case 26:
         for (const auto id : targets)
@@ -3429,7 +3514,7 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
         // Darkness on, its mark takes the bolt's 20 too (spellfx.c,
         // javelin_lightning).
         lightning_at(aim, later_spell_clouds() ? 20 : roll(6) + 20, level);
-        lightning_path(caster.cell, aim, 3, 20, level, false);
+        cue.area = lightning_path(caster.cell, aim, 3, 20, level, false);
         break;
     case 61:
         cast_generic(caster, number, level, targets, 0, 0, 0, roll_dice(5, 4));
@@ -3484,7 +3569,7 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
             break;
         }
         lightning_at(aim, damage, level);
-        lightning_path(caster.cell, aim, bolt_length(), damage, level, true);
+        cue.area = lightning_path(caster.cell, aim, bolt_length(), damage, level, true);
         break;
     }
     case 47:
@@ -3739,6 +3824,7 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
         // along a path two wide to half its level (magic.pas,
         // SpellConeOfCold; the kit's spellfx.c, spell_cone_of_cold).
         const auto dice = shared_dice(number, level);
+        cue.area = path_squares(caster, aim, cone_length(level), 2);
         cast_generic(caster, number, level, path_area(caster, aim, cone_length(level), 2),
                      roll_dice(dice.count, dice.sides) + dice.bonus, 10);
         break;
@@ -3751,6 +3837,7 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
         // (magic.pas, SpellConeBlast).
         constexpr int plant = 18;
         const auto dice = shared_dice(number, level);
+        cue.area = path_squares(caster, aim, 3, 1);
         for (const auto id : path_area(caster, aim, 3, 1))
         {
             auto &target = *find(id);
@@ -3875,6 +3962,44 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
         cast_generic(caster, number, level, targets, 0, 0);
         break;
     }
+    if (clouds_.size() > clouds_before)
+    {
+        for (std::size_t index = clouds_before; index < clouds_.size(); ++index)
+        {
+            std::ranges::copy(clouds_[index].covered_squares(), std::back_inserter(cue.area));
+        }
+    }
+    else if (const int area = known.area & 15;
+             cue.area.empty() && damage_dice_ && !known.effect && area >= 8 && area <= 14)
+    {
+        cue.area = spell_footprint(number, aim);
+    }
+    // A path can touch the face of a wall, but its cell is never filled by
+    // the effect. The projectile's separate impact point draws that contact.
+    std::erase_if(cue.area,
+                  [&](Cell cell)
+                  {
+                      return board_.at(cell) == rules::Terrain::obstacle;
+                  });
+    if (cue.area.empty())
+    {
+        for (const auto &target : before)
+        {
+            const auto *after = find(target.id);
+            if (!after || outcome_of(*after) != target.outcome)
+            {
+                cue.targets.push_back(target.position);
+            }
+        }
+        for (const auto &after : fighters_)
+        {
+            if (std::ranges::find(before, after.id, &SpellTargetBefore::id) == before.end())
+            {
+                cue.targets.push_back({after.cell, after.footprint});
+            }
+        }
+    }
+    spell_cues_.push_back(std::move(cue));
     damage_dice_ = 0;
     settle_hammers();
     caster.using_item = -1;
@@ -4414,7 +4539,7 @@ int Session::weapon_priority(const Fighter &f, const Held &weapon, int other_han
 // is thrown with Strength or has no enemy next to it; else its best melee
 // weapon; and the shield of the best plus its hands leave room for. A cursed
 // item is never put away.
-void Session::equip_best(Fighter &f, std::optional<std::size_t> preferred)
+void Session::equip_best(Fighter &f)
 {
     if (!f.record)
     {
@@ -4526,7 +4651,7 @@ void Session::equip_best(Fighter &f, std::optional<std::size_t> preferred)
     const bool shoots = best_ranged && !gateway_underwater_ &&
                         best_ranged_score > best_melee_score / 2 && supplied &&
                         (thrown_with_strength || !enemy_next_to(f));
-    const auto chosen = preferred ? preferred : shoots ? best_ranged : best_melee;
+    const auto chosen = shoots ? best_ranged : best_melee;
     const auto cursed = [&after](std::optional<std::size_t> at)
     {
         return at && after[*at].carried.item.cursed_raw != 0;
@@ -4577,24 +4702,12 @@ std::optional<Cell> Session::equip_for_quick(Fighter &f)
     {
         return std::nullopt;
     }
-    constexpr std::uint8_t weapon_slot = 0, shield_slot = 1;
+    constexpr std::uint8_t weapon_slot = 0;
     const auto held = held_now(f);
     const auto is_ready = [](const Held &item)
     {
         return !item.gone && item.carried.item.readied();
     };
-    auto equipped = std::ranges::find_if(held,
-                                         [&](const Held &item)
-                                         {
-                                             return is_ready(item) &&
-                                                    item.carried.type.worn_location == weapon_slot;
-                                         });
-    auto shield = std::ranges::find_if(held,
-                                       [&](const Held &item)
-                                       {
-                                           return is_ready(item) &&
-                                                  item.carried.type.worn_location == shield_slot;
-                                       });
     namespace weapon_property = por::item_property;
     const auto available_weapon = [&](const Held &item)
     {
@@ -4608,29 +4721,22 @@ std::optional<Cell> Session::equip_for_quick(Fighter &f)
         return type.has(weapon_property::fires_ammunition) ||
                (type.has(weapon_property::thrown) && type.range > 1);
     };
-    // A single weapon usable both ways, or a collection of weapons of only
-    // one kind, uses the existing targeting and movement tactics.
-    const auto ranged =
-        std::ranges::find_if(held,
+    // Keep the existing all-melee tactics. An unarmed character with one
+    // packed missile weapon must still compare its shot with an unarmed swing.
+    if (std::ranges::none_of(held,
                              [&](const Held &item)
                              {
                                  return available_weapon(item) && ranged_weapon(item);
-                             });
-    if (ranged == held.end() ||
-        std::ranges::none_of(held,
-                             [&](const Held &item)
-                             {
-                                 return &item != &*ranged && available_weapon(item) &&
-                                        !item.carried.type.has(weapon_property::fires_ammunition);
                              }))
     {
         return std::nullopt;
     }
-    const auto reach = grid_for(f).reachable(f.half_moves);
+    const bool may_move = f.half_moves >= 2 && !f.ai_holds_position();
+    const auto reach = grid_for(f).reachable(may_move ? f.half_moves : 0);
     std::optional<std::size_t> preferred;
     EntityId best_target{};
     Cell best_approach = f.cell;
-    std::tuple<bool, int, bool, int> best_score{};
+    std::tuple<int, bool, bool, int> best_score{};
     const auto consider = [&](Fighter armed, std::optional<std::size_t> candidate)
     {
         if (armed.attacks() <= 0)
@@ -4664,16 +4770,12 @@ std::optional<Cell> Session::equip_for_quick(Fighter &f)
                 const bool deflects = displaced && (displaced->strength & effect::displaced) == 0;
                 const int armor = attack_armor(armed, aimed, false, can_backstab(armed, aimed));
                 const int bonus = weapon_modifiers(armed, aimed).total;
-                int chance = aimed.helpless() ? 20 : 0;
-                if (!aimed.helpless() && !deflects)
-                {
-                    for (int roll = 1; roll <= 20; ++roll)
-                    {
-                        chance += attack_hits(roll, armed.numbers.thac0, armor, bonus);
-                    }
-                }
+                const int chance =
+                    aimed.helpless() ? 20
+                    : deflects       ? 0
+                                     : 21 - minimum_attack_roll(armed.numbers.thac0, armor, bonus);
                 const auto score =
-                    std::tuple{!moved && *verb == "melee", chance, !candidate, -move_cost};
+                    std::tuple{chance, !moved && *verb == "melee", !candidate, -move_cost};
                 if (!best_target || score > best_score)
                 {
                     best_score = score;
@@ -4683,8 +4785,7 @@ std::optional<Cell> Session::equip_for_quick(Fighter &f)
                 }
             };
             check_from(f.cell, 0);
-            if (std::get<0>(best_score) ||
-                (armed.numbers.missile && !armed.numbers.missile->throwable))
+            if (!may_move || (armed.numbers.missile && !armed.numbers.missile->throwable))
             {
                 continue;
             }
@@ -4705,69 +4806,48 @@ std::optional<Cell> Session::equip_for_quick(Fighter &f)
     };
 
     consider(f, std::nullopt);
-    if (equipped == held.end() || equipped->carried.item.cursed_raw == 0)
+    for (std::size_t slot = 0; slot < held.size(); ++slot)
     {
-        for (std::size_t slot = 0; slot < held.size(); ++slot)
+        const auto &item = held[slot];
+        if (!available_weapon(item) || is_ready(item) ||
+            aligned_weapon_burn(item.carried.item, f.numbers.alignment, game_))
         {
-            const auto &item = held[slot];
-            if (item.gone || is_ready(item) || item.carried.type.worn_location != weapon_slot ||
-                weapon_priority(f, item, 0) == 0 ||
-                too_heavy_a_boulder(item.carried.item, f.numbers.strength, game_))
-            {
-                continue;
-            }
-            const bool banked =
-                std::ranges::any_of(f.numbers.effects,
-                                    [slot](const Effect &power)
-                                    {
-                                        return power.code == effect::baaz_banked_weapon &&
-                                               power.strength == static_cast<int>(slot + 1);
-                                    });
-            if (banked)
-            {
-                continue;
-            }
-            auto loadout = held;
-            if (equipped != held.end())
-            {
-                place_readied(loadout, static_cast<std::size_t>(equipped - held.begin()), false);
-            }
-            if (item.carried.type.hands == 2 && shield != held.end() &&
-                shield->carried.item.cursed_raw == 0)
-            {
-                place_readied(loadout, static_cast<std::size_t>(shield - held.begin()), false);
-            }
-            std::vector<CarriedItem> readied;
-            for (const auto &gear : loadout)
-            {
-                if (is_ready(gear))
-                {
-                    readied.push_back(gear.carried);
-                }
-            }
-            if (readying_refusal(item.carried, readied, item_user(*f.record), game_))
-            {
-                continue;
-            }
-            place_readied(loadout, slot, true);
-            auto armed = f;
-            rework_gear(armed, held, loadout);
-            consider(armed, slot);
+            continue;
         }
+        const bool banked =
+            std::ranges::any_of(f.numbers.effects,
+                                [slot](const Effect &power)
+                                {
+                                    return power.code == effect::baaz_banked_weapon &&
+                                           power.strength == static_cast<int>(slot + 1);
+                                });
+        if (banked)
+        {
+            continue;
+        }
+        const auto swap = swap_to_ready(f, held, slot);
+        if (swap.refusal)
+        {
+            continue;
+        }
+        auto loadout = held;
+        for (const auto at : swap.put_away)
+        {
+            place_readied(loadout, at, false);
+        }
+        place_readied(loadout, slot, true);
+        auto armed = f;
+        rework_gear(armed, held, std::move(loadout));
+        consider(armed, slot);
     }
     if (!best_target)
     {
         return std::nullopt;
     }
-    if (!preferred && equipped != held.end())
+    if (preferred)
     {
-        preferred = static_cast<std::size_t>(equipped - held.begin());
+        toggle_readied(f, *preferred);
     }
-    if (!preferred)
-    {
-        return std::nullopt;
-    }
-    equip_best(f, preferred);
     f.lock = best_target;
     return best_approach;
 }
@@ -5649,7 +5729,7 @@ void Session::cast_darkness_spell(Fighter &caster, int number, int level,
     switch (number)
     {
     case blade_barrier:
-        lay_cloud(caster, level, aim, CloudKind::blades);
+        lay_cloud(caster, level, aim, *spell_cloud(number));
         break;
     case energy_drain:
         for (const auto id : targets)
@@ -6282,14 +6362,20 @@ bool Session::ends_bolt_leg(Cell cell) const
 // past the caster, costing 8 more when the wall is within 4 squares of it.
 // Each leg takes the whole distance walked so far from what is left, as Pool
 // of Radiance counts it; Curse and the games after it take only the leg's own.
-void Session::lightning_path(Cell origin, Cell aim, int length, int damage, int level, bool bounce,
-                             Save save, int element, int spell_number)
+std::vector<Cell> Session::lightning_path(Cell origin, Cell aim, int length, int damage, int level,
+                                          bool bounce, Save save, int element, int spell_number)
 {
+    std::vector<Cell> footprint{aim};
     const auto strike = [&](Cell cell)
     {
+        if (std::ranges::find(footprint, cell) == footprint.end())
+        {
+            footprint.push_back(cell);
+        }
         return lightning_at(cell, damage, level, save, element, spell_number);
     };
     bolt_walk(origin, aim, length, bounce, strike);
+    return footprint;
 }
 
 // Stinking Cloud (magic.pas, SpellStinkingCloud): a cloud on the aim and the
@@ -9216,6 +9302,13 @@ rules::Snapshot Session::build_snapshot() const
             std::ranges::copy(cloud.squares(), std::back_inserter(state.obscured));
         }
     }
+    for (const auto &cloud : clouds_)
+    {
+        if (cloud.kind == CloudKind::stinking || cloud.kind == CloudKind::deadly)
+        {
+            std::ranges::copy(cloud.covered_squares(), std::back_inserter(state.obscured));
+        }
+    }
     std::vector<const Fighter *> order;
     for (const auto &f : fighters_)
     {
@@ -9762,7 +9855,14 @@ std::optional<std::vector<Cell>> Session::preview_area(const rules::Command &com
     {
         return std::nullopt;
     }
-    if (fireball_projectile(caster->aiming))
+    const auto &spell = *game_spell(caster->aiming);
+    const bool projectile = fireball_projectile(caster->aiming);
+    if (!can_aim_at_ground(board_, caster->cell, center,
+                           spell_range(spell, caster_level(*caster, spell, game_)), projectile))
+    {
+        return std::nullopt;
+    }
+    if (projectile)
     {
         const auto wall = rules::first_wall(board_, rules::square_midpoint(caster->cell),
                                             rules::square_midpoint(center),
@@ -9772,9 +9872,17 @@ std::optional<std::vector<Cell>> Session::preview_area(const rules::Command &com
             center = wall->last_open;
         }
     }
-    const int radius = outdoors_ && (caster->aiming == 47 || caster->aiming == 64)
-                           ? 2
-                           : game_spell(caster->aiming)->area & 7;
+    return spell_footprint(caster->aiming, center);
+}
+
+std::vector<Cell> Session::spell_footprint(int number, Cell center) const
+{
+    if (const auto kind = spell_cloud(number))
+    {
+        return cloud_over(0, 0, center, *kind).covered_squares();
+    }
+    const int radius =
+        outdoors_ && (number == 47 || number == 64) ? 2 : game_spell(number)->area & 7;
     return burst_squares(center, radius);
 }
 
@@ -9787,7 +9895,7 @@ std::vector<Cell> Session::burst_squares(Cell center, int radius) const
         {
             const Cell square{x, y};
             if (in_burst(doubled_distance(center, square), radius) &&
-                clear_line(board_, center, square))
+                burst_reaches(board_, center, square))
             {
                 cells.push_back(square);
             }

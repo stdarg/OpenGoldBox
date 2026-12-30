@@ -95,6 +95,16 @@ class TreasureService
         return treasure_pile_;
     }
 
+    [[nodiscard]] unsigned treasure_money() const noexcept
+    {
+        return treasure_money_;
+    }
+
+    [[nodiscard]] std::size_t pile_size() const noexcept
+    {
+        return treasure_pile_.size() + (treasure_money_ != 0);
+    }
+
     void add_to_pile(Equipment item)
     {
         treasure_pile_.push_back(std::move(item));
@@ -131,6 +141,8 @@ class TreasureService
     std::vector<PendingLoot> pending_loot_;
     std::optional<PendingLoot> staged_treasure_;
     std::vector<Equipment> treasure_pile_;
+    unsigned treasure_money_{}; // counted in this campaign's price coin
+    bool take_money(TownServiceHost &host);
     std::uint64_t treasure_request_{};
     bool after_combat_{};
     std::vector<EclMemoryWrite> treasure_writes_;

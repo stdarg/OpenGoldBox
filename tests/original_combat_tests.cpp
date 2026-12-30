@@ -13929,10 +13929,14 @@ void quick_ranks_original_weapons_by_accuracy()
     bow_type.rate_of_fire = 2;
     bow_type.properties = bit::fires_arrows | bit::fires_ammunition | bit::dexterity_missile;
     bow_type.small_medium_damage = bow_type.large_damage = {1, 4, 0};
-    for (const auto &[more_accurate, adjacent, cursed] :
-         {std::array{true, false, false}, std::array{false, false, false},
-          std::array{true, true, false}, std::array{true, false, true}})
+    for (const auto &[more_accurate, adjacent, cursed, throwable] :
+         {std::array{true, false, false, false}, std::array{false, false, false, false},
+          std::array{true, true, false, false}, std::array{true, false, true, false},
+          std::array{true, true, false, true}, std::array{false, true, false, true}})
     {
+        bow_type.properties =
+            throwable ? bit::thrown | bit::strength_bonus
+                      : bit::fires_arrows | bit::fires_ammunition | bit::dexterity_missile;
         por::ItemRecord sword;
         sword.type = sword_slot;
         sword.readied_raw = 1;
@@ -13970,8 +13974,8 @@ void quick_ranks_original_weapons_by_accuracy()
         check(encounter.session->submit(choose_quick_command(*encounter.session, false)),
               "The Original Quick turn is legal");
         const bool shot = !encounter.session->projectile_cues().empty();
-        check(shot == (more_accurate && !adjacent && !cursed),
-              "Original Quick weighs hit chance, adjacent melee, and a cursed readied weapon "
+        check(shot == (more_accurate && (!adjacent || throwable) && !cursed),
+              "Original Quick compares legal attacks by hit chance and respects cursed gear "
               "(more accurate bow " +
                   std::to_string(more_accurate) + ", adjacent hostile " + std::to_string(adjacent) +
                   ", cursed sword " + std::to_string(cursed) + ", fired " + std::to_string(shot) +
@@ -13980,6 +13984,91 @@ void quick_ranks_original_weapons_by_accuracy()
         {
             check(encounter.session->projectile_cues().front().target == exposed_id,
                   "Original Quick shoots at the target it has the best chance of hitting");
+        }
+        else
+        {
+            check(logged(*encounter.session, "{attacker} hits {name} for {damage}.", "Fighter") ||
+                      logged(*encounter.session, "{attacker} misses {name}.", "Fighter"),
+                  "Quick makes a melee attack when that is its best legal option");
+        }
+    }
+}
+
+void quick_magic_user_readies_darts_when_melee_is_unreachable()
+{
+    namespace bit = por::item_property;
+    constexpr std::uint8_t dart_type = 9;
+    auto record = kobold_record();
+    record.race = 6;
+    record.character_class = static_cast<std::uint8_t>(original::Profession::magic_user);
+    record.levels = {};
+    record.levels.mage = 1;
+    record.item_limit = 0x01;
+    record.base_attacks[0].damage = {3, 8, 0};
+    record.base_thac0 = 10;
+    record.current.hit_points_raw = record.max_hit_points = 30;
+    std::vector<por::ItemTemplate> types(dart_type + 1);
+    auto &dart = types[dart_type];
+    dart.hands = 1;
+    dart.class_restrictions = 255;
+    dart.range = 6;
+    dart.rate_of_fire = 6;
+    dart.properties = bit::thrown | bit::dexterity_missile;
+    dart.small_medium_damage = dart.large_damage = {1, 3, 0};
+    por::ItemRecord bundle;
+    bundle.type = dart_type;
+    bundle.stack_size = 4;
+    bundle.write_item_fields();
+
+    auto mage = original::combatant_from_record(record);
+    mage.initiative_bonus = 20;
+    for (const bool walled : {false, true})
+    {
+        auto fight = arrange(
+            {{"Magic-User", rules::Side::party, {2, 2}, mage},
+             {"Orc", rules::Side::opposition, {5, 2}, creature(100)}},
+            4, walled ? std::vector<rules::Cell>{{3, 2}} : std::vector<rules::Cell>{}, 100,
+            GoldBoxGame::pool_of_radiance, false, false,
+            [&](rules::Encounter &battle)
+            {
+                auto &member = battle.participants.front();
+                member.character_record = original::encode_fight_record(record);
+                member.inventory = {{7, por::original_item_key(bundle), 4, -1, "Dart"}};
+            },
+            types);
+        until_turn_of(*fight.session, "Magic-User");
+        if (!walled)
+        {
+            const auto folder =
+                std::filesystem::path(OPENGOLD_BINARY_DIR) / "original-combat-fixtures";
+            std::filesystem::create_directories(folder);
+            std::ofstream fixture(folder / "quick_dart.save", std::ios::binary);
+            fixture << fight.session->save();
+            check(bool(fixture), "Write the Quick magic-user combat fixture");
+        }
+        const auto orc = view_of(fight.session->snapshot(), "Orc").id;
+        check(fight.session->submit(choose_quick_command(*fight.session, false)),
+              "Quick directs the magic-user's turn");
+        const auto launches = fight.session->projectile_cues();
+        const auto &user = view_of(fight.session->snapshot(), "Magic-User");
+        check(user.cell == rules::Cell{2, 2},
+              "The magic-user takes the turn from the original square");
+        if (walled)
+        {
+            check(launches.empty() && user.remaining_item_uses(7).value_or(4) == 4,
+                  "Quick cannot throw through the intervening wall");
+        }
+        else
+        {
+            check(launches.size() == 3 &&
+                      std::ranges::all_of(launches,
+                                          [orc](const auto &launch)
+                                          {
+                                              return launch.target == orc &&
+                                                     launch.missile == rules::Missile::dart;
+                                          }) &&
+                      user.remaining_item_uses(7) == 1,
+                  "Quick readies the magic-user's only weapon and throws three darts at the orc");
         }
     }
 }
@@ -14076,6 +14165,181 @@ void quick_dwarf_reaches_the_kobold_after_switching_weapons()
 // its flames to choose, and a Delayed Blast Fireball to cast.
 // The turns the view's checks cast delayed spells on: a Fireball that goes
 // off, one lost to a blow, and a cleric's cure of a wounded ally.
+void write_composite_bow_fixture(const std::filesystem::path &folder)
+{
+    auto archer = creature(30);
+    archer.thac0 = 0;
+    archer.initiative_bonus = 20;
+    archer.weapon_type = 45; // Pool of Radiance's Composite Long Bow.
+    archer.missile = original::Missile{
+        .range = 10, .rate_per_two_rounds = 2, .loaded = true, .needs_no_ammunition = true};
+    std::vector<por::ItemTemplate> types(46);
+    types[45].properties = por::item_property::fires_arrows | por::item_property::fires_ammunition;
+    auto orc = creature(40);
+    orc.movement = 3;
+    auto fight =
+        arrange({{"Front-rank fighter", rules::Side::party, {1, 2}, archer},
+                 {"Second fighter", rules::Side::party, {1, 5}, archer},
+                 {"Orc", rules::Side::opposition, {5, 1}, orc},
+                 {"Far Orc", rules::Side::opposition, {7, 3}, orc},
+                 {"Orc beyond the wall", rules::Side::opposition, {6, 0}, orc}},
+                4, {{3, 1}}, 100, GoldBoxGame::pool_of_radiance, false, false, nullptr, types);
+    until_turn_of(*fight.session, "Orc");
+    check(fight.session->submit(order(*fight.session, "move", {}, rules::Cell{5, 2})),
+          "The nearer orc moves before the party aims");
+    until_turn_of(*fight.session, "Front-rank fighter");
+    check(std::ranges::any_of(fight.session->legal_commands(),
+                              [](const auto &c)
+                              {
+                                  return c.verb == "ranged" && c.target == 3;
+                              }),
+          "The front-rank fighter has a legal shot at the nearer orc");
+    std::ofstream file(folder / "composite_bow_targets.save", std::ios::binary);
+    file << fight.session->save();
+    check(bool(file), "Write the composite bow targeting fixture");
+    until_turn_of(*fight.session, "Second fighter");
+    std::ofstream second(folder / "composite_bow_second.save", std::ios::binary);
+    second << fight.session->save();
+    check(bool(second), "Write the second fighter's view of the same orc");
+}
+
+void write_wall_aim_fixtures(const std::filesystem::path &folder)
+{
+    constexpr rules::Cell wall{3, 2}, far_wall{7, 7};
+    for (const auto &[number, name, cls, front_clear] :
+         {std::tuple{1, "wall_bless.save", original::ClassSlot::cleric, false},
+          std::tuple{1, "wall_bless_clear.save", original::ClassSlot::cleric, true},
+          std::tuple{2, "wall_curse.save", original::ClassSlot::cleric, false},
+          std::tuple{34, "wall_cloud.save", original::ClassSlot::magic_user, false}})
+    {
+        auto spellcaster = caster(cls, 5, {number});
+        spellcaster.initiative_bonus = 14;
+        auto orc = creature(30);
+        orc.movement = 0;
+        auto fight = arrange({{"Caster", rules::Side::party, {1, 2}, spellcaster},
+                              {"Rear Guard", rules::Side::party, {2, 2}, creature(40)},
+                              {"Vanguard", rules::Side::party, {3, 3}, creature(40)},
+                              {"Orc", rules::Side::opposition,
+                               front_clear ? rules::Cell{6, 6} : rules::Cell{4, 3}, orc}},
+                             4, {wall, far_wall});
+        until_turn_of(*fight.session, "Caster");
+        std::ofstream out(folder / name, std::ios::binary);
+        out << fight.session->save();
+        check(bool(out), "Write the area spell's wall-aim fixture");
+        const auto cast = cast_command(*fight.session, number);
+        check(cast && fight.session->submit(*cast), "Begin the area spell");
+        play_until(
+            *fight.session,
+            [&](const std::string &)
+            {
+                return order(*fight.session, "end");
+            },
+            [&]
+            {
+                return aim_at_cell(*fight.session, wall).has_value();
+            });
+        check(!aim_at_cell(*fight.session, far_wall), "An out-of-range wall is not offered");
+        const auto aim = aim_at_cell(*fight.session, wall);
+        const auto footprint = fight.session->preview_area(*aim, wall);
+        check(footprint && !footprint->empty() &&
+                  std::ranges::find(*footprint, wall) == footprint->end(),
+              "The selected wall is a legal center and is excluded from its footprint");
+        check(fight.session->submit(*aim), "The caster can confirm a wall aim");
+        const auto &state = fight.session->snapshot();
+        const auto has_effect = [&](std::string_view actor, std::string_view effect)
+        {
+            return std::ranges::any_of(view_of(state, actor).status_effects,
+                                       [&](const auto &view)
+                                       {
+                                           return view.name.source == effect;
+                                       });
+        };
+        if (number == 1)
+        {
+            check(has_effect("Rear Guard", "Bless") &&
+                      has_effect("Vanguard", "Bless") == front_clear && !has_effect("Orc", "Bless"),
+                  "Bless on either rank depends on enemy adjacency at resolution");
+            const auto &cue = fight.session->spell_cues().back();
+            check(cue.area.empty() && cue.targets.size() == (front_clear ? 3u : 2u) &&
+                      std::ranges::all_of(cue.targets,
+                                          [&](const auto &target)
+                                          {
+                                              return target.cell == rules::Cell{1, 2} ||
+                                                     target.cell == rules::Cell{2, 2} ||
+                                                     (front_clear &&
+                                                      target.cell == rules::Cell{3, 3});
+                                          }),
+                  "Bless animates exactly the allies who actually received it");
+        }
+        else if (number == 2)
+        {
+            check(has_effect("Orc", "Curse") && !has_effect("Rear Guard", "Curse"),
+                  "Curse reaches the enemy and skips allies");
+            const auto &cue = fight.session->spell_cues().back();
+            check(cue.area.empty() && cue.targets.size() == 1 &&
+                      cue.targets.front().cell == rules::Cell{4, 3},
+                  "Curse animates the actual recipient and no other square");
+        }
+        else
+        {
+            check(state.obscured == *footprint && state.obscured.size() == 3,
+                  "The active cloud covers exactly the open squares in its preview");
+        }
+    }
+}
+
+void write_sleep_recipient_fixtures(const std::filesystem::path &folder)
+{
+    constexpr rules::Cell aim{4, 3};
+    for (const bool susceptible : {true, false})
+    {
+        auto mage = caster(original::ClassSlot::magic_user, 3, {21});
+        mage.initiative_bonus = 15;
+        auto strong = creature(60, 8);
+        strong.movement = 0;
+        auto weak = susceptible ? creature(20, 1) : strong;
+        weak.movement = 0;
+        auto fight = arrange({{"Mage", rules::Side::party, {1, 3}, mage},
+                              {"Goblin", rules::Side::opposition, aim, weak},
+                              {"Ogre", rules::Side::opposition, {4, 4}, strong}},
+                             181);
+        until_turn_of(*fight.session, "Mage");
+        std::ofstream out(folder / (susceptible ? "sleep_recipient.save" : "sleep_resisted.save"),
+                          std::ios::binary);
+        out << fight.session->save();
+        check(bool(out), "Write the Sleep animation fixture");
+        const auto cast = cast_command(*fight.session, 21);
+        check(cast && fight.session->submit(*cast), "Begin Sleep");
+        play_until(
+            *fight.session,
+            [&](const std::string &)
+            {
+                return order(*fight.session, "end");
+            },
+            [&]
+            {
+                return aim_at_cell(*fight.session, aim).has_value();
+            });
+        check(fight.session->submit(*aim_at_cell(*fight.session, aim)), "Confirm Sleep's area");
+        const auto &state = fight.session->snapshot();
+        const auto asleep = [&](std::string_view actor)
+        {
+            return std::ranges::any_of(view_of(state, actor).status_effects,
+                                       [](const auto &effect)
+                                       {
+                                           return effect.name.source == "Asleep";
+                                       });
+        };
+        const auto &cue = fight.session->spell_cues().back();
+        check(!asleep("Ogre") && asleep("Goblin") == susceptible && cue.area.empty() &&
+                  cue.targets.size() == (susceptible ? 1u : 0u) &&
+                  (!susceptible || cue.targets.front().cell == aim),
+              "Sleep's effect animation matches its actual recipients: " +
+                  std::to_string(cue.targets.size()) + " targets, " +
+                  std::to_string(cue.area.size()) + " area squares");
+    }
+}
+
 void write_planned_cast_fixtures(const std::filesystem::path &folder)
 {
     const auto write = [&](std::string_view name, const Fight &fight)
@@ -14218,6 +14482,9 @@ void write_view_fixture()
     fireball_fixture << fireball.session->save();
     check(bool(fireball_fixture), "Write the view's pending Fireball fixture");
     write_planned_cast_fixtures(folder);
+    write_composite_bow_fixture(folder);
+    write_wall_aim_fixtures(folder);
+    write_sleep_recipient_fixtures(folder);
 
     auto moving = arrange({{"Walker", rules::Side::party, {4, 2}, creature(50)},
                            {"Kobold", rules::Side::opposition, {7, 7}, creature(50)}},
@@ -14227,6 +14494,28 @@ void write_view_fixture()
     std::ofstream move_fixture(folder / "move.save", std::ios::binary);
     move_fixture << moving.session->save();
     check(bool(move_fixture), "The view's mid-move fixture is written");
+
+    for (const bool walker_first : {true, false})
+    {
+        auto wounded = creature(30);
+        wounded.hit_points = 0;
+        std::vector<Placed> formation{{"Walker", rules::Side::party, {2, 2}, creature(30)},
+                                      {"Downed ally", rules::Side::party, {3, 2}, wounded}};
+        if (!walker_first)
+        {
+            std::reverse(formation.begin(), formation.end());
+        }
+        formation.push_back({"Sentry", rules::Side::opposition, {7, 7}, creature(30)});
+        auto overlap = arrange(formation, 7);
+        until_turn_of(*overlap.session, "Walker");
+        check(!view_of(overlap.session->snapshot(), "Downed ally").conscious &&
+                  offered(*overlap.session, "move", {}, rules::Cell{3, 2}).has_value(),
+              "The conscious ally can move onto the downed ally's square");
+        std::ofstream fixture(folder / (walker_first ? "downed_high.save" : "downed_low.save"),
+                              std::ios::binary);
+        fixture << overlap.session->save();
+        check(bool(fixture), "Write the shared-square fixture");
+    }
 
     for (const bool lethal : {false, true})
     {
@@ -15840,6 +16129,7 @@ int main()
         a_giant_bane_weapon_bites_giants();
         a_blast_waits();
         write_view_fixture();
+        quick_magic_user_readies_darts_when_melee_is_unreachable();
         quick_ranks_original_weapons_by_accuracy();
         quick_dwarf_reaches_the_kobold_after_switching_weapons();
         sleep_takes_the_weak();

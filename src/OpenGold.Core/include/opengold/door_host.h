@@ -17,6 +17,7 @@
 #include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -56,7 +57,7 @@ class DoorHost
 
     // Apply the campaign's opened doors and hidden entrances after loading an area.
     void apply_map_state(TourHost &tour);
-    // Refresh only the map's hidden shop entrances after their discovery changes.
+    // Refresh only the map's hidden entrances after their discovery changes.
     void apply_entrances(TourHost &tour);
     // After a step or a Look: the rolls to find a hidden secret door the
     // party stands outside of, and OpenGoldBox's shop on its square opening.
@@ -100,6 +101,7 @@ class DoorHost
     // Whether the lock ahead is a wizard lock (door code 3).
     [[nodiscard]] bool wizard_locked_ahead(const TourHost &tour) const;
     void try_locked_door(TourHost &tour, opengold::DoorMethod method);
+    void reveal_entrance(TourHost &tour, std::string_view id);
     // The shop whose secret door is on the edge ahead of the party, if any.
     [[nodiscard]] const opengold::ShopSite *entrance_ahead(TourHost &tour) const;
 
@@ -108,7 +110,7 @@ class DoorHost
     // no Bash at a wizard lock once a member too weak to force it has tried.
     bool bash_closed_{}, pick_tried_{};
     std::vector<opengold::DoorMethod> door_choices_;
-    // Each hidden entrance's state by its shop's data/shops id (saved).
+    // Each hidden entrance's state by its stable id (saved).
     std::map<std::string, EntranceState> entrances_;
     // The traps a Wand of Secrets pointed out (saved), as map * 256 + y * 16
     // + x: on such a square a script asking for Find Traps finds it.

@@ -1,4 +1,6 @@
 [
+  "Unappraised gem",
+  "Unappraised jewelry",
   "Combat begins. Each square is 5 feet.",
   "Victory.",
   "The party is incapacitated. Defeat.",
@@ -2255,6 +2257,7 @@
   "Cannot trade that item.",
   "Knight",
   "City Hall",
+  "Bishop's Office",
   "Training Halls",
   "Clerics' Hall",
   "Magic-Users' Hall",

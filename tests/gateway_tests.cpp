@@ -1438,6 +1438,11 @@ void the_star_mounts_dragon_that_got_away_falls()
               "The dragons attack: " + session.snapshot().diagnostic);
         check(session.resolve_combat(staged_result(folder, session, party, escaping, giving_up)),
               "The fight's end is taken");
+        if (session.snapshot().phase == TourPhase::treasure)
+        {
+            check(session.leave_treasure(session.snapshot().continue_ticket),
+                  "Finishing Loot resumes the dragon's script");
+        }
         check(opengold::test::TourAccess::machine(session).variable(
                   opengold::por::EclAddress{0x4D03}) == escaping + giving_up,
               "4D03h counts the dragon that got away or gave up");

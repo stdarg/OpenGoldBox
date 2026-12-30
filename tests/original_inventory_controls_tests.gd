@@ -149,6 +149,10 @@ func check_shop_trade(town: Node, rows: Node) -> void:
     var menu := current_scene.get_node("GameMenu")
     var auto_equip: OptionButton = menu.get_node("Options/Gameplay/Scroll/Page/Choices/AutoEquip")
     var mage: Button = rows.get_node("Member2")
+    var units: OptionButton = menu.get_node("Options/Interface/Page/Choices/Units")
+    units.select(1)
+    units.item_selected.emit(1)
+    menu.emit_signal("closed")
     var unarmored_ac := int(mage.get_node("ArmorClass").text.trim_prefix("AC "))
     await check_full_pack_layout(panel, rows.get_node("Member1"))
     rows.get_node("Member0").emit_signal("inventory_requested")
@@ -176,7 +180,7 @@ func check_shop_trade(town: Node, rows: Node) -> void:
         mage.emit_signal("inventory_requested")
         await settle()
         bracers = bracers_row(items)
-        require(bracers >= 0 and items.item_count == 11, "The recipient gets the same bracers once")
+        require(bracers >= 0 and items.item_count == 16, "The recipient gets the same bracers once")
         var shown: PackedStringArray = items.get("_rows")[bracers]
         require(shown[2] == ("Equipped" if enabled else "Not equipped"),
             "Trade respects the game's Auto-Equip setting: " + shown[2])
@@ -191,16 +195,58 @@ func check_shop_trade(town: Node, rows: Node) -> void:
     await settle()
     var darts := range(items.item_count).filter(func(row: int) -> bool:
         return items.get_item_metadata(row).name == "Dart ×4")
-    require(darts.size() == 10, "The magic-user opens ten separate stacks of four darts")
+    require(darts.size() == 15, "The magic-user opens fifteen separate stacks of four darts")
     items.select(darts[0])
     items.item_selected.emit(darts[0])
     await press(panel.get_node("%Join"))
     var joined := items.get_selected_items()[0]
-    require(items.item_count == 2 and items.get_item_metadata(joined).name == "Dart ×40",
-        "One Join combines all ten bundles and keeps selection on Dart ×40")
+    require(items.item_count == 2 and items.get_item_metadata(joined).name == "Dart ×60",
+        "One Join combines all fifteen bundles and keeps selection on Dart ×60")
     require(panel.get_node("%Join").disabled, "A lone dart bundle cannot be joined again")
+    var mage_summary: Label = panel.get_node("%LoadSummary")
+    require(mage_summary.text.begins_with("Carried 30.1 lb") and
+        not mage_summary.text.contains("Encumbered"),
+        "The summary includes sixty half-pound darts and the equipped bracers: " + mage_summary.text)
     await check_split(panel, items)
+    for index in items.item_count:
+        if items.get_item_metadata(index).name == "Dart ×47":
+            items.select(index)
+            items.item_selected.emit(index)
+            break
+    await press(panel.get_node("%Join"))
     await press(panel.get_node("%Close"))
+    rows.get_node("Member1").inventory_requested.emit()
+    await settle()
+    for row in items.item_count:
+        if str(items.get_item_metadata(row).name).contains("Heavy pack filler"):
+            items.select(row)
+            items.item_selected.emit(row)
+            break
+    var drop: Button = panel.get_node("%Drop")
+    await press(drop)
+    await press(drop)
+    require(items.item_count == 15 and mage_summary.text.begins_with("Carried 1.5 lb") and
+        not mage_summary.text.contains("Encumbered") and not mage_summary.text.contains("carry 0 lb more"),
+        "Dropping the heavy item frees capacity and removes the movement penalty: " + mage_summary.text)
+    await press(panel.get_node("%Close"))
+    await press(town.get_node("%LeaveShop"))
+
+    var save := ProjectSettings.globalize_path("user://saves/" + "Quick save".to_utf8_buffer().hex_encode() + ".ogs")
+    for suffix in ["", ".bak"]:
+        originals[save + suffix] = FileAccess.get_file_as_bytes(save + suffix) if FileAccess.file_exists(save + suffix) else null
+    await press(town.get_node("%QuickSave"))
+    require(FileAccess.file_exists(save), "The post-Join campaign was quick saved")
+    await press(town.get_node("%QuickLoad"))
+    await press(current_scene.get_node("QuickLoad/Load"))
+    await press(current_scene.get_node("PartyPanel/ActionRow2/Explore"))
+    var reopened: Node = current_scene.get_node("CampaignTown")
+    reopened.get_node("%PartyList/Rows/Member2").inventory_requested.emit()
+    await settle()
+    var pack: ItemList = reopened.get_node("InventoryPanel/%Items")
+    var bundles := range(pack.item_count).map(func(row: int) -> String:
+        return pack.get_item_metadata(row).name).filter(func(name: String) -> bool:
+        return name.begins_with("Dart"))
+    require(bundles == ["Dart ×60"], "The reopened post-Join save has a single sixty-dart stack: " + str(bundles))
 
 func check_split(panel: Control, items: ItemList) -> void:
     var split: Button = panel.get_node("%Split")
@@ -214,8 +260,8 @@ func check_split(panel: Control, items: ItemList) -> void:
     var selected: Dictionary = items.selected_entry()
     var inventory_bounds := panel.get_global_rect()
     await press(split)
-    require(dialog.visible and slider.has_focus() and slider.value == 40 and
-        slider.value == slider.max_value and original.text.ends_with("\n40") and
+    require(dialog.visible and slider.has_focus() and slider.value == 60 and
+        slider.value == slider.max_value and original.text.ends_with("\n60") and
         added.text.ends_with("\n0") and dialog.get_ok_button().disabled,
         "The modal starts at the full original bundle and a new bundle of zero")
     require(added.get_global_rect().position.x < original.get_global_rect().position.x and
@@ -223,19 +269,19 @@ func check_split(panel: Control, items: ItemList) -> void:
         "New and original counts are on the left and right, and inventory stays in place")
     await press(dialog.get_cancel_button())
     require(not dialog.visible and items.item_count == 2 and items.selected_entry().id == selected.id and
-        items.selected_entry().quantity == 40, "Cancel preserves the stack and its selection")
+        items.selected_entry().quantity == 60, "Cancel preserves the stack and its selection")
     await press(split)
     for step in range(13):
         EXPLORATION_INPUT.tap(dialog, KEY_LEFT)
     await settle()
-    require(slider.value == 27 and original.text.ends_with("\n27") and
+    require(slider.value == 47 and original.text.ends_with("\n47") and
         added.text.ends_with("\n13") and not dialog.get_ok_button().disabled,
-        "Thirteen left steps preview twenty-seven in the original and thirteen in the new stack")
+        "Thirteen left steps preview forty-seven in the original and thirteen in the new stack")
     await press(dialog.get_ok_button())
-    require(items.item_count == 3 and items.selected_entry().id == selected.id and items.selected_entry().quantity == 27 and
+    require(items.item_count == 3 and items.selected_entry().id == selected.id and items.selected_entry().quantity == 47 and
         range(items.item_count).any(func(row: int) -> bool:
             return items.get_item_metadata(row).name == "Dart ×13"),
-        "Confirm creates exactly one new stack of thirteen and keeps twenty-seven in the selected stack")
+        "Confirm creates exactly one new stack of thirteen and keeps forty-seven in the selected stack")
     for index in items.item_count:
         if items.get_item_metadata(index).quantity == 1:
             items.select(index)
@@ -250,6 +296,9 @@ func check_full_pack_layout(panel: Control, member: Button) -> void:
     await settle()
     var items: ItemList = panel.get_node("%Items")
     var status: Label = panel.get_node("%Status")
+    var summary: Label = panel.get_node("%LoadSummary")
+    require(summary.text.contains("Can carry 0 lb more") and summary.text.contains("Encumbered: movement"),
+        "A pack at carrying capacity reports zero space and its movement penalty: " + summary.text)
     var actions: Control = panel.get_node("%OriginalActions")
     var drop: Button = panel.get_node("%Drop")
     require(panel.is_visible_in_tree() and items.item_count == 16,
@@ -262,9 +311,13 @@ func check_full_pack_layout(panel: Control, member: Button) -> void:
         display.set_text_size(view[1])
         await settle()
         var gap: int = items.get_parent().get_theme_constant("separation")
+        require(summary.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT and
+            absf(summary.get_global_rect().end.x - items.get_global_rect().end.x) <= 1.0 and
+            absf(summary.get_global_rect().position.y - items.get_global_rect().end.y - gap) <= 1.0,
+            "The load summary sits directly below the grid and aligns to the right at %s%% text" % view[1])
         require(status.text.is_empty() and actions.is_visible_in_tree() and
-            absf(actions.get_global_rect().position.y - items.get_global_rect().end.y - gap) <= 1.0,
-            "An empty status leaves exactly one inventory row gap at %s%% text" % view[1])
+            absf(actions.get_global_rect().position.y - summary.get_global_rect().end.y - gap) <= 1.0,
+            "An empty status leaves exactly one gap below the summary at %s%% text" % view[1])
         if view[1] == 200:
             require(items.get_v_scroll_bar().is_visible_in_tree(),
                 "The full inventory scrolls at enlarged text size")
@@ -278,7 +331,7 @@ func check_full_pack_layout(panel: Control, member: Button) -> void:
         items.item_selected.emit(next_row)
         await settle()
         require(items.item_count == 16 and status.text.is_empty() and
-            absf(actions.get_global_rect().position.y - items.get_global_rect().end.y - gap) <= 1.0,
+            absf(actions.get_global_rect().position.y - summary.get_global_rect().end.y - gap) <= 1.0,
             "Selecting another item clears the drop warning and gives its space back to the list")
     root.size = saved_size
     display.set_text_size(saved_text_size)

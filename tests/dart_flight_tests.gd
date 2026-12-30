@@ -135,6 +135,23 @@ func check_tumbling_axe(dart: PackedByteArray) -> void:
     await settle(7)
     require(pixels(missile("axe")) != axe, "The hand axe still tumbles")
 
+func check_quick_dart(dart: PackedByteArray) -> void:
+    await open_throw("quick_dart")
+    combat.get_node("%TakeControl").pressed.emit()
+    var quick: Button = combat.get_node("%Quick")
+    require(quick.is_visible_in_tree() and not quick.disabled,
+        "The player can give the Original Rules magic-user to Quick")
+    quick.pressed.emit()
+    combat.set_process(true)
+    for frame in range(180):
+        if not combat.missiles_in_flight().is_empty():
+            break
+        await process_frame
+    var shot := missile("dart")
+    require(shot["target"] == Vector2(ORC) + Vector2.ONE * 0.5 and pixels(shot) == dart,
+        "Quick readies the packed darts and throws at the orc")
+    combat.set_process(false)
+
 func run_checks() -> void:
     require(not original_fixtures.is_empty() and not thrown_fixtures.is_empty(), "Both fixtures are required")
     var settings_path := OS.get_environment("OPENGOLD_SETTINGS_FILE")
@@ -153,6 +170,7 @@ func run_checks() -> void:
     await check_lethal_dart(dart)
     await check_dart_miss()
     await check_tumbling_axe(dart)
+    await check_quick_dart(dart)
     restore_files()
     print("Dart flight checks passed")
     quit(0)

@@ -257,6 +257,10 @@ class CombatView : public godot::Control
     void start_spell_effect(const presentation::SpellEffect &effect, godot::Vector2 from,
                             godot::Vector2 to, godot::PackedVector3Array arrivals, double delay,
                             bool missed);
+    void start_area_spell_effect(const presentation::SpellEffect &effect, godot::Vector2 from,
+                                 godot::Vector2 center, godot::Vector2 spread,
+                                 std::span<const opengold::rules::Cell> cells,
+                                 std::optional<opengold::rules::Cell> impact, double delay);
     // Shows the spells that went off by the rules' own account, one after
     // another from `delay` on, with the sound starting with each spell.
     void launch_spell_cues(double delay);
@@ -320,17 +324,19 @@ class CombatView : public godot::Control
     std::set<opengold::rules::EntityId> quick_;
     bool quick_magic_{};
     [[nodiscard]] bool is_quick(opengold::rules::EntityId id) const;
-    [[nodiscard]] bool any_quick() const;
+    [[nodiscard]] bool can_set_quick(const opengold::rules::CombatantView &member) const;
+    [[nodiscard]] std::optional<bool> all_quick(const opengold::rules::Snapshot &state) const;
     [[nodiscard]] godot::Array ally_controls() const;
     [[nodiscard]] bool quick_magic() const;
     void quick();
     void quick_all();
+    void disable_member_quick(int slot);
     void take_control();
     void toggle_quick_magic();
     [[nodiscard]] bool quick_turn(const opengold::rules::Snapshot &state) const;
     bool quick_key(godot::Key key, bool shift);
     bool command_key(godot::Key key, bool shift);
-    void set_member_quick(opengold::rules::EntityId id);
+    void set_member_quick(opengold::rules::EntityId id, bool on);
     bool ready_{}, checking_{}, capture_{}, captured_{}, check_slums_{}, checked_input_{};
     bool party_check_{}, defeat_check_{}, expedition_check_{};
     unsigned check_steps_{}, completion_frames_{};
@@ -362,6 +368,10 @@ class CombatView : public godot::Control
     void immediate(const godot::String &verb);
     // Area spells (CLASS-5): whether `verb` starts aiming one, and moving the preview.
     [[nodiscard]] bool aims_area(std::string_view verb) const;
+    [[nodiscard]] const opengold::rules::CombatantView *
+    battlefield_character_at(const opengold::rules::Snapshot &state, opengold::rules::Cell cell,
+                             godot::Vector2 canvas_point, bool opposing_only = false) const;
+    void aim_shot_at(opengold::rules::Cell cell, godot::Vector2 canvas_point);
     void target_area(opengold::rules::Cell cell);
     void aim_area_at(opengold::rules::Cell cell);
     void preview_spell(std::optional<opengold::rules::Cell> cell);

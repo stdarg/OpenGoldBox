@@ -1,16 +1,17 @@
 extends Tree
 
-const ITEMS_PER_ROW := 4
+const MAX_ITEMS_PER_ROW := 4
 const COLUMNS_PER_ITEM := 2
 const PAIR_GUTTER := 18
 
+var _pairs := 1
 var _entries: Array = []
 var _order: Array[int] = []
 var _pair_highlight: StyleBoxFlat
 
 
 func _ready() -> void:
-    columns = ITEMS_PER_ROW * COLUMNS_PER_ITEM
+    columns = _pairs * COLUMNS_PER_ITEM
     _pair_highlight = get_theme_stylebox("selected").duplicate() as StyleBoxFlat
     for state in ["selected", "selected_focus", "hovered_selected", "hovered_selected_focus"]:
         add_theme_stylebox_override(state, _pair_highlight)
@@ -35,7 +36,9 @@ func _populate(previous: int) -> void:
     clear()
     set_column_titles_visible(true)
     for column in columns:
-        set_column_expand(column, false)
+        var is_name := column % COLUMNS_PER_ITEM == 0
+        set_column_expand(column, is_name)
+        set_column_clip_content(column, true)
         set_column_title_alignment(column, HORIZONTAL_ALIGNMENT_LEFT)
         set_column_title(column, tr("Item") if column % COLUMNS_PER_ITEM == 0 else tr("Value"))
 
@@ -43,7 +46,7 @@ func _populate(previous: int) -> void:
     var row: TreeItem
     for position in _order.size():
         var item_index := _order[position]
-        var column := (position % ITEMS_PER_ROW) * COLUMNS_PER_ITEM
+        var column := (position % _pairs) * COLUMNS_PER_ITEM
         if column == 0:
             row = create_item(top)
             for cell in columns:
@@ -74,18 +77,29 @@ func _fit_columns(repopulate := false, previous := -1) -> void:
     var gap := get_theme_constant("h_separation")
     var padding := get_theme_constant("inner_item_margin_left") + get_theme_constant("inner_item_margin_right")
     var name_min := ceili(title_name) + padding + get_theme_constant("item_margin")
-    var value_min := ceili(title_value) + padding + PAIR_GUTTER
+    var price_min := ceili(title_value) + padding
+    var min_span := name_min + price_min + gap * COLUMNS_PER_ITEM + PAIR_GUTTER
+    var fitting := maxi(1, floori((available + gap + PAIR_GUTTER) / min_span))
+    var pairs := clampi(_entries.size(), 1, mini(MAX_ITEMS_PER_ROW, fitting))
+    if pairs != _pairs:
+        if not repopulate:
+            previous = selected_index()
+        _pairs = pairs
+        columns = _pairs * COLUMNS_PER_ITEM
+        repopulate = true
     if repopulate:
         _populate(previous)
-    # Reserve equal space for each pair, including trailing space after the
-    # price. Long item names retain their full text in the hover tooltip.
-    var pair_width := maxi(name_min + value_min, floori((available - gap * (columns - 1)) / ITEMS_PER_ROW))
-    var value_cell_width := clampi(ceili(value_width) + padding + PAIR_GUTTER, value_min, pair_width - name_min)
-    for column in range(0, columns, COLUMNS_PER_ITEM):
-        set_column_custom_minimum_width(column, pair_width - value_cell_width)
-        set_column_custom_minimum_width(column + 1, value_cell_width)
-    # The selected background covers the price, with the gutter left open.
-    var extension := get_column_width(1) - PAIR_GUTTER
+    # The expanding name cells divide the width left by the fixed price cells.
+    # Reserve a gutter only between items and keep names eligible for ellipsis.
+    var budget := available - gap * (columns - 1) - PAIR_GUTTER * (_pairs - 1)
+    var price_max := maxi(price_min, floori(budget / _pairs) - name_min)
+    var price_width := clampi(ceili(value_width) + padding, price_min, price_max)
+    for pair in _pairs:
+        set_column_custom_minimum_width(pair * COLUMNS_PER_ITEM, name_min)
+        var gutter := PAIR_GUTTER if pair + 1 < _pairs else 0
+        set_column_custom_minimum_width(pair * COLUMNS_PER_ITEM + 1, price_width + gutter)
+    # The selected background covers the price and stops at the gutter.
+    var extension := float(price_width)
     if not is_equal_approx(_pair_highlight.expand_margin_right, extension):
         _pair_highlight.expand_margin_right = extension
 
@@ -105,7 +119,7 @@ func _gui_input(event: InputEvent) -> void:
         var step := int(event.is_action_pressed("ui_right", true)) - int(event.is_action_pressed("ui_left", true))
         if step:
             @warning_ignore("integer_division")
-            var position := get_selected().get_index() * ITEMS_PER_ROW + get_selected_column() / COLUMNS_PER_ITEM
+            var position := get_selected().get_index() * _pairs + get_selected_column() / COLUMNS_PER_ITEM
             select_row(position + step)
             accept_event()
 
@@ -114,8 +128,8 @@ func select_row(position: int) -> void:
     if position < 0 or position >= _order.size():
         return
     @warning_ignore("integer_division")
-    var row := get_root().get_child(position / ITEMS_PER_ROW)
-    set_selected(row, (position % ITEMS_PER_ROW) * COLUMNS_PER_ITEM)
+    var row := get_root().get_child(position / _pairs)
+    set_selected(row, (position % _pairs) * COLUMNS_PER_ITEM)
     scroll_to_item(row)
 
 

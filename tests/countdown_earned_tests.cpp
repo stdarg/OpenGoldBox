@@ -658,7 +658,14 @@ class EarnedPlayer
                 }
                 break;
             case TourPhase::treasure:
-                check(session.leave_treasure(snapshot.continue_ticket), "Leave ordinary booty");
+                if (session.treasure_money())
+                {
+                    check(session.take_treasure(snapshot.continue_ticket,
+                                                session.treasure_pile().size()),
+                          "Collect the available credits");
+                }
+                check(session.leave_treasure(session.snapshot().continue_ticket),
+                      "Leave ordinary booty");
                 break;
             case TourPhase::shopping:
                 check(session.leave_shop(snapshot.continue_ticket), "Leave the ordinary shop");

@@ -62,8 +62,9 @@ struct LineWalk
 
 // The first square that blocks the line from one square to another, both ends
 // included, or nothing when it is clear.
-[[nodiscard]] std::optional<rules::Cell> first_blocked(const rules::Battlefield &board,
-                                                       rules::Cell from, rules::Cell to);
+[[nodiscard]] std::optional<rules::Cell>
+first_blocked(const rules::Battlefield &board, rules::Cell from, rules::Cell to,
+              std::optional<rules::Cell> aim = std::nullopt);
 // Whether the line from one square to another is clear of the ground's
 // obstacles, both ends included.
 [[nodiscard]] bool clear_line(const rules::Battlefield &board, rules::Cell from, rules::Cell to);

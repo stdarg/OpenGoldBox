@@ -31,6 +31,12 @@ combat_sprite_draw_order(std::span<const opengold::rules::CombatantView> actors)
                   {
                       return a.cell.x < b.cell.x;
                   }
+                  // Figures planted on the same square overlap. Keep the
+                  // standing figure in front, regardless of roster order.
+                  if (a.conscious != b.conscious)
+                  {
+                      return !a.conscious;
+                  }
                   return a.id < b.id;
               });
     return order;

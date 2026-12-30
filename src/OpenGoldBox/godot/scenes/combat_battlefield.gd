@@ -4,6 +4,7 @@ extends Control
 # geometry, colors, and text drawing live with the Godot presentation.
 
 
+var _sprite_hits: Array = []
 var _spell_effects: RefCounted = preload("res://scenes/spell_effects.gd").new()
 
 
@@ -44,6 +45,21 @@ func _sprite_rect(texture: Texture2D, visible: Rect2, area: Rect2, tile: float, 
     return Rect2(area.get_center() - visible.get_center() * scale, source * scale)
 
 
+# Overhanging art follows the same draw order as the creatures themselves.
+func sprite_at_canvas(point: Vector2) -> int:
+    for index in range(_sprite_hits.size() - 1, -1, -1):
+        if _sprite_hits[index].bounds.has_point(point):
+            return _sprite_hits[index].id
+    return 0
+
+
+func _remember_sprite(id: int, texture: Texture2D, visible: Rect2, sprite: Rect2,
+        zoom: float) -> void:
+    var scale := sprite.size / texture.get_size()
+    _sprite_hits.append({"id": id, "bounds": Rect2((sprite.position + visible.position * scale) * zoom,
+        visible.size * scale * zoom)})
+
+
 # The original cursor has a one-pixel bevel on a 24-pixel tile.
 func _draw_acting_square(rect: Rect2) -> void:
     var edge := rect.size.x / 24.0
@@ -64,6 +80,7 @@ func _draw_move_dot(rect: Rect2, zoom: float, can_attack: bool) -> void:
 
 
 func _draw() -> void:
+    _sprite_hits.clear()
     var view := get_parent().get_parent()
     var data: Dictionary = view.battlefield_visuals()
     if data.is_empty():
@@ -102,7 +119,7 @@ func _draw() -> void:
             _draw_acting_square(rect)
         elif kind in ["move_attack", "move_only"]:
             _draw_move_dot(rect, zoom, kind == "move_attack")
-        elif kind == "selected":
+        elif kind == "selected" or kind == "area_aim":
             draw_rect(_cell_rect(cell, tile, inset), _palette("combat_selected"), false,
                 _metric("combat_selected_border_width"))
         else:
@@ -147,6 +164,8 @@ func _draw() -> void:
                 actor.get("planted_scale", 0.0), actor.get("ground", 0.0))
             draw_texture_rect(texture, sprite, false,
                 _palette("combat_reachable" if actor["conscious"] else "combat_unconscious"))
+            if sprite.has_area() and actor["conscious"]:
+                _remember_sprite(actor["id"], texture, actor["visible"], sprite, zoom)
         elif actor.has("number"):
             var number: String = actor["number"]
             var cursor := rect.get_center() + Vector2(-advance * 0.5 * number.length(),

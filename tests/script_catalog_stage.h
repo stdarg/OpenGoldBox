@@ -350,7 +350,7 @@ class Player
     {
     }
 
-    virtual void treasure_lies(const std::vector<por::Equipment> &)
+    virtual void treasure_lies(const std::vector<por::Equipment> &, unsigned)
     {
     }
 
@@ -449,7 +449,7 @@ inline std::optional<RunEnd> Player::step()
         return refuse("The script rejected its test input");
     }
     case por::TourPhase::treasure:
-        treasure_lies(session.treasure_pile());
+        treasure_lies(session.treasure_pile(), session.treasure_money());
         if (!session.leave_treasure(ticket))
         {
             return refuse("The treasure cannot be left");

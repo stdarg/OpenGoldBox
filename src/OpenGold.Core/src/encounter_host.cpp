@@ -942,7 +942,7 @@ bool EncounterHost::resolve_combat(TourHost &tour, const rules::Snapshot &result
         }
         // The items the monsters leave wait for the party to take them; the
         // script hears the result once the party leaves the treasure.
-        if (!tour.treasure_service().treasure_pile().empty())
+        if (tour.treasure_service().pile_size() != 0)
         {
             tour.treasure_service().open_treasure(tour, combat_request_, std::move(results),
                                                   conditions, true);

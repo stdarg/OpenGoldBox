@@ -56,14 +56,22 @@ func check_minimap_legend(scene: Control, grow_text: bool) -> void:
             if place.intersects(bounds):
                 return fail("Minimap legend entry %s covers another: %s %s" % [label.text, bounds, place])
         places.append(bounds)
+    var row_bottom := places[0].end.y
+    var row_gaps := 0
     for index in range(1, places.size()):
         var place := places[index]
         var previous := places[index - 1]
         if is_equal_approx(place.position.y, previous.position.y):
             if place.position.x - previous.end.x < 10.0:
                 return fail("Minimap legend swatches need space from the preceding entry")
-        elif absf(place.position.y - previous.end.y - 2.0) > 0.5:
-            return fail("Minimap legend rows stand two pixels apart: %s %s" % [previous, place])
+            row_bottom = maxf(row_bottom, place.end.y)
+        else:
+            if absf(place.position.y - row_bottom) > 0.5:
+                return fail("Minimap legend rows should meet with no vertical gap: %s %s" % [row_bottom, place])
+            row_bottom = place.end.y
+            row_gaps += 1
+    if not grow_text and row_gaps != 2:
+        return fail("The minimap legend must have three rows at the reference text size")
     var map := rect(scene, "MapBounds")
     var widest: float = places.map(func(place: Rect2) -> float: return place.size.x).max()
     var column_span: float = 3 * widest + 2 * float(legend.get_theme_constant("h_separation"))

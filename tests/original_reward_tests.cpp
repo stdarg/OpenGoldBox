@@ -335,7 +335,7 @@ void myth_drannor_grants_blessed_bolts(const std::shared_ptr<CampaignParty> &par
 }
 
 // Successive VGA TREASURE commands add their money and push each item
-// onto the head. A deferred award survives a save before any item is taken.
+// onto the head. A full purse leaves the combined coin entry available in Loot.
 void accumulated_vga_grants(GoldBoxGame game, const std::shared_ptr<CampaignParty> &party,
                             const PartyState &initial, const por::RolfTourSession &world)
 {
@@ -402,43 +402,36 @@ void accumulated_vga_grants(GoldBoxGame game, const std::shared_ptr<CampaignPart
         advance(site);
         check(site.explore(por::ExplorationCommand::look), "The party triggers two VGA grants");
         advance(site);
-        check(site.snapshot().dialogue.find("Loot is retained") != std::string::npos,
-              "A full purse defers all the scripted items and coins");
-        const auto saved = encode_campaign(*party, &site, "deferred", game);
-        auto load = decode_campaign(saved, *party->character_rules(), party->rule_module(),
-                                    "deferred", &site);
-        party->restore(std::move(load.party));
-        auto restored = std::move(*load.town);
-        restored.attach_restored_party(party);
-        check(saved == encode_campaign(*party, &restored, "deferred", game),
-              "The entire deferred pile round-trips before collection");
-        party->set_wealth({});
-        check(restored.explore(por::ExplorationCommand::look),
-              "The party returns with room for the stored reward");
-        advance(restored);
-        // Starting the second event first pays the earlier deferred grant into
-        // the pack. Its own separate COMBAT puts a fresh grant onto the floor.
         const auto award = whole_coins((clear ? 2U : 3U) * rates.worth[4],
                                        rates.worth[rates.price_coin], CoinRounding::up);
-        check(party->state().wealth[rates.price_coin] == 2 * award &&
-                  party->state().wealth[5] == 2 * (clear ? 3u : 5u) &&
-                  party->state().wealth[6] == 2 * (clear ? 4u : 7u),
-              "The deferred and new awards each pay their converted coins, gems and jewelry");
-        const auto &claimed = restored.snapshot().loot_taken;
-        check(!claimed.empty() && claimed.front().items.size() == (clear ? 2u : 3u),
-              "Returning with room grants every stored item from the earlier event");
-        for (std::size_t n = 0; n < claimed.front().items.size(); ++n)
+        const auto &pile = site.treasure_pile();
+        const auto gear = clear ? 2u : 3u;
+        const auto count = [&](Coin kind)
         {
-            check(claimed.front().items[n] == defs.at(keys[2 - n]).label(),
-                  "The saved items retain native list order");
-        }
-        check(restored.treasure_pile().size() == (clear ? 2u : 3u),
-              "Each surviving treasure entry appears once after reloading");
-        for (unsigned n = 0; n < restored.treasure_pile().size(); ++n)
+            return std::ranges::count_if(pile,
+                                         [&](const por::Equipment &item)
+                                         {
+                                             return por::valuable_kind(game, item) == kind &&
+                                                    item.stored.value == 0;
+                                         });
+        };
+        check(site.snapshot().phase == por::TourPhase::treasure && site.treasure_money() == award &&
+                  pile.size() == gear + (clear ? 7u : 12u) &&
+                  count(Coin::gems) == (clear ? 3 : 5) && count(Coin::jewelry) == (clear ? 4 : 7),
+              "Both VGA rewards show the combined coins, unappraised valuables, and gear");
+        for (unsigned n = 0; n < gear; ++n)
         {
-            check(restored.treasure_pile()[n].label() == defs.at(keys[2 - n]).label(),
-                  "VGA items are shown in native list order");
+            check(pile[n].label() == defs.at(keys[2 - n]).label(),
+                  "VGA items retain native list order");
         }
+        const auto ticket = site.snapshot().continue_ticket;
+        check(!site.take_treasure(ticket, pile.size()) && site.treasure_money() == award,
+              "The full purse leaves the combined coin entry available");
+        party->set_wealth({});
+        check(site.take_treasure(ticket, pile.size()) && !site.treasure_money() &&
+                  party->state().wealth[rates.price_coin] == award &&
+                  party->state().wealth[5] == 0 && party->state().wealth[6] == 0,
+              "Collecting the coin entry pays exactly once without collecting the valuables");
     }
 }
 
@@ -711,7 +704,7 @@ void play_rewards(GoldBoxGame game)
                                                    item.stored.magic_bonus == 2;
                                         }) == expected_stacks &&
                       pile.size() ==
-                          static_cast<std::size_t>(expected_stacks) + (with_jewel ? 1u : 0u) &&
+                          static_cast<std::size_t>(expected_stacks) + (with_jewel ? 2u : 0u) &&
                       std::ranges::none_of(site.treasure_pile(),
                                            [game](const auto &item)
                                            {
@@ -737,8 +730,16 @@ void play_rewards(GoldBoxGame game)
                       " jewelry=" + std::to_string(with_jewel) +
                       " flight=" + std::to_string(flight));
         }
-        check(party->state().wealth[6] == initial.wealth[6] + (with_jewel && !flight ? 1 : 0),
-              "Picking up the jewel and paying its experience are independent");
+        const auto &pile = site.treasure_pile();
+        const auto jewelry =
+            std::ranges::find_if(pile,
+                                 [&](const por::Equipment &item)
+                                 {
+                                     return por::valuable_kind(game, item) == Coin::jewelry;
+                                 });
+        check(party->state().wealth[6] == initial.wealth[6] &&
+                  (jewelry != pile.end()) == (with_jewel && !flight),
+              "Awarding experience leaves the unappraised jewelry for the party to collect");
         if (game == GoldBoxGame::pool_of_radiance && with_monster && !with_jewel)
         {
             test::TourAccess::defer_loot(
