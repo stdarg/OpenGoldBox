@@ -5,6 +5,7 @@
 #include "game_lifecycle.h"
 #include "localization.h"
 #include "save_slots.h"
+#include "save_slot_names.h"
 #include "godot_path.h"
 #include "guarded_handlers.h"
 #include <godot_cpp/classes/button.hpp>
@@ -19,45 +20,12 @@
 #include <string_view>
 #include <utility>
 using namespace godot;
+using presentation::decoded_save_name;
+using presentation::encoded_save_name;
 using presentation::required_node;
 
 namespace
 {
-
-std::string encoded(std::string_view name)
-{
-    static constexpr std::string_view hex = "0123456789abcdef";
-    std::string result;
-    for (unsigned char c : name)
-    {
-        result += hex[c >> 4];
-        result += hex[c & 15];
-    }
-    return result;
-}
-
-std::string decoded(std::string_view stem)
-{
-    std::string result;
-    if (stem.size() % 2)
-    {
-        return {};
-    }
-    for (std::size_t i = 0; i < stem.size(); i += 2)
-    {
-        const auto digit = [](char c)
-        {
-            return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
-        };
-        int a = digit(stem[i]), b = digit(stem[i + 1]);
-        if (a < 0 || b < 0)
-        {
-            return {};
-        }
-        result += static_cast<char>(a * 16 + b);
-    }
-    return result;
-}
 
 // The quick save's file name is the same in every language, so a player who
 // changes language keeps the one quick save.
@@ -74,7 +42,7 @@ std::filesystem::path campaign_save_directory(opengold::GoldBoxGame game)
 
 std::string campaign_save_name(const std::filesystem::path &file)
 {
-    return decoded(opengold::path_text(file.stem()));
+    return decoded_save_name(opengold::path_text(file.stem()));
 }
 
 std::optional<std::filesystem::path> newest_campaign_save(opengold::GoldBoxGame game)
@@ -108,17 +76,17 @@ std::optional<std::filesystem::path> newest_campaign_save(opengold::GoldBoxGame 
 
 std::filesystem::path quick_save_file(opengold::GoldBoxGame game)
 {
-    return campaign_save_directory(game) / (encoded(quick_save_name) + ".ogs");
+    return campaign_save_directory(game) / (encoded_save_name(quick_save_name) + ".ogs");
 }
 
 std::filesystem::path exit_save_file(opengold::GoldBoxGame game)
 {
-    return campaign_save_directory(game) / (encoded("Exit save") + ".ogs");
+    return campaign_save_directory(game) / (encoded_save_name("Exit save") + ".ogs");
 }
 
 std::filesystem::path autosave_file(opengold::GoldBoxGame game)
 {
-    return campaign_save_directory(game) / (encoded("Autosave") + ".ogs");
+    return campaign_save_directory(game) / (encoded_save_name("Autosave") + ".ogs");
 }
 
 std::filesystem::path winning_party_file(opengold::GoldBoxGame game)
@@ -236,7 +204,7 @@ void SaveSlots::open(bool saving)
                 {
                     continue;
                 }
-                auto name = decoded(opengold::path_text(p.stem()));
+                auto name = decoded_save_name(opengold::path_text(p.stem()));
                 if (name.empty())
                 {
                     continue;
@@ -271,12 +239,13 @@ void SaveSlots::open(bool saving)
         {
             bool backup = p.extension() == ".bak";
             auto base = backup ? p.stem() : p;
-            auto name = base == quick_save  ? i18n::text(N_("Quick save"))
-                        : base == exit_save ? i18n::text(N_("Exit save"))
-                        : base == autosave  ? i18n::text(N_("Autosave"))
-                        : base == winning_party
-                            ? i18n::text(N_("Winning party"))
-                            : String::utf8(decoded(opengold::path_text(base.stem())).c_str());
+            auto name =
+                base == quick_save  ? i18n::text(N_("Quick save"))
+                : base == exit_save ? i18n::text(N_("Exit save"))
+                : base == autosave  ? i18n::text(N_("Autosave"))
+                : base == winning_party
+                    ? i18n::text(N_("Winning party"))
+                    : String::utf8(decoded_save_name(opengold::path_text(base.stem())).c_str());
             list->add_item(name + (backup ? i18n::text(" (previous version)") : String()));
         }
         required_node<Label>(*this, "Status").set_text("");
@@ -317,7 +286,8 @@ void SaveSlots::select(std::int64_t index)
     if (saving_)
     {
         required_node<LineEdit>(*this, "Name")
-            .set_text(String::utf8(decoded(opengold::path_text(paths_[index].stem())).c_str()));
+            .set_text(
+                String::utf8(decoded_save_name(opengold::path_text(paths_[index].stem())).c_str()));
     }
 }
 
@@ -334,7 +304,7 @@ void SaveSlots::act()
             {
                 throw std::runtime_error("Enter a save name of at most 120 UTF-8 bytes.");
             }
-            path = directory_ / (encoded(name) + ".ogs");
+            path = directory_ / (encoded_save_name(name) + ".ogs");
             if (!character_saves_)
             {
                 const auto game = application_settings(*this).chosen_game();

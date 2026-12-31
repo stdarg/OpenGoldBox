@@ -59,7 +59,7 @@ msgstr " (desventaja)"
 msgid " (one-handed)"
 msgstr " (a una mano)"
 
-#: src/OpenGoldBox/save_slots.cpp:280
+#: src/OpenGoldBox/save_slots.cpp:249
 msgid " (previous version)"
 msgstr " (versión anterior)"
 
@@ -2089,7 +2089,7 @@ msgstr "El modo automático usa tu región."
 msgid "Automatically equip items better than currently equipped items"
 msgstr "Equipar automáticamente los objetos que mejoren el equipo actual"
 
-#: src/OpenGoldBox/save_slots.cpp:276
+#: src/OpenGoldBox/save_slots.cpp:245
 msgid "Autosave"
 msgstr "Guardado automático"
 
@@ -3025,7 +3025,7 @@ msgstr "Puede volver a tirar un d20 una vez."
 msgid "Can target another creature as a Magic action."
 msgstr "Puede elegir como objetivo a otra criatura como acción mágica."
 
-#: src/OpenGoldBox/ally_attack_controls.cpp:19 src/OpenGoldBox/campaign_save_view.cpp:183 src/OpenGoldBox/character_creation_view.cpp:1208 src/OpenGoldBox/equipment_choice_dialog.cpp:60 src/OpenGoldBox/godot/scenes/asset_packs.tscn:180 src/OpenGoldBox/godot/scenes/combat_choices.tscn:70 src/OpenGoldBox/godot/scenes/game_folder_questions.tscn:66 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:325 src/OpenGoldBox/godot/scenes/startup.tscn:108 src/OpenGoldBox/level_up_dialog.cpp:151 src/OpenGoldBox/nick_controls.cpp:32 src/OpenGoldBox/rolf_tour_rest.cpp:106 src/OpenGoldBox/rolf_tour_rest.cpp:359 src/OpenGoldBox/rolf_tour_rest.cpp:639 src/OpenGoldBox/rolf_tour_view.cpp:1113 src/OpenGoldBox/save_slots.cpp:162 src/OpenGoldBox/spell_choice_controls.cpp:164 src/OpenGoldBox/startup_view.cpp:697
+#: src/OpenGoldBox/ally_attack_controls.cpp:19 src/OpenGoldBox/campaign_save_view.cpp:183 src/OpenGoldBox/character_creation_view.cpp:1208 src/OpenGoldBox/equipment_choice_dialog.cpp:60 src/OpenGoldBox/godot/scenes/asset_packs.tscn:180 src/OpenGoldBox/godot/scenes/combat_choices.tscn:70 src/OpenGoldBox/godot/scenes/game_folder_questions.tscn:66 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:325 src/OpenGoldBox/godot/scenes/startup.tscn:108 src/OpenGoldBox/level_up_dialog.cpp:151 src/OpenGoldBox/nick_controls.cpp:32 src/OpenGoldBox/rolf_tour_rest.cpp:106 src/OpenGoldBox/rolf_tour_rest.cpp:359 src/OpenGoldBox/rolf_tour_rest.cpp:639 src/OpenGoldBox/rolf_tour_view.cpp:1113 src/OpenGoldBox/save_slots.cpp:130 src/OpenGoldBox/spell_choice_controls.cpp:164 src/OpenGoldBox/startup_view.cpp:697
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -3507,7 +3507,7 @@ msgstr "Personaje cargado."
 msgid "Character modifiers"
 msgstr "Modificadores del personaje"
 
-#: src/OpenGoldBox/save_slots.cpp:216
+#: src/OpenGoldBox/save_slots.cpp:184
 msgid "Character save name"
 msgstr "Nombre del personaje guardado"
 
@@ -3814,11 +3814,11 @@ msgstr "Elige una opción"
 msgid "Choose another folder"
 msgstr "Elegir otra carpeta"
 
-#: src/OpenGoldBox/save_slots.cpp:347
+#: src/OpenGoldBox/save_slots.cpp:317
 msgid "Choose another name. Autosave is reserved."
 msgstr "Elige otro nombre. El guardado automático tiene un nombre reservado."
 
-#: src/OpenGoldBox/save_slots.cpp:343
+#: src/OpenGoldBox/save_slots.cpp:313
 msgid "Choose another name. Exit save is reserved."
 msgstr "Elige otro nombre. El guardado al salir tiene un nombre reservado."
 
@@ -4502,7 +4502,7 @@ msgstr "Confirmar"
 msgid "Confirm curing a healthy target"
 msgstr "Confirma la curación de un objetivo sano."
 
-#: src/OpenGoldBox/campaign_save_view.cpp:179 src/OpenGoldBox/save_slots.cpp:371
+#: src/OpenGoldBox/campaign_save_view.cpp:179 src/OpenGoldBox/save_slots.cpp:341
 msgid "Confirm load"
 msgstr "Confirmar carga"
 
@@ -6592,7 +6592,7 @@ msgstr "Salir"
 msgid "Exit Only Save"
 msgstr "Guardar solo al salir"
 
-#: src/OpenGoldBox/game_lifecycle.cpp:404 src/OpenGoldBox/save_slots.cpp:275
+#: src/OpenGoldBox/game_lifecycle.cpp:404 src/OpenGoldBox/save_slots.cpp:244
 msgid "Exit save"
 msgstr "Guardado al salir"
 
@@ -10133,7 +10133,7 @@ msgstr "Hombre lagarto"
 msgid "Llorkh"
 msgstr "Llorkh"
 
-#: src/OpenGoldBox/save_slots.cpp:291 src/OpenGoldBox/save_slots.cpp:307 src/OpenGoldBox/save_slots.cpp:396
+#: src/OpenGoldBox/save_slots.cpp:260 src/OpenGoldBox/save_slots.cpp:276 src/OpenGoldBox/save_slots.cpp:366
 msgid "Load"
 msgstr "Cargar"
 
@@ -10176,7 +10176,7 @@ msgstr "Carga permitida"
 msgid "Load before slowing ({unit})"
 msgstr "Carga antes de ralentizarse ({unit})"
 
-#: src/OpenGoldBox/save_slots.cpp:204
+#: src/OpenGoldBox/save_slots.cpp:172
 msgid "Load character"
 msgstr "Cargar personaje"
 
@@ -10184,7 +10184,7 @@ msgstr "Cargar personaje"
 msgid "Load combat"
 msgstr "Cargar combate"
 
-#: src/OpenGoldBox/campaign_save_view.cpp:191 src/OpenGoldBox/godot/scenes/game_menu.tscn:79 src/OpenGoldBox/godot/scenes/party_panel.tscn:181 src/OpenGoldBox/godot/scenes/startup.tscn:275 src/OpenGoldBox/save_slots.cpp:205
+#: src/OpenGoldBox/campaign_save_view.cpp:191 src/OpenGoldBox/godot/scenes/game_menu.tscn:79 src/OpenGoldBox/godot/scenes/party_panel.tscn:181 src/OpenGoldBox/godot/scenes/startup.tscn:275 src/OpenGoldBox/save_slots.cpp:173
 msgid "Load game"
 msgstr "Cargar partida"
 
@@ -10196,7 +10196,7 @@ msgstr "Cargar grupo"
 msgid "Load the quick save? Any unsaved campaign progress will be discarded."
 msgstr "¿Cargar el último guardado rápido? Se perderán los avances que no hayas guardado."
 
-#: src/OpenGoldBox/save_slots.cpp:368
+#: src/OpenGoldBox/save_slots.cpp:338
 msgid "Load this character? Any unsaved demo progress will be discarded."
 msgstr "¿Cargar este personaje? Se perderá el progreso no guardado de la demo."
 
@@ -10204,7 +10204,7 @@ msgstr "¿Cargar este personaje? Se perderá el progreso no guardado de la demo.
 msgid "Load this roster into the new game."
 msgstr "Carga este grupo en la nueva partida."
 
-#: src/OpenGoldBox/save_slots.cpp:369
+#: src/OpenGoldBox/save_slots.cpp:339
 msgid "Load this save? Any unsaved campaign progress will be discarded."
 msgstr "¿Cargar esta partida? Se perderá todo el progreso de campaña sin guardar."
 
@@ -12379,11 +12379,11 @@ msgstr "Campo abierto"
 msgid "Overridden"
 msgstr "Reemplazado"
 
-#: src/OpenGoldBox/save_slots.cpp:371
+#: src/OpenGoldBox/save_slots.cpp:341
 msgid "Overwrite"
 msgstr "Sobrescribir"
 
-#: src/OpenGoldBox/save_slots.cpp:366
+#: src/OpenGoldBox/save_slots.cpp:336
 msgid "Overwrite this save? Its previous version will be retained."
 msgstr "¿Sobrescribir esta partida? Se conservará la versión anterior."
 
@@ -13355,7 +13355,7 @@ msgstr "Magia automática: no"
 msgid "Quick magic: On"
 msgstr "Magia automática: sí"
 
-#: src/OpenGoldBox/godot/scenes/game_menu.tscn:91 src/OpenGoldBox/save_slots.cpp:274
+#: src/OpenGoldBox/godot/scenes/game_menu.tscn:91 src/OpenGoldBox/save_slots.cpp:243
 msgid "Quick save"
 msgstr "Guardado rápido"
 
@@ -15030,7 +15030,7 @@ msgstr "Atacante salvaje"
 msgid "Savage Attacker: once per turn on a weapon hit, weapon damage is rolled twice and the higher result is kept automatically."
 msgstr "Atacante salvaje: una vez por turno, al impactar con un arma, el daño se tira dos veces y se usa automáticamente el resultado mayor."
 
-#: src/OpenGoldBox/save_slots.cpp:291 src/OpenGoldBox/save_slots.cpp:307 src/OpenGoldBox/save_slots.cpp:396
+#: src/OpenGoldBox/save_slots.cpp:260 src/OpenGoldBox/save_slots.cpp:276 src/OpenGoldBox/save_slots.cpp:366
 msgid "Save"
 msgstr "Guardar"
 
@@ -15054,7 +15054,7 @@ msgstr "Guarda al llegar a un nuevo mapa."
 msgid "Save against"
 msgstr "Salvación contra"
 
-#: src/OpenGoldBox/save_slots.cpp:204
+#: src/OpenGoldBox/save_slots.cpp:172
 msgid "Save character"
 msgstr "Guardar personaje"
 
@@ -15062,7 +15062,7 @@ msgstr "Guardar personaje"
 msgid "Save combat"
 msgstr "Guardar combate"
 
-#: src/OpenGoldBox/campaign_save_view.cpp:191 src/OpenGoldBox/godot/scenes/game_menu.tscn:67 src/OpenGoldBox/godot/scenes/party_panel.tscn:175 src/OpenGoldBox/rolf_tour_rest.cpp:309 src/OpenGoldBox/rolf_tour_rest.cpp:358 src/OpenGoldBox/save_slots.cpp:205
+#: src/OpenGoldBox/campaign_save_view.cpp:191 src/OpenGoldBox/godot/scenes/game_menu.tscn:67 src/OpenGoldBox/godot/scenes/party_panel.tscn:175 src/OpenGoldBox/rolf_tour_rest.cpp:309 src/OpenGoldBox/rolf_tour_rest.cpp:358 src/OpenGoldBox/save_slots.cpp:173
 msgid "Save game"
 msgstr "Guardar partida"
 
@@ -15070,7 +15070,7 @@ msgstr "Guardar partida"
 msgid "Save game, Load game, Options and Exit (Escape)."
 msgstr "Guardar partida, Cargar partida, Opciones y Salir (Escape)."
 
-#: src/OpenGoldBox/save_slots.cpp:152 src/OpenGoldBox/save_slots.cpp:216
+#: src/OpenGoldBox/save_slots.cpp:120 src/OpenGoldBox/save_slots.cpp:184
 msgid "Save name"
 msgstr "Nombre de la partida"
 
@@ -15339,11 +15339,11 @@ msgstr "Ve a las criaturas invisibles como si fueran visibles."
 msgid "Select a body icon. It is your character's picture in every screen."
 msgstr "Elige un icono de cuerpo. Es la imagen de tu personaje en todas las pantallas."
 
-#: src/OpenGoldBox/save_slots.cpp:210
+#: src/OpenGoldBox/save_slots.cpp:178
 msgid "Select a character save to overwrite, or enter a new name."
 msgstr "Selecciona un personaje guardado para sobrescribirlo o escribe un nombre nuevo."
 
-#: src/OpenGoldBox/save_slots.cpp:211
+#: src/OpenGoldBox/save_slots.cpp:179
 msgid "Select a character save. Previous versions are available for recovery."
 msgstr "Selecciona un personaje guardado. Hay versiones anteriores disponibles para recuperarlo."
 
@@ -15355,11 +15355,11 @@ msgstr "Elige Color-1 o Color-2 de una parte y después una muestra. Cambiarán 
 msgid "Select a save first."
 msgstr "Elige primero una partida guardada."
 
-#: src/OpenGoldBox/save_slots.cpp:212
+#: src/OpenGoldBox/save_slots.cpp:180
 msgid "Select a save to overwrite, or enter a new name."
 msgstr "Elige una partida para sobrescribir o introduce un nombre nuevo."
 
-#: src/OpenGoldBox/save_slots.cpp:213
+#: src/OpenGoldBox/save_slots.cpp:181
 msgid "Select a save. Previous versions are available for recovery."
 msgstr "Elige una partida. Puedes recuperar versiones anteriores."
 
@@ -19806,7 +19806,7 @@ msgstr "Muro de viento (diagonal ascendente)"
 msgid "Wind Wall (vertical)"
 msgstr "Muro de viento (vertical)"
 
-#: src/OpenGoldBox/save_slots.cpp:278
+#: src/OpenGoldBox/save_slots.cpp:247
 msgid "Winning party"
 msgstr "Grupo vencedor"
 
