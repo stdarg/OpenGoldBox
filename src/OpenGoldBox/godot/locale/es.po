@@ -3137,7 +3137,7 @@ msgstr "No se puede leer este paquete de recursos."
 msgid "Cannot regain Hit Points."
 msgstr "No puede recuperar puntos de golpe."
 
-#: src/OpenGoldBox/game_lifecycle.cpp:386
+#: src/OpenGoldBox/game_lifecycle.cpp:392
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Cannot save before exiting: {error}"
 msgstr "No se puede guardar antes de salir: {error}"
@@ -6588,7 +6588,7 @@ msgstr "Salir"
 msgid "Exit Only Save"
 msgstr "Guardar solo al salir"
 
-#: src/OpenGoldBox/game_lifecycle.cpp:384 src/OpenGoldBox/save_slots.cpp:275
+#: src/OpenGoldBox/game_lifecycle.cpp:390 src/OpenGoldBox/save_slots.cpp:275
 msgid "Exit save"
 msgstr "Guardado al salir"
 
@@ -17496,7 +17496,7 @@ msgstr "El conjuro de círculo gratuito vuelve con un Descanso largo."
 msgid "The game cannot be loaded now."
 msgstr "Ahora no se puede cargar la partida."
 
-#: src/OpenGoldBox/campaign_save_view.cpp:272 src/OpenGoldBox/campaign_save_view.cpp:370 src/OpenGoldBox/game_lifecycle.cpp:120
+#: src/OpenGoldBox/campaign_save_view.cpp:272 src/OpenGoldBox/campaign_save_view.cpp:370 src/OpenGoldBox/game_lifecycle.cpp:121
 msgid "The game cannot be saved now."
 msgstr "Ahora no se puede guardar la partida."
 

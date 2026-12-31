@@ -3137,7 +3137,7 @@ msgstr "Cannot read this asset pack."
 msgid "Cannot regain Hit Points."
 msgstr "Cannot regain Hit Points."
 
-#: src/OpenGoldBox/game_lifecycle.cpp:386
+#: src/OpenGoldBox/game_lifecycle.cpp:392
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Cannot save before exiting: {error}"
 msgstr "Cannot save before exiting: {error}"
@@ -6588,7 +6588,7 @@ msgstr "Exit"
 msgid "Exit Only Save"
 msgstr "Exit Only Save"
 
-#: src/OpenGoldBox/game_lifecycle.cpp:384 src/OpenGoldBox/save_slots.cpp:275
+#: src/OpenGoldBox/game_lifecycle.cpp:390 src/OpenGoldBox/save_slots.cpp:275
 msgid "Exit save"
 msgstr "Exit save"
 
@@ -17496,7 +17496,7 @@ msgstr "The free Circle spell returns with a Long Rest."
 msgid "The game cannot be loaded now."
 msgstr "The game cannot be loaded now."
 
-#: src/OpenGoldBox/campaign_save_view.cpp:272 src/OpenGoldBox/campaign_save_view.cpp:370 src/OpenGoldBox/game_lifecycle.cpp:120
+#: src/OpenGoldBox/campaign_save_view.cpp:272 src/OpenGoldBox/campaign_save_view.cpp:370 src/OpenGoldBox/game_lifecycle.cpp:121
 msgid "The game cannot be saved now."
 msgstr "The game cannot be saved now."
 

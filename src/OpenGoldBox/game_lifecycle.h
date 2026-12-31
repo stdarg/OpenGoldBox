@@ -33,6 +33,8 @@ class GameLifecycle : public godot::Node
     void _process(double delta) override;
     void queue_campaign_save(presentation::CampaignSaveJob job);
     [[nodiscard]] bool campaign_save_pending(const std::filesystem::path &path) const;
+    // True until every queued save is written and its result delivered.
+    [[nodiscard]] bool saving_campaigns() const;
     [[nodiscard]] bool exit_save_requested() const noexcept;
     void _input(const godot::Ref<godot::InputEvent> &event) override;
 

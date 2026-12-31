@@ -67,6 +67,7 @@ void GameLifecycle::_bind_methods()
 {
     ClassDB::bind_method(D_METHOD("hold_save_worker_for_check", "hold"),
                          &GameLifecycle::hold_save_worker_for_check);
+    ClassDB::bind_method(D_METHOD("saving_campaigns"), &GameLifecycle::saving_campaigns);
     ClassDB::bind_static_method("GameLifecycle", D_METHOD("dialogue_history_limit_bytes"),
                                 &GameLifecycle::dialogue_history_limit_bytes);
     ClassDB::bind_static_method("GameLifecycle", D_METHOD("text_size_percent"),
@@ -125,6 +126,11 @@ void GameLifecycle::queue_campaign_save(presentation::CampaignSaveJob job)
 bool GameLifecycle::campaign_save_pending(const std::filesystem::path &path) const
 {
     return saves_.pending(path);
+}
+
+bool GameLifecycle::saving_campaigns() const
+{
+    return saves_.busy();
 }
 
 bool GameLifecycle::exit_save_requested() const noexcept

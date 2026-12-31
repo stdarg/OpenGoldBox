@@ -3137,7 +3137,7 @@ msgstr "Impossible de lire ce pack de ressources."
 msgid "Cannot regain Hit Points."
 msgstr "Ne peut pas récupérer de points de vie."
 
-#: src/OpenGoldBox/game_lifecycle.cpp:386
+#: src/OpenGoldBox/game_lifecycle.cpp:392
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Cannot save before exiting: {error}"
 msgstr "Impossible de sauvegarder avant de quitter : {error}"
@@ -6588,7 +6588,7 @@ msgstr "Quitter"
 msgid "Exit Only Save"
 msgstr "Sauvegarder à la sortie"
 
-#: src/OpenGoldBox/game_lifecycle.cpp:384 src/OpenGoldBox/save_slots.cpp:275
+#: src/OpenGoldBox/game_lifecycle.cpp:390 src/OpenGoldBox/save_slots.cpp:275
 msgid "Exit save"
 msgstr "Sauvegarde en quittant"
 
@@ -17496,7 +17496,7 @@ msgstr "Un repos long permet de nouveau de lancer gratuitement le sort de cercle
 msgid "The game cannot be loaded now."
 msgstr "Impossible de charger la partie pour le moment."
 
-#: src/OpenGoldBox/campaign_save_view.cpp:272 src/OpenGoldBox/campaign_save_view.cpp:370 src/OpenGoldBox/game_lifecycle.cpp:120
+#: src/OpenGoldBox/campaign_save_view.cpp:272 src/OpenGoldBox/campaign_save_view.cpp:370 src/OpenGoldBox/game_lifecycle.cpp:121
 msgid "The game cannot be saved now."
 msgstr "Impossible de sauvegarder la partie pour le moment."
 
