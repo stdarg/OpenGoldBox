@@ -5,6 +5,7 @@
 #include "spell_choice_controls.h"
 #include "opengold/srd5.h"
 #include "guarded_handlers.h"
+#include "opengold/offered_picks.h"
 #include "localization.h"
 #include "scoped_flag.h"
 #include <godot_cpp/classes/button.hpp>
@@ -27,38 +28,6 @@ using presentation::required_node;
 namespace
 {
 using presentation::gs;
-
-// Keeps the picks the level's learning groups still offer. A cantrip or spell
-// swapped in on this level is known by then, so it is no longer offered as
-// one of the level's new ones, and a pick of it would refuse the level.
-void keep_offered(opengold::rules::TrainingChoices &learning,
-                  const std::vector<opengold::rules::TrainingChoiceGroup> &offered)
-{
-    std::erase_if(learning,
-                  [&](auto &entry)
-                  {
-                      const auto group = std::find_if(offered.begin(), offered.end(),
-                                                      [&](const auto &g)
-                                                      {
-                                                          return g.id == entry.first;
-                                                      });
-                      if (group == offered.end())
-                      {
-                          return true;
-                      }
-                      std::erase_if(entry.second,
-                                    [&](const std::string &id)
-                                    {
-                                        return std::none_of(group->options.begin(),
-                                                            group->options.end(),
-                                                            [&](const auto &option)
-                                                            {
-                                                                return option.id == id;
-                                                            });
-                                    });
-                      return false;
-                  });
-}
 } // namespace
 
 presentation::NodeOwner<LevelUpDialog> LevelUpDialog::create()
@@ -919,7 +888,7 @@ void LevelUpDialog::drop_unoffered_learning()
     }
     if (advancement_choice_.spell_learning)
     {
-        keep_offered(*advancement_choice_.spell_learning, offered);
+        opengold::keep_offered(*advancement_choice_.spell_learning, offered);
     }
     keep_preparable(advancement_choice_);
 }
@@ -1122,7 +1091,7 @@ void LevelUpDialog::advancement_changed(std::int64_t)
             rules.spell_choice_sheet(campaign().member(advancing_).character.sheet(),
                                      preview_choice),
             opengold::rules::SpellChoiceContext::advancement);
-        keep_offered(*preview_choice.spell_learning, offered.learning);
+        opengold::keep_offered(*preview_choice.spell_learning, offered.learning);
         // Two groups can offer one spell (a Wizard's spellbook and Magic
         // Initiate), which a stand-in must not learn twice.
         const auto picked = [&](const std::string &id)

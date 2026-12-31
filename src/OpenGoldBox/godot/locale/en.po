@@ -43,7 +43,7 @@ msgstr " (Reserve)"
 msgid " (Savage Attacker)"
 msgstr " (Savage Attacker)"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:1002 src/OpenGoldBox/level_up_dialog.cpp:797 src/OpenGoldBox/level_up_dialog.cpp:858
+#: src/OpenGoldBox/level_up_dialog.cpp:766 src/OpenGoldBox/level_up_dialog.cpp:827 src/OpenGoldBox/level_up_dialog.cpp:971
 msgid " (Unavailable)"
 msgstr " (Unavailable)"
 
@@ -2118,7 +2118,7 @@ msgstr "Available"
 msgid "Available after this character joins a party."
 msgstr "Available after this character joins a party."
 
-#: src/OpenGoldBox/character_creation_view.cpp:825 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/asset_packs.tscn:169 src/OpenGoldBox/godot/scenes/character_creation.tscn:453 src/OpenGoldBox/godot/scenes/game_menu.tscn:1346 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:128 src/OpenGoldBox/godot/scenes/startup.tscn:230 src/OpenGoldBox/level_up_dialog.cpp:104 src/OpenGoldBox/portrait_picker.cpp:276 src/OpenGoldBox/ship_combat_view.cpp:994
+#: src/OpenGoldBox/character_creation_view.cpp:825 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/asset_packs.tscn:169 src/OpenGoldBox/godot/scenes/character_creation.tscn:453 src/OpenGoldBox/godot/scenes/game_menu.tscn:1346 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:128 src/OpenGoldBox/godot/scenes/startup.tscn:230 src/OpenGoldBox/level_up_dialog.cpp:73 src/OpenGoldBox/portrait_picker.cpp:276 src/OpenGoldBox/ship_combat_view.cpp:994
 msgid "Back"
 msgstr "Back"
 
@@ -3025,7 +3025,7 @@ msgstr "Can roll a d20 again once."
 msgid "Can target another creature as a Magic action."
 msgstr "Can target another creature as a Magic action."
 
-#: src/OpenGoldBox/ally_attack_controls.cpp:19 src/OpenGoldBox/campaign_save_view.cpp:183 src/OpenGoldBox/character_creation_view.cpp:1208 src/OpenGoldBox/equipment_choice_dialog.cpp:60 src/OpenGoldBox/godot/scenes/asset_packs.tscn:180 src/OpenGoldBox/godot/scenes/combat_choices.tscn:70 src/OpenGoldBox/godot/scenes/game_folder_questions.tscn:66 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:325 src/OpenGoldBox/godot/scenes/startup.tscn:108 src/OpenGoldBox/level_up_dialog.cpp:151 src/OpenGoldBox/nick_controls.cpp:32 src/OpenGoldBox/rolf_tour_rest.cpp:106 src/OpenGoldBox/rolf_tour_rest.cpp:359 src/OpenGoldBox/rolf_tour_rest.cpp:639 src/OpenGoldBox/rolf_tour_view.cpp:1113 src/OpenGoldBox/save_slots.cpp:162 src/OpenGoldBox/spell_choice_controls.cpp:164 src/OpenGoldBox/startup_view.cpp:697
+#: src/OpenGoldBox/ally_attack_controls.cpp:19 src/OpenGoldBox/campaign_save_view.cpp:183 src/OpenGoldBox/character_creation_view.cpp:1208 src/OpenGoldBox/equipment_choice_dialog.cpp:60 src/OpenGoldBox/godot/scenes/asset_packs.tscn:180 src/OpenGoldBox/godot/scenes/combat_choices.tscn:70 src/OpenGoldBox/godot/scenes/game_folder_questions.tscn:66 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:325 src/OpenGoldBox/godot/scenes/startup.tscn:108 src/OpenGoldBox/level_up_dialog.cpp:120 src/OpenGoldBox/nick_controls.cpp:32 src/OpenGoldBox/rolf_tour_rest.cpp:106 src/OpenGoldBox/rolf_tour_rest.cpp:359 src/OpenGoldBox/rolf_tour_rest.cpp:639 src/OpenGoldBox/rolf_tour_view.cpp:1113 src/OpenGoldBox/save_slots.cpp:162 src/OpenGoldBox/spell_choice_controls.cpp:164 src/OpenGoldBox/startup_view.cpp:697
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -3806,7 +3806,7 @@ msgstr "Choose an existing folder holding the OpenGoldBox new art."
 msgid "Choose an item to leave in the vault."
 msgstr "Choose an item to leave in the vault."
 
-#: src/OpenGoldBox/level_up_dialog.cpp:348 src/OpenGoldBox/level_up_dialog.cpp:828
+#: src/OpenGoldBox/level_up_dialog.cpp:317 src/OpenGoldBox/level_up_dialog.cpp:797
 msgid "Choose an option"
 msgstr "Choose an option"
 
@@ -3903,7 +3903,7 @@ msgstr "Choose the target when the spell goes off"
 msgid "Choose up to {maximum} creatures. Chosen: {chosen}"
 msgstr "Choose up to {maximum} creatures. Chosen: {chosen}"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:1195
+#: src/OpenGoldBox/level_up_dialog.cpp:1164
 msgid "Choose valid options to preview your new HP."
 msgstr "Choose valid options to preview your new HP."
 
@@ -3911,7 +3911,7 @@ msgstr "Choose valid options to preview your new HP."
 msgid "Choose weapon hand"
 msgstr "Choose weapon hand"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:1188
+#: src/OpenGoldBox/level_up_dialog.cpp:1157
 msgid "Choose what replaces it, or keep current."
 msgstr "Choose what replaces it, or keep current."
 
@@ -4074,7 +4074,7 @@ msgstr "City Hall"
 msgid "Civic"
 msgstr "Civic"
 
-#: src/OpenGoldBox/character_creation_view.cpp:70 src/OpenGoldBox/character_sheet_data.cpp:109 src/OpenGoldBox/creation_race_page.cpp:144 src/OpenGoldBox/creation_race_page.cpp:356 src/OpenGoldBox/creation_sheet_model.cpp:162 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:144 src/OpenGoldBox/godot/scenes/level_up_lab.tscn:74 src/OpenGoldBox/level_up_dialog.cpp:144
+#: src/OpenGoldBox/character_creation_view.cpp:70 src/OpenGoldBox/character_sheet_data.cpp:109 src/OpenGoldBox/creation_race_page.cpp:144 src/OpenGoldBox/creation_race_page.cpp:356 src/OpenGoldBox/creation_sheet_model.cpp:162 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:144 src/OpenGoldBox/godot/scenes/level_up_lab.tscn:74 src/OpenGoldBox/level_up_dialog.cpp:113
 msgid "Class"
 msgstr "Class"
 
@@ -4494,7 +4494,7 @@ msgstr "Cone length {feet} ft."
 msgid "Cone of Cold"
 msgstr "Cone of Cold"
 
-#: src/OpenGoldBox/combat_view.cpp:2275 src/OpenGoldBox/combat_view.cpp:2449 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:332 src/OpenGoldBox/level_up_dialog.cpp:154 src/OpenGoldBox/level_up_dialog.cpp:457
+#: src/OpenGoldBox/combat_view.cpp:2275 src/OpenGoldBox/combat_view.cpp:2449 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:332 src/OpenGoldBox/level_up_dialog.cpp:123 src/OpenGoldBox/level_up_dialog.cpp:426
 msgid "Confirm"
 msgstr "Confirm"
 
@@ -6829,7 +6829,7 @@ msgstr "Favored Enemy"
 msgid "Fear"
 msgstr "Fear"
 
-#: src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:164 src/OpenGoldBox/level_up_dialog.cpp:106
+#: src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:164 src/OpenGoldBox/level_up_dialog.cpp:75
 msgid "Feat or ability points"
 msgstr "Feat or ability points"
 
@@ -6962,7 +6962,7 @@ msgstr "Fighter/Thief"
 msgid "Fighters' Hall"
 msgstr "Fighters' Hall"
 
-#: src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/level_up_dialog.cpp:870
+#: src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/level_up_dialog.cpp:839
 msgid "Fighting Style"
 msgstr "Fighting Style"
 
@@ -7125,7 +7125,7 @@ msgstr "Fix"
 msgid "Fixed training"
 msgstr "Fixed training"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:148
+#: src/OpenGoldBox/level_up_dialog.cpp:117
 msgid "Fixed-average HP growth. Existing resource expenditure is preserved.\nAdditional class and subclass features are unavailable in this version."
 msgstr "Fixed-average HP growth. Existing resource expenditure is preserved.\nAdditional class and subclass features are unavailable in this version."
 
@@ -9497,7 +9497,7 @@ msgstr "Keep"
 msgid "Keep Quick after a fight"
 msgstr "Keep Quick after a fight"
 
-#: src/OpenGold.Rules.Srd5/src/module.cpp:628 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:435 src/OpenGoldBox/level_up_dialog.cpp:330 src/OpenGoldBox/rolf_tour_rest.cpp:1648 src/OpenGoldBox/rolf_tour_rest.cpp:297 src/OpenGoldBox/training_replacement_controls.cpp:32
+#: src/OpenGold.Rules.Srd5/src/module.cpp:628 src/OpenGoldBox/godot/locale/dynamic_sources.json:1 src/OpenGoldBox/godot/scenes/combat_demo.tscn:435 src/OpenGoldBox/level_up_dialog.cpp:299 src/OpenGoldBox/rolf_tour_rest.cpp:1648 src/OpenGoldBox/rolf_tour_rest.cpp:297 src/OpenGoldBox/training_replacement_controls.cpp:32
 msgid "Keep current"
 msgstr "Keep current"
 
@@ -9859,7 +9859,7 @@ msgstr "Level by level"
 msgid "Level cap reached"
 msgstr "Level cap reached"
 
-#: src/OpenGoldBox/godot/scenes/character_creation.tscn:1653 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:8 src/OpenGoldBox/godot/scenes/party_panel.tscn:208 src/OpenGoldBox/level_up_dialog.cpp:68 src/OpenGoldBox/level_up_view.cpp:96 src/OpenGoldBox/rolf_tour_view.cpp:581
+#: src/OpenGoldBox/godot/scenes/character_creation.tscn:1653 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:8 src/OpenGoldBox/godot/scenes/party_panel.tscn:208 src/OpenGoldBox/level_up_dialog.cpp:37 src/OpenGoldBox/level_up_view.cpp:96 src/OpenGoldBox/rolf_tour_view.cpp:581
 msgid "Level up"
 msgstr "Level up"
 
@@ -10638,7 +10638,7 @@ msgstr "Maximum"
 msgid "Maximum HP includes level {level}, d{die} Hit Die and Constitution modifier {modifier}."
 msgstr "Maximum HP includes level {level}, d{die} Hit Die and Constitution modifier {modifier}."
 
-#: src/OpenGoldBox/level_up_dialog.cpp:1183
+#: src/OpenGoldBox/level_up_dialog.cpp:1152
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Maximum HP: {old} -> {new} / Current HP: {current}"
 msgstr "Maximum HP: {old} -> {new} / Current HP: {current}"
@@ -11499,7 +11499,7 @@ msgstr "New game"
 msgid "New moon"
 msgstr "New moon"
 
-#: src/OpenGoldBox/buck_rogers_creation_pages.cpp:1019 src/OpenGoldBox/character_creation_view.cpp:846 src/OpenGoldBox/godot/scenes/character_creation.tscn:467 src/OpenGoldBox/level_up_dialog.cpp:458
+#: src/OpenGoldBox/buck_rogers_creation_pages.cpp:1019 src/OpenGoldBox/character_creation_view.cpp:846 src/OpenGoldBox/godot/scenes/character_creation.tscn:467 src/OpenGoldBox/level_up_dialog.cpp:427
 msgid "Next"
 msgstr "Next"
 
@@ -11666,7 +11666,7 @@ msgstr "No enemy is left standing. Continue the battle to tend the wounded, pick
 msgid "No equipment modifiers. Source: unarmed strike rules and Strength score {score}. Attack uses Strength modifier +{bonus} proficiency; damage is 1 + Strength modifier (minimum 0)."
 msgstr "No equipment modifiers. Source: unarmed strike rules and Strength score {score}. Attack uses Strength modifier +{bonus} proficiency; damage is 1 + Strength modifier (minimum 0)."
 
-#: src/OpenGoldBox/level_up_dialog.cpp:791
+#: src/OpenGoldBox/level_up_dialog.cpp:760
 msgid "No feat or ability increase at this level"
 msgstr "No feat or ability increase at this level"
 
@@ -11763,7 +11763,7 @@ msgstr "No shield"
 msgid "No species has Darkvision: this game has no dark places."
 msgstr "No species has Darkvision: this game has no dark places."
 
-#: src/OpenGoldBox/level_up_dialog.cpp:846
+#: src/OpenGoldBox/level_up_dialog.cpp:815
 msgid "No spell choices for this class"
 msgstr "No spell choices for this class"
 
@@ -13024,7 +13024,7 @@ msgstr "Prepared Druid spells and a Primal Order: Magician (an extra cantrip) or
 msgid "Prepared Sorcerer spells and Innate Sorcery; Font of Magic's Sorcery Points at level two; Draconic Sorcery at level three: Draconic Resilience (Hit Points and unarmored AC 10 + Dexterity + Charisma) and Chromatic Orb, Command and Dragon's Breath always prepared. Level four grants a fifth cantrip and an available feat or ability points."
 msgstr "Prepared Sorcerer spells and Innate Sorcery; Font of Magic's Sorcery Points at level two; Draconic Sorcery at level three: Draconic Resilience (Hit Points and unarmored AC 10 + Dexterity + Charisma) and Chromatic Orb, Command and Dragon's Breath always prepared. Level four grants a fifth cantrip and an available feat or ability points."
 
-#: src/OpenGoldBox/creation_sheet_model.cpp:258 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:271 src/OpenGoldBox/level_up_dialog.cpp:126 src/OpenGoldBox/rolf_tour_rest.cpp:1484 src/OpenGoldBox/spell_choice_controls.cpp:176 src/OpenGoldBox/spell_choice_controls.cpp:190 src/OpenGoldBox/spell_choice_controls.cpp:86
+#: src/OpenGoldBox/creation_sheet_model.cpp:258 src/OpenGoldBox/godot/scenes/level_up_dialog.tscn:271 src/OpenGoldBox/level_up_dialog.cpp:95 src/OpenGoldBox/rolf_tour_rest.cpp:1484 src/OpenGoldBox/spell_choice_controls.cpp:176 src/OpenGoldBox/spell_choice_controls.cpp:190 src/OpenGoldBox/spell_choice_controls.cpp:86
 msgid "Prepared spells"
 msgstr "Prepared spells"
 
@@ -13036,7 +13036,7 @@ msgstr "Prepared spells with Favored Enemy and fixed HP advancement; Fighting St
 msgid "Prepared spells, Lay On Hands and fixed HP advancement; Fighting Style or Blessed Warrior and Paladin's Smite at level two; Channel Divinity, the Oath of Devotion and Sacred Weapon at level three. Level four grants an available feat or ability points."
 msgstr "Prepared spells, Lay On Hands and fixed HP advancement; Fighting Style or Blessed Warrior and Paladin's Smite at level two; Channel Divinity, the Oath of Devotion and Sacred Weapon at level three. Level four grants an available feat or ability points."
 
-#: src/OpenGoldBox/level_up_dialog.cpp:847
+#: src/OpenGoldBox/level_up_dialog.cpp:816
 msgid "Prepared spells: select at least one"
 msgstr "Prepared spells: select at least one"
 
@@ -14126,23 +14126,23 @@ msgstr "Repelling Blast (Sorcerous Burst)"
 msgid "Repelling Blast (Starry Wisp)"
 msgstr "Repelling Blast (Starry Wisp)"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:293
+#: src/OpenGoldBox/level_up_dialog.cpp:262
 msgid "Replace a Magical Discoveries spell"
 msgstr "Replace a Magical Discoveries spell"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:292
+#: src/OpenGoldBox/level_up_dialog.cpp:261
 msgid "Replace a Metamagic option"
 msgstr "Replace a Metamagic option"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:290
+#: src/OpenGoldBox/level_up_dialog.cpp:259
 msgid "Replace a cantrip"
 msgstr "Replace a cantrip"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:291
+#: src/OpenGoldBox/level_up_dialog.cpp:260
 msgid "Replace a spell"
 msgstr "Replace a spell"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:294
+#: src/OpenGoldBox/level_up_dialog.cpp:263
 msgid "Replace an Eldritch Invocation"
 msgstr "Replace an Eldritch Invocation"
 
@@ -15435,7 +15435,7 @@ msgstr "Selected: {action}. Hover to preview, left-click to target, right-click 
 msgid "Selected: {action}. Press Space to use it."
 msgstr "Selected: {action}. Press Space to use it."
 
-#: src/OpenGoldBox/level_up_dialog.cpp:543
+#: src/OpenGoldBox/level_up_dialog.cpp:512
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Selected: {count}/{total}"
 msgstr "Selected: {count}/{total}"
@@ -15785,7 +15785,7 @@ msgstr "Size: Short"
 msgid "Skill"
 msgstr "Skill"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:594
+#: src/OpenGoldBox/level_up_dialog.cpp:563
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Skill: {name}"
 msgstr "Skill: {name}"
@@ -18406,7 +18406,7 @@ msgstr "Too many rangers in party."
 msgid "Too many spells of that level"
 msgstr "Too many spells of that level"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:595
+#: src/OpenGoldBox/level_up_dialog.cpp:564
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Tool: {name}"
 msgstr "Tool: {name}"
@@ -19826,7 +19826,7 @@ msgstr "Wisdom save: 1d6 Psychic damage and Disadvantage on the target's next at
 msgid "Witch Sight"
 msgstr "Witch Sight"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:327 src/OpenGoldBox/spell_choice_controls.cpp:159
+#: src/OpenGoldBox/level_up_dialog.cpp:296 src/OpenGoldBox/spell_choice_controls.cpp:159
 msgid "With"
 msgstr "With"
 
@@ -21031,7 +21031,7 @@ msgstr "{chance}% of the time"
 msgid "{change} from magic-user level {level}"
 msgstr "{change} from magic-user level {level}"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:549
+#: src/OpenGoldBox/level_up_dialog.cpp:518
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{choice}: {count}/{total} selected"
 msgstr "{choice}: {count}/{total} selected"
@@ -21041,12 +21041,12 @@ msgstr "{choice}: {count}/{total} selected"
 msgid "{class}"
 msgstr "{class}"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:693
+#: src/OpenGoldBox/level_up_dialog.cpp:662
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{class} (needs {requirements})"
 msgstr "{class} (needs {requirements})"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:688
+#: src/OpenGoldBox/level_up_dialog.cpp:657
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{class}: level {level}"
 msgstr "{class}: level {level}"
@@ -21558,12 +21558,12 @@ msgstr "{name} ({category})"
 msgid "{name} / HP {current}/{maximum} / {items}"
 msgstr "{name} / HP {current}/{maximum} / {items}"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:783
+#: src/OpenGoldBox/level_up_dialog.cpp:752
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} / Level {level}"
 msgstr "{name} / Level {level}"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:779
+#: src/OpenGoldBox/level_up_dialog.cpp:748
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} / Level {level}: {classes}"
 msgstr "{name} / Level {level}: {classes}"

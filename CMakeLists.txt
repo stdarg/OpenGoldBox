@@ -270,6 +270,7 @@ add_library(opengold_core STATIC
     src/OpenGold.Core/src/item_conversion.cpp
     src/OpenGold.Core/src/ecl_party_host.cpp
     src/OpenGold.Core/src/npc_portraits.cpp
+    src/OpenGold.Core/src/offered_picks.cpp
     src/OpenGold.Core/src/shop_data.cpp
     src/OpenGold.Core/src/shop_sale.cpp
     src/OpenGold.Core/src/loot_knapsack.cpp
@@ -1362,6 +1363,9 @@ if(OPENGOLD_BUILD_TESTS)
     target_link_libraries(opengold_shared_helpers_tests PRIVATE opengold_core)
     target_include_directories(opengold_shared_helpers_tests PRIVATE src/OpenGold.Core/src)
     add_test(NAME opengold_shared_helpers_tests COMMAND opengold_shared_helpers_tests)
+    add_executable(opengold_offered_picks_tests tests/offered_picks_tests.cpp)
+    target_link_libraries(opengold_offered_picks_tests PRIVATE opengold_core)
+    add_test(NAME opengold_offered_picks_tests COMMAND opengold_offered_picks_tests)
     add_executable(opengold_party_tests tests/party_tests.cpp tests/failing_allocation.cpp)
     target_link_libraries(opengold_party_tests PRIVATE opengold_core opengold_rules_srd5)
     target_compile_definitions(opengold_party_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

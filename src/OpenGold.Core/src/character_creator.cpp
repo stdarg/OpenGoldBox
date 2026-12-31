@@ -1,6 +1,7 @@
 #include "opengold/character_creator.h"
 #include "opengold/diagnostic_log.h"
 #include "opengold/dice.h"
+#include "opengold/offered_picks.h"
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -784,18 +785,11 @@ void CharacterCreator::prune_training(CharacterDraft &candidate) const
 namespace
 {
 // Keeps the picks `offered` still lists, at most `count` of them.
-void keep_offered(std::vector<std::string> &picks, const std::vector<CreationChoice> &offered,
-                  std::size_t count)
+void keep_offered_up_to(std::vector<std::string> &picks, const std::vector<CreationChoice> &offered,
+                        std::size_t count)
 {
-    std::erase_if(picks,
-                  [&](const auto &id)
-                  {
-                      return std::none_of(offered.begin(), offered.end(),
-                                          [&](const auto &o)
-                                          {
-                                              return o.id == id;
-                                          });
-                  });
+    keep_offered(picks, offered);
+
     if (picks.size() > count)
     {
         picks.resize(count);
@@ -813,7 +807,7 @@ void CharacterCreator::prune_spells(CharacterDraft &candidate) const
     if (!former_ && candidate.cantrips)
     {
         const auto cantrips = rules_->cantrip_options(candidate);
-        keep_offered(*candidate.cantrips, cantrips.options, cantrips.count);
+        keep_offered_up_to(*candidate.cantrips, cantrips.options, cantrips.count);
     }
     // The spell options come from the scores; while they are unassigned
     // (rolled again) the options are unknown, so the picks wait.
@@ -834,7 +828,7 @@ void CharacterCreator::prune_spells(CharacterDraft &candidate) const
                                         });
         if (group != offered.learning.end())
         {
-            keep_offered(entry->second, group->options, group->count);
+            keep_offered_up_to(entry->second, group->options, group->count);
         }
         entry = group == offered.learning.end() || entry->second.empty()
                     ? candidate.spells->learning.erase(entry)
@@ -843,7 +837,8 @@ void CharacterCreator::prune_spells(CharacterDraft &candidate) const
     if (candidate.spells->prepared)
     {
         const auto current = rules_->spell_choice_options(candidate);
-        keep_offered(*candidate.spells->prepared, current.preparation, current.prepared_count);
+        keep_offered_up_to(*candidate.spells->prepared, current.preparation,
+                           current.prepared_count);
     }
 }
 
@@ -1094,8 +1089,8 @@ void CharacterCreator::store_roll()
     {
         throw std::logic_error("Roll the character before storing its roll");
     }
-    stored_roll_ = StoredRoll{draft_.rules_data, unadjusted_data_, steps_, starting_gold_,
-                              starting_platinum_};
+    stored_roll_ =
+        StoredRoll{draft_.rules_data, unadjusted_data_, steps_, starting_gold_, starting_platinum_};
 }
 
 void CharacterCreator::restore_roll()
