@@ -11,6 +11,9 @@ namespace presentation
 [[nodiscard]] const opengold::rules::CombatantView *
 combatant_of(const opengold::rules::Snapshot &snapshot, opengold::rules::EntityId id);
 
+// An enemy lying unconscious at 0 Hit Points in a Pool of Radiance fight. It has
+// fallen at once, and the screen takes it off the field unless downed monsters
+// block. Other games' enemies fall only when they die.
 [[nodiscard]] bool pool_of_radiance_downed_enemy(const opengold::rules::Snapshot &state,
                                                  const opengold::rules::CombatantView &actor);
 
