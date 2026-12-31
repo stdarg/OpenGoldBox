@@ -1,7 +1,28 @@
 #include "save_slot_names.h"
 
+#include <cstddef>
+
 namespace presentation
 {
+namespace
+{
+// The value of a lowercase hexadecimal digit, or -1.
+int hex_digit_value(char c)
+{
+    if (c >= '0' && c <= '9')
+    {
+        return c - '0';
+    }
+
+    if (c >= 'a' && c <= 'f')
+    {
+        return c - 'a' + 10;
+    }
+
+    return -1;
+}
+} // namespace
+
 std::string encoded_save_name(std::string_view name)
 {
     static constexpr std::string_view hex = "0123456789abcdef";
@@ -27,12 +48,8 @@ std::string decoded_save_name(std::string_view stem)
 
     for (std::size_t i = 0; i < stem.size(); i += 2)
     {
-        const auto digit = [](char c)
-        {
-            return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
-        };
-
-        const int high = digit(stem[i]), low = digit(stem[i + 1]);
+        const int high = hex_digit_value(stem[i]);
+        const int low = hex_digit_value(stem[i + 1]);
 
         if (high < 0 || low < 0)
         {

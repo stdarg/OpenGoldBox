@@ -15,4 +15,5 @@ namespace presentation
 // could have written.
 [[nodiscard]] std::string decoded_save_name(std::string_view stem);
 } // namespace presentation
+
 #endif

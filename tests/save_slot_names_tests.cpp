@@ -1,5 +1,6 @@
-#include "../src/OpenGoldBox/save_slot_names.h"
+#include "save_slot_names.h"
 #include "test_support.h"
+#include <exception>
 #include <iostream>
 #include <string>
 
@@ -33,6 +34,7 @@ void round_trips()
 
     const std::string awkward = "a/b\\c: \"d\"? *<e>|.";
     const auto stem = encoded_save_name(awkward);
+
     check(stem.find_first_not_of("0123456789abcdef") == std::string::npos,
           "No character a system forbids reaches the file name");
     check(decoded_save_name(stem) == awkward, "Such a name reads back unchanged");

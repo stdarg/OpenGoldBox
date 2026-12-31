@@ -228,6 +228,7 @@ if(OPENGOLD_BUILD_TESTS)
     set_tests_properties(opengold_character_sheet_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
     add_executable(opengold_save_slot_names_tests "${PROJECT_SOURCE_DIR}/tests/save_slot_names_tests.cpp"
         save_slot_names.cpp)
+    target_include_directories(opengold_save_slot_names_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME opengold_save_slot_names_tests COMMAND opengold_save_slot_names_tests)
     add_executable(opengold_creation_alignment_tests "${PROJECT_SOURCE_DIR}/tests/creation_alignment_tests.cpp"
         creation_alignment_model.cpp)
