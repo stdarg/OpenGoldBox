@@ -201,6 +201,7 @@ if(OPENGOLD_BUILD_TESTS)
     add_test(NAME opengold_combat_sprite_layout_tests COMMAND opengold_combat_sprite_layout_tests)
     add_executable(opengold_combat_queries_tests "${PROJECT_SOURCE_DIR}/tests/combat_queries_tests.cpp"
         combat_queries.cpp)
+    target_include_directories(opengold_combat_queries_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(opengold_combat_queries_tests PRIVATE opengold_rules_original opengold_rules_srd5)
     add_test(NAME opengold_combat_queries_tests COMMAND opengold_combat_queries_tests)
     add_executable(opengold_guarded_handler_tests "${PROJECT_SOURCE_DIR}/tests/guarded_handler_tests.cpp")

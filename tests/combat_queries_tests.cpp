@@ -1,4 +1,4 @@
-#include "../src/OpenGoldBox/combat_queries.h"
+#include "combat_queries.h"
 #include "opengold/original_game.h"
 #include "opengold/srd5.h"
 #include "test_support.h"

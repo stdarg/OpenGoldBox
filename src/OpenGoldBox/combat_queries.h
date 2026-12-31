@@ -33,4 +33,5 @@ combatant_of(const opengold::rules::Snapshot &snapshot, opengold::rules::EntityI
 [[nodiscard]] bool fell_during(const opengold::rules::Snapshot &before,
                                const opengold::rules::Snapshot &after);
 } // namespace presentation
+
 #endif
