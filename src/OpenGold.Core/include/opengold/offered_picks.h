@@ -19,4 +19,5 @@ void keep_offered(std::vector<std::string> &picks,
 void keep_offered(rules::TrainingChoices &picks,
                   const std::vector<rules::TrainingChoiceGroup> &offered);
 } // namespace opengold
+
 #endif

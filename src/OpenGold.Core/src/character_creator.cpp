@@ -4,9 +4,12 @@
 #include "opengold/offered_picks.h"
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdlib>
 #include <numeric>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace opengold
 {
