@@ -86,7 +86,7 @@ add_library(opengoldbox_game SHARED rolf_tour_view.cpp rolf_tour_solar_map.cpp r
     character_pool_dialog.cpp earlier_game_dialog.cpp modify_character_dialog.cpp town_sheet_dialog.cpp spell_preparation.cpp original_portrait_parts.cpp character_sheet_view.cpp character_sheet_text.cpp party_card.cpp character_sheet_model.cpp character_sheet_data.cpp creation_sheet_model.cpp creation_sheet.cpp creation_alignment_model.cpp creation_alignment_page.cpp class_text.cpp godot_sound_output.cpp register_types.cpp old_user_folder.cpp game_classes.cpp campaign_combat.cpp ship_combat_view.cpp startup_view.cpp game_folder_questions.cpp game_lifecycle.cpp crash_reports.cpp game_log.cpp game_menu_view.cpp game_menu_host.cpp screenshot_service.cpp localization.cpp application_settings.cpp game_rules.cpp buck_rogers_icons.cpp buck_rogers_creation_pages.cpp
     display_units.cpp
     training_control.cpp spell_choice_controls.cpp training_replacement_controls.cpp cantrip_control.cpp
-    combat_weapon_controls.cpp initiative_controls.cpp optional_effect_controls.cpp nick_controls.cpp item_page_dialog.cpp
+    command_verbs.cpp combat_weapon_controls.cpp initiative_controls.cpp optional_effect_controls.cpp nick_controls.cpp item_page_dialog.cpp
     ally_attack_controls.cpp continue_battle_controls.cpp)
 if(NOT PRODUCTION_BUILD)
     target_sources(opengoldbox_game PRIVATE admin_panel.cpp)
@@ -210,6 +210,11 @@ if(OPENGOLD_BUILD_TESTS)
     target_compile_definitions(opengold_game_rules_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     add_test(NAME opengold_game_rules_tests COMMAND opengold_game_rules_tests)
     set_tests_properties(opengold_game_rules_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
+    add_executable(opengold_command_verbs_tests "${PROJECT_SOURCE_DIR}/tests/command_verbs_tests.cpp"
+        command_verbs.cpp)
+    target_include_directories(opengold_command_verbs_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(opengold_command_verbs_tests PRIVATE opengold_rules)
+    add_test(NAME opengold_command_verbs_tests COMMAND opengold_command_verbs_tests)
     add_executable(opengold_creation_sheet_tests "${PROJECT_SOURCE_DIR}/tests/creation_sheet_tests.cpp"
         game_rules.cpp creation_sheet_model.cpp)
     target_include_directories(opengold_creation_sheet_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
