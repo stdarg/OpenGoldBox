@@ -90,9 +90,14 @@ func reach_saving() -> void:
 		require(menu.get_node("Menu/QuickLoad").disabled == menu.get_node("Menu/Load").disabled, "Quick load must be allowed where Load is")
 		await press("GameMenu/Menu/Resume")
 		if not save.disabled: return
+		# The warning lasts a few seconds of game time, which slow frames in a run
+		# with time sped up can use up before it is read: stop the clock for it.
+		var speed := Engine.time_scale
+		Engine.time_scale = 0
 		await key(KEY_F5)
 		require(not FileAccess.file_exists(quick_save_file()), "F5 must not save where Save is not allowed")
 		require(note() == "The game cannot be saved now.", "F5 must say the game cannot be saved now: " + note())
+		Engine.time_scale = speed
 		var continue_button: Button = town().get_node("%Continue")
 		if continue_button.visible and not continue_button.disabled:
 			continue_button.pressed.emit()
