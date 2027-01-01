@@ -155,6 +155,7 @@ add_library(opengold_original_systems STATIC
     src/OpenGold.Rules.Original/src/buck_rogers_ship_combat.cpp
     src/OpenGold.Rules.Original/src/dark_queen_rules.cpp
     src/OpenGold.Rules.Original/src/combatant.cpp
+    src/OpenGold.Rules.Original/src/number_text.cpp
     src/OpenGold.Rules.Original/src/spells.cpp
     src/OpenGold.Rules.Original/src/history_entries.cpp
 )
@@ -437,6 +438,11 @@ if(OPENGOLD_BUILD_TESTS)
     target_link_libraries(opengold_original_modify_tests PRIVATE opengold_rules_original
         opengold_rules_srd5 opengold_core)
     add_test(NAME opengold_original_modify_tests COMMAND opengold_original_modify_tests)
+    add_executable(opengold_number_text_tests tests/number_text_tests.cpp)
+    target_include_directories(opengold_number_text_tests PRIVATE
+        "${PROJECT_SOURCE_DIR}/src/OpenGold.Rules.Original/src")
+    target_link_libraries(opengold_number_text_tests PRIVATE opengold_rules_original)
+    add_test(NAME opengold_number_text_tests COMMAND opengold_number_text_tests)
     add_executable(opengold_original_combat_tests tests/original_combat_tests.cpp)
     target_link_libraries(opengold_original_combat_tests PRIVATE opengold_rules_original opengold_core)
     target_compile_definitions(opengold_original_combat_tests PRIVATE OPENGOLD_BINARY_DIR="${PROJECT_BINARY_DIR}")
