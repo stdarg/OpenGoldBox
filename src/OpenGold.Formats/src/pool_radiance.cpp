@@ -470,12 +470,17 @@ std::string original_item_key(const ItemRecord &item)
     constexpr std::size_t readied_byte = 52, stack_byte = 57;
     raw[readied_byte] = 0;
     raw[stack_byte] = 0;
-    std::string key(item_key_prefix);
+    // Sized once: every combat snapshot writes the key of each weapon in hand,
+    // and an append for each digit costs more than writing it.
+    std::string key(item_key_prefix.size() + 2 * raw.size(), '\0');
+    auto out = std::ranges::copy(item_key_prefix, key.begin()).out;
+
     for (const auto byte : raw)
     {
-        key += hex_digits[byte >> 4];
-        key += hex_digits[byte & 0xF];
+        *out++ = hex_digits[byte >> 4];
+        *out++ = hex_digits[byte & 0xF];
     }
+
     return key;
 }
 
