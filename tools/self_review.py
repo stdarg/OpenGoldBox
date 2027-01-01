@@ -530,8 +530,9 @@ def nightly_review():
 
 def untracked():
     """The files of the working tree that git does not track and is not told to ignore."""
-    return lines_of(git("-c", "core.quotePath=false", "ls-files", "--others",
-                        "--exclude-standard"))
+    # With -z git ends each name with a NUL and quotes none of them.
+    names = git("ls-files", "--others", "--exclude-standard", "-z")
+    return [name for name in names.split("\0") if name]
 
 
 def added_size(path):
@@ -594,7 +595,7 @@ def warning_findings(log, changed):
             re.findall(r"^(.+?):(\d+):\d+: warning: (.+)", log, re.M)):
         name = Path(name).as_posix()
 
-        for path, (added, _, _) in changed.items():
+        for path, (added, *_) in changed.items():
             if (name == path or name.endswith("/" + path)) and int(line) in added:
                 yield path, int(line), "compiler", message
 

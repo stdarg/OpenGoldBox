@@ -248,7 +248,9 @@ class SelfReview(unittest.TestCase):
     def test_warnings_about_added_lines(self):
         log = ("/repo/src/a.h:3:9: warning: shadows a member [-Wshadow]\n" * 2
                + "../src/a.h:4:9: warning: an old line\n/repo/other_src/a.h:3:1: warning: x\n")
-        found = self_review.warning_findings(log, {"src/a.h": ({3}, set(), set())})
+        changed = self_review.added_lines(
+            "--- a/src/a.h\n+++ b/src/a.h\n@@ -2,0 +3 @@\n+    int count;\n")
+        found = self_review.warning_findings(log, changed)
         self.assertEqual(list(found),
                          [("src/a.h", 3, "compiler", "shadows a member [-Wshadow]")])
 
@@ -455,6 +457,23 @@ class Checkout(unittest.TestCase):
 
         self.assertEqual((status, found), (2, []))
         self.assertIn("merge-base main apart", errors.getvalue())
+
+    def test_a_build_warning_about_an_added_line(self):
+        self.write(CHANGE)
+        log = self.root.parent / "build.log"
+        log.write_text(f"{HEADER}:5:1: warning: unused parameter [-Wunused-parameter]\n"
+                       f"{HEADER}:4:1: warning: about a line that was there\n", encoding="utf-8")
+        status, found = self.findings("--base", "main", "--warnings", str(log))
+        self.assertEqual(status, 1)
+        self.assertEqual([rule for path, line, rule in found if rule == "compiler"], ["compiler"])
+        self.assertIn((HEADER, 5, "compiler"), found)
+
+    @unittest.skipIf(os.name == "nt", "Windows allows no quote in a file's name")
+    def test_an_untracked_file_with_a_quote_in_its_name(self):
+        # git writes such a name in quotes unless it is asked not to.
+        name = 'tests/"fresh"_tests.cpp'
+        self.write({name: UNTRACKED["tests/fresh_tests.cpp"]})
+        self.assertEqual(self.findings("--base", "main"), (1, [(name, 1, "test-include")]))
 
     def test_a_missing_log_is_reported(self):
         errors = io.StringIO()
