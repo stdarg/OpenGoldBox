@@ -1,11 +1,15 @@
 #include "opengold/character_creator.h"
 #include "opengold/diagnostic_log.h"
 #include "opengold/dice.h"
+#include "opengold/offered_picks.h"
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdlib>
 #include <numeric>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace opengold
 {
@@ -784,18 +788,11 @@ void CharacterCreator::prune_training(CharacterDraft &candidate) const
 namespace
 {
 // Keeps the picks `offered` still lists, at most `count` of them.
-void keep_offered(std::vector<std::string> &picks, const std::vector<CreationChoice> &offered,
-                  std::size_t count)
+void keep_offered_up_to(std::vector<std::string> &picks, const std::vector<CreationChoice> &offered,
+                        std::size_t count)
 {
-    std::erase_if(picks,
-                  [&](const auto &id)
-                  {
-                      return std::none_of(offered.begin(), offered.end(),
-                                          [&](const auto &o)
-                                          {
-                                              return o.id == id;
-                                          });
-                  });
+    keep_offered(picks, offered);
+
     if (picks.size() > count)
     {
         picks.resize(count);
@@ -813,7 +810,7 @@ void CharacterCreator::prune_spells(CharacterDraft &candidate) const
     if (!former_ && candidate.cantrips)
     {
         const auto cantrips = rules_->cantrip_options(candidate);
-        keep_offered(*candidate.cantrips, cantrips.options, cantrips.count);
+        keep_offered_up_to(*candidate.cantrips, cantrips.options, cantrips.count);
     }
     // The spell options come from the scores; while they are unassigned
     // (rolled again) the options are unknown, so the picks wait.
@@ -824,26 +821,31 @@ void CharacterCreator::prune_spells(CharacterDraft &candidate) const
     auto unpicked = candidate;
     unpicked.spells = SpellChoices{};
     const auto offered = rules_->spell_choice_options(unpicked);
-    for (auto entry = candidate.spells->learning.begin();
-         entry != candidate.spells->learning.end();)
+
+    auto &learning = candidate.spells->learning;
+    keep_offered(learning, offered.learning);
+
+    for (const auto &group : offered.learning)
     {
-        const auto group = std::find_if(offered.learning.begin(), offered.learning.end(),
-                                        [&](const auto &g)
-                                        {
-                                            return g.id == entry->first;
-                                        });
-        if (group != offered.learning.end())
+        const auto entry = learning.find(group.id);
+
+        if (entry != learning.end() && entry->second.size() > group.count)
         {
-            keep_offered(entry->second, group->options, group->count);
+            entry->second.resize(group.count);
         }
-        entry = group == offered.learning.end() || entry->second.empty()
-                    ? candidate.spells->learning.erase(entry)
-                    : std::next(entry);
     }
+
+    std::erase_if(learning,
+                  [](const auto &entry)
+                  {
+                      return entry.second.empty();
+                  });
+
     if (candidate.spells->prepared)
     {
         const auto current = rules_->spell_choice_options(candidate);
-        keep_offered(*candidate.spells->prepared, current.preparation, current.prepared_count);
+        keep_offered_up_to(*candidate.spells->prepared, current.preparation,
+                           current.prepared_count);
     }
 }
 
