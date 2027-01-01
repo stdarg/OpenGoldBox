@@ -78,6 +78,14 @@ func run_checks() -> void:
     if not await settle() or position() != start + Vector2i(0, -1):
         fail("Numpad 8 moves north one square")
         return
+    tap(KEY_KP_9)
+    if not await settle() or position() != start + Vector2i(1, -2):
+        fail("Numpad 9 moves northeast one square")
+        return
+    tap(KEY_KP_1)
+    if not await settle() or position() != start + Vector2i(0, -1):
+        fail("Numpad 1 moves southwest one square")
+        return
     click("East")
     if not await settle() or position() != start + Vector2i(1, -1):
         fail("Clicking East moves east one square")

@@ -33,8 +33,8 @@ using presentation::required_node;
 
 namespace
 {
-// Godot's own font lacks the arrows, triangles, diamond, circle, and star the
-// interface draws, and the narrow no-break space the French text sets before
+// Godot's own font lacks the arrows, triangles, diamond, circle, star, and triple
+// bar the interface draws, and the narrow no-break space the French text sets before
 // its punctuation. Without a fallback that has them, Godot asks the operating
 // system for a font each time it shapes one. The bundled font holds only those
 // characters, so every other one is drawn as before. It is a subset of DejaVu

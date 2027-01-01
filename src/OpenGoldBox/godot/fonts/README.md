@@ -1,8 +1,10 @@
 # Interface symbols
 
-The game bundles 16 characters from DejaVu Sans Bold 2.37. The narrow
+The game bundles 18 characters from DejaVu Sans Bold 2.37. The narrow
 no-break space is U+202F. The up and down triangles (U+25B2 and U+25BC)
-are the attribute controls. Godot uses this font as a fallback at both
+are the attribute controls.
+The up-down arrow (U+2195) marks a column that can be sorted, and the triple bar (U+2261)
+is in the asset packs screen. Godot uses this font as a fallback at both
 normal and compact window sizes. The game packages include
 [the license](LICENSE.DejaVu.txt) in THIRD-PARTY-NOTICES.txt.
 
@@ -25,12 +27,12 @@ options = subset.Options()
 options.parse_opts(["--name-IDs=*", "--notdef-outline", "--recalc-bounds", "--canonical-order"])
 font = subset.load_font("DejaVuSans-Bold.ttf", options)
 symbols = subset.Subsetter(options=options)
-symbols.populate(text="\u202f←↑→↓↖↗↘↙▲▶▼◀◆○★")
+symbols.populate(text="\u202f←↑→↓↕↖↗↘↙≡▲▶▼◀◆○★")
 symbols.subset(font)
 font["head"].created = 0xE5531DB8
 font["head"].modified = 0xE7489738
 subset.save_font(font, "ui_symbols.ttf", options)
 ```
 
-The output is 15,280 bytes. Its SHA-256 is
-`3d5c5644716f1d83db83358d762cff17d0398b4f738726cb3af0f3a52dfd2b36`.
+The output is 15,644 bytes. Its SHA-256 is
+`eb67dda81ca4b77837a642e19a0e4b6eb069bc8734a61edaeb462b8b93c3ee6f`.
