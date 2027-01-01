@@ -1500,18 +1500,27 @@ void a_fight_made_item_that_cannot_be_kept_is_refused()
     const auto fight = begin_one_hero_fight(party);
     const GainedItem nameless{.definition = "dagger", .name = " "};
     const std::vector<GainedItem> one_nameless(1, nameless);
-    const auto report = report_of_items_made(fight, one_nameless);
+    const auto refused = report_of_items_made(fight, one_nameless);
+
+    const auto carried = [&]
+    {
+        return party.member(fight.hero).character.inventory().items().size();
+    };
 
     rejects(
         [&]
         {
-            party.apply_combat(report);
+            party.apply_combat(refused);
         },
         "A report of an item that cannot be kept is refused");
 
+    check(party.in_combat() && carried() == 0, "The refused report changes nothing");
+    const GainedItem hammer{.definition = "dagger", .name = "Hammer"};
+    const std::vector<GainedItem> one_hammer(1, hammer);
+    party.apply_combat(report_of_items_made(fight, one_hammer));
     party.finish_combat();
-    check(!party.in_combat() && party.member(fight.hero).character.inventory().items().empty(),
-          "The fight ends, and the member has nothing of it");
+    check(!party.in_combat() && carried() == 1,
+          "The fight goes on, and keeps what its last report made");
 }
 
 void untrained_equipment()

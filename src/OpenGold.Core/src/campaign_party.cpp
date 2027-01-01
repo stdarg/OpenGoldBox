@@ -7101,11 +7101,13 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
 
             if (!actor.items.items_gained.empty())
             {
+                // The member's own inventory says whether it takes the items, so
+                // that the report of one it would refuse is refused as it arrives.
+                auto inventory = it->character.inventory();
+
                 for (const auto &item : actor.items.items_gained)
                 {
-                    // An inventory says whether it takes the item, so that one
-                    // finish_combat() could not keep is refused with its report.
-                    (void)Inventory{}.add(made_item(item));
+                    (void)inventory.add(made_item(item));
                 }
 
                 gained.emplace_back(actor.id, actor.items.items_gained);
@@ -7191,16 +7193,16 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
 
 void CampaignParty::finish_combat()
 {
-    // end_combat() drops the list, so it is taken first.
-    const auto made = std::exchange(combat_gained_, {});
-    end_combat();
+    // Everything that can throw works on a copy of the roster while the fight
+    // still stands, so that a refusal leaves the party as it was.
+    auto roster = state_.roster;
 
-    for (const auto &[id, items] : made)
+    for (const auto &[id, items] : combat_gained_)
     {
-        const auto member = std::ranges::find(state_.roster, id, &PartyMember::id);
+        const auto member = std::ranges::find(roster, id, &PartyMember::id);
 
-        // A simulacrum that melted away has left with the fight.
-        if (member == state_.roster.end())
+        // No one leaves the roster in a fight; an ID it lacks adds nothing.
+        if (member == roster.end())
         {
             continue;
         }
@@ -7210,5 +7212,8 @@ void CampaignParty::finish_combat()
             keep_gained_item(*member, gained);
         }
     }
+
+    state_.roster = std::move(roster);
+    end_combat();
 }
 } // namespace opengold

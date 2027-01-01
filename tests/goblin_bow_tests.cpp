@@ -423,6 +423,7 @@ void a_conjured_hammer_is_kept_once(const std::filesystem::path &folder)
     prepare_spiritual_hammer(*party, cleric);
     auto content = load_original_content(folder, pool);
     const auto arrows_id = take_arrows(*party, content, cleric);
+
     const auto hammers = [&]
     {
         return std::ranges::count_if(party->member(cleric).character.inventory().items(),
@@ -435,10 +436,12 @@ void a_conjured_hammer_is_kept_once(const std::filesystem::path &folder)
     CombatDemo fight(original::rules_module(std::move(content)));
     fight.campaign_party(party);
     fight.encounter(fight_ahead(folder, before_the_sword_leader), 42);
+
     const auto made = [&]
     {
         const auto view = fight.combat().snapshot();
         const auto found = std::ranges::find(view.combatants, cleric, &rules::CombatantView::id);
+
         return found != view.combatants.end() && !found->items.items_gained.empty();
     };
 
@@ -473,6 +476,7 @@ void a_conjured_hammer_is_kept_once(const std::filesystem::path &folder)
     check(made(), "The cleric casts Spiritual Hammer");
     check(hammers() == 0, "The hammer stays the fight's while it goes on");
     play_until(fight, clerics_turn, wait, "Play on to the cleric's turn");
+    check(clerics_turn(), "The cleric's turn comes round");
     check(fight.change_pack(cleric, arrows_id, PackAction::halve) && made(),
           "Splitting a stack mid-fight keeps the conjured hammer");
     check(fight.sting_victory() && !party->in_combat() && hammers() == 1,
