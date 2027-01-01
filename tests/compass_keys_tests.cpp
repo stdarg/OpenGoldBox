@@ -1,4 +1,5 @@
 #include "compass_keys.h"
+#include "opengold/tour_snapshot.h"
 #include "test_support.h"
 #include <array>
 #include <exception>
@@ -10,6 +11,7 @@
 namespace
 {
 using godot::Key;
+using opengold::por::ExplorationCommand;
 using opengold::rules::Cell;
 using opengold::test::check;
 using presentation::combat_direction;
@@ -95,6 +97,25 @@ void steps()
               "Direction " + std::to_string(static_cast<int>(direction)) + " steps one square");
     }
 }
+
+void step_commands()
+{
+    const std::array<std::pair<Compass, ExplorationCommand>, 8> expected{
+        {{Compass::north, ExplorationCommand::north},
+         {Compass::northeast, ExplorationCommand::northeast},
+         {Compass::east, ExplorationCommand::east},
+         {Compass::southeast, ExplorationCommand::southeast},
+         {Compass::south, ExplorationCommand::south},
+         {Compass::southwest, ExplorationCommand::southwest},
+         {Compass::west, ExplorationCommand::west},
+         {Compass::northwest, ExplorationCommand::northwest}}};
+
+    for (const auto &[direction, command] : expected)
+    {
+        check(presentation::step_command(direction) == command,
+              "Direction " + std::to_string(static_cast<int>(direction)) + " has its own step");
+    }
+}
 } // namespace
 
 int main()
@@ -105,6 +126,7 @@ int main()
         western_corners();
         shifted_keys();
         steps();
+        step_commands();
         std::cout << "Compass key checks passed\n";
         return 0;
     }

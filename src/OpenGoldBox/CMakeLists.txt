@@ -218,7 +218,7 @@ if(OPENGOLD_BUILD_TESTS)
     add_executable(opengold_compass_keys_tests "${PROJECT_SOURCE_DIR}/tests/compass_keys_tests.cpp"
         compass_keys.cpp)
     target_include_directories(opengold_compass_keys_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(opengold_compass_keys_tests PRIVATE opengold_rules godot-cpp)
+    target_link_libraries(opengold_compass_keys_tests PRIVATE opengold_core godot-cpp)
     add_test(NAME opengold_compass_keys_tests COMMAND opengold_compass_keys_tests)
     add_executable(opengold_command_verbs_tests "${PROJECT_SOURCE_DIR}/tests/command_verbs_tests.cpp"
         command_verbs.cpp)

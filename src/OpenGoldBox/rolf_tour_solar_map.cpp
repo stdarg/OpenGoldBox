@@ -201,7 +201,7 @@ bool RolfTourView::solar_map_key(Key key)
 {
     if (const auto direction = presentation::travel_direction(key))
     {
-        fly_rocket(step_command(*direction));
+        fly_rocket(presentation::step_command(*direction));
         return true;
     }
 

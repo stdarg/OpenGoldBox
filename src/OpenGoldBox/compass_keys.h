@@ -5,6 +5,11 @@
 #include <godot_cpp/classes/global_constants.hpp>
 #include <optional>
 
+namespace opengold::por
+{
+enum class ExplorationCommand;
+}
+
 // Which way a key points on a map (docs/KEY-BINDINGS.md).
 namespace presentation
 {
@@ -32,6 +37,9 @@ enum class Compass
 
 // One square that way, with north up the screen.
 [[nodiscard]] opengold::rules::Cell compass_step(Compass direction);
+
+// The step that way on the wilderness map and on the solar map.
+[[nodiscard]] opengold::por::ExplorationCommand step_command(Compass direction);
 } // namespace presentation
 
 #endif

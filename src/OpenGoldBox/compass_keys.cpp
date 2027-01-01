@@ -1,4 +1,5 @@
 #include "compass_keys.h"
+#include "opengold/tour_snapshot.h"
 
 #include <array>
 #include <cstddef>
@@ -86,6 +87,17 @@ opengold::rules::Cell compass_step(Compass direction)
     // In Compass's order.
     static constexpr std::array<opengold::rules::Cell, 8> steps{
         {{0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}}};
+    return steps[static_cast<std::size_t>(direction)];
+}
+
+opengold::por::ExplorationCommand step_command(Compass direction)
+{
+    using opengold::por::ExplorationCommand;
+    // In Compass's order.
+    static constexpr std::array<ExplorationCommand, 8> steps{
+        ExplorationCommand::north,     ExplorationCommand::northeast, ExplorationCommand::east,
+        ExplorationCommand::southeast, ExplorationCommand::south,     ExplorationCommand::southwest,
+        ExplorationCommand::west,      ExplorationCommand::northwest};
     return steps[static_cast<std::size_t>(direction)];
 }
 } // namespace presentation
