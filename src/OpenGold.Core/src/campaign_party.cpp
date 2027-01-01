@@ -40,7 +40,7 @@
 //   temples, harm temple_service, hazard_attack, restore_every_member
 //   camp magic    camp_actions, use_camp_action, reading and copying scrolls
 //   saving        validate, restore
-//   fights        participants, begin_combat, apply_combat, keep_combat_gains
+//   fights        participants, begin_combat, apply_combat, finish_combat
 // What an item or a spell does is the rules module's to say; the party asks it
 // and applies the answer.
 namespace opengold
@@ -1633,6 +1633,7 @@ void CampaignParty::reincarnate(const rules::CharacterRules &creation, MemberId 
 void CampaignParty::end_combat() noexcept
 {
     combat_ = false;
+    combat_gained_.clear();
     for (auto &slot : state_.slots)
     {
         for (const auto &m : state_.roster)
@@ -7116,12 +7117,15 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
     combat_registered_ = true;
 }
 
-void CampaignParty::keep_combat_gains()
+void CampaignParty::finish_combat()
 {
+    // The fight ends first, so that it is over even when an item cannot be kept.
+    const auto made = std::exchange(combat_gained_, {});
+    end_combat();
     // Everything that can throw works on a copy of the roster.
     auto roster = state_.roster;
 
-    for (const auto &[id, items] : combat_gained_)
+    for (const auto &[id, items] : made)
     {
         const auto member = std::ranges::find(roster, id, &PartyMember::id);
 
@@ -7137,6 +7141,5 @@ void CampaignParty::keep_combat_gains()
     }
 
     state_.roster = std::move(roster);
-    combat_gained_.clear();
 }
 } // namespace opengold

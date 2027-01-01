@@ -1237,6 +1237,7 @@ void fight_made_items_are_kept_once_when_the_fight_ends()
             {
                 if (unit.id == hero && hammer)
                 {
+                    // These rules have no hammer of the spell's; a dagger stands in.
                     unit.items_gained.push_back({.definition = "dagger", .name = "Hammer"});
                 }
             }
@@ -1245,9 +1246,9 @@ void fight_made_items_are_kept_once_when_the_fight_ends()
             check(carried() == 0, "Nothing is added while the fight goes on");
         }
 
-        party.keep_combat_gains();
-        party.keep_combat_gains();
-        party.end_combat();
+        party.finish_combat();
+        // The fight is over, and a second end has nothing left to add.
+        party.finish_combat();
         return carried();
     };
 
@@ -1256,6 +1257,63 @@ void fight_made_items_are_kept_once_when_the_fight_ends()
     taken_back.push_back(false);
     check(hammers_after(throughout) == 1, "Reported again and again, it is added once");
     check(hammers_after(taken_back) == 0, "An item the fight took back is not added");
+}
+
+// Begins a fight of one hero and has it report making the item for the hero.
+[[nodiscard]] MemberId begin_fight_that_made(CampaignParty &party, const GainedItem &item)
+{
+    const auto hero = party.add_pc(character());
+    auto participants = party.participants();
+    participants.push_back({1000, "vanguard", "Enemy", Side::opposition, {2, 1}});
+    Battlefield ground{.width = 8, .height = 5};
+    ground.terrain.resize(40);
+    Encounter encounter{.battlefield = ground, .participants = participants};
+    const auto combat = module()->create(std::move(encounter), 1);
+    auto snapshot = combat->snapshot();
+
+    for (auto &unit : snapshot.combatants)
+    {
+        if (unit.id == hero)
+        {
+            unit.items_gained.push_back(item);
+        }
+    }
+
+    party.begin_combat();
+    party.apply_combat(snapshot);
+    return hero;
+}
+
+// Ending a fight without finishing it drops what the fight reported making.
+void an_abandoned_fight_keeps_nothing_it_made()
+{
+    CampaignParty party(module());
+    const GainedItem hammer{.definition = "dagger", .name = "Hammer"};
+    const auto hero = begin_fight_that_made(party, hammer);
+    const auto in_the_fight = party.state();
+    party.end_combat();
+    party.restore(in_the_fight);
+    party.finish_combat();
+    check(party.member(hero).character.inventory().items().empty(),
+          "An abandoned fight's item is not added later");
+}
+
+// An inventory refuses an item with no name. The fight is over all the same.
+void a_fight_ends_though_its_item_cannot_be_kept()
+{
+    CampaignParty party(module());
+    const GainedItem nameless{.definition = "dagger", .name = " "};
+    const auto hero = begin_fight_that_made(party, nameless);
+
+    rejects(
+        [&]
+        {
+            party.finish_combat();
+        },
+        "An item that cannot be kept is reported");
+
+    check(!party.in_combat() && party.member(hero).character.inventory().items().empty(),
+          "The fight is over, and the member has nothing of it");
 }
 
 void untrained_equipment()
@@ -3828,8 +3886,8 @@ void carrying_capacity()
 
     // An item that would go past the capacity is refused, taken or bought.
     auto anvil = potion;
-    anvil.stored.weight = static_cast<std::uint16_t>(
-        (party.carrying_capacity(pc) * 100 - party.carried_weight(pc)) / 10 + 1);
+    anvil.stored.weight =
+        static_cast<std::uint16_t>((party.carrying_capacity(pc) * 100 - party.carried_weight(pc)) / 10 + 1);
     const auto carried = party.member(pc).character.inventory().items().size();
     rejects(
         [&]
@@ -3949,6 +4007,8 @@ int main()
         stabilization_handoff();
         remaining_turn_handoff();
         fight_made_items_are_kept_once_when_the_fight_ends();
+        an_abandoned_fight_keeps_nothing_it_made();
+        a_fight_ends_though_its_item_cannot_be_kept();
         untrained_equipment();
         combat_handoff();
         combat_start_facing();

@@ -1037,12 +1037,16 @@ class CampaignParty
     // Combat changes vitals only: characters keep their gear throughout.
     void apply_combat(const rules::Snapshot &snapshot);
 
-    // A simulacrum that melted away in the fight leaves the party.
+    // A simulacrum that melted away in the fight leaves the party. The items
+    // the fight reported making are dropped: finish_combat() keeps them.
     void end_combat() noexcept;
-    // Adds to each member the items the last apply_combat() says the fight
-    // made and that outlast it. Call once, when the fight is over: it reports
-    // them after every command, and may yet take them back.
-    void keep_combat_gains();
+
+    // Ends a fight that is over, as end_combat() does, and adds to each member
+    // the items the last apply_combat() says the fight made and that outlast
+    // it. A fight reports them after every command and may yet take them back,
+    // so they are added here and not as they are reported. Throws when an item
+    // cannot be kept: the fight has ended all the same, and no member gets one.
+    void finish_combat();
 
     [[nodiscard]] bool in_combat() const noexcept
     {
@@ -1171,8 +1175,9 @@ class CampaignParty
     // when that changes.
     std::vector<std::pair<MemberId, int>> combat_checked_;
 
-    // What keep_combat_gains() adds: the last report's items for each member.
+    // What finish_combat() adds: the last report's items for each member.
     std::vector<std::pair<MemberId, std::vector<rules::GainedItem>>> combat_gained_;
+
     void elapse(PartyState &state, std::chrono::milliseconds elapsed,
                 std::span<const MemberId> in_combat = {}) const;
 
