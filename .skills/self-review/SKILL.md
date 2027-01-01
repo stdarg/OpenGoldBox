@@ -5,11 +5,15 @@ description: Review your own change before pushing it or opening a pull request.
 
 # Self-review
 
-Run after the last edit, with your Python 3, from the root of the checkout:
+Run after the last edit, from the root of the checkout:
 
 ```
-python3 -B tools/self_review.py --base upstream/main
+python3 -B tools/self_review.py
 ```
+
+On Windows `python3` is usually the Microsoft Store's stub: run `py -3 -B tools\self_review.py`,
+or use the Python 3 that CMake found for the build. The change is compared with `upstream/main`,
+or with `origin/main` in a clone that has no `upstream` remote; `--base` names another branch.
 
 Fix each finding, or say in the pull request why it does not apply. Then ask of the diff:
 

@@ -5,6 +5,7 @@ Without --head the working tree is checked, untracked files included.
 """
 import argparse
 import functools
+import os
 import re
 import subprocess
 import sys
@@ -59,13 +60,15 @@ LINE_RULES = (
      "name a temporary that holds a vector before passing it (GCC 16)"),
     (CPP, "gcc-dangling",
      r'const auto &\w+ =\s*required_node<[\w:]+>\([^;]*"|\?\s*[A-Z]\w*\{""\s*,\s*\{\{',
-     "GCC 15 and 16 reject this: name the path first, or use if statements"),
+     "GCC reports this as dangling (cross-platform guide): name the path first, or use if"
+     " statements"),
     (CPP, "std-qualified", r"(?<![\w:])u?int(?:8|16|32|64)_t\b", "write std:: before the type"),
     (CPP, "implicit-conversion",
      r"^\s*(?:constexpr\s+)?operator\s+(?:const\s+)?[\w:]+(?:<.*>)?\s*&?\s*\(\)",
      "make the conversion explicit (C.164)"),
     (CPP, "hidden-state",
-     r"^\s+static\s+(?!const\b|constexpr\b)[\w:<>, ]+\s+\w+\s*(?:;|=|\{)"
+     r"^\s+static\s+(?!(?:inline\s+|thread_local\s+)*(?:const|constexpr)\b)[\w:<>, ]+\s+\w+"
+     r"\s*(?:;|=|\{)"
      r"|^\s+mutable\s+(?!std::mutex\b)",
      "state that changes unseen: give it a visible owner, or lock it"),
     (CPP, "short-name",
@@ -87,16 +90,40 @@ LINE_RULES = (
 )
 # These rules look inside strings; the others see each string as "".
 STRING_RULES = {"test-include", "shared-settings"}
+# A line that ends so has the rest of its statement on the next line.
+STATEMENT_GOES_ON = ("=", "[[nodiscard]]")
 
 LITERAL_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])+\'|//.*|/\*.*?\*/')
+GDSCRIPT_LITERAL_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|#.*')
 BLOCK_END = re.compile(r"^\s*\}\)?;?(?:\s*//.*)?$")
 BLOCK_START = re.compile(r"^\s*(?:if|for|while|switch|do)\b")
-CONTINUES_BLOCK = re.compile(r"^\s*(?:[})\].,;:?]|else\b|catch\b|while\b|break\b|#el)")
+# A preprocessor branch or end, a case label and an access specifier belong to
+# the block they follow.
+CONTINUES_BLOCK = re.compile(r"^\s*(?:[})\].,;:?]|else\b|catch\b|while\b|break\b|#e(?:l|ndif)"
+                             r"|case\b|default\b|public\b|protected\b|private\b)")
 
 
-def code_of(line):
-    """The line without what its strings and comments say."""
-    return LITERAL_OR_COMMENT.sub(lambda found: "" if found[0].startswith("/") else '""', line)
+def lines_of(text):
+    """The text's lines as git counts them: only a line feed ends one."""
+    lines = [line.rstrip("\r") for line in text.split("\n")]
+
+    if lines and not lines[-1]:
+        lines.pop()
+
+    return lines
+
+
+def code_of(line, path="", keep_strings=False):
+    """The line without its comments, and without what its strings say unless they are kept."""
+    pattern = GDSCRIPT_LITERAL_OR_COMMENT if re.search(GDSCRIPT, path) else LITERAL_OR_COMMENT
+
+    def replacement(found):
+        if found[0].startswith(("/", "#")):
+            return ""
+
+        return found[0] if keep_strings else '""'
+
+    return pattern.sub(replacement, line)
 
 
 def line_findings(path, lines, added):
@@ -106,14 +133,16 @@ def line_findings(path, lines, added):
         line = lines[number - 1]
         previous = lines[number - 2].rstrip() if number > 1 else ""
 
-        # Read a statement split after "=" or after its attribute as one.
-        if previous.endswith(("=", "[[nodiscard]]")):
+        # Read a statement split after "=" or after its attribute as one, and only
+        # once: when both halves are new, the second answers for the whole.
+        if line.rstrip().endswith(STATEMENT_GOES_ON) and number + 1 in added:
+            continue
+
+        if previous.endswith(STATEMENT_GOES_ON):
             line = previous + " " + line.lstrip()
 
-        code = code_of(line)
-
         for _, rule, pattern, message in rules:
-            if re.search(pattern, line if rule in STRING_RULES else code):
+            if re.search(pattern, code_of(line, path, keep_strings=rule in STRING_RULES)):
                 yield number, rule, message
 
 
@@ -186,7 +215,9 @@ def check_file(path, text, added, own_header="", edited=frozenset(), replaced=fr
     the change's own. `replaced` lines are in a hunk that removed lines too, so they were not
     put between a comment and its subject.
     """
-    lines = text.splitlines()
+    lines = lines_of(text)
+    # A diff can name lines the text read here does not have, when the two differ.
+    added = {number for number in added if number <= len(lines)}
     found = list(line_findings(path, lines, added))
 
     if re.search(CPP, path):
@@ -235,11 +266,20 @@ def blobs():
                             stdout=subprocess.PIPE)
 
 
+def close_blobs():
+    """Ends the process blobs() started, if it did."""
+    if blobs.cache_info().currsize:
+        blobs().stdin.close()
+        blobs().stdout.close()
+        blobs().wait()
+        blobs.cache_clear()
+
+
 def read(path, head):
     """The text of a file at `head`, or in the working tree; empty if there is none."""
     if not head:
         try:
-            return Path(path).read_text(encoding="utf-8", errors="replace")
+            return Path(path).read_bytes().decode(errors="replace")
         except OSError:
             return ""
 
@@ -256,12 +296,14 @@ def read(path, head):
 def changes(base, head):
     merge_base = git("merge-base", base, head or "HEAD").strip()
     target = [merge_base, head] if head else [merge_base]
-    changed = added_lines(git("diff", "-U0", "--no-color", "--no-ext-diff", *target))
+    changed = added_lines(git("-c", "core.quotePath=false", "diff", "-U0", "--no-color",
+                              "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", *target))
 
     if not head:
-        for path in git("ls-files", "--others", "--exclude-standard").splitlines():
+        for path in git("-c", "core.quotePath=false", "ls-files", "--others",
+                        "--exclude-standard").splitlines():
             if re.search(CPP + r"|\.(?:cmake|gd)$|CMakeLists\.txt$", path):
-                numbers = set(range(1, len(read(path, None).splitlines()) + 1))
+                numbers = set(range(1, len(lines_of(read(path, None))) + 1))
                 changed[path] = (numbers, set(), set())
 
     return changed
@@ -300,13 +342,13 @@ def default_base():
     return "main"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", help="the branch the change will be merged into")
-    parser.add_argument("--head", help="check this commit instead of the working tree")
-    parser.add_argument("--warnings", help="also report a GCC or Clang build log's warnings")
-    options = parser.parse_args()
-
+def review(options):
+    """Prints the findings; returns how many there are."""
+    # The log's path is the caller's, so read it before leaving the caller's folder.
+    log = (Path(options.warnings).read_text(encoding="utf-8", errors="replace")
+           if options.warnings else "")
+    # git names every path from the top of the checkout, so read them from there.
+    os.chdir(git("rev-parse", "--show-toplevel").strip())
     changed = changes(options.base or default_base(), options.head)
     findings = []
 
@@ -316,15 +358,30 @@ def main():
         findings += [(path, *found)
                      for found in check_file(path, text, added, header, edited, replaced)]
 
-    if options.warnings:
-        log = Path(options.warnings).read_text(encoding="utf-8", errors="replace")
-        findings += warning_findings(log, changed)
+    findings += warning_findings(log, changed)
 
     for path, number, rule, message in findings:
         print(f"{path}:{number}: [{rule}] {message}")
 
     print(f"Self-review: {len(findings)} finding(s) in {len(changed)} changed file(s).")
-    return 1 if findings else 0
+    return len(findings)
+
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", help="the branch the change will be merged into")
+    parser.add_argument("--head", help="check this commit instead of the working tree")
+    parser.add_argument("--warnings", help="also report a GCC or Clang build log's warnings")
+    options = parser.parse_args(arguments)
+
+    try:
+        return 1 if review(options) else 0
+    except subprocess.CalledProcessError as error:
+        # git says what is wrong: no such branch, or no checkout here.
+        print(f"Self-review could not run: {error.stderr.strip()}", file=sys.stderr)
+        return 2
+    finally:
+        close_blobs()
 
 
 if __name__ == "__main__":

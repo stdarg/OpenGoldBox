@@ -1,6 +1,12 @@
 """Check tools/self_review.py finds what reviewers found, and leaves sound code alone."""
+import contextlib
 import importlib.util
+import io
+import os
 from pathlib import Path
+import re
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +24,13 @@ CASES = (
     ("a.cpp", "    start();\n    // Why.\n    if (ready)\n", ["blank-line"]),
     ("a.cpp", "#ifdef ADMIN\n    if (ready)\n", []),
     ("a.cpp", "    if (a)\n    {\n    }\n    else\n    {\n    }\n", []),
+    ("a.cpp", "    }\n#endif\n", []),
+    ("a.cpp", "    }\n    case 2:\n", []),
+    ("a.cpp", "    }\n    default:\n", []),
+    ("a.h", "    }\npublic:\n", []),
+    ("a.h", "    }\nprotected:\n", []),
+    ("a.h", "    }\nprivate:\n", []),
+    ("a.cpp", "    for (;;)\r\n    {\r\n    }\r\n    done();\r\n", ["blank-line"]),
     ("a.cpp", "const int high = digit(a), low = digit(b);\n", ["one-declaration"]),
     ("a.cpp", "double gain{}, cost{};\n", ["one-declaration"]),
     ("a.cpp", "const int high = digit(a, b);\n", []),
@@ -41,6 +54,9 @@ CASES = (
     ("a.cpp", "    mutable Cache kept_;\n", ["hidden-state"]),
     ("a.h", "#include <mutex>\n    mutable std::mutex lock_;\n", []),
     ("a.cpp", "    static constexpr int limit = 3;\n", []),
+    ("a.cpp", "    static inline const int limit = 3;\n", []),
+    ("a.cpp", "    static inline constexpr int limit = 3;\n", []),
+    ("a.cpp", "    static thread_local int calls = 0;\n", ["hidden-state"]),
     ("a.cpp", "const auto *f = find(caster);\n", ["short-name"]),
     ("a.cpp", "for (int n = 0; n < count; ++n)\n", []),
     ("a.h", "bool ready(int a);\n", ["nodiscard"]),
@@ -48,14 +64,19 @@ CASES = (
     ("tests/a.cpp", '#include "../src/a.h"\n', ["test-include"]),
     ("tests/a.cpp", "const Identity curse = identity(game);\n", ["global-init"]),
     ("tests/a.gd", "button.pressed.emit()\n", ["bypasses-ui"]),
+    ("tests/a.gd", "# was: button.pressed.emit()\n", []),
+    ("tests/a.gd", 'label.text = "#1"; button.pressed.emit()\n', ["bypasses-ui"]),
     ("tests/a.gd", 'var path = "res://settings.cfg"\n', ["shared-settings"]),
+    ("tests/a.gd", '# var path = "res://settings.cfg"\n', []),
+    ("tests/a.cpp", '// #include "../src/a.h"\n', []),
     ("tools/a.gd", "var hash = 1\n", ["shadows-builtin"]),
 )
 
 
 def rules(text, path="a.cpp", added=None, **other):
     """The rules broken by `text`, all of it new unless `added` names the lines."""
-    numbers = set(range(1, len(text.splitlines()) + 1)) if added is None else set(added)
+    numbers = (set(range(1, len(self_review.lines_of(text)) + 1)) if added is None
+               else set(added))
     return [rule for _, rule, _ in self_review.check_file(path, text, numbers, **other)]
 
 
@@ -80,11 +101,32 @@ class SelfReview(unittest.TestCase):
         self.assertEqual(rules(text, added=[2], replaced={2}), [])
         self.assertEqual(rules("// Why.\n// And how.\nvoid old_thing();\n", added=[2]), [])
 
+    def test_a_split_statement_is_reported_once(self):
+        text = "const auto *f =\n    find(caster);\n"
+        self.assertEqual(self_review.check_file("a.cpp", text, {1, 2})[0][:2], (2, "short-name"))
+        self.assertEqual(rules(text), ["short-name"])
+        # Its first half alone still answers when the second is not new.
+        self.assertEqual(rules(text, added=[1]), ["short-name"])
+
+    def test_only_a_line_feed_ends_a_line(self):
+        # git counts lines so: a form feed or a carriage return starts no new one.
+        declaration = "const int high = digit(a), low = digit(b);\n"
+        self.assertEqual(rules("// A page.\f\n" + declaration, added=[2]), ["one-declaration"])
+        self.assertEqual(rules("// Two\rparts.\n" + declaration, added=[2]), ["one-declaration"])
+        self.assertEqual(self_review.lines_of("a\r\nb\n"), ["a", "b"])
+
+    def test_lines_the_text_lacks_are_skipped(self):
+        self.assertEqual(rules("", added=[1, 2]), [])
+        self.assertEqual(rules("int a = 1;\n", added=[1, 5]), ["short-name"])
+
     def test_hunks(self):
         diff = ("--- a/a.cpp\n+++ b/a.cpp\n@@ -1 +1 @@\n-a\n+b\n@@ -5,0 +6,2 @@\n+c\n+d\n"
                 "@@ -9,2 +11 @@\n-e\n-f\n+g\n")
         self.assertEqual(self_review.added_lines(diff),
                          {"a.cpp": ({1, 6, 7, 11}, {1}, {1, 11})})
+        # Only a/ and b/ are read, which is why changes() asks git for them by name.
+        self.assertEqual(self_review.added_lines("--- i/a.cpp\n+++ w/a.cpp\n@@ -1 +1 @@\n-a\n+b\n"),
+                         {})
 
     def test_warnings_about_added_lines(self):
         log = ("/repo/src/a.h:3:9: warning: shadows a member [-Wshadow]\n" * 2
@@ -101,6 +143,103 @@ class SelfReview(unittest.TestCase):
             for tool in (".agents", ".claude"):
                 pointer = ROOT / tool / "skills" / shared.parent.name / "SKILL.md"
                 self.assertEqual(description(pointer), description(shared), pointer)
+
+
+HEADER = "src/lib/include/lib/picker.h"
+SOURCE = "src/lib/src/picker.cpp"
+BASE = {
+    HEADER: "#include <string>\n#include <vector>\n\n"
+            "[[nodiscard]] std::vector<std::string> picked();\n",
+    SOURCE: '#include "lib/picker.h"\n\nstd::vector<std::string> picked()\n{\n    return {};\n}\n',
+}
+# The header's includes count for its source, so only std::move lacks one.
+CHANGE = {
+    HEADER: BASE[HEADER] + "bool ready(int count);\n",
+    SOURCE: BASE[SOURCE] + "\nstd::string first(std::vector<std::string> names)\n{\n"
+                           "    return std::move(names.front());\n}\n",
+}
+UNTRACKED = {"tests/fresh_tests.cpp": '#include "../src/lib/include/lib/picker.h"\n'}
+CHANGE_FINDINGS = [(HEADER, 5, "nodiscard"), (SOURCE, 10, "include")]
+
+
+class Checkout(unittest.TestCase):
+    """Runs the tool as its user does, on a throwaway repository."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        # Leave the folder before it is removed: Windows keeps a folder in use.
+        self.addCleanup(os.chdir, os.getcwd())
+        self.git("init", "-q")
+        self.git("symbolic-ref", "HEAD", "refs/heads/main")
+        self.write(BASE)
+        self.commit("Base")
+        os.chdir(self.root)
+
+    def git(self, *arguments):
+        subprocess.run(("git", "-c", "user.name=Self Review",
+                        "-c", "user.email=self-review@example.invalid",
+                        "-c", "commit.gpgsign=false", *arguments),
+                       cwd=self.root, check=True, capture_output=True)
+
+    def write(self, files):
+        for path, text in files.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            # Line feeds on every system, as the repository stores them.
+            with open(self.root / path, "w", encoding="utf-8", newline="\n") as file:
+                file.write(text)
+
+    def commit(self, message):
+        self.git("add", "--all")
+        self.git("commit", "-q", "-m", message)
+
+    def findings(self, *arguments):
+        """The tool's exit status and what it found: (path, line, rule)."""
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            status = self_review.main(list(arguments))
+
+        found = re.findall(r"^(.+?):(\d+): \[([\w-]+)\]", output.getvalue(), re.M)
+        return status, [(path, int(line), rule) for path, line, rule in found]
+
+    def test_a_commit(self):
+        self.git("checkout", "-q", "-b", "change")
+        self.write(CHANGE)
+        self.commit("Change")
+        # The working tree is not the commit's business.
+        self.write(UNTRACKED)
+        self.assertEqual(self.findings("--base", "main", "--head", "change"),
+                         (1, CHANGE_FINDINGS))
+
+    def test_the_working_tree_from_a_subfolder(self):
+        # git may be set to write other prefixes than a/ and b/.
+        self.git("config", "diff.mnemonicPrefix", "true")
+        self.write(CHANGE)
+        self.write(UNTRACKED)
+        os.chdir(self.root / "src/lib")
+        self.assertEqual(self.findings(),
+                         (1, CHANGE_FINDINGS + [("tests/fresh_tests.cpp", 1, "test-include")]))
+
+    def test_no_change(self):
+        self.assertEqual(self.findings("--base", "main"), (0, []))
+
+    def test_the_default_base(self):
+        self.assertEqual(self_review.default_base(), "main")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertEqual(self_review.default_base(), "origin/main")
+        self.git("update-ref", "refs/remotes/upstream/main", "HEAD")
+        self.assertEqual(self_review.default_base(), "upstream/main")
+
+    def test_an_unknown_base_is_reported(self):
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            status, found = self.findings("--base", "upstream/main")
+
+        self.assertEqual((status, found), (2, []))
+        self.assertIn("upstream/main", errors.getvalue())
 
 
 if __name__ == "__main__":
