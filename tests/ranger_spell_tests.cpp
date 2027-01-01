@@ -279,9 +279,9 @@ void write_ui_fixture()
         {
             const auto commands = e->legal_commands();
             return std::any_of(commands.begin(), commands.end(),
-                               [](const auto &c)
+                               [](const auto &command)
                                {
-                                   return c.verb == "ensnaring_strike";
+                                   return command.verb == "ensnaring_strike";
                                });
         };
         if (!submit(*e, "melee", 99) || !offered())

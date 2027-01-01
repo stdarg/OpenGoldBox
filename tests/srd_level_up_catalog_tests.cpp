@@ -1005,11 +1005,11 @@ void check_level(const CampaignParty &party, MemberId id, const Expected &who)
                               return cantrip.source_id.starts_with("class:" + std::string(klass));
                           }));
         const auto listed = game_cantrips(klass);
-        const auto known = [&](const std::string &id)
+        const auto known = [&](const std::string &spell_id)
         {
             const auto is_it = [&](const auto &spell)
             {
-                return spell.id == id;
+                return spell.id == spell_id;
             };
             return std::any_of(access.cantrips.begin(), access.cantrips.end(), is_it) ||
                    std::any_of(access.initiate.begin(), access.initiate.end(), is_it);

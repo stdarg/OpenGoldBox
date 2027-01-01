@@ -10005,9 +10005,9 @@ void secret_flags_decide()
     ogre.traits = original::trait::ranger_foe;
     auto struck = attack_until(
         ranger, ogre,
-        [](const rules::CombatSession &session)
+        [](const rules::CombatSession &attempt)
         {
-            return logged(session, "{attacker} hits {name} for {damage}.", "Monster") > 0;
+            return logged(attempt, "{attacker} hits {name} for {damage}.", "Monster") > 0;
         },
         47, secret_game);
     check(view_of(struck.session->snapshot(), "Victim").hit_points == 489,
@@ -15601,11 +15601,11 @@ void dark_queen_rays_and_touches()
                               [](const rules::LogEntry &entry)
                               {
                                   const auto &args = entry.message.arguments;
-                                  const auto weapon = std::ranges::find(
+                                  const auto used = std::ranges::find(
                                       args, "weapon_used", &rules::MessageArgument::name);
                                   return entry.message.source ==
                                              "{attacker} hits {name} for {damage}." &&
-                                         weapon != args.end() && weapon->value == "Weapon";
+                                         used != args.end() && used->value == "Weapon";
                               }),
           "The hit carries the weapon that landed it, even when that blow disarms the attacker");
     const auto disarmed = view_of(disarm.session->snapshot(), "Attacker");

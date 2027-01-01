@@ -168,7 +168,7 @@ constexpr std::array<std::uint8_t, 7> original_races{2, 4, 1, 3, 5, 7, 0};
     // The six abilities from +70h, a base and a current score each
     // (Strength, Intelligence, Wisdom, Dexterity, Constitution, Charisma),
     // then exceptional Strength.
-    const auto scores = [&raw](std::size_t at)
+    const auto scores_at = [&raw](std::size_t at)
     {
         por::AbilityScores scores;
         scores.strength = raw[at];
@@ -180,8 +180,8 @@ constexpr std::array<std::uint8_t, 7> original_races{2, 4, 1, 3, 5, 7, 0};
         scores.exceptional_strength = raw[0x7C];
         return scores;
     };
-    record.abilities = scores(0x70);
-    record.current_abilities = scores(0x71);
+    record.abilities = scores_at(0x70);
+    record.current_abilities = scores_at(0x71);
     // The kit keeps THAC0 and Armor Class as 60 less the value.
     record.base_thac0 = 60 - raw[0x7F];
     record.base_armor_class = 60 - raw[0xB3];

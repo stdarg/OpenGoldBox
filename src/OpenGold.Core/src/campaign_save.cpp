@@ -1456,9 +1456,9 @@ template <class Codec, class Tour> void RolfTourSession::save(Codec &codec, Tour
     }
     TreasureService::save(
         codec, tour.treasure_service_, tour.game(),
-        [&tour](unsigned area, std::vector<unsigned> records, std::string reward, bool items)
+        [&tour](unsigned loot_area, std::vector<unsigned> records, std::string reward, bool items)
         {
-            return tour.encounter_loot(area, std::move(records), std::move(reward), items);
+            return tour.encounter_loot(loot_area, std::move(records), std::move(reward), items);
         });
     if constexpr (Codec::reading)
     {

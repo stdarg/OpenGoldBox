@@ -81,9 +81,9 @@ std::span<const P> death_knights_professions(Race race)
     }
     // Static value containers own the lists; returned spans borrow from them.
     static const auto choices = professions_by_race(
-        [](std::size_t race)
+        [](std::size_t race_index)
         {
-            return std::span<const int>(data::raceClasses[race]);
+            return std::span<const int>(data::raceClasses[race_index]);
         },
         7);
     return choices[krynn_race_index(race)];

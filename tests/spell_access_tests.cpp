@@ -200,9 +200,9 @@ void progression()
         // The default learns the first available entries: level-one spells at
         // level two, then the two level-two spells.
         const auto book = ids(access.spellbook);
-        const auto learned = [&](std::string_view id)
+        const auto learned = [&](std::string_view spell_id)
         {
-            return std::find(book.begin(), book.end(), id) != book.end();
+            return std::find(book.begin(), book.end(), spell_id) != book.end();
         };
         check(learned("magic_missile") &&
                   book.size() == (level == 2   ? 3u

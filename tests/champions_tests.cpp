@@ -2233,12 +2233,13 @@ void native_monster_conditions_use_champions_durations_and_immunities()
         raw.saves.spells = 21;
         raw.base_attacks[0] = {2, {1, 2, 0}};
         raw.current_abilities = raw.abilities = {18, 10, 10, 10, 10, 10, 0};
-        por::EffectRecord effect;
-        effect.code = static_cast<std::uint8_t>(power);
-        effect.data = 255;
+        por::EffectRecord power_effect;
+        power_effect.code = static_cast<std::uint8_t>(power);
+        power_effect.data = 255;
         Content content;
         content.game = game;
-        content.bestiary.emplace("monster", combatant_from_record(raw, {}, std::array{effect}));
+        content.bestiary.emplace("monster",
+                                 combatant_from_record(raw, {}, std::array{power_effect}));
         const auto module = rules_module(std::move(content));
         rules::CharacterSheet hero;
         hero.identity = identity(game);

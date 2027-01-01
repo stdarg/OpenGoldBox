@@ -3915,9 +3915,9 @@ void CombatView::present_action(const Command &command, const Snapshot &before,
     launch_spell_cues(sound || moved ? pause_before_due_spell : 0.0);
     const std::span new_casts{spell_casts_.data(), spell_casts_.size()};
     if (std::ranges::any_of(new_casts.subspan(spells_before),
-                            [](const SpellCast &cast)
+                            [](const SpellCast &spell)
                             {
-                                return cast.is_fireball() && cast.elapsed < cast.travel_seconds;
+                                return spell.is_fireball() && spell.elapsed < spell.travel_seconds;
                             }))
     {
         before_fireball_impact_ = after_walk ? *after_walk : before;

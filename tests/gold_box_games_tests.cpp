@@ -5862,11 +5862,11 @@ const std::vector<RouteBeat> &darkness_route()
         // spells memorized, and steps out by the way it came.
         const auto rest_in_quiet_room = [&route](unsigned map, unsigned x, unsigned y, D out)
         {
-            auto quiet_room = step_beat(map, x, y, out);
-            quiet_room.rest_first = true;
-            quiet_room.rest_for_spells = true;
-            quiet_room.rest_through_period = true;
-            route.push_back(quiet_room);
+            auto rest_beat = step_beat(map, x, y, out);
+            rest_beat.rest_first = true;
+            rest_beat.rest_for_spells = true;
+            rest_beat.rest_through_period = true;
+            route.push_back(rest_beat);
         };
         // Level 1's (8,0).
         rest_in_quiet_room(70, 8, 0, D::south);
@@ -15202,42 +15202,42 @@ bool CensusWalk::run(GoldBoxGame game) const
                             candidates.push_back(choice.id);
                         }
                     }
-                    const auto rank = [&](const std::string &id)
+                    const auto rank = [&](const std::string &spell_id)
                     {
                         // With someone dead, a cleric takes Raise Dead (or Resurrection)
                         // first; Pools of Darkness's route keeps them ready always, for
                         // its maps that let no camp rest (cure_the_hurt).
                         const bool keeps_raising =
                             anyone_dead || (game == GoldBoxGame::pools_of_darkness && route);
-                        if (keeps_raising && (id.find("raise_dead") != std::string::npos ||
-                                              id.find("resurrection") != std::string::npos))
+                        if (keeps_raising && (spell_id.find("raise_dead") != std::string::npos ||
+                                              spell_id.find("resurrection") != std::string::npos))
                         {
                             return -1;
                         }
                         // With someone drained, Restoration first too.
-                        if (anyone_drained && id.find("restoration") != std::string::npos)
+                        if (anyone_drained && spell_id.find("restoration") != std::string::npos)
                         {
                             return -1;
                         }
                         // With someone turned to stone, Stone to Flesh first.
                         if (!statues().empty() && game == GoldBoxGame::pools_of_darkness &&
-                            id.find("stone_to_flesh") != std::string::npos)
+                            spell_id.find("stone_to_flesh") != std::string::npos)
                         {
                             return -1;
                         }
-                        const auto copy_at = id.find('#');
+                        const auto copy_at = spell_id.find('#');
                         const auto copy =
                             copy_at == std::string::npos
                                 ? 1U
-                                : static_cast<unsigned>(std::stoul(id.substr(copy_at + 1)));
+                                : static_cast<unsigned>(std::stoul(spell_id.substr(copy_at + 1)));
                         const auto wanted_copies =
                             std::ranges::count_if(wanted_spells,
                                                   [&](const std::string &wanted)
                                                   {
-                                                      return spell_named(id, wanted);
+                                                      return spell_named(spell_id, wanted);
                                                   });
                         if (earned_dark_queen && wanted_copies > 0 &&
-                            id.find("read_magic") != std::string::npos)
+                            spell_id.find("read_magic") != std::string::npos)
                         {
                             return copy == 1 ? -2 : static_cast<int>(favorites.size() + 1);
                         }
@@ -15246,12 +15246,12 @@ bool CensusWalk::run(GoldBoxGame game) const
                         {
                             return -1;
                         }
-                        const auto found =
-                            std::ranges::find_if(favorites,
-                                                 [&](std::string_view name)
-                                                 {
-                                                     return id.find(name) != std::string::npos;
-                                                 });
+                        const auto found = std::ranges::find_if(favorites,
+                                                                [&](std::string_view name)
+                                                                {
+                                                                    return spell_id.find(name) !=
+                                                                           std::string::npos;
+                                                                });
                         return static_cast<int>(found - favorites.begin());
                     };
                     std::ranges::stable_sort(candidates, {}, rank);
@@ -15593,7 +15593,7 @@ bool CensusWalk::run(GoldBoxGame game) const
     // casting"): the Black Circle's wizards and necromancers, the Legion's
     // wizards and the Banite priests.
     const auto treasures_turn = [game, &party, earned_treasure = earned_treasure, &tour = session](
-                                    const opengold::rules::CombatSession &session,
+                                    const opengold::rules::CombatSession &combat,
                                     const std::set<opengold::rules::EntityId> &interrupted)
         -> std::optional<opengold::rules::Command>
     {
@@ -15621,8 +15621,8 @@ bool CensusWalk::run(GoldBoxGame game) const
         {
             return spell == sleep ? 3 : spell == ice_storm ? 5 : 7;
         };
-        const auto state = session.snapshot();
-        const auto commands = session.legal_commands();
+        const auto state = combat.snapshot();
+        const auto commands = combat.legal_commands();
         if (game == GoldBoxGame::dark_queen_of_krynn)
         {
             const auto immediate =
@@ -15848,7 +15848,7 @@ bool CensusWalk::run(GoldBoxGame game) const
                 [&](const opengold::rules::Command &command)
                 {
                     return command.verb == "aim" &&
-                           session.area_outlook(command.actor, command.item, command.destination);
+                           combat.area_outlook(command.actor, command.item, command.destination);
                 });
             if (aiming_area && quick != commands.end())
             {
@@ -15988,11 +15988,11 @@ bool CensusWalk::run(GoldBoxGame game) const
                     state.combatants,
                     [](const auto &unit)
                     {
-                        const auto numbers =
+                        const auto unit_numbers =
                             opengold::original::Combatant::decode(unit.persistent.resources);
                         return unit.side == opengold::rules::Side::party && unit.conscious &&
-                               numbers &&
-                               std::ranges::any_of(numbers->effects,
+                               unit_numbers &&
+                               std::ranges::any_of(unit_numbers->effects,
                                                    [](const auto &effect)
                                                    {
                                                        return effect.code == 21;
@@ -16076,10 +16076,10 @@ bool CensusWalk::run(GoldBoxGame game) const
     // to them for the first rounds. Quick and the player's other choices for
     // the rest.
     const auto mounds_turn =
-        [](const opengold::rules::CombatSession &session) -> std::optional<opengold::rules::Command>
+        [](const opengold::rules::CombatSession &combat) -> std::optional<opengold::rules::Command>
     {
         constexpr unsigned magic_missile = 15, fireball = 47, ice_storm = 187;
-        const auto state = session.snapshot();
+        const auto state = combat.snapshot();
         const bool dracolich =
             std::ranges::any_of(state.combatants,
                                 [](const opengold::rules::CombatantView &unit)
@@ -16133,7 +16133,7 @@ bool CensusWalk::run(GoldBoxGame game) const
         {
             return command.verb == "use" ? command.item % 256 : command.item;
         };
-        const auto commands = session.legal_commands();
+        const auto commands = combat.legal_commands();
         const opengold::rules::Command *aim = nullptr;
         for (const auto &command : commands)
         {
@@ -16312,12 +16312,12 @@ bool CensusWalk::run(GoldBoxGame game) const
     // member; a cleric's Prayer once; then Hold Person on the high priests,
     // who are people, before they cast. Anything else the member's Quick
     // chooses.
-    const auto finale_turn = [third_bond](const opengold::rules::CombatSession &session)
+    const auto finale_turn = [third_bond](const opengold::rules::CombatSession &combat)
         -> std::optional<opengold::rules::Command>
     {
         constexpr unsigned fireball = 47, prayer = 42, hold_person = 23;
         constexpr int burst_reach = 7; // doubled steps: Fireball's 3 squares
-        const auto state = session.snapshot();
+        const auto state = combat.snapshot();
         const bool mogion =
             third_bond &&
             std::ranges::any_of(state.combatants,
@@ -16374,7 +16374,7 @@ bool CensusWalk::run(GoldBoxGame game) const
         {
             return command.verb == "use" ? command.item % 256 : command.item;
         };
-        const auto commands = session.legal_commands();
+        const auto commands = combat.legal_commands();
         // Aiming a burst or a hold already begun.
         const opengold::rules::Command *aim = nullptr;
         for (const auto &command : commands)
@@ -17598,9 +17598,9 @@ bool CensusWalk::run(GoldBoxGame game) const
                                 inventory,
                                 [&](const opengold::InventoryItem &held)
                                 {
-                                    const auto ordinal = ordinal_of(held);
+                                    const auto held_ordinal = ordinal_of(held);
                                     return held.id != ammunition->id && held.id != launcher->id &&
-                                           ordinal && command.item == *ordinal &&
+                                           held_ordinal && command.item == *held_ordinal &&
                                            (held.original_type == 18 || held.original_type == 22 ||
                                             held.original_type == 27 || held.original_type == 37 ||
                                             held.original_type == 30 || held.original_type == 12);
@@ -17831,7 +17831,7 @@ bool CensusWalk::run(GoldBoxGame game) const
     // hold); Quick for the rest.
     const auto player_turn =
         [game, &keeps_preparation](
-            const opengold::rules::CombatSession &session,
+            const opengold::rules::CombatSession &combat,
             std::vector<opengold::rules::EntityId> &picked,
             const std::set<std::string> &bolt_bearers) -> std::optional<opengold::rules::Command>
     {
@@ -17850,7 +17850,7 @@ bool CensusWalk::run(GoldBoxGame game) const
         // Static: MSVC gives a lambda its own copy of a plain constexpr local,
         // so an iterator into one copy was compared with the other's end.
         static constexpr std::array<unsigned, 4> rakshasa_spells{324, 325, 320, 323};
-        const auto state = session.snapshot();
+        const auto state = combat.snapshot();
         const bool rakshasas =
             std::ranges::any_of(state.combatants,
                                 [](const opengold::rules::CombatantView &unit)
@@ -17918,7 +17918,7 @@ bool CensusWalk::run(GoldBoxGame game) const
                        ? distance(a.destination) < distance(b.destination)
                        : unit_of(a.target)->hit_points > unit_of(b.target)->hit_points;
         };
-        const auto commands = session.legal_commands();
+        const auto commands = combat.legal_commands();
         // Pools of Darkness's rakshasas are shot from afar, where a blessed
         // bolt slays one (its effect 82), as Nacacia bids: the Rajahs, whose
         // Lightning Bolts and Ice Storms harm the most, the Maharajah, the
@@ -19315,7 +19315,7 @@ bool CensusWalk::run(GoldBoxGame game) const
         // than the smaller encounters before its real combat outcome.
         const int command_limit =
             earned_treasure && session.snapshot().area_id == 30 ? 12'000 : 3'000;
-        for (int command = 0; !running && command < command_limit; ++command)
+        for (int command_number = 0; !running && command_number < command_limit; ++command_number)
         {
             const auto &battle = combat.combat();
             // One snapshot a command, to see whether the fight has ended too: taking one
@@ -19642,7 +19642,7 @@ bool CensusWalk::run(GoldBoxGame game) const
                     chosen = *bolt;
                 }
             }
-            if (std::getenv("OPENGOLD_FIGHT_CELLS") && member && command < 80)
+            if (std::getenv("OPENGOLD_FIGHT_CELLS") && member && command_number < 80)
             {
                 const auto numbers =
                     opengold::original::Combatant::decode(actor->persistent.resources);
@@ -20282,10 +20282,10 @@ bool CensusWalk::run(GoldBoxGame game) const
                 });
         };
         const bool curse_temple = sewers && session.snapshot().area_id == 67;
-        const auto before_spy_ambush = [&](const opengold::rules::Snapshot &fight)
+        const auto before_spy_ambush = [&](const opengold::rules::Snapshot &fight_snapshot)
         {
             return darkness_route_party && session.snapshot().area_id == 84 &&
-                   std::ranges::any_of(fight.combatants,
+                   std::ranges::any_of(fight_snapshot.combatants,
                                        [](const opengold::rules::CombatantView &unit)
                                        {
                                            return unit.side == opengold::rules::Side::opposition &&

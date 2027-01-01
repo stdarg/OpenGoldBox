@@ -1033,9 +1033,9 @@ void CharacterCreationView::refresh()
             {
                 const auto backgrounds = creator_->rules().choices(CreationField::background);
                 const auto found = std::find_if(backgrounds.begin(), backgrounds.end(),
-                                                [&](const auto &b)
+                                                [&](const auto &choice)
                                                 {
-                                                    return b.id == d.background;
+                                                    return choice.id == d.background;
                                                 });
                 modifier = i18n::utf8(found->label) + " (" + signed_number(change) + ")";
             }

@@ -144,9 +144,9 @@ std::span<const P> dark_queen_professions(Race race)
         return {};
     }
     static const auto lists = professions_by_race(
-        [](std::size_t race)
+        [](std::size_t race_index)
         {
-            return std::span(data::race_classes).subspan(race * 15, 15);
+            return std::span(data::race_classes).subspan(race_index * 15, 15);
         },
         1);
     return lists[krynn_race_index(race)];

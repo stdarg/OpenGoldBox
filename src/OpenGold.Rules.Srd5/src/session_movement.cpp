@@ -799,9 +799,9 @@ Snapshot Session::build_snapshot() const
                                                         c.item == item.id;
                                              })});
                     }
-                    const auto offer = [&](auto &attacks, const char *verb, const char *label)
+                    const auto offer = [&](auto &attack_list, const char *verb, const char *label)
                     {
-                        attacks.push_back(
+                        attack_list.push_back(
                             {item.id,
                              verb,
                              {label, {{"weapon", item.label.source, true}, {"hand", hand, true}}},

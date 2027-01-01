@@ -20,6 +20,12 @@ function(opengold_enable_warnings directory)
         if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             list(APPEND OPENGOLD_WARNING_FLAGS -Wshorten-64-to-32)
         endif()
+        # MSVC's /W4 rejects a name that hides another (C4456, C4457, C4459).
+        # GCC reports the same only when asked, so ask: a Linux build then
+        # stops on such a name before it reaches Windows.
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            list(APPEND OPENGOLD_WARNING_FLAGS -Wshadow)
+        endif()
         # GCC 14, which builds the Linux package for players (tools/linux_release_build.sh),
         # reports std::optional members read behind a has_value() check as maybe
         # uninitialized. GCC 15 and later check the same code without these false alarms.

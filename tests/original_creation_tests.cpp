@@ -1519,10 +1519,10 @@ void characters_ready_original_gear()
     const auto cursed = [&](std::uint8_t type, std::uint16_t weight)
     {
         auto item = original_item(types, type, weight);
-        std::array<std::uint8_t, 63> bytes{};
-        bytes[46] = type;
-        bytes[54] = 1;
-        item.stored = por::decode_items(bytes)->front();
+        std::array<std::uint8_t, 63> item_bytes{};
+        item_bytes[46] = type;
+        item_bytes[54] = 1;
+        item.stored = por::decode_items(item_bytes)->front();
         return item;
     };
     const auto refused_swap = [&](MemberId id, std::uint64_t item, std::string_view reason)

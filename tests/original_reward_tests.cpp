@@ -241,7 +241,7 @@ void web_dimension_reward(const std::shared_ptr<CampaignParty> &party, const Par
           "The Web Dimension grants authored loot and filters mundane ammunition");
     const auto quantities = [&]
     {
-        std::array<unsigned, 3> result{};
+        std::array<unsigned, 3> counted{};
         for (const auto &[id, carried] : party->member(party->selected()).item_sources)
         {
             for (std::size_t n = 0; n < ids.size(); ++n)
@@ -251,11 +251,11 @@ void web_dimension_reward(const std::shared_ptr<CampaignParty> &party, const Par
                     carried.stored.name_components == expected.name_components &&
                     carried.stored.magic_bonus == expected.magic_bonus)
                 {
-                    result[n] += std::max<unsigned>(1, carried.stored.stack_size);
+                    counted[n] += std::max<unsigned>(1, carried.stored.stack_size);
                 }
             }
         }
-        return result;
+        return counted;
     };
     auto expected = quantities();
     for (std::size_t n = 0; n < ids.size(); ++n)

@@ -719,7 +719,8 @@ than every change:
 
 The project's own targets build at a high warning level: `-Wall -Wextra` with
 Clang and GCC (plus `-Wshorten-64-to-32` on Clang, which reports the narrowing
-MSVC warns about) and `/W4 /permissive-` with MSVC. Every warning in them is an
+MSVC warns about, and `-Wshadow` on GCC, which reports the hidden names MSVC
+rejects) and `/W4 /permissive-` with MSVC. Every warning in them is an
 error, in the native core, the game, the demo and the dev tools alike. Fetched
 code such as godot-cpp keeps its own flags. To build past a warning while
 investigating it, configure with `--compile-no-warning-as-error`. The

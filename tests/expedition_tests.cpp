@@ -2991,11 +2991,12 @@ void original_rules_orcs(const std::filesystem::path &directory)
         const unsigned share = total / static_cast<unsigned>(standing);
         for (const auto &member : roster)
         {
-            const auto before = std::ranges::find(prior.roster, member.id, &PartyMember::id);
+            const auto prior_member = std::ranges::find(prior.roster, member.id, &PartyMember::id);
             const unsigned bonus =
                 member.character.sheet().scores[rules::Ability::strength] > 15 ? share / 10 : 0;
             const unsigned earned = enabled(member) ? share + bonus : 0;
-            check(before != prior.roster.end() && member.experience == before->experience + earned,
+            check(prior_member != prior.roster.end() &&
+                      member.experience == prior_member->experience + earned,
                   reason + ": " + member.character.sheet().name);
         }
     };
@@ -7140,16 +7141,18 @@ void play_valjevo_castle(Expedition &trip, std::string &heard)
         if (!earned_campaign && s.dialogue.find("HOW DO YOU VOTE?") != std::string::npos)
         {
             const auto voter = s.dialogue.substr(0, s.dialogue.find(" HOW DO YOU VOTE?"));
-            const auto &slots = party->state().slots;
+            const auto &party_slots = party->state().slots;
             const auto last =
-                std::find_if(slots.rbegin(), slots.rend(),
+                std::find_if(party_slots.rbegin(), party_slots.rend(),
                              [&](const auto id)
                              {
                                  if (!id || !party->member(id).npc_source.empty())
                                  {
                                      return false;
                                  }
-                                 const auto slot = std::ranges::find(slots, id) - slots.begin();
+
+                                 const auto slot =
+                                     std::ranges::find(party_slots, id) - party_slots.begin();
                                  const auto record = opengold::test::TourAccess::character_reply(
                                      town, PartySlot{static_cast<unsigned>(slot)});
                                  const auto status =
@@ -7158,7 +7161,9 @@ void play_valjevo_castle(Expedition &trip, std::string &heard)
                                  // ECL5:7 A722 skips members whose status is not Okay.
                                  return status != record.writes.end() && status->value == 1;
                              });
-            auto name = last != slots.rend() ? party->member(*last).character.sheet().name : "";
+
+            auto name =
+                last != party_slots.rend() ? party->member(*last).character.sheet().name : "";
             std::ranges::transform(name, name.begin(),
                                    [](unsigned char c)
                                    {

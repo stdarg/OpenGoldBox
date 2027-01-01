@@ -2290,13 +2290,13 @@ class EarnedPlayer
         }
         const auto bytes =
             opengold::encode_campaign(*campaign_.party, &session, assets_, countdown);
-        const auto verify_saved = [&](const std::string &bytes)
+        const auto verify_saved = [&](const std::string &saved_bytes)
         {
             // Reload into independently loaded assets, not a copy whose current
             // snapshot could accidentally supply state missing from the save.
             auto fresh_session = opengold::load_campaign(folder_, countdown);
             auto loaded =
-                opengold::decode_campaign(bytes, *campaign_.creation,
+                opengold::decode_campaign(saved_bytes, *campaign_.creation,
                                           campaign_.party->rule_module(), assets_, &fresh_session);
             auto party = std::make_shared<opengold::CampaignParty>(
                 og::rules_module(opengold::load_original_content(folder_, countdown)),
@@ -2312,7 +2312,7 @@ class EarnedPlayer
                       "A restored earned flight retains its actual phase, days and rocket cell");
             }
             const auto again = opengold::encode_campaign(*party, &*loaded.town, assets_, countdown);
-            check(again == bytes, "The earned checkpoint reloads and saves byte for byte");
+            check(again == saved_bytes, "The earned checkpoint reloads and saves byte for byte");
             if (name == "mars-camp" || name == "mars-departure" || name == "venus-outskirts" ||
                 name == "venus-departure")
             {

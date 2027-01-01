@@ -1634,18 +1634,20 @@ Command choose_in_sight(const rules::Snapshot &state, const std::vector<Command>
             return nullptr;
         }
         std::vector<bool> held(board.terrain.size()), blocked(board.terrain.size());
-        for (const auto &unit : state.combatants)
+        for (const auto &combatant : state.combatants)
         {
-            if (unit.id == active.id || unit.dead || unit.fled || !unit.conscious)
+            if (combatant.id == active.id || combatant.dead || combatant.fled ||
+                !combatant.conscious)
             {
                 continue;
             }
-            for (const auto square : squares_of(unit))
+            for (const auto square : squares_of(combatant))
             {
                 if (board.contains(square))
                 {
                     held[index(square)] = true;
-                    blocked[index(square)] = blocked[index(square)] || unit.side != active.side;
+                    blocked[index(square)] =
+                        blocked[index(square)] || combatant.side != active.side;
                 }
             }
         }

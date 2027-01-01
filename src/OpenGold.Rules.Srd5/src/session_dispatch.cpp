@@ -2277,8 +2277,8 @@ void Session::dispatch(const Command &command)
                 const bool downed = target.life.hp == 0;
                 const auto goes_on = [&]
                 {
-                    const auto &aimed = actor(command.target);
-                    return aimed.life.hp > 0 || (downed && !aimed.life.dead);
+                    const auto &aimed_at = actor(command.target);
+                    return aimed_at.life.hp > 0 || (downed && !aimed_at.life.dead);
                 };
                 int n = 0;
                 if (attacks > 1 && d.panache_dc && !has_condition(a, "blinded") &&

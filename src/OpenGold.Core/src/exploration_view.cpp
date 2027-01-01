@@ -124,10 +124,10 @@ ExplorationView render_exploration_view(const GeoMap &map, const WallArtSet &art
 
     // Read the face of the sampled cell seen by the party. Opposite faces may
     // deliberately have different art. Do not merge neighboring edge records.
-    const auto wall = [&](int depth, int lateral, MapDirection side) -> WallSample
+    const auto wall = [&](int depth, int lateral, MapDirection face) -> WallSample
     {
         const int cell = cell_at(depth, lateral);
-        return cell < 0 ? WallSample{} : WallSample{map.cells[cell].walls[index(side)], cell};
+        return cell < 0 ? WallSample{} : WallSample{map.cells[cell].walls[index(face)], cell};
     };
     const auto piece_for = [&](std::size_t at, WallView perspective) -> const Image &
     {

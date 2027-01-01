@@ -592,9 +592,9 @@ CharacterSheet CreatorRules::evaluate(const CharacterDraft &d, NameRequirement n
         s.modifiers[ability] = ability_modifier(s.scores[ability]);
     }
     const auto c = std::find_if(classes.begin(), classes.end(),
-                                [&](const auto &c)
+                                [&](const auto &candidate)
                                 {
-                                    return c.character_class == klass;
+                                    return candidate.character_class == klass;
                                 });
     s.hit_die = c->die;
     const int racial_hp = d.race == "dwarf" ? 1 : 0;

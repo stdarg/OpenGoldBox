@@ -470,12 +470,12 @@ void training()
     }
     const auto second_level = [](std::initializer_list<ClassSlot> slots)
     {
-        ClassLevels levels{};
+        ClassLevels raised{};
         for (const auto slot : slots)
         {
-            level_in(levels, slot) = 2;
+            level_in(raised, slot) = 2;
         }
-        return levels;
+        return raised;
     };
     const std::vector<ClassSlot> fighter_thief{ClassSlot::fighter, ClassSlot::thief};
     const std::vector<ClassSlot> magic_user{ClassSlot::magic_user};

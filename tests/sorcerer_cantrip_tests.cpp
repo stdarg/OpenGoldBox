@@ -212,9 +212,9 @@ void access()
     {
         auto bad = h.sheet();
         auto &g = *std::find_if(bad.grants.begin(), bad.grants.end(),
-                                [](const auto &g)
+                                [](const auto &grant)
                                 {
-                                    return g.id == "spell:fire_bolt";
+                                    return grant.id == "spell:fire_bolt";
                                 });
         if (mode == 0)
         {

@@ -294,11 +294,14 @@ void movement()
     }
     act(*combat, "adrenaline_rush");
     const auto offered = combat->legal_commands();
-    const auto move = std::find_if(offered.begin(), offered.end(),
-                                   [](const auto &c)
-                                   {
-                                       return c.verb == "move" && c.destination == Cell{0, 2};
-                                   });
+
+    const auto move =
+        std::find_if(offered.begin(), offered.end(),
+                     [](const auto &offer)
+                     {
+                         return offer.verb == "move" && offer.destination == Cell{0, 2};
+                     });
+
     check(move != offered.end() && combat->submit(*move) && combat->snapshot().reaction_pending,
           "Bonus Dash movement still provokes opportunity attacks");
     check(!has(*combat, "adrenaline_rush") && !combat->snapshot().temporary_hp_offer,

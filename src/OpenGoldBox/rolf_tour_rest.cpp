@@ -179,9 +179,9 @@ opengold::InnRestRequest RolfTourView::inn_rest_request() const
     using presentation::required_node;
     const NodePath path{"InnRestDialog/Content"};
     const auto &content = required_node<Control>(*this, path);
-    const auto value = [&](const char *path)
+    const auto value = [&](const char *range_path)
     {
-        return static_cast<unsigned>(required_node<Range>(content, path).get_value());
+        return static_cast<unsigned>(required_node<Range>(content, range_path).get_value());
     };
     opengold::InnRestRequest request{
         .duration = std::chrono::minutes{24 * 60 * value("Duration/Days") +

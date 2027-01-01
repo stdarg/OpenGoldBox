@@ -228,10 +228,9 @@ std::optional<Strike> strike(const RulesModule &rules, const std::string &weapon
                                   [](const LogEntry &entry)
                                   {
                                       const auto &args = entry.message.arguments;
-                                      const auto weapon = std::ranges::find(args, "weapon_used",
-                                                                            &MessageArgument::name);
-                                      return weapon != args.end() &&
-                                             weapon->value == "Longsword +2";
+                                      const auto used = std::ranges::find(args, "weapon_used",
+                                                                          &MessageArgument::name);
+                                      return used != args.end() && used->value == "Longsword +2";
                                   }),
               "The hit carries the readied weapon's translated name");
     }

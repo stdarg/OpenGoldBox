@@ -1070,9 +1070,9 @@ por::RolfTourSession load_later_campaign(const std::filesystem::path &folder, Go
     // NPC name by number; these games fight them as their records (the
     // original rules), with no conversions. Secret's one file serves them all.
     const auto creature_disks = game_disks(game).monsters;
-    const auto disk_creatures = [&creatures, &creature_disks](unsigned disk)
+    const auto disk_creatures = [&creatures, &creature_disks](unsigned disk_number)
     {
-        const auto bank = creature_disks.size() == 1 ? creature_disks.front() : disk;
+        const auto bank = creature_disks.size() == 1 ? creature_disks.front() : disk_number;
         std::map<unsigned, por::Creature> found;
         if (!creatures)
         {

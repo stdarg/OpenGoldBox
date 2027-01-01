@@ -2159,15 +2159,15 @@ void the_kits_fights_end_as_the_kit_ends_them(const std::filesystem::path &kit)
             reserve->conscious = false;
             reserve->dead = true;
         }
-        const auto first = travellers->state().slots[0];
-        const auto before_xp = travellers->member(first).experience;
+        const auto first_traveller = travellers->state().slots[0];
+        const auto before_xp = travellers->member(first_traveller).experience;
         const auto before_gear = items_carried(*travellers);
         check(excursion.resolve_combat(result),
               "The campaign adjudicates the supplied reserve state");
         Player{excursion, travellers, content}.play();
         check(travellers->state().roster.size() == members,
               "The original roster survives the end of the summoner's fight");
-        return std::pair{travellers->member(first).experience - before_xp,
+        return std::pair{travellers->member(first_traveller).experience - before_xp,
                          items_carried(*travellers) - before_gear};
     };
     const auto waiting = reserve_spoils(std::nullopt);
@@ -2385,9 +2385,9 @@ void the_kits_wight_drains_and_two_restorations_recover_live_progress(
     check(priest_before.class_levels[0] == 3, "The caster begins at cleric level three");
     const auto level_two = std::ranges::find_if(
         priest_before.known_spells,
-        [](int number)
+        [](int spell_number)
         {
-            const auto *spell = original::spell(number, GoldBoxGame::unlimited_adventures);
+            const auto *spell = original::spell(spell_number, GoldBoxGame::unlimited_adventures);
             return spell && spell->caster_class == original::SpellClass::cleric &&
                    spell->level == 2;
         });

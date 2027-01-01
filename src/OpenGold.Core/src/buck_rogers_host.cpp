@@ -1124,8 +1124,8 @@ void BuckRogersHost::buck_rogers_damage(TourHost &tour, const EclRequest &reques
                                           "Category 5", "Category 6", "Acid",  "Cloud"};
         const int natural = roll_die(random, 20);
         const int modifier = static_cast<int>(attack & 0x1F);
-        const int target = member.record.creature.saves[static_cast<std::size_t>(category)];
-        const auto saved = original::ground_save_made(natural, modifier, target);
+        const int save_target = member.record.creature.saves[static_cast<std::size_t>(category)];
+        const auto saved = original::ground_save_made(natural, modifier, save_target);
         if (can_act(member.record.creature))
         {
             tour.screen().exploration_rolls.push_back(
@@ -1135,7 +1135,7 @@ void BuckRogersHost::buck_rogers_damage(TourHost &tour, const EclRequest &reques
                   {"die", std::to_string(natural)},
                   {"modifier", std::to_string(modifier)},
                   {"total", std::to_string(natural + modifier)},
-                  {"target", std::to_string(target)},
+                  {"target", std::to_string(save_target)},
                   {"outcome", saved ? "success" : "failure", true}}});
         }
         return saved;
@@ -2006,7 +2006,7 @@ bool BuckRogersMenuService::choose_in_buck_rogers_menu(TownServiceHost &host, st
         return false;
     }
     using Action = BuckRogersMenu::Action;
-    using Kind = BuckRogersMenu::Kind;
+
     if (menu.kind != Kind::team && menu.kind != Kind::rest)
     {
         host.select_character(host.campaign()->state().selected_slot);

@@ -168,9 +168,9 @@ struct CharacterFiles
     std::optional<por::detail::AreaFiles> item_names;
     std::optional<BuckRogersStock> stock;
 
-    CharacterFiles(const std::filesystem::path &folder, const std::filesystem::path &game_folder,
-                   GoldBoxGame game)
-        : game(game), kinds(save_files_of(game)), game_folder(game_folder),
+    CharacterFiles(const std::filesystem::path &folder, const std::filesystem::path &install_folder,
+                   GoldBoxGame title)
+        : game(title), kinds(save_files_of(title)), game_folder(install_folder),
           files(files_by_name(folder))
     {
     }
