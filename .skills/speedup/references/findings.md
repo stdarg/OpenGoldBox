@@ -19,6 +19,7 @@ Figures are from merged pull requests on one Linux laptop. Measure again on your
 | Load small copies of large pictures | #1288 | Character check 15% fewer instructions |
 | Add missing glyphs as a fallback font | #1007 | No more system font searches |
 | Build the Linux preset with `-g1` | #1276 | Relink 12 to 8 s |
+| Ask again after a pause, not in every frame | e174a96b6 | Goblin room check 236 to 66 s |
 
 Also check theme changes: each one re-themes every control, so build a theme and assign it once.
 
@@ -29,6 +30,9 @@ Also check theme changes: each one re-themes every control, so build a theme and
 - Hiding work from a test (no portrait sheet): it moves the cost out of sight.
 - Micro-fixes (each under 0.5%): shared movement board, returning the command list by reference,
   show/hide lookup cache, reused string stream.
+- One software rasterizer thread for each window (`LP_NUM_THREADS=1`): the review container was
+  throttled less, but checks that must draw took two to three times longer and one ran out of
+  time.
 
 ## Traps
 
@@ -39,6 +43,9 @@ Also check theme changes: each one re-themes every control, so build a theme and
 - `tools/prepush_tests.py` compares with `origin/main`. From a fork, pass `--base upstream/main`.
 - Moving lines in a file with translated strings requires `python3 tools/localization.py`.
 - Time one compile with `CCACHE_DISABLE=1` and a real output file.
+- The hourly review's container draws windows in software, with a thread for every core in each
+  window, inside a share of twelve processors. A check that draws every frame there slows every
+  check beside it. Time a windowed check in that container too.
 
 ## Deeper
 
@@ -48,7 +55,6 @@ run. To find the commit that slowed a test, bisect on instructions.
 
 ## Open
 
-- The goblin room check took 16 s at #1278 and 100 to 170 s on 2026-12-30 (limit 270 s).
 - Rebuild time: build only the target in use, split `campaign_party.h`, or add an `-O1` preset.
 - Skip the Godot editor import when its inputs haven't changed.
 - Unmerged when written: a font baked at build time, small copies for sheet thumbnails, and binary
