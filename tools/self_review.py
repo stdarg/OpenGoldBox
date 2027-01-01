@@ -5,6 +5,7 @@ Without --head the working tree is checked, untracked files included.
 """
 import argparse
 import functools
+import importlib.util
 import os
 import posixpath
 import re
@@ -39,6 +40,8 @@ HEADERS = {
     "variant": "variant monostate visit holds_alternative", "vector": "vector",
 }
 HEADER_OF = {name: header for header, names in HEADERS.items() for name in names.split()}
+# Other standard headers that declare a name too: any one of them will do.
+ALSO_IN = {"size_t": ("cstdio", "cstdlib", "cstring", "ctime")}
 
 CPP = r"\.(?:cpp|h|hpp)$"
 HEADER = r"\.(?:h|hpp)$"
@@ -117,11 +120,6 @@ CONTINUES_BLOCK = re.compile(r"^\s*(?:[})\].,;:?]|else\b|catch\b|while\b|break\b
 # The line a lambda's body opens under.
 LAMBDA_HEAD = re.compile(r"\[[^\[\]]*\]\s*(?:\(.*\))?\s*(?:mutable\s*)?(?:->\s*[\w:<>&* ]+)?$")
 EQUALITY = re.compile(r"^\s*(?:\[\[nodiscard\]\]\s*)?[\w:]+\s+operator==\(")
-# The nightly review reads this much of a diff and calls the rest unread.
-REVIEWED_CHARACTERS = 300_000
-# The game's gettext catalogs. The nightly review leaves out their hunks that
-# change nothing but "#:" source-reference comments (its diff_text()).
-CATALOGS = ("src/OpenGoldBox/godot/locale/*.po", "src/OpenGoldBox/godot/locale/*.pot")
 
 
 def lines_of(text):
@@ -194,7 +192,7 @@ def missing_includes(lines, added, own_header):
         for name in re.findall(r"\bstd::(?:ranges::)?(\w+)", code_of(lines[number - 1])):
             header = HEADER_OF.get(name)
 
-            if header and header not in included:
+            if header and not included & {header, *ALSO_IN.get(name, ())}:
                 included.add(header)
                 yield number, "include", f"std::{name} needs #include <{header}>"
 
@@ -372,12 +370,29 @@ def added_lines(diff):
     return changed
 
 
+def without_layout(lines):
+    """The lines with no spacing between their tokens. A literal or a comment keeps its own:
+    a space inside one is part of what it says."""
+    kept = []
+
+    for line in lines:
+        position = 0
+
+        for found in LITERAL_OR_COMMENT.finditer(line):
+            kept += ["".join(line[position:found.start()].split()), found[0].rstrip()]
+            position = found.end()
+
+        kept.append("".join(line[position:].split()))
+
+    return "".join(kept)
+
+
 def layout_findings(diff):
     """Hunks that change nothing but spacing and where lines break."""
     for path, start, old, new in hunks(diff):
-        squeezed = "".join("".join(old).split())
+        squeezed = without_layout(old)
 
-        if re.search(CPP, path) and squeezed and squeezed == "".join("".join(new).split()):
+        if re.search(CPP, path) and squeezed and squeezed == without_layout(new):
             yield path, start, "layout-only", "only the layout changed: put the lines back"
 
 
@@ -409,9 +424,9 @@ def read(path, head):
     blobs().stdin.flush()
     reply = blobs().stdout.readline().split()
 
-    # A blob answers "<id> <type> <size>". Anything else, such as "<name> missing",
-    # has no text after it.
-    if len(reply) != 3:
+    # A blob answers "<id> <type> <size>". Anything else has no text after it:
+    # "<name> missing" has three fields as well when the name holds a space.
+    if len(reply) != 3 or not reply[2].isdigit():
         return ""
 
     return blobs().stdout.read(int(reply[2]) + 1)[:-1].decode(errors="replace")
@@ -424,19 +439,52 @@ def diff_of(base, head, *options, paths=()):
                "--src-prefix=a/", "--dst-prefix=b/", *options, *target, "--", *paths)
 
 
+@functools.cache
+def nightly_review():
+    """The nightly review's own module. How much of a diff it reads, and which catalogs'
+    "#:" comments it leaves out (its diff_text()), are said there and nowhere else."""
+    path = Path(__file__).resolve().parent / "nightly_review" / "nightly_review.py"
+    spec = importlib.util.spec_from_file_location("nightly_review", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def untracked():
+    """The files of the working tree that git does not track and is not told to ignore."""
+    return lines_of(git("-c", "core.quotePath=false", "ls-files", "--others",
+                        "--exclude-standard"))
+
+
+def added_size(path):
+    """About what an untracked file adds to the diff once it is added: each line after a "+"."""
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return 0
+
+    # git shows a file with a NUL byte near its start as one line, "Binary files differ".
+    if b"\0" in data[:8000]:
+        return 0
+
+    return len(data.decode(errors="replace")) + len(data.splitlines())
+
+
 def reviewed_size(base, head):
-    """How many characters of the diff the nightly review reads."""
-    code = diff_of(base, head, paths=(".", *(f":(exclude){catalog}" for catalog in CATALOGS)))
-    catalogs = diff_of(base, head, "-I", "^#:", paths=CATALOGS)
-    return len(code) + len(catalogs)
+    """How many characters of the diff the nightly review reads. Without `head` the
+    untracked files count too, so the size does not grow when they are added."""
+    catalogs = nightly_review().CATALOGS
+    code = diff_of(base, head, paths=(".", *(f":(exclude){catalog}" for catalog in catalogs)))
+    renumbered = diff_of(base, head, "-I", "^#:", paths=catalogs)
+    new = 0 if head else sum(added_size(path) for path in untracked())
+    return len(code) + len(renumbered) + new
 
 
 def changes(diff, head):
     changed = added_lines(diff)
 
     if not head:
-        for path in lines_of(git("-c", "core.quotePath=false", "ls-files", "--others",
-                                 "--exclude-standard")):
+        for path in untracked():
             if re.search(CPP + r"|\.(?:cmake|gd)$|CMakeLists\.txt$", path):
                 numbers = set(range(1, len(lines_of(read(path, None))) + 1))
                 changed[path] = (numbers, set(), set())
@@ -494,11 +542,12 @@ def review(options):
     changed = changes(diff, options.head)
     findings = list(layout_findings(diff))
     size = reviewed_size(base, options.head)
+    limit = nightly_review().DIFF_LIMIT_CHARACTERS
 
-    if size > REVIEWED_CHARACTERS:
+    if size > limit:
         findings.append(("(whole diff)", 0, "diff-size",
-                         f"{size:,} characters, and review reads {REVIEWED_CHARACTERS:,}: say what"
-                         " is past the cut"))
+                         f"{size:,} characters, and review reads {limit:,}: say what is past"
+                         " the cut"))
 
     for path, (added, edited, replaced) in sorted(changed.items()):
         text = read(path, options.head)

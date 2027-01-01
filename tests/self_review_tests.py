@@ -20,6 +20,9 @@ spec.loader.exec_module(self_review)
 CASES = (
     ("a.cpp", "catch (const std::exception &error)\n", ["include"]),
     ("a.cpp", "#include <cstddef>\nstd::size_t size;\n", []),
+    # <cstring> declares std::size_t too, on every library.
+    ("a.cpp", "#include <cstring>\nstd::size_t size;\n", []),
+    ("a.cpp", "#include <string>\nstd::size_t size;\n", ["include"]),
     ("a.cpp", "#include <string>\nstd::vector<std::string> names;\n", ["include"]),
     ("a.cpp", '// std::vector\nauto text = "std::move";\n', []),
     ("a.cpp", "    for (;;)\n    {\n    }\n    done();\n", ["blank-line"]),
@@ -198,6 +201,12 @@ class SelfReview(unittest.TestCase):
         found = list(self_review.layout_findings(head + "-bool on{}; // Why.\n+bool on{};    // Why.\n"))
         self.assertEqual([("a.h", 3, "layout-only")], [finding[:3] for finding in found])
         self.assertEqual([], list(self_review.layout_findings(head + "-bool on{};\n+bool off{};\n")))
+        # A space inside a string is part of what the program says.
+        self.assertEqual([], list(self_review.layout_findings(
+            head + '-say("Not ready");\n+say("Notready");\n')))
+        found = list(self_review.layout_findings(
+            head + '-say( "Not ready" );\n+say("Not ready");\n'))
+        self.assertEqual([("a.h", 3, "layout-only")], [finding[:3] for finding in found])
 
     def test_warnings_about_added_lines(self):
         log = ("/repo/src/a.h:3:9: warning: shadows a member [-Wshadow]\n" * 2
@@ -360,13 +369,36 @@ class Checkout(unittest.TestCase):
         self.write({catalog: messages(100)})
         self.commit("Catalog")
 
-        with mock.patch.object(self_review, "REVIEWED_CHARACTERS", 1_000):
+        with mock.patch.object(self_review.nightly_review(), "DIFF_LIMIT_CHARACTERS", 1_000):
             # The review leaves out hunks that change only source references.
             self.write({catalog: messages(200)})
             self.assertEqual(self.findings("--base", "main"), (0, []))
             self.write({catalog: messages(200, "n")})
             self.assertEqual(self.findings("--base", "main"),
                              (1, [("(whole diff)", 0, "diff-size")]))
+
+    def test_an_untracked_file_counts_toward_the_diff_before_it_is_added(self):
+        self.write({"notes.txt": "A line of a new file.\n" * 100})
+
+        with mock.patch.object(self_review.nightly_review(), "DIFF_LIMIT_CHARACTERS", 1_000):
+            long_diff = (1, [("(whole diff)", 0, "diff-size")])
+            self.assertEqual(self.findings("--base", "main"), long_diff)
+            self.git("checkout", "-q", "-b", "change")
+            self.commit("Change")
+            self.assertEqual(self.findings("--base", "main", "--head", "change"), long_diff)
+
+    def test_a_source_in_a_folder_with_a_space_in_its_name(self):
+        # git answers for a missing file with its name, and this one's has a space:
+        # the header is looked for beside the source first, where there is none.
+        header = "src/my lib/include/lib/picker.h"
+        source = "src/my lib/src/picker.cpp"
+        self.write({header: BASE[HEADER], source: BASE[SOURCE]})
+        self.commit("Library")
+        self.git("checkout", "-q", "-b", "change")
+        self.write({source: CHANGE[SOURCE]})
+        self.commit("Change")
+        self.assertEqual(self.findings("--base", "main", "--head", "change"),
+                         (1, [(source, 10, "include")]))
 
     def test_a_base_with_no_commit_in_common_is_reported(self):
         self.git("checkout", "-q", "--orphan", "apart")
