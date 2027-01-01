@@ -29,6 +29,8 @@
 #include <stdexcept>
 #include <string_view>
 #include <type_traits>
+#include <utility>
+#include <vector>
 using namespace opengold;
 using namespace opengold::rules;
 
@@ -1204,6 +1206,76 @@ void remaining_turn_handoff()
     restored.restore(std::move(loaded.party));
     check(encode_campaign(restored, nullptr, "remaining-turn") == saved,
           "Campaign reload preserves post-combat HP, spent recovery and exact clock");
+}
+
+// What a fight's report leaves of a member's items, worked out without a fight.
+void fight_reports_change_the_members_items()
+{
+    const auto rules = module();
+    const auto kept = [&](const PartyMember &member, const FightItems &items)
+    {
+        return member_after_fight(member, items, *rules, GoldBoxGame::pool_of_radiance);
+    };
+
+    const auto carried = [](const PartyMember &member, std::uint64_t id)
+    {
+        const auto item = member.character.inventory().find(id);
+        return item ? item->get().quantity : 0U;
+    };
+
+    auto person = character();
+    const auto oil = person.add_item({.definition_id = "oil", .name = "Oil", .quantity = 3});
+    const auto sword = person.add_item({.definition_id = "longsword", .name = "Sword"});
+    const auto dagger = person.add_item({.definition_id = "dagger", .name = "Dagger"});
+    const auto cursed =
+        person.add_item({.definition_id = "longsword-2:cursed", .name = "Cursed Sword"});
+    por::Equipment record;
+    record.stored.type = 36;
+    record.stored.magic_bonus = 2;
+    record.stored.cursed_raw = 1;
+    record.stored.effect_codes = {5, 7, 0};
+    const auto scroll =
+        person.add_item({.definition_id = por::original_item_key(record.stored), .name = "Record"});
+    PartyMember member{.id = 1, .character = std::move(person)};
+    member.equipped = {sword, cursed};
+    member.item_sources.emplace(scroll, record);
+
+    const auto same = kept(member, {});
+    check(same.equipped == member.equipped && same.character.inventory().items().size() == 5,
+          "An empty report changes nothing");
+    check(carried(kept(member, {.thrown_gear_left = {{"oil", 1}}}), oil) == 1,
+          "Thrown gear is trimmed to what is left");
+    check(carried(kept(member, {.item_uses_left = {{oil, 2}}}), oil) == 2,
+          "An item is trimmed to its uses left");
+    rejects(
+        [&]
+        {
+            (void)kept(member, {.thrown_gear_left = {{"oil", 4}}});
+        },
+        "More thrown gear than was carried is refused");
+
+    const auto readied = kept(member, {.readied_items = std::vector{dagger, sword}});
+    check(readied.equipped == std::vector{sword, dagger},
+          "The readied items are the ones the fight left readied");
+
+    check(kept(member, {.equipment_destroyed = true}).character.inventory().empty(),
+          "Destroyed equipment leaves nothing");
+    const auto gained =
+        kept(member, {.items_gained = {{.definition = "dagger", .name = "New", .readied = true}}});
+    check(gained.character.inventory().items().size() == 6 && gained.equipped.size() == 3,
+          "An item the fight made is added, readied as it was left");
+
+    const auto lifted = kept(member, {.curse_lifted = true});
+    check(!carried(lifted, cursed) && lifted.equipped == std::vector{sword},
+          "A lifted curse puts the cursed weapon down for good");
+
+    const auto plus = kept(member, {.item_pluses = {{scroll, 1}}});
+    check(plus.item_sources.at(scroll).stored.magic_bonus == 1, "An eaten plus is kept");
+    const auto uncursed = kept(member, {.uncursed_items = {scroll}});
+    check(uncursed.item_sources.at(scroll).stored.cursed_raw == 0, "A lifted item curse is kept");
+    const auto read = kept(member, {.bundle_uses = {{scroll, 1, {5}}}});
+    check(read.item_sources.at(scroll).stored.effect_codes != record.stored.effect_codes,
+          "A spell read from a scroll is erased");
 }
 
 void untrained_equipment()
@@ -3776,8 +3848,8 @@ void carrying_capacity()
 
     // An item that would go past the capacity is refused, taken or bought.
     auto anvil = potion;
-    anvil.stored.weight =
-        static_cast<std::uint16_t>((party.carrying_capacity(pc) * 100 - party.carried_weight(pc)) / 10 + 1);
+    anvil.stored.weight = static_cast<std::uint16_t>(
+        (party.carrying_capacity(pc) * 100 - party.carried_weight(pc)) / 10 + 1);
     const auto carried = party.member(pc).character.inventory().items().size();
     rejects(
         [&]
@@ -3896,6 +3968,7 @@ int main()
         class_weapon_proficiency();
         stabilization_handoff();
         remaining_turn_handoff();
+        fight_reports_change_the_members_items();
         untrained_equipment();
         combat_handoff();
         combat_start_facing();

@@ -545,7 +545,7 @@ struct CampAction
 {
     std::string id;
     Message label;
-    bool whole_party{}; // affects several members at once; no target is chosen
+    bool whole_party{};   // affects several members at once; no target is chosen
     bool healing_spell{}; // restores Hit Points to living members
 };
 
@@ -773,6 +773,7 @@ struct GainedItem
 {
     std::string definition, name;
     bool readied{};
+    [[nodiscard]] bool operator==(const GainedItem &) const = default;
 };
 
 // What a spell cast outside a fight leaves the campaign to keep, for rules
@@ -1063,6 +1064,7 @@ struct BundleSpellUses
     unsigned remaining{};
     std::vector<unsigned> read;
     bool reveals_all{}, reveals_cleric{};
+    [[nodiscard]] bool operator==(const BundleSpellUses &) const = default;
 };
 
 struct CombatantView
@@ -1114,6 +1116,7 @@ struct CombatantView
         }
         return std::nullopt;
     }
+
     // Disintegrate removed this unit's carried equipment, including its unready gear.
     bool equipment_destroyed{};
     std::vector<BundleSpellUses> bundle_uses;
@@ -1951,6 +1954,7 @@ class EquipmentRules
     {
         return {carried, carrying_capacity_pounds(sheet) * 100u};
     }
+
     // Whether the character can use the item fully: trained with it when it
     // is a weapon, armor or a shield, and able to use it at all otherwise.
     // An item may still be carried, and gear equipped, when it cannot.
