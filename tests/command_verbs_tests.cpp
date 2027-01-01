@@ -1,8 +1,10 @@
 #include "command_verbs.h"
 #include "test_support.h"
 #include <exception>
+#include <initializer_list>
 #include <iostream>
 #include <string>
+#include <string_view>
 
 namespace
 {
@@ -65,9 +67,13 @@ void square_commands()
 
 void prompted_reactions()
 {
-    for (const auto verb : presentation::prompted_reactions)
+    // Spelled out, not read from the table under test: a reaction dropped from
+    // the table, or misspelled there, must fail here.
+    for (const auto *verb :
+         {"shield", "deflect", "redirect", "rebuke", "giant_boon", "stones_endurance",
+          "storms_thunder", "retaliate", "uncanny_dodge", "superior_defense", "counterspell"})
     {
-        check(presentation::is_prompted_reaction(command(std::string(verb))),
+        check(presentation::is_prompted_reaction(command(verb)),
               std::string(verb) + " is answered by React");
     }
 

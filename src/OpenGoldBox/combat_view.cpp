@@ -84,6 +84,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+
 using presentation::aims_square;
 using presentation::is_inventory_action;
 using presentation::is_prompted_reaction;
