@@ -124,6 +124,16 @@ braced list: `groups = {picked};` stopped the Linux build (538a7f3d). Write
 `groups.assign(1, picked);`. A Mac or Windows build doesn't show these
 warnings; the Linux job on GitHub Actions does.
 
+GCC 14.2, the one that builds the packages, also rejects a `const` loop variable
+that copies a `std::pair` or `std::tuple`, with a structured binding or without
+one (`-Wrange-loop-construct`):
+`for (const auto [number, name] : {std::tuple{9, "a"}, std::tuple{38, "b"}})`
+stopped the hourly review's build of every pull request (1dac40f69). Bind by
+reference: `const auto &[number, name]`. GCC 15 and 16 accept the copy, so a
+Linux contributor's build doesn't show it, and the pull request job on GitHub
+Actions builds only two test targets with GCC 14. A copied aggregate or
+`std::array` of plain values is accepted by all of them.
+
 GCC 16, which Linux contributors build with (Bazzite's and Homebrew's), misfires
 in three more ways, all at `-O2`. Each of these stopped the build (2b1c2357):
 
@@ -135,7 +145,8 @@ in three more ways, all at `-O2`. Each of these stopped the build (2b1c2357):
   reference-returning function gives back from a temporary argument:
   `const auto &fields = required_node<Control>(*this, "Margin/Rows");`, where
   the string becomes a temporary `NodePath`. Name the path first:
-  `const NodePath fields_path{"Margin/Rows"};`.
+  `const NodePath fields_path{"Margin/Rows"};`. GCC 14.2 and 15 report this one
+  too: it stopped their builds behind the loop above (d2d3c77e3).
 - `-Wmaybe-uninitialized` inside `std::vector`'s destructor when vectors are
   built inside a temporary aggregate or a nested braced list:
   `module.create({{12, 6, std::vector<Terrain>(72)}, participants}, 5)`. Name
