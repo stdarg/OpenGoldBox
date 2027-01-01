@@ -22,7 +22,7 @@ bool is_inventory_action(const Command &command)
            verb.find("_item_") != std::string::npos || verb.find("_scroll") != std::string::npos;
 }
 
-bool spell_follow_up(const Command &command)
+bool is_spell_follow_up(const Command &command)
 {
     return command.verb == "flames" || command.verb == "blast_delay" ||
            command.verb == "aim_done" || command.verb == "abort" || command.verb == "cast_later" ||

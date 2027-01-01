@@ -21,7 +21,7 @@ inline constexpr std::array<std::string_view, 11> prompted_reactions{
 [[nodiscard]] bool is_inventory_action(const opengold::rules::Command &command);
 
 // Whether the command finishes a spell already being cast.
-[[nodiscard]] bool spell_follow_up(const opengold::rules::Command &command);
+[[nodiscard]] bool is_spell_follow_up(const opengold::rules::Command &command);
 
 // The Buck Rogers commands aimed at a square of the field: a launch or
 // throw, and a landing from a jetpack's flight.

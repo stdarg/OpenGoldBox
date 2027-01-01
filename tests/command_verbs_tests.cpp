@@ -1,5 +1,6 @@
 #include "command_verbs.h"
 #include "test_support.h"
+#include <cstdint>
 #include <exception>
 #include <initializer_list>
 #include <iostream>
@@ -35,7 +36,7 @@ void inventory_actions()
     }
 
     auto carried = command("melee");
-    carried.inventory_id = 7;
+    carried.inventory_id = std::uint64_t{7};
     check(presentation::is_inventory_action(carried),
           "A command that names a carried item is offered with the items");
 }
@@ -45,13 +46,13 @@ void spell_follow_ups()
     for (const auto *verb :
          {"flames", "blast_delay", "aim_done", "abort", "cast_later", "cast_cancel"})
     {
-        check(presentation::spell_follow_up(command(verb)),
+        check(presentation::is_spell_follow_up(command(verb)),
               std::string(verb) + " finishes a spell");
     }
 
     for (const auto *verb : {"cast", "cast_at", "aim", "spell_cancel"})
     {
-        check(!presentation::spell_follow_up(command(verb)),
+        check(!presentation::is_spell_follow_up(command(verb)),
               std::string(verb) + " is not a follow-up");
     }
 }

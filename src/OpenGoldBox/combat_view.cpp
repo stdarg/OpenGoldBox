@@ -88,8 +88,8 @@
 using presentation::aims_square;
 using presentation::is_inventory_action;
 using presentation::is_prompted_reaction;
+using presentation::is_spell_follow_up;
 using presentation::prompted_reactions;
-using presentation::spell_follow_up;
 using namespace godot;
 using namespace opengold;
 using namespace opengold::rules;
@@ -221,7 +221,7 @@ String buck_rogers_action_label(const Command &command)
 
 String combat_action_label(const Command &command, bool buck_rogers)
 {
-    if (is_inventory_action(command) || spell_follow_up(command) || command.verb == "cast" ||
+    if (is_inventory_action(command) || is_spell_follow_up(command) || command.verb == "cast" ||
         command.verb == "cast_at")
     {
         return {};
@@ -2160,12 +2160,12 @@ void CombatView::open_cast()
         entries.push_back(entry);
         combat_choices_.push_back(std::move(command));
     };
-    const bool choosing = std::ranges::any_of(offered, spell_follow_up);
+    const bool choosing = std::ranges::any_of(offered, is_spell_follow_up);
     if (choosing)
     {
         for (const auto &command : offered)
         {
-            if (spell_follow_up(command))
+            if (is_spell_follow_up(command))
             {
                 append(original_action_label(command), command);
             }
@@ -4426,7 +4426,7 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
             return;
         }
         const auto &commands = demo_.legal_commands();
-        if (mode_ == "aim" && std::ranges::any_of(commands, spell_follow_up))
+        if (mode_ == "aim" && std::ranges::any_of(commands, is_spell_follow_up))
         {
             const bool may_cancel = std::ranges::find(commands, std::string_view("cast_cancel"),
                                                       &Command::verb) != commands.end();
