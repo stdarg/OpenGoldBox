@@ -65,13 +65,28 @@ func complete_initiate() -> void:
 
 # Godot asks the operating system for a font each time it shapes a character its
 # own font lacks, such as an arrow. The default font or its bundled fallback must
-# hold every character of the scenes and catalogs.
-func check_glyphs(folder: String) -> void:
+# hold every character of the scenes, scripts, catalogs and C++ strings.
+func check_glyphs(folder: String, extensions: Array) -> void:
 	for directory in DirAccess.get_directories_at(folder):
-		check_glyphs(folder.path_join(directory))
+		check_glyphs(folder.path_join(directory), extensions)
 	for file in DirAccess.get_files_at(folder):
-		if file.get_extension() in ["tscn", "po"]:
-			require_glyphs(FileAccess.get_file_as_string(folder.path_join(file)), file)
+		if file.get_extension() in extensions:
+			var text := FileAccess.get_file_as_string(folder.path_join(file))
+			# Comments are not drawn, so only what code quotes is read.
+			if file.get_extension() in ["cpp", "h", "gd"]:
+				text = quoted(text)
+			require_glyphs(text, file)
+
+func quoted(code: String) -> String:
+	var literal := RegEx.create_from_string("\"(?:\\\\.|[^\"\\\\\\n])*\"")
+	var text := ""
+	for line in code.split("\n"):
+		var start := line.strip_edges(true, false)
+		if start.begins_with("//") or start.begins_with("#"):
+			continue
+		for found in literal.search_all(line):
+			text += found.get_string()
+	return text
 
 func require_glyphs(text: String, source: String) -> void:
 	var seen := {}
@@ -84,12 +99,14 @@ func run_checks() -> void:
 	var symbols := load("res://fonts/ui_symbols.ttf") as FontFile
 	require(symbols != null and ThemeDB.fallback_font.get_fallbacks().has(symbols),
 		"The game registers its bundled symbol font")
-	for character in "\u202f←↑→↓↖↗↘↙▲▶▼◀◆○★":
+	for character in "\u202f←↑→↓↕↖↗↘↙≡▲▶▼◀◆○★":
 		require(symbols.has_char(character.unicode_at(0)), "Missing bundled symbol U+%04X" % character.unicode_at(0))
-	check_glyphs("res://scenes")
-	check_glyphs("res://locale")
-	# Written only in the C++ views.
-	require_glyphs("★◆", "the C++ views")
+	check_glyphs("res://scenes", ["tscn", "gd"])
+	check_glyphs("res://locale", ["po"])
+	# The views' sources, beside the project in a checkout.
+	var views := ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
+	require(FileAccess.file_exists(views.path_join("game_lifecycle.cpp")), "The C++ views are not beside the project")
+	check_glyphs(views, ["cpp", "h"])
 	TranslationServer.set_locale("es")
 	require(TranslationServer.translate("Next") == "Siguiente", "Spanish catalog not loaded")
 	var weapon_names := {"Greatclub": "Gran garrote", "Sickle": "Hoz", "Greataxe": "Gran hacha", "Lance": "Lanza de caballería", "Maul": "Maza a dos manos", "Rapier": "Estoque", "Whip": "Látigo", "Blowgun": "Cerbatana", "Hand Crossbow": "Ballesta de mano", "Heavy Crossbow": "Ballesta pesada", "Musket": "Mosquete", "Pistol": "Pistola"}
