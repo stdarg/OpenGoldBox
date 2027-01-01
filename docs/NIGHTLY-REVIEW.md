@@ -18,7 +18,10 @@ head commit yet:
    credentials or the home folder, obfuscated payloads, changes to the review
    tool itself, and security bugs in the game. Anything but a clear "safe"
    verdict stops here: the pull request isn't built, and the comment says a
-   person should read it first.
+   person should read it first. The reviewers read the first 300,000 characters
+   of the diff, code before catalogs. Catalog hunks that change only `#:`
+   source-reference comments are left out of it: a moved source line renumbers
+   thousands of them, and they are comments from which the game loads no text.
 2. **Build and tests in a container.** The pull request's files are built with
    the `linux` preset and GCC 14 (AlmaLinux 8, as the Linux package is built),
    and its tests run there: the full suite when it touches campaign or rules

@@ -64,6 +64,85 @@ class SecurityVerdict(unittest.TestCase):
                 self.assertFalse(self.verdict(answer))
 
 
+def catalog(first_line, second_line, second_text="Dos"):
+    """A catalog of two messages, far enough apart to change in separate hunks."""
+    translator_notes = "# A translator's note.\n" * 8
+    return (f'#: src/a.cpp:{first_line}\nmsgid "One"\nmsgstr "Uno"\n\n{translator_notes}'
+            f'#: src/a.cpp:{second_line}\nmsgid "Two"\nmsgstr "{second_text}"\n')
+
+
+class ReviewedDiff(unittest.TestCase):
+    """What the reviewers are shown of a pull request in a throwaway repository."""
+
+    CATALOG = "src/OpenGoldBox/godot/locale/es.po"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        # A hook that runs the suite names its own repository in these.
+        environment = mock.patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+
+        for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"):
+            os.environ.pop(name, None)
+
+        checkout = mock.patch.object(nightly_review, "CHECKOUT", self.root)
+        checkout.start()
+        self.addCleanup(checkout.stop)
+        self.git("init", "-q")
+        self.commit({"src/a.cpp": "one();\n", self.CATALOG: catalog(3, 9)})
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def git(self, *arguments):
+        subprocess.run(("git", "-c", "user.name=Review", "-c", "user.email=review@example.invalid",
+                        "-c", "commit.gpgsign=false", *arguments),
+                       cwd=self.root, check=True, capture_output=True)
+
+    def commit(self, files):
+        for path, text in files.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text, encoding="utf-8", newline="\n")
+
+        self.git("add", "--all")
+        self.git("commit", "-q", "-m", "Change")
+
+    def diff(self):
+        return nightly_review.diff_text(PULL, "HEAD")
+
+    def test_renumbered_references_are_left_out_and_counted(self):
+        self.commit({"src/a.cpp": "zero();\none();\n", self.CATALOG: catalog(4, 10)})
+        diff = self.diff()
+        self.assertRegex(diff, r"^\[left out: \d+ characters of catalog hunks")
+        self.assertIn("+zero();", diff)
+        self.assertNotIn("es.po", diff)
+
+    def test_a_changed_message_is_shown_with_its_hunk_only(self):
+        self.commit({"src/a.cpp": "zero();\none();\n", self.CATALOG: catalog(4, 10, "Deux")})
+        diff = self.diff()
+        self.assertTrue(diff.startswith("[left out: "))
+        self.assertIn('+msgstr "Deux"', diff)
+        self.assertIn("+#: src/a.cpp:10", diff)
+        self.assertNotIn("src/a.cpp:4", diff)
+
+    def test_a_comment_of_another_file_is_shown(self):
+        self.commit({"src/a.cpp": "#: one\n"})
+        self.assertEqual(self.diff().count("+#: one"), 1)
+        self.assertNotIn("left out", self.diff())
+
+    def test_a_long_diff_is_cut_after_the_code_and_says_so(self):
+        self.commit({"src/a.cpp": "zero();\none();\n", self.CATALOG: catalog(4, 10, "Deux")})
+
+        with mock.patch.object(nightly_review, "DIFF_LIMIT_CHARACTERS",
+                               self.diff().index('+msgstr "Deux"')):
+            diff = self.diff()
+
+        self.assertIn("+zero();", diff)
+        self.assertNotIn("Deux", diff)
+        self.assertIn("[diff truncated: ", diff)
+
+
 class AlreadyReviewed(unittest.TestCase):
     def reviewed(self, *comments):
         with mock.patch.object(nightly_review, "gh", return_value=comments_page(*comments)):
