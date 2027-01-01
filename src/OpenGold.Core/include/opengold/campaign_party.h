@@ -1196,6 +1196,10 @@ class CampaignParty
     // Hit Point maximum it was checked at: a member is checked again only
     // when that changes.
     std::vector<std::pair<MemberId, int>> combat_checked_;
+
+    // The report each member's inventory already reflects in this fight, so
+    // that apply_combat() copies no member to keep the same report again.
+    std::vector<std::pair<MemberId, FightItems>> combat_items_;
     void elapse(PartyState &state, std::chrono::milliseconds elapsed,
                 std::span<const MemberId> in_combat = {}) const;
 

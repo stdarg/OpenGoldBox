@@ -1278,6 +1278,50 @@ void fight_reports_change_the_members_items()
           "A spell read from a scroll is erased");
 }
 
+// A fight repeats its report after every command, and the party skips one it
+// has kept. The party must end as if only the last report had arrived.
+void repeated_fight_reports_end_as_the_last_one()
+{
+    const auto fight = [](const std::vector<unsigned> &oil_left)
+    {
+        auto person = character();
+        const auto oil = person.add_item({.definition_id = "oil", .name = "Oil", .quantity = 3});
+        CampaignParty party(module(), GoldBoxGame::pool_of_radiance);
+        const auto hero = party.add_pc(std::move(person));
+        auto participants = party.participants();
+        participants.push_back({1000, "vanguard", "Enemy", Side::opposition, {2, 1}});
+        Battlefield ground{.width = 8, .height = 5};
+        ground.terrain.resize(40);
+        Encounter encounter{.battlefield = ground, .participants = participants};
+        auto combat = module()->create(std::move(encounter), 1);
+        party.begin_combat();
+
+        for (const auto left : oil_left)
+        {
+            auto snapshot = combat->snapshot();
+
+            for (auto &unit : snapshot.combatants)
+            {
+                if (unit.id == hero)
+                {
+                    // The fight counts its oil as thrown gear too.
+                    unit.thrown_gear_left = {{"oil", left}};
+                    unit.item_uses_left = {{oil, left}};
+                }
+            }
+
+            party.apply_combat(snapshot);
+        }
+
+        party.end_combat();
+        return encode_campaign(party, nullptr, "repeated-report");
+    };
+
+    check(fight({2}) == fight({2, 2, 2}), "A report repeated changes nothing");
+    check(fight({1}) == fight({3, 2, 2, 1, 1}), "A report that differs from the last is kept");
+    check(fight({1}) != fight({2}), "Different reports leave different inventories");
+}
+
 void untrained_equipment()
 {
     auto rules = module();
@@ -3969,6 +4013,7 @@ int main()
         stabilization_handoff();
         remaining_turn_handoff();
         fight_reports_change_the_members_items();
+        repeated_fight_reports_end_as_the_last_one();
         untrained_equipment();
         combat_handoff();
         combat_start_facing();

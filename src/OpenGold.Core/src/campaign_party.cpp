@@ -6811,6 +6811,13 @@ bool CampaignParty::change_combat_pack(rules::CombatSession &combat, MemberId id
         return false;
     }
     member = std::move(holder);
+    // The fight's report no longer describes what the member carries.
+    std::erase_if(combat_items_,
+                  [id](const auto &entry)
+                  {
+                      return entry.first == id;
+                  });
+
     return true;
 }
 
@@ -6873,6 +6880,7 @@ void CampaignParty::begin_combat()
     combat_elapsed_ = 0;
     combat_offerings_ = 0;
     combat_checked_.clear();
+    combat_items_.clear();
 }
 
 FightItems reported_items(const rules::CombatantView &actor)
@@ -7014,6 +7022,8 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
     std::vector<std::pair<MemberId, rules::VitalState>> vitals;
     std::vector<PartyMember> thrown;
     std::vector<std::pair<MemberId, int>> newly_checked;
+    std::vector<std::pair<MemberId, FightItems>> newly_kept;
+
     for (const auto &actor : snapshot.combatants)
     {
         if (fights_for_party(actor))
@@ -7079,8 +7089,16 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
                 }
             }
             vitals.emplace_back(actor.id, lasting);
-            const auto items = reported_items(actor);
-            const bool items_changed = items != FightItems{};
+            auto items = reported_items(actor);
+            const auto kept =
+                std::ranges::find(combat_items_, actor.id, &std::pair<MemberId, FightItems>::first);
+
+            // Keeping a report again changes nothing, except that an item the
+            // fight made is added each time. A member with a lasting change is
+            // copied anyway, so its report is kept again.
+            const bool items_changed =
+                items != FightItems{} && (changed || !items.items_gained.empty() ||
+                                          kept == combat_items_.end() || kept->second != items);
 
             if (changed && !items_changed)
             {
@@ -7090,11 +7108,13 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
             {
                 thrown.push_back(
                     member_after_fight(changed ? std::move(*changed) : *it, items, *rules_, game_));
+                newly_kept.emplace_back(actor.id, std::move(items));
             }
         }
     }
     // Room now, so the commit allocates nothing.
     combat_checked_.reserve(combat_checked_.size() + newly_checked.size());
+    combat_items_.reserve(combat_items_.size() + newly_kept.size());
     // Revivify's offering is paid from the party purse as it is made.
     state_.wealth =
         pay_gold(state_.wealth, snapshot.offerings_gold - combat_offerings_, coin_rates()).purse;
@@ -7132,6 +7152,15 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
                                          });
                   });
     combat_checked_.insert(combat_checked_.end(), newly_checked.begin(), newly_checked.end());
+    std::erase_if(combat_items_,
+                  [&](const auto &entry)
+                  {
+                      return std::ranges::find(newly_kept, entry.first,
+                                               &std::pair<MemberId, FightItems>::first) !=
+                             newly_kept.end();
+                  });
+
+    std::ranges::move(newly_kept, std::back_inserter(combat_items_));
     combat_elapsed_ = snapshot.elapsed_milliseconds;
     combat_offerings_ = snapshot.offerings_gold;
     combat_registered_ = true;
