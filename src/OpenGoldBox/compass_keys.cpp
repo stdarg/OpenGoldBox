@@ -1,8 +1,7 @@
 #include "compass_keys.h"
 #include "opengold/tour_snapshot.h"
 
-#include <array>
-#include <cstddef>
+#include <stdexcept>
 
 namespace presentation
 {
@@ -82,22 +81,57 @@ std::optional<Compass> combat_direction(Key key, bool shift)
     }
 }
 
+// The two switches below have no default, so that the compiler names a
+// direction one of them leaves out.
 opengold::rules::Cell compass_step(Compass direction)
 {
-    // In Compass's order.
-    static constexpr std::array<opengold::rules::Cell, 8> steps{
-        {{0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}}};
-    return steps[static_cast<std::size_t>(direction)];
+    switch (direction)
+    {
+    case Compass::north:
+        return {0, -1};
+    case Compass::northeast:
+        return {1, -1};
+    case Compass::east:
+        return {1, 0};
+    case Compass::southeast:
+        return {1, 1};
+    case Compass::south:
+        return {0, 1};
+    case Compass::southwest:
+        return {-1, 1};
+    case Compass::west:
+        return {-1, 0};
+    case Compass::northwest:
+        return {-1, -1};
+    }
+
+    throw std::logic_error("A compass has eight directions");
 }
 
 opengold::por::ExplorationCommand step_command(Compass direction)
 {
     using opengold::por::ExplorationCommand;
-    // In Compass's order.
-    static constexpr std::array<ExplorationCommand, 8> steps{
-        ExplorationCommand::north,     ExplorationCommand::northeast, ExplorationCommand::east,
-        ExplorationCommand::southeast, ExplorationCommand::south,     ExplorationCommand::southwest,
-        ExplorationCommand::west,      ExplorationCommand::northwest};
-    return steps[static_cast<std::size_t>(direction)];
+
+    switch (direction)
+    {
+    case Compass::north:
+        return ExplorationCommand::north;
+    case Compass::northeast:
+        return ExplorationCommand::northeast;
+    case Compass::east:
+        return ExplorationCommand::east;
+    case Compass::southeast:
+        return ExplorationCommand::southeast;
+    case Compass::south:
+        return ExplorationCommand::south;
+    case Compass::southwest:
+        return ExplorationCommand::southwest;
+    case Compass::west:
+        return ExplorationCommand::west;
+    case Compass::northwest:
+        return ExplorationCommand::northwest;
+    }
+
+    throw std::logic_error("A compass has eight directions");
 }
 } // namespace presentation
