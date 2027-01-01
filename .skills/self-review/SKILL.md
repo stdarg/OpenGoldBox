@@ -33,8 +33,9 @@ Fix each finding, or say in the pull request why it does not apply. Then ask of 
 - **Section maps.** Does a file that opens with a map list each function you added?
 - **Scope.** Do brace-only or formatting changes have their own commit?
 
-For shadowed names and narrowing (MSVC rejects both), build as the cross-platform guide's
-"Narrowing conversions" says, save the output, and pass it with `--warnings FILE`.
+The normal build stops at shadowed names. For narrowing (MSVC rejects it too), build as the
+cross-platform guide's "Narrowing conversions" says, save the output, and pass it with
+`--warnings FILE`.
 
 ## The description and review replies
 

@@ -16,15 +16,13 @@ function(opengold_enable_warnings directory)
         # the Sanctum on macOS (issue #426). Plain IEEE arithmetic everywhere.
         # MSVC does not contract under its default /fp:precise.
         list(APPEND OPENGOLD_WARNING_FLAGS -ffp-contract=off)
+        # MSVC's /W4 rejects a name that hides another (C4456, C4457, C4459).
+        # GCC and Clang report one only when asked, so ask: a Linux or Mac build
+        # then stops on such a name before it reaches Windows.
+        list(APPEND OPENGOLD_WARNING_FLAGS -Wshadow)
         # Clang can also report the 64-to-32-bit narrowing MSVC's /W4 warns about.
         if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             list(APPEND OPENGOLD_WARNING_FLAGS -Wshorten-64-to-32)
-        endif()
-        # MSVC's /W4 rejects a name that hides another (C4456, C4457, C4459).
-        # GCC reports the same only when asked, so ask: a Linux build then
-        # stops on such a name before it reaches Windows.
-        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-            list(APPEND OPENGOLD_WARNING_FLAGS -Wshadow)
         endif()
         # GCC 14, which builds the Linux package for players (tools/linux_release_build.sh),
         # reports std::optional members read behind a has_value() check as maybe

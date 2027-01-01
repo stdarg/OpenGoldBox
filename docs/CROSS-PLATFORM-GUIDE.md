@@ -39,11 +39,11 @@ Each rule comes from a real break; the commits named show the fix.
 ## MSVC compiles what Clang and GCC accept
 
 Every project target builds with every warning as an error: `-Wall -Wextra` on
-Clang and GCC (and `-Wshadow` on GCC), `/W4 /permissive-` on MSVC. MSVC's `/W4`
-reports several things that `-Wall -Wextra` does not, so code that builds
-cleanly on a Mac stops the Windows build. This has happened after almost every
-busy week (01b0b207, b593ef60, 1607b5c9, e2701307, d40a3cd4, eeff84bb). The
-warnings, most common first:
+Clang and GCC (and `-Wshadow` on both, `-Wshorten-64-to-32` on Clang),
+`/W4 /permissive-` on MSVC. MSVC's `/W4` reports several things that those flags
+do not, so code that builds cleanly on a Mac stops the Windows build. This has
+happened after almost every busy week (01b0b207, b593ef60, 1607b5c9, e2701307,
+d40a3cd4, eeff84bb). The warnings, most common first:
 
 ### Narrowing conversions (C4244)
 
@@ -64,24 +64,25 @@ on narrow types is done in `int`, so `a | b` on two bytes is an `int`.
 
 Clang reports most of these with `-Wimplicit-int-conversion`. Turning it on in
 a local build shows them before you push: configure with
-`-DCMAKE_CXX_FLAGS="-Wimplicit-int-conversion -Wshadow"` and build with
-`--compile-no-warning-as-error`, then read the warnings in the files you
-changed. The project does not set these flags itself because existing code has
-not been cleaned for them on Clang.
+`-DCMAKE_CXX_FLAGS="-Wimplicit-int-conversion"` and
+`--compile-no-warning-as-error`, build, then read the warnings in the files you
+changed. The project does not set this flag itself because existing code has
+not been cleaned for it on Clang.
 
 ### A name that hides another (C4456, C4457, C4459)
 
 MSVC rejects a local that hides another local in an enclosing block (C4456), a
 parameter (C4457), or anything at namespace scope (C4459). The project sets
-`-Wshadow` for GCC, so a Linux build stops at these before they reach Windows.
-Clang says nothing without `-Wshadow`, which the project does not set for it.
+`-Wshadow` for GCC and Clang, so a Linux or Mac build stops at these before they
+reach Windows.
 
-GCC reports more than MSVC does, and a Linux build stops at that too: a
+The compilers do not report exactly the same names, so a clean build with one
+does not show that another is clean. GCC reports more than MSVC does: a
 lambda's parameter or local that hides a name of the function around it, a
 constructor parameter named after a member (`Files(Game game) : game(game)`),
-and a local alias named after a type of its own class. These built on Windows
-and on a Mac until GCC was asked, so a clean build there does not show that
-Linux is clean.
+and a local alias named after a type of its own class. Clang's `-Wshadow` leaves
+out the lambda's names and the constructor's parameters, so those pass on a Mac
+and stop the Linux build.
 
 The trap is that the hiding can start in a file you never touched. When
 `combat_session.cpp` began to include `camp_magic.h`, the header's
