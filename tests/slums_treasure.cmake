@@ -24,11 +24,13 @@ if(SECRET_DOOR_PREVIEW)
     set(expected "Admin secret door preview passed")
     set(display -DGRAPHICAL=ON)
 endif()
+# The checks wait in frames. --fixed-fps makes a frame the same game time in a
+# window as it is headless, however long the machine takes to draw it.
 execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DGODOT=${GODOT}" "-DPROJECT=${PROJECT}"
     "-DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/slums_treasure_tests.gd"
     "-DEXPECTED=${expected}" -DTEST_TIMEOUT=120 ${display}
-    "-DARGS=${args}"
+    "-DGODOT_ARGS=--fixed-fps;60" "-DARGS=${args}"
     -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
     RESULT_VARIABLE result)
 if(NOT result STREQUAL "0")
