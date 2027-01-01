@@ -18,19 +18,21 @@ void keep_offered(std::vector<std::string> &picks,
 void keep_offered(rules::TrainingChoices &picks,
                   const std::vector<rules::TrainingChoiceGroup> &offered)
 {
+    const auto offer_of = [&](const std::string &group_id)
+    {
+        return std::ranges::find(offered, group_id, &rules::TrainingChoiceGroup::id);
+    };
+
     std::erase_if(picks,
-                  [&](auto &entry)
+                  [&](const auto &entry)
                   {
-                      const auto group =
-                          std::ranges::find(offered, entry.first, &rules::TrainingChoiceGroup::id);
-
-                      if (group == offered.end())
-                      {
-                          return true;
-                      }
-
-                      keep_offered(entry.second, group->options);
-                      return false;
+                      return offer_of(entry.first) == offered.end();
                   });
+
+    // Every group left has an offer.
+    for (auto &[group_id, group_picks] : picks)
+    {
+        keep_offered(group_picks, offer_of(group_id)->options);
+    }
 }
 } // namespace opengold

@@ -888,6 +888,9 @@ void LevelUpDialog::drop_unoffered_learning()
     }
     if (advancement_choice_.spell_learning)
     {
+        // A cantrip or spell swapped in on this level is known by then, so it
+        // is no longer offered as one of the level's new ones, and a pick of
+        // it would refuse the level.
         opengold::keep_offered(*advancement_choice_.spell_learning, offered);
     }
     keep_preparable(advancement_choice_);

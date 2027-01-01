@@ -21,7 +21,10 @@ std::vector<CreationChoice> options(const Picks &ids)
 
     for (const auto &id : ids)
     {
-        result.push_back({id, id, {}});
+        CreationChoice choice;
+        choice.id = id;
+        choice.label = id;
+        result.push_back(std::move(choice));
     }
 
     return result;
@@ -49,19 +52,23 @@ void one_list()
 
 void grouped_picks()
 {
-    TrainingChoices picks{
-        {"cantrips", {"light", "guidance"}}, {"spells", {"bless"}}, {"withdrawn", {"light"}}};
-    const std::vector<TrainingChoiceGroup> offered{group("cantrips", 1, {"light", "guidance"}),
-                                                   group("spells", 1, {"bane"})};
+    const Picks cantrips{"light", "guidance"};
+    const Picks offered_spells(1, "bane");
+    TrainingChoices picks;
+    picks["cantrips"] = cantrips;
+    picks["spells"].assign(1, "bless");
+    picks["withdrawn"].assign(1, "light");
+    std::vector<TrainingChoiceGroup> offered;
+    offered.push_back(group("cantrips", 1, cantrips));
+    offered.push_back(group("spells", 1, offered_spells));
     keep_offered(picks, offered);
 
-    // A cantrip swapped in on this level is known by then, so the level no
-    // longer offers it and a pick of it would refuse the level.
-    check(picks["spells"].empty(), "A pick its group no longer offers goes");
+    // Presence first, and at() after it: operator[] would add the group it asks about.
     check(picks.contains("spells"), "A group left without picks stays");
+    // "bless" was picked, and the group now offers only "bane".
+    check(picks.at("spells").empty(), "A pick its group no longer offers goes");
     check(!picks.contains("withdrawn"), "A group that is no longer offered goes");
-    check(picks["cantrips"] == Picks{"light", "guidance"},
-          "The offered count is not enforced here");
+    check(picks.at("cantrips") == cantrips, "The offered count is not enforced here");
 }
 
 void no_groups()
