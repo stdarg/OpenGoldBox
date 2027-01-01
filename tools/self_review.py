@@ -6,6 +6,7 @@ Without --head the working tree is checked, untracked files included.
 import argparse
 import functools
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -25,9 +26,11 @@ HEADERS = {
     "iostream": "cout cerr cin", "iterator": "back_inserter distance next prev",
     "limits": "numeric_limits", "map": "map multimap",
     "memory": "unique_ptr shared_ptr weak_ptr make_unique make_shared",
-    "mutex": "mutex lock_guard scoped_lock unique_lock once_flag call_once",
+    "mutex": "mutex recursive_mutex timed_mutex recursive_timed_mutex lock_guard scoped_lock "
+             "unique_lock once_flag call_once",
     "numeric": "accumulate iota", "optional": "optional nullopt", "ranges": "views",
-    "set": "set multiset", "span": "span", "sstream": "stringstream istringstream ostringstream",
+    "set": "set multiset", "shared_mutex": "shared_mutex shared_timed_mutex shared_lock",
+    "span": "span", "sstream": "stringstream istringstream ostringstream",
     "stdexcept": "runtime_error logic_error invalid_argument out_of_range",
     "string": "string to_string", "string_view": "string_view", "thread": "thread jthread",
     "tuple": "tuple tie make_tuple", "type_traits": "decay_t is_same_v enable_if_t",
@@ -55,9 +58,10 @@ LINE_RULES = (
     (CPP, "loop-copy", r"\bfor\s*\(\s*const\s+auto\s*\[",
      "GCC 14 rejects a copying structured binding: const auto &[...]"),
     # A temporary with a nested list, a move, a list of names or calls, or a vector.
+    # std::min, std::max and std::minmax take such a list as values, not as a vector.
     (CPP, "gcc16-temporary",
      r"[(,]\s*(?:\w+::)*[A-Z]\w*\{[^;]*(?:\{[^{}]*\w[^{}]*\}|std::move\()"
-     rf"|[(,]\s*\{{\s*(?:{ITEM}(?:\s*,\s*{ITEM})+|\w+\([^{{}};]*\))\s*\}}"
+     rf"|(?<!min)(?<!max)[(,]\s*\{{\s*(?:{ITEM}(?:\s*,\s*{ITEM})+|\w+\([^{{}};]*\))\s*\}}"
      r"|[(,=]\s*\{[^;]*std::vector<|(?:^|[(,])\s*\{\{[^{}]*\{[^{}]*\}"
      r"|[(,]\s*\{\s*\.\w+\s*=[^;}]*\{",
      "name a temporary that may hold a vector before passing it (GCC 16)"),
@@ -80,7 +84,7 @@ LINE_RULES = (
      r"^(?!\s*for \(int ).*\b(?:auto|int)\s+[&*]?\s*[a-hl-wzA-Z]\s*=(?!=)",
      "say what the value is instead of one letter"),
     (HEADER, "nodiscard",
-     r"^\s*(?:(?:static|virtual|const|inline|friend)\s+)*"
+     r"^\s*(?:(?:static|virtual|const|constexpr|consteval|inline|friend)\s+)*"
      r"(?!return\b|using\b|void\b|throw\b|delete\b)[\w:]+(?:<.*>)?[&*]?\s+[&*]?(?:operator==|[a-z_]\w*)\(.*\)(?:\s*const)?"
      r"(?:\s*=\s*\w+)?;", "a result callers must handle takes [[nodiscard]]"),
     (TEST_CPP, "test-include", r'^\s*#include "\.\./src/',
@@ -314,15 +318,18 @@ def check_file(path, text, added, own_header="", edited=frozenset(), replaced=fr
 
 
 def git(*arguments):
-    return subprocess.run(("git",) + arguments, check=True, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace").stdout
+    """What git printed, with its lines as git ended them: read as text, a lone
+    carriage return would become a line feed."""
+    return subprocess.run(("git",) + arguments, check=True,
+                          capture_output=True).stdout.decode(errors="replace")
 
 
 def hunks(diff):
     """The hunks of `git diff -U0`: (path, first new line, the old lines, the new lines)."""
     path = None
-    # "\ No newline at end of file" is no line of either file.
-    rows = (row for row in diff.splitlines() if not row.startswith("\\"))
+    # "\ No newline at end of file" is no line of either file. The rows are split
+    # as the files' lines are, or a form feed in a line would make two of it.
+    rows = (row for row in lines_of(diff) if not row.startswith("\\"))
 
     for row in rows:
         if row.startswith("+++ "):
@@ -413,8 +420,8 @@ def changes(diff, head):
     changed = added_lines(diff)
 
     if not head:
-        for path in git("-c", "core.quotePath=false", "ls-files", "--others",
-                        "--exclude-standard").splitlines():
+        for path in lines_of(git("-c", "core.quotePath=false", "ls-files", "--others",
+                                 "--exclude-standard")):
             if re.search(CPP + r"|\.(?:cmake|gd)$|CMakeLists\.txt$", path):
                 numbers = set(range(1, len(lines_of(read(path, None))) + 1))
                 changed[path] = (numbers, set(), set())
@@ -428,9 +435,11 @@ def own_header_of(path, text, head):
 
     for name in re.findall(r'^\s*#include "([^"]+)"', text, re.M):
         if Path(name).stem == source.stem:
-            # Beside the source, or in its library's include/ folder.
-            return (read((source.parent / name).as_posix(), head)
-                    or read((source.parent.parent / "include" / name).as_posix(), head))
+            # Beside the source, or in its library's include/ folder. git does not
+            # resolve the ".." of an include as the filesystem does.
+            beside = posixpath.normpath((source.parent / name).as_posix())
+            shared = posixpath.normpath((source.parent.parent / "include" / name).as_posix())
+            return read(beside, head) or read(shared, head)
 
     return ""
 
@@ -498,8 +507,12 @@ def main(arguments=None):
     try:
         return 1 if review(options) else 0
     except subprocess.CalledProcessError as error:
-        # git says what is wrong: no such branch, or no checkout here.
-        print(f"Self-review could not run: {error.stderr.strip()}", file=sys.stderr)
+        # git says what is wrong: no such branch, or no checkout here. Only merge-base
+        # fails without a word, when the base and the change share no commit, as in a
+        # shallow clone.
+        reason = (error.stderr.decode(errors="replace").strip()
+                  or f"`{' '.join(error.cmd)}` found no commit in common: fetch more history")
+        print(f"Self-review could not run: {reason}", file=sys.stderr)
         return 2
     except OSError as error:
         # No git to run, or no such log of warnings.

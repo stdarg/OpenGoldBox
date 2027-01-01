@@ -92,8 +92,12 @@ CASES = (
     ("a.h", "    virtual void update();\n", []),
     ("a.cpp", "    do\n    {\n    }\n    while (more);\n", []),
     ("a.cpp", "    }\n    while (more)\n    {\n", ["blank-line"]),
-    ("a.h", "    mutable std::shared_mutex lock;\n", []),
-    ("a.h", "    mutable std::recursive_mutex lock;\n", []),
+    ("a.h", "#include <shared_mutex>\n    mutable std::shared_mutex lock;\n", []),
+    ("a.h", "#include <mutex>\n    mutable std::recursive_mutex lock;\n", []),
+    ("a.h", "#include <mutex>\n    mutable std::shared_mutex lock;\n", ["include"]),
+    ("a.h", "constexpr bool ready(int count);\n", ["nodiscard"]),
+    ("a.cpp", "#include <algorithm>\nbest = std::max({first, second});\n", []),
+    ("a.cpp", "#include <algorithm>\nbounds = std::minmax({first, second});\n", []),
     ("a.h", "#include <mutex>\n    mutable std::once_flag loaded;\n", []),
     # A comment that ends as a split statement does is not the statement's first half.
     ("a.cpp", "// ====\nconst int high = digit(a), low = digit(b);\n", ["one-declaration"]),
@@ -177,6 +181,10 @@ class SelfReview(unittest.TestCase):
                 "@@ -7,0 +10 @@\n+d\n")
         self.assertEqual(self_review.added_lines(diff),
                          {"my a.cpp": ({2, 3, 10}, set(), set())})
+        # Only a line feed ends a row, as it ends a line: a form feed in an added
+        # line must not leave the hunk a row short.
+        diff = "--- a/a.cpp\n+++ b/a.cpp\n@@ -1,0 +2,2 @@\n+a\fb\n+++ b/b.cpp\n@@ -7,0 +10 @@\n+d\n"
+        self.assertEqual(self_review.added_lines(diff), {"a.cpp": ({2, 3, 10}, set(), set())})
         # Only a/ and b/ are read, which is why changes() asks git for them by name.
         self.assertEqual(self_review.added_lines("--- i/a.cpp\n+++ w/a.cpp\n@@ -1 +1 @@\n-a\n+b\n"),
                          {})
@@ -315,6 +323,27 @@ class Checkout(unittest.TestCase):
 
         self.assertEqual((status, found), (2, []))
         self.assertIn("upstream/main", errors.getvalue())
+
+    def test_a_header_reached_through_its_folder(self):
+        # git does not resolve ".." as the filesystem does, so a commit and the
+        # working tree must be told the same path.
+        self.write({SOURCE: CHANGE[SOURCE].replace('"lib/picker.h"', '"../include/lib/picker.h"')})
+        found = (1, [(SOURCE, 10, "include")])
+        self.assertEqual(self.findings("--base", "main"), found)
+        self.git("checkout", "-q", "-b", "change")
+        self.commit("Change")
+        self.assertEqual(self.findings("--base", "main", "--head", "change"), found)
+
+    def test_a_base_with_no_commit_in_common_is_reported(self):
+        self.git("checkout", "-q", "--orphan", "apart")
+        self.commit("Apart")
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            status, found = self.findings("--base", "main", "--head", "apart")
+
+        self.assertEqual((status, found), (2, []))
+        self.assertIn("merge-base main apart", errors.getvalue())
 
     def test_a_missing_log_is_reported(self):
         errors = io.StringIO()
