@@ -6,6 +6,7 @@ namespace presentation
 {
 namespace
 {
+
 // The value of a lowercase hexadecimal digit, or -1.
 int hex_digit_value(char c)
 {
@@ -21,6 +22,7 @@ int hex_digit_value(char c)
 
     return -1;
 }
+
 } // namespace
 
 std::string encoded_save_name(std::string_view name)
@@ -61,4 +63,5 @@ std::string decoded_save_name(std::string_view stem)
 
     return result;
 }
+
 } // namespace presentation
