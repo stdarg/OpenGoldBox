@@ -82,6 +82,10 @@ CASES = (
     ("a.h", "    mutable std::shared_mutex lock;\n", []),
     ("a.h", "    mutable std::recursive_mutex lock;\n", []),
     ("a.h", "#include <mutex>\n    mutable std::once_flag loaded;\n", []),
+    # A comment that ends as a split statement does is not the statement's first half.
+    ("a.cpp", "// ====\nconst int high = digit(a), low = digit(b);\n", ["one-declaration"]),
+    ("a.h", "// Its result takes [[nodiscard]]\nbool ready(int count);\n", ["nodiscard"]),
+    ("a.cpp", "const auto *f = // The caster.\n    find(caster);\n", ["short-name"]),
 )
 
 
@@ -105,6 +109,10 @@ class SelfReview(unittest.TestCase):
         text = "    }\n    renamed();\n"
         self.assertEqual(rules(text, added=[2]), ["blank-line"])
         self.assertEqual(rules(text, added=[2], edited={2}), [])
+        # A call put where the blank line was is no rename: it took the layout away.
+        added, edited, _ = self_review.added_lines(
+            "--- a/a.cpp\n+++ b/a.cpp\n@@ -2 +2 @@\n-\n+    renamed();\n")["a.cpp"]
+        self.assertEqual(rules(text, added=added, edited=edited), ["blank-line"])
 
     def test_split_comments(self):
         text = "// What old_thing does.\nvoid new_thing();\nvoid old_thing();\n"
@@ -128,6 +136,9 @@ class SelfReview(unittest.TestCase):
         lines = ["    const auto &roots =", '        required_node<Control>(tree, "Roots");']
         self.assertEqual([found[:2] for found in self_review.line_findings("a.cpp", lines, {2})],
                          [(2, "gcc-dangling")])
+        # So is what the added half begins, with the untouched half below read too.
+        self.assertEqual([found[:2] for found in self_review.line_findings("a.cpp", lines, {1})],
+                         [(1, "gcc-dangling")])
 
     def test_only_a_line_feed_ends_a_line(self):
         # git counts lines so: a form feed or a carriage return starts no new one.
@@ -142,9 +153,17 @@ class SelfReview(unittest.TestCase):
 
     def test_hunks(self):
         diff = ("--- a/a.cpp\n+++ b/a.cpp\n@@ -1 +1 @@\n-a\n+b\n@@ -5,0 +6,2 @@\n+c\n+d\n"
-                "@@ -9,2 +11 @@\n-e\n-f\n+g\n")
+                "@@ -9,2 +11 @@\n-e\n-f\n+g\n"
+                # A line in a blank one's place is not an edit of it.
+                "@@ -14,2 +15,2 @@\n-\n-h\n+i\n+j\n\\ No newline at end of file\n")
         self.assertEqual(self_review.added_lines(diff),
-                         {"a.cpp": ({1, 6, 7, 11}, {1}, {1, 11})})
+                         {"a.cpp": ({1, 6, 7, 11, 15, 16}, {1, 16}, {1, 11, 15, 16})})
+        # git ends a name that holds a space with a tab, and an added "++ b/b.cpp"
+        # looks like the name of the next file.
+        diff = ("--- a/my a.cpp\t\n+++ b/my a.cpp\t\n@@ -1,0 +2,2 @@\n+++ b/b.cpp\n+c\n"
+                "@@ -7,0 +10 @@\n+d\n")
+        self.assertEqual(self_review.added_lines(diff),
+                         {"my a.cpp": ({2, 3, 10}, set(), set())})
         # Only a/ and b/ are read, which is why changes() asks git for them by name.
         self.assertEqual(self_review.added_lines("--- i/a.cpp\n+++ w/a.cpp\n@@ -1 +1 @@\n-a\n+b\n"),
                          {})
@@ -189,17 +208,23 @@ class Checkout(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
-        # A hook or "git rebase --exec" that runs the suite names its own repository
-        # in GIT_ variables, and a contributor's settings must not change the result.
-        environment = mock.patch.dict(os.environ)
+        self.root = Path(folder.name) / "checkout"
+        self.root.mkdir()
+        # A contributor's settings must not change the result. The settings read
+        # instead are an empty file of the test's own, which every system has.
+        settings = Path(folder.name) / "gitconfig"
+        settings.touch()
+        environment = mock.patch.dict(os.environ, GIT_CONFIG_GLOBAL=str(settings),
+                                      GIT_CONFIG_NOSYSTEM="1")
         environment.start()
         self.addCleanup(environment.stop)
 
-        for name in [name for name in os.environ if name.startswith("GIT_")]:
-            del os.environ[name]
+        # A hook or "git rebase --exec" that runs the suite names its own repository
+        # in these. The other GIT_ variables stay: an installation may need them.
+        for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX",
+                     "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"):
+            os.environ.pop(name, None)
 
-        os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         # Leave the folder before it is removed: Windows keeps a folder in use.
         self.addCleanup(os.chdir, os.getcwd())
         self.git("init", "-q")
@@ -271,6 +296,15 @@ class Checkout(unittest.TestCase):
 
         self.assertEqual((status, found), (2, []))
         self.assertIn("upstream/main", errors.getvalue())
+
+    def test_a_missing_log_is_reported(self):
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            status, found = self.findings("--warnings", "no-such.log")
+
+        self.assertEqual((status, found), (2, []))
+        self.assertIn("no-such.log", errors.getvalue())
 
 
 if __name__ == "__main__":

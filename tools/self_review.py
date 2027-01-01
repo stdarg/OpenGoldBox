@@ -58,7 +58,7 @@ LINE_RULES = (
      r"[(,]\s*(?:\w+::)*[A-Z]\w*\{[^;]*(?:\{[^{}]*\w[^{}]*\}|std::move\()"
      rf"|[(,]\s*\{{\s*(?:{ITEM}(?:\s*,\s*{ITEM})+|\w+\([^{{}};]*\))\s*\}}"
      r"|[(,=]\s*\{[^;]*std::vector<|(?:^|[(,])\s*\{\{[^{}]*\{[^{}]*\}",
-     "name a temporary that holds a vector before passing it (GCC 16)"),
+     "name a temporary that may hold a vector before passing it (GCC 16)"),
     (CPP, "gcc-dangling",
      r'const auto &\w+ =\s*required_node<[\w:]+>\([^;]*"|\?\s*[A-Z]\w*\{""\s*,\s*\{\{',
      "GCC reports this as dangling (cross-platform guide): name the path first, or use if"
@@ -132,26 +132,39 @@ def code_of(line, path="", keep_strings=False):
 def line_findings(path, lines, added):
     rules = [rule for rule in LINE_RULES if re.search(rule[0], path)]
 
-    for number in sorted(added):
-        line = lines[number - 1]
-        previous = lines[number - 2].rstrip() if number > 1 else ""
+    def goes_on(number):
+        """Whether the line has the rest of its statement on the next one. Its code
+        says so: a comment can end the same way."""
+        return (1 <= number < len(lines)
+                and code_of(lines[number - 1], path).rstrip().endswith(STATEMENT_GOES_ON))
 
+    for number in sorted(added):
         # Read a statement split after "=" or after its attribute as one, and only
         # once: when both halves are new, the second answers for the whole.
-        if line.rstrip().endswith(STATEMENT_GOES_ON) and number + 1 in added:
+        if goes_on(number) and number + 1 in added:
             continue
-
-        # The first half of the statement, when it is the part above.
-        start = previous + " " if previous.endswith(STATEMENT_GOES_ON) else ""
 
         for _, rule, pattern, message in rules:
             keep_strings = rule in STRING_RULES
-            code = code_of(start + line.lstrip() if start else line, path, keep_strings)
-            # An untouched first half is read for its sense, not blamed: what is
-            # found must reach into the added lines.
-            untouched = len(code_of(start, path, keep_strings)) if number - 1 not in added else 0
+            own = code_of(lines[number - 1], path, keep_strings)
+            above = ""
+            below = ""
 
-            if any(found.end() > untouched for found in re.finditer(pattern, code)):
+            if goes_on(number - 1):
+                above = code_of(lines[number - 2], path, keep_strings).rstrip() + " "
+                own = own.lstrip()
+
+            if goes_on(number):
+                below = " " + code_of(lines[number], path, keep_strings).lstrip()
+                own = own.rstrip()
+
+            # An untouched half is read for its sense, not blamed: what is found
+            # must lie at least partly in the added lines.
+            first = len(above) if number - 1 not in added else 0
+            last = len(above) + len(own)
+
+            if any(found.end() > first and found.start() < last
+                   for found in re.finditer(pattern, above + own + below)):
                 yield number, rule, message
 
 
@@ -249,19 +262,33 @@ def added_lines(diff):
     """What `git diff -U0` added: {path: (added, edited, replaced)} line numbers."""
     changed = {}
     path = None
+    # "\ No newline at end of file" is no line of either file.
+    rows = (row for row in diff.splitlines() if not row.startswith("\\"))
 
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
-        elif path and line.startswith("@@"):
-            found = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))?", line)
+    for row in rows:
+        if row.startswith("+++ "):
+            # git ends a name that holds a space with a tab.
+            path = row[6:].rstrip("\t") if row.startswith("+++ b/") else None
+        elif row.startswith("@@"):
+            found = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))?", row)
             removed, start, count = (int(1 if part is None else part) for part in found.groups())
-            numbers = set(range(start, start + count))
+            # The hunk's own lines are read here, so none of them is taken for a
+            # file's name: an added "++ x" looks like one.
+            old = [next(rows, "")[1:] for _ in range(removed)]
+            numbers = range(start, start + count)
+
+            for _ in numbers:
+                next(rows, None)
+
+            if not path:
+                continue
+
             added, edited, replaced = changed.setdefault(path, (set(), set(), set()))
             added.update(numbers)
 
             if removed == count:
-                edited.update(numbers)
+                # A line put where a blank one was changed the layout itself.
+                edited.update(number for number, was in zip(numbers, old) if was.strip())
 
             if removed:
                 replaced.update(numbers)
@@ -389,6 +416,10 @@ def main(arguments=None):
     except subprocess.CalledProcessError as error:
         # git says what is wrong: no such branch, or no checkout here.
         print(f"Self-review could not run: {error.stderr.strip()}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        # No git to run, or no such log of warnings.
+        print(f"Self-review could not run: {error}", file=sys.stderr)
         return 2
     finally:
         close_blobs()
