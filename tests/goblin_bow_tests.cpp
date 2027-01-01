@@ -431,7 +431,9 @@ void a_pack_change_forgets_the_kept_report(const std::filesystem::path &folder)
     participants.push_back(std::move(enemy));
     rules::Battlefield ground{.width = 8, .height = 5};
     ground.terrain.resize(40);
-    const auto combat = module->create({.battlefield = ground, .participants = participants}, 42);
+    // Named first: GCC 16 misreports vectors built inside a temporary aggregate.
+    const rules::Encounter encounter{.battlefield = ground, .participants = participants};
+    const auto combat = module->create(encounter, 42);
     party->begin_combat();
 
     for (unsigned step = 0; step < 50 && combat->snapshot().actor != id; ++step)
@@ -451,7 +453,7 @@ void a_pack_change_forgets_the_kept_report(const std::filesystem::path &folder)
     auto report = combat->snapshot();
     const auto hero = std::ranges::find(report.combatants, id, &rules::CombatantView::id);
     const std::pair<std::uint64_t, unsigned> six_uses{arrows, 6};
-    hero->item_uses_left = {six_uses};
+    hero->item_uses_left.assign(1, six_uses);
     party->apply_combat(report);
     check(party->change_combat_pack(*combat, id, arrows, PackAction::join) && quantity() == 12,
           "The arrows are joined again");

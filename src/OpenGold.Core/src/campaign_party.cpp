@@ -1643,6 +1643,7 @@ void CampaignParty::reincarnate(const rules::CharacterRules &creation, MemberId 
 void CampaignParty::end_combat() noexcept
 {
     combat_ = false;
+    combat_items_.clear();
     for (auto &slot : state_.slots)
     {
         for (const auto &m : state_.roster)
@@ -7104,13 +7105,15 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
             auto items = reported_items(actor);
             const auto kept =
                 std::ranges::find(combat_items_, actor.id, &std::pair<MemberId, FightItems>::first);
+            // Named: GCC 16 misreports vectors inside a temporary aggregate.
+            const FightItems nothing_reported{};
 
             // Keeping a report again changes nothing, except that an item the
             // fight made is added each time. A member with a lasting change is
             // copied anyway, so its report is kept again.
             const bool items_changed =
-                items != FightItems{} && (changed || !items.items_gained.empty() ||
-                                          kept == combat_items_.end() || kept->second != items);
+                items != nothing_reported && (changed || !items.items_gained.empty() ||
+                                              kept == combat_items_.end() || kept->second != items);
 
             if (changed && !items_changed)
             {

@@ -1241,11 +1241,12 @@ void fight_reports_change_the_members_items()
     member.equipped = {sword, cursed};
     member.item_sources.emplace(scroll, record);
 
-    const auto same = kept(member, {});
-    check(same.equipped == member.equipped && same.character.inventory().items().size() == 5,
-          "An empty report changes nothing");
     // Each report is named first: GCC 16 misreports vectors built inside a
     // temporary aggregate.
+    const FightItems nothing{};
+    const auto same = kept(member, nothing);
+    check(same.equipped == member.equipped && same.character.inventory().items().size() == 5,
+          "An empty report changes nothing");
     const FightItems one_oil_left{.thrown_gear_left = {{"oil", 1}}};
     check(carried(kept(member, one_oil_left), oil) == 1, "Thrown gear is trimmed to what is left");
     const FightItems two_uses_left{.item_uses_left = {{oil, 2}}};
@@ -1273,7 +1274,8 @@ void fight_reports_change_the_members_items()
     check(readied.equipped == std::vector{sword, dagger},
           "The readied items are the ones the fight left readied");
 
-    check(kept(member, {.equipment_destroyed = true}).character.inventory().empty(),
+    const FightItems destroyed{.equipment_destroyed = true};
+    check(kept(member, destroyed).character.inventory().empty(),
           "Destroyed equipment leaves nothing");
     const GainedItem new_dagger{.definition = "dagger", .name = "New", .readied = true};
     const FightItems conjured{.items_gained = {new_dagger}};
@@ -1281,7 +1283,8 @@ void fight_reports_change_the_members_items()
     check(gained.character.inventory().items().size() == 6 && gained.equipped.size() == 3,
           "An item the fight made is added, readied as it was left");
 
-    const auto lifted = kept(member, {.curse_lifted = true});
+    const FightItems curse_lifted{.curse_lifted = true};
+    const auto lifted = kept(member, curse_lifted);
     check(!carried(lifted, cursed) && lifted.equipped == std::vector{sword},
           "A lifted curse puts the cursed weapon down for good");
 
@@ -1298,8 +1301,8 @@ void fight_reports_change_the_members_items()
           "A spell read from a scroll is erased");
 }
 
-// A fight repeats its report after every command, and the party skips one it
-// has kept. The party must end as if only the last report had arrived.
+// A fight repeats its report after every command, and the party may skip one
+// it has kept: it must end as if only the last report had arrived.
 void repeated_fight_reports_end_as_the_last_one()
 {
     const auto fight = [](const std::vector<unsigned> &oil_left)
@@ -1325,8 +1328,8 @@ void repeated_fight_reports_end_as_the_last_one()
                 if (unit.id == hero)
                 {
                     // The fight counts its oil as thrown gear too.
-                    unit.thrown_gear_left = {{"oil", left}};
-                    unit.item_uses_left = {{oil, left}};
+                    unit.thrown_gear_left.assign(1, {"oil", left});
+                    unit.item_uses_left.assign(1, {oil, left});
                 }
             }
 
@@ -1340,6 +1343,54 @@ void repeated_fight_reports_end_as_the_last_one()
     check(fight({2}) == fight({2, 2, 2}), "A report repeated changes nothing");
     check(fight({1}) == fight({3, 2, 2, 1, 1}), "A report that differs from the last is kept");
     check(fight({1}) != fight({2}), "Different reports leave different inventories");
+}
+
+// A kept report belongs to its fight. A member who restocks between two fights
+// that report the same must lose the same oil in the second.
+void a_kept_fight_report_ends_with_its_fight()
+{
+    auto person = character();
+    const auto oil = person.add_item({.definition_id = "oil", .name = "Oil", .quantity = 3});
+    CampaignParty party(module(), GoldBoxGame::pool_of_radiance);
+    const auto hero = party.add_pc(std::move(person));
+    const auto stocked = party.state();
+
+    const auto oil_carried = [&]
+    {
+        return party.member(hero).character.inventory().find(oil)->get().quantity;
+    };
+
+    const auto fight_leaving_two = [&]
+    {
+        auto participants = party.participants();
+        participants.push_back({1000, "vanguard", "Enemy", Side::opposition, {2, 1}});
+        Battlefield ground{.width = 8, .height = 5};
+        ground.terrain.resize(40);
+        Encounter encounter{.battlefield = ground, .participants = participants};
+        const auto combat = module()->create(std::move(encounter), 1);
+        auto snapshot = combat->snapshot();
+        const unsigned left = 2;
+
+        for (auto &unit : snapshot.combatants)
+        {
+            if (unit.id == hero)
+            {
+                unit.thrown_gear_left.assign(1, {"oil", left});
+                unit.item_uses_left.assign(1, {oil, left});
+            }
+        }
+
+        party.begin_combat();
+        party.apply_combat(snapshot);
+        party.end_combat();
+    };
+
+    fight_leaving_two();
+    check(oil_carried() == 2, "A fight leaves two of the three flasks");
+    party.restore(stocked);
+    check(oil_carried() == 3, "The member carries three again");
+    fight_leaving_two();
+    check(oil_carried() == 2, "The next fight's same report is kept again");
 }
 
 void untrained_equipment()
@@ -4034,6 +4085,7 @@ int main()
         remaining_turn_handoff();
         fight_reports_change_the_members_items();
         repeated_fight_reports_end_as_the_last_one();
+        a_kept_fight_report_ends_with_its_fight();
         untrained_equipment();
         combat_handoff();
         combat_start_facing();

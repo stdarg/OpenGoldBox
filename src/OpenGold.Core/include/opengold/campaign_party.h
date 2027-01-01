@@ -1201,7 +1201,9 @@ class CampaignParty
     // The report each member's inventory already reflects in this fight, so
     // that apply_combat() copies no member to keep the same report again. Only
     // change_combat_pack() edits items during a fight, and it drops the member's
-    // entry; restore() refuses to run then, and begin_combat() clears them all.
+    // entry: restore() and every other change to a member's items refuse to run
+    // then (outside_combat(), editable()). apply_combat() runs only in a fight,
+    // and begin_combat() and end_combat() clear them all.
     std::vector<std::pair<MemberId, FightItems>> combat_items_;
 
     void elapse(PartyState &state, std::chrono::milliseconds elapsed,
