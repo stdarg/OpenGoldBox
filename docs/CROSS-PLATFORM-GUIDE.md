@@ -299,6 +299,28 @@ machines run it more slowly than the Macs that wrote most checks.
   Combat, scripts and animations run on that clock, so count frames
   (`Engine.get_process_frames()`). Only worker threads, sound and other
   processes run in real time.
+- **A windowed check counts frames too, and draws only what it reads.**
+  `GRAPHICAL=ON` runs without `--headless` and without its `--fixed-fps`, so
+  pass `--fixed-fps 60` in `GODOT_ARGS`. Without it the game's clock follows
+  the wall: the Admin Panel check read a 3-second note eight frames after its
+  key, at eight times speed, and failed wherever a frame took over 47 ms.
+  Turn the render loop off (`RenderingServer.render_loop_enabled = false`)
+  unless the check reads every frame, and draw the one it reads
+  (`tests/render_once.gd`). The hourly review's container draws in software,
+  with a thread for every core in each window, inside a share of twelve
+  processors: two checks that drew every frame took 92 and 115 s there
+  against a limit of 120, and 11 and 18 s once they stopped (e174a96b6).
+- **List a windowed check for `godot_window`.** Where the display is Xvfb,
+  checks started in the same moment can take the same display number. Only
+  one server starts, and `xvfb-run` fails the others as they end, though
+  their checks passed: `player_weapon_pose` and `fight_record` did, started
+  beside `goblin_bow`. `RESOURCE_LOCK godot_window` in
+  `src/OpenGoldBox/CMakeLists.txt` runs them one at a time there.
+- **Ask again later, not in every frame.** A check that polls for something
+  which takes seconds to change spends its time polling. The goblin room
+  check asked for each unanswered hover in every frame of its fight, three
+  frames each time: 8,855 times, 196 of its 243 seconds. Asking again after
+  half a second of the fight, it asks 317 times.
 - A failed `require()` in a check must end the run (`quit(1)` and return). A
   check that keeps going after a failure, or retries, surfaces as a timeout
   and hides the real message.

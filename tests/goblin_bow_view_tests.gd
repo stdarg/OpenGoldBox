@@ -14,6 +14,9 @@ const ARROW := Vector2i(15, 11)
 const BOW := [Vector2i(20, 7), Vector2i(20, 8), Vector2i(20, 9), Vector2i(20, 13), Vector2i(20, 14), Vector2i(20, 15)]
 const STEEL := Color8(85, 255, 255)
 const WOOD := Color8(170, 85, 0)
+# A hover that said nothing is asked again after this many frames of the fight,
+# half a second of it.
+const HOVER_RETRY := 30
 
 var fixtures := ""
 var capture := ""
@@ -117,6 +120,7 @@ func watch_fight(combat: Control, wanted: Array) -> Dictionary:
     var bows := {}
     var checked_cells := {}
     var leader_weapons := {}
+    var ask_again_at := {}
     for frame in range(6000):
         await process_frame
         if not fighting(): break
@@ -131,12 +135,18 @@ func watch_fight(combat: Control, wanted: Array) -> Dictionary:
             var weapon := "long bow" if pose.begins_with("bow") else "short sword" if pose == "sword" else ""
             var check_switch := wanted.has("changed weapon hover") and not seen.has("changed weapon hover")
             var needs_hover := not seen.has(weapon + " hover") or check_switch
-            if not weapon.is_empty() and needs_hover and checked_cells.get(actor.cell) != weapon:
+            var asked_lately: bool = frame < ask_again_at.get([actor.cell, weapon], 0)
+            if not weapon.is_empty() and needs_hover and checked_cells.get(actor.cell) != weapon and not asked_lately:
                 # Keep the sampled actor position stable while the camera settles.
                 combat.set_process(false)
                 var leader := await leader_name_at(combat, actor.cell, weapon)
                 combat.set_process(true)
-                if not leader.is_empty():
+                if leader.is_empty():
+                    # An archer's hover names no weapon until it readies one, well into
+                    # the fight. Asking in every frame, three frames each time, took
+                    # most of the check's time.
+                    ask_again_at[[actor.cell, weapon]] = frame + HOVER_RETRY
+                else:
                     checked_cells[actor.cell] = weapon
                 if leader.to_lower().begins_with("goblin leader "):
                     seen[weapon + " hover"] = true
