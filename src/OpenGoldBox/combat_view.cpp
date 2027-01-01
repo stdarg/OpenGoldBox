@@ -1,5 +1,6 @@
 #include "godot_text.h"
 #include "class_text.h"
+#include "combat_queries.h"
 #include "game_rules.h"
 #include "opengold/original_combat.h"
 #include "opengold/original_content.h"
@@ -14,6 +15,7 @@
 #include "ally_attack_controls.h"
 #include "continue_battle_controls.h"
 #include "combat_weapon_controls.h"
+#include "command_verbs.h"
 #include "nick_controls.h"
 #include "godot_images.h"
 #include "hp_presentation.h"
@@ -83,9 +85,20 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+
+using presentation::aims_square;
+using presentation::is_inventory_action;
+using presentation::is_prompted_reaction;
+using presentation::is_spell_follow_up;
+using presentation::prompted_reactions;
 using namespace godot;
 using namespace opengold;
 using namespace opengold::rules;
+using presentation::combatant_of;
+using presentation::fell_during;
+using presentation::has_fallen;
+using presentation::original_downed_member;
+using presentation::pool_of_radiance_downed_enemy;
 using presentation::required_node;
 
 // The battlefield screen: it shows a combat session and sends it commands. The
@@ -133,21 +146,6 @@ std::vector<std::uint8_t> read_art_archive(const std::filesystem::path &path)
 
 using presentation::gs;
 
-bool pool_of_radiance_downed_enemy(const Snapshot &state, const CombatantView &actor)
-{
-    return actor.side == rules::Side::opposition && !actor.conscious && actor.hit_points <= 0 &&
-           state.identity.module == original::identity().module &&
-           original::game_of(state.identity) == GoldBoxGame::pool_of_radiance;
-}
-
-// A party member brought down under the original rules, alive or not: the
-// original flashes its skull over whoever falls (cbtmap.pas, CreatureDowned).
-bool original_downed_member(const Snapshot &state, const CombatantView &actor)
-{
-    return actor.side == rules::Side::party && !actor.conscious && actor.hit_points <= 0 &&
-           state.identity.module == original::identity().module;
-}
-
 constexpr std::array<std::pair<const char *, const char *>, 10> action_buttons{
     {{"Melee", "melee"},
      {"Ranged", "ranged"},
@@ -159,24 +157,6 @@ constexpr std::array<std::pair<const char *, const char *>, 10> action_buttons{
      {"%ActionChoices/Dash", "dash"},
      {"Dodge", "dodge"},
      {"Disengage", "disengage"}}};
-
-// Gear verbs from older profiles can lack a persistent inventory ID.
-bool is_inventory_action(const Command &command)
-{
-    const auto &verb = command.verb;
-    return command.inventory_id || verb == "ready" || verb == "unready" ||
-           verb == "weapon_select" || verb == "use" || verb == "torch" || verb == "shoot" ||
-           verb == "throw_oil" || verb == "throw_acid" || verb == "throw_alchemists_fire" ||
-           verb == "javelin_lightning" || verb == "doff_shield" || verb.ends_with("_item") ||
-           verb.find("_item_") != std::string::npos || verb.find("_scroll") != std::string::npos;
-}
-
-bool spell_follow_up(const Command &command)
-{
-    return command.verb == "flames" || command.verb == "blast_delay" ||
-           command.verb == "aim_done" || command.verb == "abort" || command.verb == "cast_later" ||
-           command.verb == "cast_cancel";
-}
 
 // A spell's sound as it goes off (magic.pas, CastSpell).
 unsigned spell_sound(std::string_view name)
@@ -232,7 +212,7 @@ String buck_rogers_action_label(const Command &command)
 
 String combat_action_label(const Command &command, bool buck_rogers)
 {
-    if (is_inventory_action(command) || spell_follow_up(command) || command.verb == "cast" ||
+    if (is_inventory_action(command) || is_spell_follow_up(command) || command.verb == "cast" ||
         command.verb == "cast_at")
     {
         return {};
@@ -255,13 +235,6 @@ bool aim_shot_target(const Snapshot &state, const Command &command)
     return target != state.combatants.end() && target->side == rules::Side::opposition;
 }
 
-// The Buck Rogers commands aimed at a square of the field: a launch or
-// throw, and a landing from a jetpack's flight.
-bool aims_square(std::string_view verb)
-{
-    return verb == "launch" || verb == "land";
-}
-
 std::string spell_verb(std::string verb, unsigned slot)
 {
     if (slot == 2 && (verb == "magic_missile" || verb == "cure_wounds" || verb == "healing_word"))
@@ -269,18 +242,6 @@ std::string spell_verb(std::string verb, unsigned slot)
         verb += "_2";
     }
     return verb;
-}
-
-// The reactions React answers besides an opportunity attack.
-constexpr std::array<std::string_view, 11> prompted_reactions{
-    "shield",        "deflect",          "redirect",       "rebuke",
-    "giant_boon",    "stones_endurance", "storms_thunder", "retaliate",
-    "uncanny_dodge", "superior_defense", "counterspell"};
-
-bool is_prompted_reaction(const Command &command)
-{
-    return std::find(prompted_reactions.begin(), prompted_reactions.end(), command.verb) !=
-           prompted_reactions.end();
 }
 
 // What the Goliath's boon would add to the hit, named by its React label.
@@ -2190,12 +2151,12 @@ void CombatView::open_cast()
         entries.push_back(entry);
         combat_choices_.push_back(std::move(command));
     };
-    const bool choosing = std::ranges::any_of(offered, spell_follow_up);
+    const bool choosing = std::ranges::any_of(offered, is_spell_follow_up);
     if (choosing)
     {
         for (const auto &command : offered)
         {
-            if (spell_follow_up(command))
+            if (is_spell_follow_up(command))
             {
                 append(original_action_label(command), command);
             }
@@ -3212,37 +3173,6 @@ std::pair<Vector2, Vector2> projectile_line(const Snapshot &state, Cell from, Fo
         }
     }
     return {start, aim};
-}
-
-const CombatantView *combatant_of(const Snapshot &snapshot, EntityId id)
-{
-    const auto found = std::find_if(snapshot.combatants.begin(), snapshot.combatants.end(),
-                                    [&](const auto &combatant)
-                                    {
-                                        return combatant.id == id;
-                                    });
-    return found == snapshot.combatants.end() ? nullptr : &*found;
-}
-
-bool has_fallen(const Snapshot &before, const CombatantView &previous, const Snapshot &after,
-                const CombatantView &actor)
-{
-    if (pool_of_radiance_downed_enemy(after, actor))
-    {
-        return !pool_of_radiance_downed_enemy(before, previous);
-    }
-    return (actor.dead && !previous.dead) ||
-           (original_downed_member(after, actor) && !original_downed_member(before, previous));
-}
-
-bool fell_during(const Snapshot &before, const Snapshot &after)
-{
-    return std::ranges::any_of(after.combatants,
-                               [&](const CombatantView &actor)
-                               {
-                                   const auto *previous = combatant_of(before, actor.id);
-                                   return previous && has_fallen(before, *previous, after, actor);
-                               });
 }
 
 const char *missile_name(Missile missile)
@@ -4456,7 +4386,7 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
             return;
         }
         const auto &commands = demo_.legal_commands();
-        if (mode_ == "aim" && std::ranges::any_of(commands, spell_follow_up))
+        if (mode_ == "aim" && std::ranges::any_of(commands, is_spell_follow_up))
         {
             const bool may_cancel = std::ranges::find(commands, std::string_view("cast_cancel"),
                                                       &Command::verb) != commands.end();

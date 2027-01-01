@@ -155,6 +155,7 @@ add_library(opengold_original_systems STATIC
     src/OpenGold.Rules.Original/src/buck_rogers_ship_combat.cpp
     src/OpenGold.Rules.Original/src/dark_queen_rules.cpp
     src/OpenGold.Rules.Original/src/combatant.cpp
+    src/OpenGold.Rules.Original/src/number_text.cpp
     src/OpenGold.Rules.Original/src/spells.cpp
     src/OpenGold.Rules.Original/src/history_entries.cpp
 )
@@ -270,6 +271,7 @@ add_library(opengold_core STATIC
     src/OpenGold.Core/src/item_conversion.cpp
     src/OpenGold.Core/src/ecl_party_host.cpp
     src/OpenGold.Core/src/npc_portraits.cpp
+    src/OpenGold.Core/src/offered_picks.cpp
     src/OpenGold.Core/src/shop_data.cpp
     src/OpenGold.Core/src/shop_sale.cpp
     src/OpenGold.Core/src/loot_knapsack.cpp
@@ -437,6 +439,11 @@ if(OPENGOLD_BUILD_TESTS)
     target_link_libraries(opengold_original_modify_tests PRIVATE opengold_rules_original
         opengold_rules_srd5 opengold_core)
     add_test(NAME opengold_original_modify_tests COMMAND opengold_original_modify_tests)
+    add_executable(opengold_number_text_tests tests/number_text_tests.cpp)
+    target_include_directories(opengold_number_text_tests PRIVATE
+        "${PROJECT_SOURCE_DIR}/src/OpenGold.Rules.Original/src")
+    target_link_libraries(opengold_number_text_tests PRIVATE opengold_original_systems)
+    add_test(NAME opengold_number_text_tests COMMAND opengold_number_text_tests)
     add_executable(opengold_original_combat_tests tests/original_combat_tests.cpp)
     target_link_libraries(opengold_original_combat_tests PRIVATE opengold_rules_original opengold_core)
     target_compile_definitions(opengold_original_combat_tests PRIVATE OPENGOLD_BINARY_DIR="${PROJECT_BINARY_DIR}")
@@ -1362,6 +1369,9 @@ if(OPENGOLD_BUILD_TESTS)
     target_link_libraries(opengold_shared_helpers_tests PRIVATE opengold_core)
     target_include_directories(opengold_shared_helpers_tests PRIVATE src/OpenGold.Core/src)
     add_test(NAME opengold_shared_helpers_tests COMMAND opengold_shared_helpers_tests)
+    add_executable(opengold_offered_picks_tests tests/offered_picks_tests.cpp)
+    target_link_libraries(opengold_offered_picks_tests PRIVATE opengold_core)
+    add_test(NAME opengold_offered_picks_tests COMMAND opengold_offered_picks_tests)
     add_executable(opengold_party_tests tests/party_tests.cpp tests/failing_allocation.cpp)
     target_link_libraries(opengold_party_tests PRIVATE opengold_core opengold_rules_srd5)
     target_compile_definitions(opengold_party_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
