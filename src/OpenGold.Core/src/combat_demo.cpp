@@ -23,7 +23,6 @@
 #include <set>
 #include <span>
 #include <stdexcept>
-#include <utility>
 
 namespace opengold
 {
@@ -364,8 +363,9 @@ CombatDemo::CampaignCombat::~CampaignCombat()
 
 void CombatDemo::CampaignCombat::finish()
 {
-    // Let go of first, so that the destructor does not end the fight again.
-    std::exchange(party_, nullptr)->finish_combat();
+    party_->finish_combat();
+    // Let go of, so that the destructor does not end the fight again.
+    party_ = nullptr;
 }
 
 void CombatDemo::campaign_party(std::shared_ptr<CampaignParty> party)
