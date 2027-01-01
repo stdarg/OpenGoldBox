@@ -1092,8 +1092,8 @@ void CharacterCreator::store_roll()
     {
         throw std::logic_error("Roll the character before storing its roll");
     }
-    stored_roll_ =
-        StoredRoll{draft_.rules_data, unadjusted_data_, steps_, starting_gold_, starting_platinum_};
+    stored_roll_ = StoredRoll{draft_.rules_data, unadjusted_data_, steps_, starting_gold_,
+                              starting_platinum_};
 }
 
 void CharacterCreator::restore_roll()
