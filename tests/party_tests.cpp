@@ -1212,6 +1212,7 @@ void remaining_turn_handoff()
 void fight_reports_change_the_members_items()
 {
     const auto rules = module();
+
     const auto kept = [&](const PartyMember &member, const FightItems &items)
     {
         return member_after_fight(member, items, *rules, GoldBoxGame::pool_of_radiance);
@@ -1243,25 +1244,40 @@ void fight_reports_change_the_members_items()
     const auto same = kept(member, {});
     check(same.equipped == member.equipped && same.character.inventory().items().size() == 5,
           "An empty report changes nothing");
-    check(carried(kept(member, {.thrown_gear_left = {{"oil", 1}}}), oil) == 1,
-          "Thrown gear is trimmed to what is left");
-    check(carried(kept(member, {.item_uses_left = {{oil, 2}}}), oil) == 2,
-          "An item is trimmed to its uses left");
+    // Each report is named first: GCC 16 misreports vectors built inside a
+    // temporary aggregate.
+    const FightItems one_oil_left{.thrown_gear_left = {{"oil", 1}}};
+    check(carried(kept(member, one_oil_left), oil) == 1, "Thrown gear is trimmed to what is left");
+    const FightItems two_uses_left{.item_uses_left = {{oil, 2}}};
+    check(carried(kept(member, two_uses_left), oil) == 2, "An item is trimmed to its uses left");
+
+    const FightItems too_much_oil{.thrown_gear_left = {{"oil", 4}}};
+
     rejects(
         [&]
         {
-            (void)kept(member, {.thrown_gear_left = {{"oil", 4}}});
+            (void)kept(member, too_much_oil);
         },
         "More thrown gear than was carried is refused");
 
-    const auto readied = kept(member, {.readied_items = std::vector{dagger, sword}});
+    rejects(
+        [&]
+        {
+            (void)member_after_fight(member, two_uses_left, *rules, std::nullopt);
+        },
+        "Item uses with no game to read them by are refused");
+
+    const std::vector<std::uint64_t> left_readied{dagger, sword};
+    const FightItems rearmed{.readied_items = left_readied};
+    const auto readied = kept(member, rearmed);
     check(readied.equipped == std::vector{sword, dagger},
           "The readied items are the ones the fight left readied");
 
     check(kept(member, {.equipment_destroyed = true}).character.inventory().empty(),
           "Destroyed equipment leaves nothing");
-    const auto gained =
-        kept(member, {.items_gained = {{.definition = "dagger", .name = "New", .readied = true}}});
+    const GainedItem new_dagger{.definition = "dagger", .name = "New", .readied = true};
+    const FightItems conjured{.items_gained = {new_dagger}};
+    const auto gained = kept(member, conjured);
     check(gained.character.inventory().items().size() == 6 && gained.equipped.size() == 3,
           "An item the fight made is added, readied as it was left");
 
@@ -1269,11 +1285,15 @@ void fight_reports_change_the_members_items()
     check(!carried(lifted, cursed) && lifted.equipped == std::vector{sword},
           "A lifted curse puts the cursed weapon down for good");
 
-    const auto plus = kept(member, {.item_pluses = {{scroll, 1}}});
+    const FightItems eaten{.item_pluses = {{scroll, 1}}};
+    const auto plus = kept(member, eaten);
     check(plus.item_sources.at(scroll).stored.magic_bonus == 1, "An eaten plus is kept");
-    const auto uncursed = kept(member, {.uncursed_items = {scroll}});
+    const FightItems freed{.uncursed_items = {scroll}};
+    const auto uncursed = kept(member, freed);
     check(uncursed.item_sources.at(scroll).stored.cursed_raw == 0, "A lifted item curse is kept");
-    const auto read = kept(member, {.bundle_uses = {{scroll, 1, {5}}}});
+    const BundleSpellUses one_spell_read{.inventory_id = scroll, .remaining = 1, .read = {5}};
+    const FightItems read_from{.bundle_uses = {one_spell_read}};
+    const auto read = kept(member, read_from);
     check(read.item_sources.at(scroll).stored.effect_codes != record.stored.effect_codes,
           "A spell read from a scroll is erased");
 }

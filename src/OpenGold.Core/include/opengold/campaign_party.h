@@ -251,7 +251,8 @@ struct FightItems
 [[nodiscard]] FightItems reported_items(const rules::CombatantView &actor);
 
 // The member as the report leaves it. Throws when the report has more of
-// something left than the member carries.
+// something left than the member carries, or has item uses and there is no game
+// to read the items by.
 [[nodiscard]] PartyMember member_after_fight(PartyMember member, const FightItems &items,
                                              const rules::RulesModule &rules,
                                              std::optional<GoldBoxGame> game);
@@ -1198,8 +1199,11 @@ class CampaignParty
     std::vector<std::pair<MemberId, int>> combat_checked_;
 
     // The report each member's inventory already reflects in this fight, so
-    // that apply_combat() copies no member to keep the same report again.
+    // that apply_combat() copies no member to keep the same report again. Only
+    // change_combat_pack() edits items during a fight, and it drops the member's
+    // entry; restore() refuses to run then, and begin_combat() clears them all.
     std::vector<std::pair<MemberId, FightItems>> combat_items_;
+
     void elapse(PartyState &state, std::chrono::milliseconds elapsed,
                 std::span<const MemberId> in_combat = {}) const;
 

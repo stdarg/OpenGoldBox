@@ -773,6 +773,7 @@ struct GainedItem
 {
     std::string definition, name;
     bool readied{};
+
     [[nodiscard]] bool operator==(const GainedItem &) const = default;
 };
 
@@ -1064,6 +1065,7 @@ struct BundleSpellUses
     unsigned remaining{};
     std::vector<unsigned> read;
     bool reveals_all{}, reveals_cleric{};
+
     [[nodiscard]] bool operator==(const BundleSpellUses &) const = default;
 };
 

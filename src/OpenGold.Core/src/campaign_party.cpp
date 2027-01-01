@@ -40,7 +40,8 @@
 //   temples, harm temple_service, hazard_attack, restore_every_member
 //   camp magic    camp_actions, use_camp_action, reading and copying scrolls
 //   saving        validate, restore
-//   fights        participants, begin_combat, member_after_fight, apply_combat
+//   fights        participants, begin_combat, reported_items, member_after_fight,
+//                 apply_combat
 // What an item or a spell does is the rules module's to say; the party asks it
 // and applies the answer.
 namespace opengold
@@ -846,13 +847,22 @@ CampaignParty::CampaignParty(std::unique_ptr<rules::RulesModule> rules,
     creation_ = std::move(creation);
 }
 
-GoldBoxGame CampaignParty::game() const
+namespace
 {
-    if (!game_)
+GoldBoxGame game_for_items(std::optional<GoldBoxGame> game)
+{
+    if (!game)
     {
         throw std::logic_error("This party has no game to read its items by");
     }
-    return *game_;
+
+    return *game;
+}
+} // namespace
+
+GoldBoxGame CampaignParty::game() const
+{
+    return game_for_items(game_);
 }
 
 const std::shared_ptr<const rules::CharacterRules> &CampaignParty::character_rules() const
@@ -6811,6 +6821,7 @@ bool CampaignParty::change_combat_pack(rules::CombatSession &combat, MemberId id
         return false;
     }
     member = std::move(holder);
+
     // The fight's report no longer describes what the member carries.
     std::erase_if(combat_items_,
                   [id](const auto &entry)
@@ -6904,6 +6915,7 @@ PartyMember member_after_fight(PartyMember member, const FightItems &items,
     if (items.readied_items)
     {
         const auto &readied = *items.readied_items;
+
         std::erase_if(member.equipped,
                       [&readied](std::uint64_t id)
                       {
@@ -6931,7 +6943,7 @@ PartyMember member_after_fight(PartyMember member, const FightItems &items,
 
     for (const auto &[item, left] : items.item_uses_left)
     {
-        keep_item_uses(member, item, left, game.value());
+        keep_item_uses(member, item, left, game_for_items(game));
     }
 
     for (const auto &[item, plus] : items.item_pluses)
@@ -7152,6 +7164,7 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
                                          });
                   });
     combat_checked_.insert(combat_checked_.end(), newly_checked.begin(), newly_checked.end());
+
     std::erase_if(combat_items_,
                   [&](const auto &entry)
                   {
