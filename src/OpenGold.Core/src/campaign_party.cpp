@@ -40,7 +40,7 @@
 //   temples, harm temple_service, hazard_attack, restore_every_member
 //   camp magic    camp_actions, use_camp_action, reading and copying scrolls
 //   saving        validate, restore
-//   fights        participants, begin_combat, apply_combat
+//   fights        participants, begin_combat, apply_combat, keep_combat_gains
 // What an item or a spell does is the rules module's to say; the party asks it
 // and applies the answer.
 namespace opengold
@@ -6873,6 +6873,7 @@ void CampaignParty::begin_combat()
     combat_elapsed_ = 0;
     combat_offerings_ = 0;
     combat_checked_.clear();
+    combat_gained_.clear();
 }
 
 // A member of the party in a fight's result, on its side or charmed onto the
@@ -6930,6 +6931,8 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
     std::vector<std::pair<MemberId, rules::VitalState>> vitals;
     std::vector<PartyMember> thrown;
     std::vector<std::pair<MemberId, int>> newly_checked;
+    std::vector<std::pair<MemberId, std::vector<rules::GainedItem>>> gained;
+
     for (const auto &actor : snapshot.combatants)
     {
         if (fights_for_party(actor))
@@ -6995,11 +6998,17 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
                 }
             }
             vitals.emplace_back(actor.id, lasting);
+
+            if (!actor.items_gained.empty())
+            {
+                gained.emplace_back(actor.id, actor.items_gained);
+            }
+
             const bool items_changed =
                 actor.equipment_destroyed || !actor.thrown_gear_left.empty() ||
                 actor.curse_lifted || !actor.item_uses_left.empty() || !actor.bundle_uses.empty() ||
                 actor.readied_items.has_value() || !actor.item_pluses.empty() ||
-                !actor.uncursed_items.empty() || !actor.items_gained.empty();
+                !actor.uncursed_items.empty();
             if (changed && !items_changed)
             {
                 thrown.push_back(std::move(*changed));
@@ -7054,10 +7063,6 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
                         remove_item(member, member.character.inventory().items().back().id);
                     }
                 }
-                for (const auto &gained : actor.items_gained)
-                {
-                    keep_gained_item(member, gained);
-                }
                 if (actor.curse_lifted)
                 {
                     put_down_cursed_items(*rules_, member);
@@ -7105,8 +7110,33 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
                                          });
                   });
     combat_checked_.insert(combat_checked_.end(), newly_checked.begin(), newly_checked.end());
+    combat_gained_ = std::move(gained);
     combat_elapsed_ = snapshot.elapsed_milliseconds;
     combat_offerings_ = snapshot.offerings_gold;
     combat_registered_ = true;
+}
+
+void CampaignParty::keep_combat_gains()
+{
+    // Everything that can throw works on a copy of the roster.
+    auto roster = state_.roster;
+
+    for (const auto &[id, items] : combat_gained_)
+    {
+        const auto member = std::ranges::find(roster, id, &PartyMember::id);
+
+        if (member == roster.end())
+        {
+            continue;
+        }
+
+        for (const auto &gained : items)
+        {
+            keep_gained_item(*member, gained);
+        }
+    }
+
+    state_.roster = std::move(roster);
+    combat_gained_.clear();
 }
 } // namespace opengold

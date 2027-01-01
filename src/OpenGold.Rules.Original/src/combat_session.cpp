@@ -4,6 +4,7 @@
 #include "opengold/original_ammunition.h"
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <optional>
 
 #include <ranges>
@@ -10126,6 +10127,14 @@ bool Session::replace_party_inventory(EntityId member,
     }
     auto &actor = *find(member);
     const auto before = held_now(actor);
+
+    // An item the fight made is not in the campaign's pack until the fight ends.
+    std::ranges::copy_if(before, std::back_inserter(*replacement),
+                         [](const auto &item)
+                         {
+                             return item.conjured && !item.inventory_id && !item.gone;
+                         });
+
     rework_gear(actor, before, std::move(*replacement));
     actor.readied_changed = true;
     move_origin_.reset();

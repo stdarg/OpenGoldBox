@@ -14,6 +14,8 @@
 #include <initializer_list>
 #include <limits>
 #include <span>
+#include <utility>
+#include <vector>
 
 namespace opengold::por
 {
@@ -1037,6 +1039,10 @@ class CampaignParty
 
     // A simulacrum that melted away in the fight leaves the party.
     void end_combat() noexcept;
+    // Adds to each member the items the last apply_combat() says the fight
+    // made and that outlast it. Call once, when the fight is over: it reports
+    // them after every command, and may yet take them back.
+    void keep_combat_gains();
 
     [[nodiscard]] bool in_combat() const noexcept
     {
@@ -1164,6 +1170,9 @@ class CampaignParty
     // Hit Point maximum it was checked at: a member is checked again only
     // when that changes.
     std::vector<std::pair<MemberId, int>> combat_checked_;
+
+    // What keep_combat_gains() adds: the last report's items for each member.
+    std::vector<std::pair<MemberId, std::vector<rules::GainedItem>>> combat_gained_;
     void elapse(PartyState &state, std::chrono::milliseconds elapsed,
                 std::span<const MemberId> in_combat = {}) const;
 

@@ -29,6 +29,8 @@
 #include <stdexcept>
 #include <string_view>
 #include <type_traits>
+#include <utility>
+#include <vector>
 using namespace opengold;
 using namespace opengold::rules;
 
@@ -1204,6 +1206,56 @@ void remaining_turn_handoff()
     restored.restore(std::move(loaded.party));
     check(encode_campaign(restored, nullptr, "remaining-turn") == saved,
           "Campaign reload preserves post-combat HP, spent recovery and exact clock");
+}
+
+// A fight reports what it made after every command, and may yet take it back:
+// the party adds it once, when the fight is over, as the last report has it.
+void fight_made_items_are_kept_once_when_the_fight_ends()
+{
+    const auto hammers_after = [](const std::vector<bool> &reported)
+    {
+        CampaignParty party(module());
+        const auto hero = party.add_pc(character());
+        auto participants = party.participants();
+        participants.push_back({1000, "vanguard", "Enemy", Side::opposition, {2, 1}});
+        Battlefield ground{.width = 8, .height = 5};
+        ground.terrain.resize(40);
+        Encounter encounter{.battlefield = ground, .participants = participants};
+        auto combat = module()->create(std::move(encounter), 1);
+        const auto carried = [&]
+        {
+            return party.member(hero).character.inventory().items().size();
+        };
+
+        party.begin_combat();
+
+        for (const bool hammer : reported)
+        {
+            auto snapshot = combat->snapshot();
+
+            for (auto &unit : snapshot.combatants)
+            {
+                if (unit.id == hero && hammer)
+                {
+                    unit.items_gained.push_back({.definition = "dagger", .name = "Hammer"});
+                }
+            }
+
+            party.apply_combat(snapshot);
+            check(carried() == 0, "Nothing is added while the fight goes on");
+        }
+
+        party.keep_combat_gains();
+        party.keep_combat_gains();
+        party.end_combat();
+        return carried();
+    };
+
+    const std::vector<bool> throughout(3, true);
+    std::vector<bool> taken_back(1, true);
+    taken_back.push_back(false);
+    check(hammers_after(throughout) == 1, "Reported again and again, it is added once");
+    check(hammers_after(taken_back) == 0, "An item the fight took back is not added");
 }
 
 void untrained_equipment()
@@ -3776,8 +3828,8 @@ void carrying_capacity()
 
     // An item that would go past the capacity is refused, taken or bought.
     auto anvil = potion;
-    anvil.stored.weight =
-        static_cast<std::uint16_t>((party.carrying_capacity(pc) * 100 - party.carried_weight(pc)) / 10 + 1);
+    anvil.stored.weight = static_cast<std::uint16_t>(
+        (party.carrying_capacity(pc) * 100 - party.carried_weight(pc)) / 10 + 1);
     const auto carried = party.member(pc).character.inventory().items().size();
     rejects(
         [&]
@@ -3896,6 +3948,7 @@ int main()
         class_weapon_proficiency();
         stabilization_handoff();
         remaining_turn_handoff();
+        fight_made_items_are_kept_once_when_the_fight_ends();
         untrained_equipment();
         combat_handoff();
         combat_start_facing();

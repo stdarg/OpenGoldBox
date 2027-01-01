@@ -384,6 +384,12 @@ void CombatDemo::finish_campaign_combat(Outcome outcome)
     {
         return;
     }
+
+    if (impl_->campaign_combat_)
+    {
+        impl_->campaign_->keep_combat_gains();
+    }
+
     impl_->campaign_combat_.reset();
     if (!impl_->keep_quick_)
     {
