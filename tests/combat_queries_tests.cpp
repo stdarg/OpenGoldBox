@@ -430,6 +430,18 @@ void clicks_that_aim()
     check(click("ranged", {1, 1}).command == &offered[2], "A click on the target gives it");
     check(click("ranged", {2, 2}).kind == Click::refuse, "Another square is refused");
 }
+
+void finding_an_offered_verb()
+{
+    const std::vector<Command> offered{command("move", {1, 1}), command("melee", {0, 0}, 2),
+                                       command("move", {2, 2})};
+
+    check(presentation::offered_command(offered, "move") == &offered[0],
+          "The first command of the verb is the one");
+    check(presentation::offered_command(offered, "melee") == &offered[1], "A later verb is found");
+    check(!presentation::offered_command(offered, "land"), "A verb not offered has no command");
+    check(!presentation::offered_command({}, "move"), "Nothing offered, nothing found");
+}
 } // namespace
 
 int main()
@@ -450,6 +462,7 @@ int main()
         clicks_that_select();
         clicks_that_walk_or_attack();
         clicks_that_aim();
+        finding_an_offered_verb();
         std::cout << "Combat query checks passed\n";
         return 0;
     }
