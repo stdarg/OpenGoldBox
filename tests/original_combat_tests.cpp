@@ -14431,7 +14431,7 @@ void write_planned_cast_fixtures(const std::filesystem::path &folder)
     check(actor_name(*saving_throws.session) == "Mage", "The mage begins the saving throw fixture");
     write("fireball_saving_throws.save", saving_throws);
 
-    for (const auto [number, name, klass] :
+    for (const auto &[number, name, klass] :
          {std::tuple{9, "ally_Burning_Hands.save", ClassSlot::magic_user},
           std::tuple{38, "ally_Cause_Blindness.save", ClassSlot::cleric}})
     {

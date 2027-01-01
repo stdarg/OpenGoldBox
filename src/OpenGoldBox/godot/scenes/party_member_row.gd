@@ -24,6 +24,7 @@ const LINE_PITCH := 0.9
 # Whether Enter and Space on the selected member open its sheet. In a fight
 # they select the member, and V opens the sheet.
 var accept_opens_sheet := true
+@export var omit_visible_tooltip_statuses := false
 var _card := {}
 var _record_pressed := false
 var _keyboard_focus := false
@@ -37,6 +38,7 @@ var _text: Label
 var _weapon: Label
 var _armor: Label
 var _status: Label
+var _visible_status_count := 0
 
 
 func _ready() -> void:
@@ -101,13 +103,22 @@ func mark_hovered(hovered: bool) -> void:
         remove_theme_stylebox_override("normal")
 
 
-# Anywhere on the card, the hit points and conditions.
+# Supplemental details are available anywhere on the card.
 func _get_tooltip(_at_position: Vector2) -> String:
     return _hover_text()
 
 
 func _hover_text() -> String:
-    var lines := PackedStringArray([_card.get("vitals", "")])
+    var vitals: String = _card.get("vitals", "")
+    var lines := PackedStringArray()
+    var names: PackedStringArray = _card.get("status", PackedStringArray())
+    var shown := names.slice(0, _visible_status_count) if omit_visible_tooltip_statuses else PackedStringArray()
+    # The card and rules can capitalize the same condition differently.
+    for index in shown.size():
+        shown[index] = shown[index].to_lower()
+    for line in vitals.split("\n", false):
+        if not shown.has(line.trim_suffix(".").to_lower()):
+            lines.append(line)
     var hint: String = _card.get("portrait_hint", "")
     if not hint.is_empty():
         lines.append(hint)
@@ -160,12 +171,16 @@ func _name_color() -> Color:
 # As many whole names as fit, then an ellipsis for the rest. A first name too
 # long for the line keeps its start.
 func _status_line(width: float) -> String:
+    _visible_status_count = 0
     var names: PackedStringArray = _card.get("status", PackedStringArray())
     var font := _status.get_theme_font("font")
     var font_size := _status.get_theme_font_size("font_size")
     for count in range(names.size(), 0, -1):
         var line := ", ".join(names.slice(0, count)) + ("" if count == names.size() else ", …")
-        if count == 1 or font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width:
+        if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width:
+            _visible_status_count = count
+            return line
+        if count == 1:
             return line
     return ""
 

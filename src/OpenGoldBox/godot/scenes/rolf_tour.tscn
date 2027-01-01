@@ -332,6 +332,7 @@ theme_type_variation = &"ButtonText16"
 clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
+omit_visible_tooltip_statuses = true
 
 [node name="Member1" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
@@ -341,6 +342,7 @@ theme_type_variation = &"ButtonText16"
 clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
+omit_visible_tooltip_statuses = true
 
 [node name="Member2" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
@@ -350,6 +352,7 @@ theme_type_variation = &"ButtonText16"
 clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
+omit_visible_tooltip_statuses = true
 
 [node name="Member3" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
@@ -359,6 +362,7 @@ theme_type_variation = &"ButtonText16"
 clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
+omit_visible_tooltip_statuses = true
 
 [node name="Member4" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
@@ -368,6 +372,7 @@ theme_type_variation = &"ButtonText16"
 clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
+omit_visible_tooltip_statuses = true
 
 [node name="Member5" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
@@ -377,6 +382,7 @@ theme_type_variation = &"ButtonText16"
 clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
+omit_visible_tooltip_statuses = true
 
 [node name="Member6" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
@@ -386,6 +392,7 @@ theme_type_variation = &"ButtonText16"
 clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
+omit_visible_tooltip_statuses = true
 
 [node name="Member7" type="Button" parent="Layout/Page/Body/Main/Top/PartyColumn/PartyList/Rows"]
 custom_minimum_size = Vector2(0, 112)
@@ -395,6 +402,7 @@ theme_type_variation = &"ButtonText16"
 clip_text = true
 alignment = 0
 script = ExtResource("5_party_row")
+omit_visible_tooltip_statuses = true
 
 [node name="Side" type="Container" parent="Layout/Page/Body/Main/Top"]
 layout_mode = 2
