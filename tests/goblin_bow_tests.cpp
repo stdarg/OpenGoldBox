@@ -517,6 +517,64 @@ void combat_pack_survives_victory(const std::filesystem::path &folder)
           "The combat result cannot restore ammunition that was dropped");
 }
 
+// The party skips a fight report it has kept. Changing a pack in the fight makes
+// that report stale, so the same one must be kept again.
+void a_pack_change_forgets_the_kept_report(const std::filesystem::path &folder)
+{
+    const auto party = new_party(folder, 1);
+    const auto id = party->state().slots[0];
+    auto content = load_original_content(folder, pool);
+    std::array<std::uint8_t, 63> raw{};
+    raw[46] = arrow_type;
+    raw[57] = 12;
+    por::Equipment ammo;
+    ammo.stored = por::decode_items(raw)->front();
+    ammo.stored.magic_bonus = 1;
+    ammo.stored.stored_name = "Arrows +1";
+    ammo.stored.write_item_fields();
+    ammo.base = content.item_types.at(ammo.stored.type);
+    party->take_item(id, ammo);
+    const auto arrows = party->member(id).character.inventory().items().back().id;
+
+    const auto module = original::rules_module(std::move(content));
+    auto participants = party->participants();
+    participants.front().cell = {1, 1};
+    auto enemy = fight_ahead(folder, before_the_sword_leader).enemies.front();
+    enemy.id = 1000;
+    enemy.cell = {6, 3};
+    participants.push_back(std::move(enemy));
+    rules::Battlefield ground{.width = 8, .height = 5};
+    ground.terrain.resize(40);
+    // Named first: GCC 16 misreports vectors built inside a temporary aggregate.
+    const rules::Encounter encounter{.battlefield = ground, .participants = participants};
+    const auto combat = module->create(encounter, 42);
+    party->begin_combat();
+
+    for (unsigned step = 0; step < 50 && combat->snapshot().actor != id; ++step)
+    {
+        const auto commands = combat->legal_commands();
+        const auto next = std::ranges::find(commands, "quick", &rules::Command::verb);
+        check(next != commands.end() && combat->submit(*next), "Advance to the fighter's turn");
+    }
+
+    const auto quantity = [&]
+    {
+        return party->member(id).character.inventory().find(arrows)->get().quantity;
+    };
+
+    check(party->change_combat_pack(*combat, id, arrows, PackAction::halve) && quantity() == 6,
+          "The arrows are halved in the fight");
+    auto report = combat->snapshot();
+    const auto hero = std::ranges::find(report.combatants, id, &rules::CombatantView::id);
+    const std::pair<std::uint64_t, unsigned> six_uses{arrows, 6};
+    hero->item_uses_left.assign(1, six_uses);
+    party->apply_combat(report);
+    check(party->change_combat_pack(*combat, id, arrows, PackAction::join) && quantity() == 12,
+          "The arrows are joined again");
+    party->apply_combat(report);
+    check(quantity() == 6, "The same report is kept again after the pack changed");
+}
+
 // For the screen's check (goblin_bow.cmake): the party before each room.
 void write_fixtures(const std::filesystem::path &folder, const std::filesystem::path &to)
 {
@@ -563,6 +621,7 @@ int main()
             each_leader_shows_the_weapon_it_holds(folder);
             combat_pack_survives_victory(folder);
             a_conjured_hammer_is_kept_once(folder);
+            a_pack_change_forgets_the_kept_report(folder);
         }
         std::cout << "Goblin bow checks passed.\n";
         return 0;

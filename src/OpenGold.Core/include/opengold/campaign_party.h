@@ -10,10 +10,13 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <initializer_list>
 #include <limits>
+#include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -227,6 +230,34 @@ struct PartyMember
     std::array<std::optional<std::vector<std::uint64_t>>, 2> equipment_sets;
 };
 
+// What a fight reports about one member's items. The report is cumulative: it
+// gives what is left and what is readied now, not what the last command used.
+// rules::CombatantView says what each field means.
+struct FightItems
+{
+    bool equipment_destroyed{};
+    bool curse_lifted{};
+    std::vector<std::pair<std::string, unsigned>> thrown_gear_left;
+    std::vector<std::pair<std::uint64_t, unsigned>> item_uses_left;
+    std::vector<rules::BundleSpellUses> bundle_uses;
+    std::optional<std::vector<std::uint64_t>> readied_items;
+    std::vector<std::pair<std::uint64_t, int>> item_pluses;
+    std::vector<std::uint64_t> uncursed_items;
+    std::vector<rules::GainedItem> items_gained;
+
+    [[nodiscard]] bool operator==(const FightItems &) const = default;
+};
+
+[[nodiscard]] FightItems reported_items(const rules::CombatantView &actor);
+
+// The member as the report leaves it. The items the fight made are not added:
+// CampaignParty::finish_combat() adds those, once the fight is over. Throws when
+// the report has more of something left than the member carries, or has item
+// uses and there is no game to read the items by.
+[[nodiscard]] PartyMember member_after_fight(PartyMember member, const FightItems &items,
+                                             const rules::RulesModule &rules,
+                                             std::optional<GoldBoxGame> game);
+
 struct HazardHit
 {
     MemberId target{};
@@ -253,7 +284,7 @@ struct PartyState
     // into Death Knights, 100 for each lot in its 4C33h, which Death Knights'
     // vault starts with (saveload.pas, LoadVault); 0 once the vault has it.
     std::uint32_t banked_steel{};
-    bool quick_magic{}; // Members on Quick may cast spells.
+    bool quick_magic{};    // Members on Quick may cast spells.
     bool exit_only_save{}; // Chosen once when starting this campaign.
     std::uint64_t time_minutes{};
     // The minute Detect Magic ends; until then item lists mark magic items.
@@ -389,6 +420,7 @@ class CampaignParty
     {
         state_.exit_only_save = on;
     }
+
     // Whether a member forgets the memorized spells its readied gear no
     // longer gives slots for as the gear comes off (a Ring of Wizardry: the
     // game's option, on by default; rules::RulesModule).
@@ -1177,6 +1209,13 @@ class CampaignParty
     // when that changes.
     std::vector<std::pair<MemberId, int>> combat_checked_;
 
+    // The report each member's inventory already reflects in this fight, so
+    // that apply_combat() copies no member to keep the same report again. Only
+    // change_combat_pack() edits items during a fight, and it drops the member's
+    // entry: restore() and every other change to a member's items refuse to run
+    // then (outside_combat(), editable()). apply_combat() runs only in a fight,
+    // and begin_combat() and end_combat() clear them all.
+    std::vector<std::pair<MemberId, FightItems>> combat_items_;
     // What finish_combat() adds: the last report's items for each member.
     std::vector<std::pair<MemberId, std::vector<rules::GainedItem>>> combat_gained_;
 

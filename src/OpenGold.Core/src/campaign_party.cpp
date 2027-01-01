@@ -40,7 +40,8 @@
 //   temples, harm temple_service, hazard_attack, restore_every_member
 //   camp magic    camp_actions, use_camp_action, reading and copying scrolls
 //   saving        validate, restore
-//   fights        participants, begin_combat, apply_combat, finish_combat
+//   fights        participants, begin_combat, reported_items, member_after_fight,
+//                 apply_combat, finish_combat
 // What an item or a spell does is the rules module's to say; the party asks it
 // and applies the answer.
 namespace opengold
@@ -853,13 +854,22 @@ CampaignParty::CampaignParty(std::unique_ptr<rules::RulesModule> rules,
     creation_ = std::move(creation);
 }
 
-GoldBoxGame CampaignParty::game() const
+namespace
 {
-    if (!game_)
+GoldBoxGame game_for_items(std::optional<GoldBoxGame> game)
+{
+    if (!game)
     {
         throw std::logic_error("This party has no game to read its items by");
     }
-    return *game_;
+
+    return *game;
+}
+} // namespace
+
+GoldBoxGame CampaignParty::game() const
+{
+    return game_for_items(game_);
 }
 
 const std::shared_ptr<const rules::CharacterRules> &CampaignParty::character_rules() const
@@ -1641,6 +1651,7 @@ void CampaignParty::end_combat() noexcept
 {
     combat_ = false;
     combat_gained_.clear();
+    combat_items_.clear();
     for (auto &slot : state_.slots)
     {
         for (const auto &m : state_.roster)
@@ -6819,6 +6830,14 @@ bool CampaignParty::change_combat_pack(rules::CombatSession &combat, MemberId id
         return false;
     }
     member = std::move(holder);
+
+    // The fight's report no longer describes what the member carries.
+    std::erase_if(combat_items_,
+                  [id](const auto &entry)
+                  {
+                      return entry.first == id;
+                  });
+
     return true;
 }
 
@@ -6882,6 +6901,87 @@ void CampaignParty::begin_combat()
     combat_offerings_ = 0;
     combat_checked_.clear();
     combat_gained_.clear();
+    combat_items_.clear();
+}
+
+FightItems reported_items(const rules::CombatantView &actor)
+{
+    return {.equipment_destroyed = actor.equipment_destroyed,
+            .curse_lifted = actor.curse_lifted,
+            .thrown_gear_left = actor.thrown_gear_left,
+            .item_uses_left = actor.item_uses_left,
+            .bundle_uses = actor.bundle_uses,
+            .readied_items = actor.readied_items,
+            .item_pluses = actor.item_pluses,
+            .uncursed_items = actor.uncursed_items,
+            .items_gained = actor.items_gained};
+}
+
+PartyMember member_after_fight(PartyMember member, const FightItems &items,
+                               const rules::RulesModule &rules, std::optional<GoldBoxGame> game)
+{
+    // The items it readied or put away in the fight, those still
+    // readied first in their order (the original rules' View menu).
+    if (items.readied_items)
+    {
+        const auto &readied = *items.readied_items;
+
+        std::erase_if(member.equipped,
+                      [&readied](std::uint64_t id)
+                      {
+                          return std::ranges::find(readied, id) == readied.end();
+                      });
+
+        for (const auto id : readied)
+        {
+            if (std::ranges::find(member.equipped, id) == member.equipped.end())
+            {
+                member.equipped.push_back(id);
+            }
+        }
+    }
+
+    for (const auto &[definition, left] : items.thrown_gear_left)
+    {
+        keep_thrown_gear(member, definition, left);
+    }
+
+    for (const auto &bundle : items.bundle_uses)
+    {
+        keep_bundle_uses(member, bundle, rules);
+    }
+
+    for (const auto &[item, left] : items.item_uses_left)
+    {
+        keep_item_uses(member, item, left, game_for_items(game));
+    }
+
+    for (const auto &[item, plus] : items.item_pluses)
+    {
+        keep_item_plus(member, item, plus);
+    }
+
+    for (const auto item : items.uncursed_items)
+    {
+        lift_item_curse(member, item);
+    }
+
+    if (items.equipment_destroyed)
+    {
+        // Keep the inventory's next serial; repeated snapshots must not
+        // make a destroyed item's ID available to a new acquisition.
+        while (!member.character.inventory().empty())
+        {
+            remove_item(member, member.character.inventory().items().back().id);
+        }
+    }
+
+    if (items.curse_lifted)
+    {
+        put_down_cursed_items(rules, member);
+    }
+
+    return member;
 }
 
 // A member of the party in a fight's result, on its side or charmed onto the
@@ -6921,7 +7021,7 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
     }
     // Everything that can throw is worked out first, without touching the
     // party; the commit below only moves. A member is copied only when the
-    // fight used up thrown gear it carried.
+    // fight changed it or reports on its items.
     std::vector<MemberId> active;
     for (const auto &actor : snapshot.combatants)
     {
@@ -6940,6 +7040,7 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
     std::vector<PartyMember> thrown;
     std::vector<std::pair<MemberId, int>> newly_checked;
     std::vector<std::pair<MemberId, std::vector<rules::GainedItem>>> gained;
+    std::vector<std::pair<MemberId, FightItems>> newly_kept;
 
     for (const auto &actor : snapshot.combatants)
     {
@@ -7021,75 +7122,34 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
                 gained.emplace_back(actor.id, actor.items_gained);
             }
 
+            auto items = reported_items(actor);
+            const auto kept =
+                std::ranges::find(combat_items_, actor.id, &std::pair<MemberId, FightItems>::first);
+            // Named: GCC 16 misreports vectors inside a temporary aggregate.
+            const FightItems nothing_reported{};
+
+            // Keeping a report again changes nothing: an item the fight made is
+            // added when the fight is over (finish_combat()), not here. A member
+            // with a lasting change is copied anyway, so its report is kept again.
             const bool items_changed =
-                actor.equipment_destroyed || !actor.thrown_gear_left.empty() ||
-                actor.curse_lifted || !actor.item_uses_left.empty() || !actor.bundle_uses.empty() ||
-                actor.readied_items.has_value() || !actor.item_pluses.empty() ||
-                !actor.uncursed_items.empty();
+                items != nothing_reported &&
+                (changed || kept == combat_items_.end() || kept->second != items);
+
             if (changed && !items_changed)
             {
                 thrown.push_back(std::move(*changed));
             }
             else if (items_changed)
             {
-                auto member = changed ? std::move(*changed) : *it;
-                // The items it readied or put away in the fight, those still
-                // readied first in their order (the original rules' View menu).
-                if (actor.readied_items)
-                {
-                    const auto &readied = *actor.readied_items;
-                    std::erase_if(member.equipped,
-                                  [&readied](std::uint64_t id)
-                                  {
-                                      return std::ranges::find(readied, id) == readied.end();
-                                  });
-                    for (const auto id : readied)
-                    {
-                        if (std::ranges::find(member.equipped, id) == member.equipped.end())
-                        {
-                            member.equipped.push_back(id);
-                        }
-                    }
-                }
-                for (const auto &[definition, left] : actor.thrown_gear_left)
-                {
-                    keep_thrown_gear(member, definition, left);
-                }
-                for (const auto &bundle : actor.bundle_uses)
-                {
-                    keep_bundle_uses(member, bundle, *rules_);
-                }
-                for (const auto &[item, left] : actor.item_uses_left)
-                {
-                    keep_item_uses(member, item, left, game());
-                }
-                for (const auto &[item, plus] : actor.item_pluses)
-                {
-                    keep_item_plus(member, item, plus);
-                }
-                for (const auto item : actor.uncursed_items)
-                {
-                    lift_item_curse(member, item);
-                }
-                if (actor.equipment_destroyed)
-                {
-                    // Keep the inventory's next serial; repeated snapshots must not
-                    // make a destroyed item's ID available to a new acquisition.
-                    while (!member.character.inventory().empty())
-                    {
-                        remove_item(member, member.character.inventory().items().back().id);
-                    }
-                }
-                if (actor.curse_lifted)
-                {
-                    put_down_cursed_items(*rules_, member);
-                }
-                thrown.push_back(std::move(member));
+                thrown.push_back(
+                    member_after_fight(changed ? std::move(*changed) : *it, items, *rules_, game_));
+                newly_kept.emplace_back(actor.id, std::move(items));
             }
         }
     }
     // Room now, so the commit allocates nothing.
     combat_checked_.reserve(combat_checked_.size() + newly_checked.size());
+    combat_items_.reserve(combat_items_.size() + newly_kept.size());
     // Revivify's offering is paid from the party purse as it is made.
     state_.wealth =
         pay_gold(state_.wealth, snapshot.offerings_gold - combat_offerings_, coin_rates()).purse;
@@ -7128,6 +7188,16 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
                   });
     combat_checked_.insert(combat_checked_.end(), newly_checked.begin(), newly_checked.end());
     combat_gained_ = std::move(gained);
+
+    std::erase_if(combat_items_,
+                  [&](const auto &entry)
+                  {
+                      return std::ranges::find(newly_kept, entry.first,
+                                               &std::pair<MemberId, FightItems>::first) !=
+                             newly_kept.end();
+                  });
+
+    std::ranges::move(newly_kept, std::back_inserter(combat_items_));
     combat_elapsed_ = snapshot.elapsed_milliseconds;
     combat_offerings_ = snapshot.offerings_gold;
     combat_registered_ = true;

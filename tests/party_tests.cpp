@@ -1209,6 +1209,191 @@ void remaining_turn_handoff()
           "Campaign reload preserves post-combat HP, spent recovery and exact clock");
 }
 
+// What a fight's report leaves of a member's items, worked out without a fight.
+void fight_reports_change_the_members_items()
+{
+    const auto rules = module();
+
+    const auto kept = [&](const PartyMember &member, const FightItems &items)
+    {
+        return member_after_fight(member, items, *rules, GoldBoxGame::pool_of_radiance);
+    };
+
+    const auto carried = [](const PartyMember &member, std::uint64_t id)
+    {
+        const auto item = member.character.inventory().find(id);
+        return item ? item->get().quantity : 0U;
+    };
+
+    auto person = character();
+    const auto oil = person.add_item({.definition_id = "oil", .name = "Oil", .quantity = 3});
+    const auto sword = person.add_item({.definition_id = "longsword", .name = "Sword"});
+    const auto dagger = person.add_item({.definition_id = "dagger", .name = "Dagger"});
+    const auto cursed =
+        person.add_item({.definition_id = "longsword-2:cursed", .name = "Cursed Sword"});
+    por::Equipment record;
+    record.stored.type = 36;
+    record.stored.magic_bonus = 2;
+    record.stored.cursed_raw = 1;
+    record.stored.effect_codes = {5, 7, 0};
+    const auto scroll =
+        person.add_item({.definition_id = por::original_item_key(record.stored), .name = "Record"});
+    PartyMember member{.id = 1, .character = std::move(person)};
+    member.equipped = {sword, cursed};
+    member.item_sources.emplace(scroll, record);
+
+    // Each report is named first: GCC 16 misreports vectors built inside a
+    // temporary aggregate.
+    const FightItems nothing{};
+    const auto same = kept(member, nothing);
+    check(same.equipped == member.equipped && same.character.inventory().items().size() == 5,
+          "An empty report changes nothing");
+    const FightItems one_oil_left{.thrown_gear_left = {{"oil", 1}}};
+    check(carried(kept(member, one_oil_left), oil) == 1, "Thrown gear is trimmed to what is left");
+    const FightItems two_uses_left{.item_uses_left = {{oil, 2}}};
+    check(carried(kept(member, two_uses_left), oil) == 2, "An item is trimmed to its uses left");
+
+    const FightItems too_much_oil{.thrown_gear_left = {{"oil", 4}}};
+
+    rejects(
+        [&]
+        {
+            (void)kept(member, too_much_oil);
+        },
+        "More thrown gear than was carried is refused");
+
+    rejects(
+        [&]
+        {
+            (void)member_after_fight(member, two_uses_left, *rules, std::nullopt);
+        },
+        "Item uses with no game to read them by are refused");
+
+    const std::vector<std::uint64_t> left_readied{dagger, sword};
+    const FightItems rearmed{.readied_items = left_readied};
+    const auto readied = kept(member, rearmed);
+    check(readied.equipped == std::vector{sword, dagger},
+          "The readied items are the ones the fight left readied");
+
+    const FightItems destroyed{.equipment_destroyed = true};
+    check(kept(member, destroyed).character.inventory().empty(),
+          "Destroyed equipment leaves nothing");
+    const GainedItem new_dagger{.definition = "dagger", .name = "New", .readied = true};
+    const FightItems conjured{.items_gained = {new_dagger}};
+    const auto waiting = kept(member, conjured);
+    check(waiting.character.inventory().items().size() == 5 && waiting.equipped == member.equipped,
+          "An item the fight made waits for the fight's end");
+
+    const FightItems curse_lifted{.curse_lifted = true};
+    const auto lifted = kept(member, curse_lifted);
+    check(!carried(lifted, cursed) && lifted.equipped == std::vector{sword},
+          "A lifted curse puts the cursed weapon down for good");
+
+    const FightItems eaten{.item_pluses = {{scroll, 1}}};
+    const auto plus = kept(member, eaten);
+    check(plus.item_sources.at(scroll).stored.magic_bonus == 1, "An eaten plus is kept");
+    const FightItems freed{.uncursed_items = {scroll}};
+    const auto uncursed = kept(member, freed);
+    check(uncursed.item_sources.at(scroll).stored.cursed_raw == 0, "A lifted item curse is kept");
+    const BundleSpellUses one_spell_read{.inventory_id = scroll, .remaining = 1, .read = {5}};
+    const FightItems read_from{.bundle_uses = {one_spell_read}};
+    const auto read = kept(member, read_from);
+    check(read.item_sources.at(scroll).stored.effect_codes != record.stored.effect_codes,
+          "A spell read from a scroll is erased");
+}
+
+// A fight repeats its report after every command, and the party may skip one
+// it has kept: it must end as if only the last report had arrived.
+void repeated_fight_reports_end_as_the_last_one()
+{
+    const auto fight = [](const std::vector<unsigned> &oil_left)
+    {
+        auto person = character();
+        const auto oil = person.add_item({.definition_id = "oil", .name = "Oil", .quantity = 3});
+        CampaignParty party(module(), GoldBoxGame::pool_of_radiance);
+        const auto hero = party.add_pc(std::move(person));
+        auto participants = party.participants();
+        participants.push_back({1000, "vanguard", "Enemy", Side::opposition, {2, 1}});
+        Battlefield ground{.width = 8, .height = 5};
+        ground.terrain.resize(40);
+        Encounter encounter{.battlefield = ground, .participants = participants};
+        auto combat = module()->create(std::move(encounter), 1);
+        party.begin_combat();
+
+        for (const auto left : oil_left)
+        {
+            auto snapshot = combat->snapshot();
+
+            for (auto &unit : snapshot.combatants)
+            {
+                if (unit.id == hero)
+                {
+                    // The fight counts its oil as thrown gear too.
+                    unit.thrown_gear_left.assign(1, {"oil", left});
+                    unit.item_uses_left.assign(1, {oil, left});
+                }
+            }
+
+            party.apply_combat(snapshot);
+        }
+
+        party.end_combat();
+        return encode_campaign(party, nullptr, "repeated-report");
+    };
+
+    check(fight({2}) == fight({2, 2, 2}), "A report repeated changes nothing");
+    check(fight({1}) == fight({3, 2, 2, 1, 1}), "A report that differs from the last is kept");
+    check(fight({1}) != fight({2}), "Different reports leave different inventories");
+}
+
+// A kept report belongs to its fight. A member who restocks between two fights
+// that report the same must lose the same oil in the second.
+void a_kept_fight_report_ends_with_its_fight()
+{
+    auto person = character();
+    const auto oil = person.add_item({.definition_id = "oil", .name = "Oil", .quantity = 3});
+    CampaignParty party(module(), GoldBoxGame::pool_of_radiance);
+    const auto hero = party.add_pc(std::move(person));
+    const auto stocked = party.state();
+
+    const auto oil_carried = [&]
+    {
+        return party.member(hero).character.inventory().find(oil)->get().quantity;
+    };
+
+    const auto fight_leaving_two = [&]
+    {
+        auto participants = party.participants();
+        participants.push_back({1000, "vanguard", "Enemy", Side::opposition, {2, 1}});
+        Battlefield ground{.width = 8, .height = 5};
+        ground.terrain.resize(40);
+        Encounter encounter{.battlefield = ground, .participants = participants};
+        const auto combat = module()->create(std::move(encounter), 1);
+        auto snapshot = combat->snapshot();
+        const unsigned left = 2;
+
+        for (auto &unit : snapshot.combatants)
+        {
+            if (unit.id == hero)
+            {
+                unit.thrown_gear_left.assign(1, {"oil", left});
+                unit.item_uses_left.assign(1, {oil, left});
+            }
+        }
+
+        party.begin_combat();
+        party.apply_combat(snapshot);
+        party.end_combat();
+    };
+
+    fight_leaving_two();
+    check(oil_carried() == 2, "A fight leaves two of the three flasks");
+    party.restore(stocked);
+    check(oil_carried() == 3, "The member carries three again");
+    fight_leaving_two();
+    check(oil_carried() == 2, "The next fight's same report is kept again");
+}
+
 struct OneHeroFight
 {
     MemberId hero{};
@@ -3901,8 +4086,8 @@ void carrying_capacity()
 
     // An item that would go past the capacity is refused, taken or bought.
     auto anvil = potion;
-    anvil.stored.weight =
-        static_cast<std::uint16_t>((party.carrying_capacity(pc) * 100 - party.carried_weight(pc)) / 10 + 1);
+    anvil.stored.weight = static_cast<std::uint16_t>(
+        (party.carrying_capacity(pc) * 100 - party.carried_weight(pc)) / 10 + 1);
     const auto carried = party.member(pc).character.inventory().items().size();
     rejects(
         [&]
@@ -4021,6 +4206,9 @@ int main()
         class_weapon_proficiency();
         stabilization_handoff();
         remaining_turn_handoff();
+        fight_reports_change_the_members_items();
+        repeated_fight_reports_end_as_the_last_one();
+        a_kept_fight_report_ends_with_its_fight();
         fight_made_items_are_kept_once_when_the_fight_ends();
         an_abandoned_fight_keeps_nothing_it_made();
         a_fight_made_item_that_cannot_be_kept_is_refused();
