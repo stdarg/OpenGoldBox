@@ -1836,7 +1836,8 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
     std::optional<std::pair<rules::EntityId, rules::EntityId>> silence_aim;
     const auto earned_command = [&](const rules::CombatSession &session)
     {
-        const auto state = session.snapshot();
+        const auto held = session.shared_snapshot();
+        const auto &state = *held;
         const auto actor =
             std::ranges::find(state.combatants, state.actor, &rules::CombatantView::id);
         const auto commands = session.legal_commands();
@@ -2011,14 +2012,18 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
                              : 42 + fight_seed_offset() + attempt);
         if (attempt == 0)
         {
-            for (const auto &unit : combat.combat().snapshot().combatants)
+            // Held by name: a range-for does not keep a temporary pointer alive
+            // for the loop, and nothing below changes the fight.
+            const auto opening = combat.combat().shared_snapshot();
+
+            for (const auto &unit : opening->combatants)
             {
                 start.cells[unit.id] = unit.cell;
             }
             fights_started.push_back(start);
             if (town.pending_encounter()->party_resting && !original_rules)
             {
-                const auto log = combat.combat().snapshot().log();
+                const auto log = opening->log();
                 for (const auto id : party->state().slots)
                 {
                     if (id && party->member(id).vitals.hit_points > 0)
@@ -2033,14 +2038,17 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
         }
         unsigned commands = 0;
         unsigned directional_aims = 0;
-        for (; commands < 4000 && (combat.combat().snapshot().outcome == rules::Outcome::ongoing ||
-                                   combat.asking_to_continue());
+
+        for (; commands < 4000 &&
+               (combat.combat().shared_snapshot()->outcome == rules::Outcome::ongoing ||
+                combat.asking_to_continue());
              ++commands)
         {
             if (combat.asking_to_continue())
             {
                 combat.answer_continue(!fought_on);
-                check(fought_on || combat.combat().snapshot().outcome == rules::Outcome::ongoing,
+                check(fought_on ||
+                          combat.combat().shared_snapshot()->outcome == rules::Outcome::ongoing,
                       "Continue Battle's yes fights on");
                 fights_fought_on += fought_on ? 0 : 1;
                 fought_on = true;
@@ -2051,7 +2059,7 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
                                     : choose_demo_command(combat.combat(), Searching::party);
             if (chosen.verb == "area_move")
             {
-                const auto aim = combat.combat().snapshot().area_targeting;
+                const auto aim = combat.combat().shared_snapshot()->area_targeting;
                 directional_aims = aim && aim->spell.from_caster ? directional_aims + 1 : 0;
                 check(directional_aims <= 2,
                       "A computer controlled breath or directional spell must cast or cancel");
@@ -2063,7 +2071,8 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
             check(combat.submit(chosen), "Combat accepts the command");
             if (std::getenv("OPENGOLD_TRACE") && commands % 250 == 249)
             {
-                const auto now = combat.combat().snapshot();
+                const auto held = combat.combat().shared_snapshot();
+                const auto &now = *held;
                 std::cerr << "TRACE fight at " << commands << " (" << chosen.verb << " by "
                           << chosen.actor << " to " << chosen.target << " at "
                           << chosen.destination.x << ',' << chosen.destination.y << "):";
@@ -2076,7 +2085,10 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
                 std::cerr << " | " << (log.empty() ? "" : log.back()) << '\n';
             }
         }
-        const auto result = combat.combat().snapshot();
+
+        const auto ended = combat.combat().shared_snapshot();
+        const auto &result = *ended;
+
         if (earned_campaign && std::getenv("OPENGOLD_TRACE_COMBAT"))
         {
             for (const auto &line : result.log())
