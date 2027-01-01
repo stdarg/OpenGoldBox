@@ -43,7 +43,7 @@ msgstr " (Reserva)"
 msgid " (Savage Attacker)"
 msgstr " (Atacante salvaje)"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:766 src/OpenGoldBox/level_up_dialog.cpp:827 src/OpenGoldBox/level_up_dialog.cpp:971
+#: src/OpenGoldBox/level_up_dialog.cpp:766 src/OpenGoldBox/level_up_dialog.cpp:827 src/OpenGoldBox/level_up_dialog.cpp:974
 msgid " (Unavailable)"
 msgstr " (No disponible)"
 
@@ -3903,7 +3903,7 @@ msgstr "Elegir el objetivo cuando el conjuro surta efecto"
 msgid "Choose up to {maximum} creatures. Chosen: {chosen}"
 msgstr "Elige hasta {maximum} criaturas. Elegidas: {chosen}"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:1164
+#: src/OpenGoldBox/level_up_dialog.cpp:1167
 msgid "Choose valid options to preview your new HP."
 msgstr "Elige opciones válidas para ver tus nuevos PG."
 
@@ -3911,7 +3911,7 @@ msgstr "Elige opciones válidas para ver tus nuevos PG."
 msgid "Choose weapon hand"
 msgstr "Elegir mano del arma"
 
-#: src/OpenGoldBox/level_up_dialog.cpp:1157
+#: src/OpenGoldBox/level_up_dialog.cpp:1160
 msgid "Choose what replaces it, or keep current."
 msgstr "Elige qué lo sustituye, o conserva lo actual."
 
@@ -10638,7 +10638,7 @@ msgstr "Máximo"
 msgid "Maximum HP includes level {level}, d{die} Hit Die and Constitution modifier {modifier}."
 msgstr "Los PG máximos incluyen el nivel {level}, el Dado de Golpe d{die} y el modificador de Constitución {modifier}."
 
-#: src/OpenGoldBox/level_up_dialog.cpp:1152
+#: src/OpenGoldBox/level_up_dialog.cpp:1155
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Maximum HP: {old} -> {new} / Current HP: {current}"
 msgstr "PG máximos: {old} -> {new} / PG actuales: {current}"
