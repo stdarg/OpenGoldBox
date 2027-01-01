@@ -1411,6 +1411,7 @@ struct OneHeroFight
     Encounter encounter{.battlefield = ground, .participants = participants};
     auto combat = module()->create(std::move(encounter), 1);
     party.begin_combat();
+
     return {hero, std::move(combat)};
 }
 

@@ -364,6 +364,7 @@ CombatDemo::CampaignCombat::~CampaignCombat()
 void CombatDemo::CampaignCombat::finish()
 {
     party_->finish_combat();
+
     // Let go of, so that the destructor does not end the fight again.
     party_ = nullptr;
 }
