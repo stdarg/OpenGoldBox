@@ -5,6 +5,7 @@ import io
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -58,6 +59,9 @@ CASES = (
     ("tests/a.cpp", "namespace\n{\n} // namespace\n\nvoid loose()\n{\n}\n\nint main()\n{\n}\n",
      ["exposed-test"]),
     ("tests/a.cpp", "namespace\n{\nvoid kept()\n{\n}\n} // namespace\n\nint main()\n{\n}\n", []),
+    ("tests/a.cpp", "void loose()\n{\n}\n\nint main()\n{\n}\n", ["exposed-test"]),
+    ("a.cpp", "wait(1'000); say(\"it's std::move\");\n", []),
+    ("a.cpp", "wait(1'000); std::move(a); say(\"it's\");\n", ["include"]),
     ("a.cpp", 'const auto &picker =\n    required_node<Button>(*this, "Rows");\n',
      ["gcc-dangling"]),
     ("a.cpp", 'return on ? Message{"a", {{"b", c}}} : none;\n', ["gcc-dangling"]),
@@ -229,6 +233,7 @@ UNTRACKED = {"tests/fresh_tests.cpp": '#include "../src/lib/include/lib/picker.h
 CHANGE_FINDINGS = [(HEADER, 5, "nodiscard"), (SOURCE, 10, "include")]
 
 
+@unittest.skipUnless(shutil.which("git"), "needs git")
 class Checkout(unittest.TestCase):
     """Runs the tool as its user does, on a throwaway repository."""
 
@@ -333,6 +338,35 @@ class Checkout(unittest.TestCase):
         self.git("checkout", "-q", "-b", "change")
         self.commit("Change")
         self.assertEqual(self.findings("--base", "main", "--head", "change"), found)
+
+    def test_a_header_outside_the_checkout_is_not_read(self):
+        # Its includes do not count for the source, and git is not asked for it.
+        (self.root.parent / "picker.h").write_text("#include <string>\n", encoding="utf-8")
+        self.write({"picker.cpp": '#include "../picker.h"\n\nstd::string picked()\n{\n'
+                                  "    return {};\n}\n"})
+        found = (1, [("picker.cpp", 3, "include")])
+        self.assertEqual(self.findings("--base", "main"), found)
+        self.git("checkout", "-q", "-b", "change")
+        self.commit("Change")
+        self.assertEqual(self.findings("--base", "main", "--head", "change"), found)
+
+    def test_a_long_diff_is_reported_unless_it_only_renumbers_catalogs(self):
+        catalog = "src/OpenGoldBox/godot/locale/en.po"
+
+        def messages(first_line, text="m"):
+            return "".join(f'#: src/a.cpp:{first_line + number}\nmsgid "m{number}"\n'
+                           f'msgstr "{text}{number}"\n\n' for number in range(50))
+
+        self.write({catalog: messages(100)})
+        self.commit("Catalog")
+
+        with mock.patch.object(self_review, "REVIEWED_CHARACTERS", 1_000):
+            # The review leaves out hunks that change only source references.
+            self.write({catalog: messages(200)})
+            self.assertEqual(self.findings("--base", "main"), (0, []))
+            self.write({catalog: messages(200, "n")})
+            self.assertEqual(self.findings("--base", "main"),
+                             (1, [("(whole diff)", 0, "diff-size")]))
 
     def test_a_base_with_no_commit_in_common_is_reported(self):
         self.git("checkout", "-q", "--orphan", "apart")

@@ -102,7 +102,9 @@ STRING_RULES = {"test-include", "shared-settings"}
 # A line that ends so has the rest of its statement on the next line.
 STATEMENT_GOES_ON = ("=", "[[nodiscard]]")
 
-LITERAL_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])+\'|//.*|/\*.*?\*/')
+# A quote after a digit separates digits (1'000) and opens no character literal.
+LITERAL_OR_COMMENT = re.compile(
+    r'"(?:\\.|[^"\\])*"|(?<!\w)\'(?:\\.|[^\'\\])+\'|//.*|/\*.*?\*/')
 GDSCRIPT_LITERAL_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|#.*')
 BLOCK_END = re.compile(r"^\s*\}\)?;?(?:\s*//.*)?$")
 BLOCK_START = re.compile(r"^\s*(?:if|for|while|switch|do)\b")
@@ -110,13 +112,16 @@ BLOCK_START = re.compile(r"^\s*(?:if|for|while|switch|do)\b")
 DO_WHILE_END = re.compile(r"^\s*while\b.*;\s*(?://.*)?$")
 # A preprocessor branch or end, a case label and an access specifier belong to
 # the block they follow.
+CONTINUES_BLOCK = re.compile(r"^\s*(?:[})\].,;:?]|else\b|catch\b|while\b|break\b|#e(?:l|ndif)"
+                             r"|case\b|default\b|public\b|protected\b|private\b)")
 # The line a lambda's body opens under.
 LAMBDA_HEAD = re.compile(r"\[[^\[\]]*\]\s*(?:\(.*\))?\s*(?:mutable\s*)?(?:->\s*[\w:<>&* ]+)?$")
 EQUALITY = re.compile(r"^\s*(?:\[\[nodiscard\]\]\s*)?[\w:]+\s+operator==\(")
 # The nightly review reads this much of a diff and calls the rest unread.
 REVIEWED_CHARACTERS = 300_000
-CONTINUES_BLOCK = re.compile(r"^\s*(?:[})\].,;:?]|else\b|catch\b|while\b|break\b|#e(?:l|ndif)"
-                             r"|case\b|default\b|public\b|protected\b|private\b)")
+# The game's gettext catalogs. The nightly review leaves out their hunks that
+# change nothing but "#:" source-reference comments (its diff_text()).
+CATALOGS = ("src/OpenGoldBox/godot/locale/*.po", "src/OpenGoldBox/godot/locale/*.pot")
 
 
 def lines_of(text):
@@ -250,11 +255,12 @@ def crowded_lambdas(lines, added):
 
 
 def exposed_test_functions(lines, added):
-    """Functions of a test that come after its last unnamed namespace."""
+    """Functions of a test that come after its last unnamed namespace, if it has one."""
     closed = [number for number, line in enumerate(lines, 1) if line == "} // namespace"]
+    last_closed = closed[-1] if closed else 0
 
     for number in sorted(added):
-        if not closed or number <= closed[-1]:
+        if number <= last_closed:
             continue
 
         found = re.match(r"(?!int main\b)[A-Za-z][\w:<>,&* ]*?[\s&*](\w+)\(", lines[number - 1])
@@ -403,17 +409,26 @@ def read(path, head):
     blobs().stdin.flush()
     reply = blobs().stdout.readline().split()
 
-    if reply[-1] == b"missing":
+    # A blob answers "<id> <type> <size>". Anything else, such as "<name> missing",
+    # has no text after it.
+    if len(reply) != 3:
         return ""
 
     return blobs().stdout.read(int(reply[2]) + 1)[:-1].decode(errors="replace")
 
 
-def diff_of(base, head, *options):
+def diff_of(base, head, *options, paths=()):
     merge_base = git("merge-base", base, head or "HEAD").strip()
     target = [merge_base, head] if head else [merge_base]
     return git("-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff",
-               "--src-prefix=a/", "--dst-prefix=b/", *options, *target)
+               "--src-prefix=a/", "--dst-prefix=b/", *options, *target, "--", *paths)
+
+
+def reviewed_size(base, head):
+    """How many characters of the diff the nightly review reads."""
+    code = diff_of(base, head, paths=(".", *(f":(exclude){catalog}" for catalog in CATALOGS)))
+    catalogs = diff_of(base, head, "-I", "^#:", paths=CATALOGS)
+    return len(code) + len(catalogs)
 
 
 def changes(diff, head):
@@ -439,7 +454,10 @@ def own_header_of(path, text, head):
             # resolve the ".." of an include as the filesystem does.
             beside = posixpath.normpath((source.parent / name).as_posix())
             shared = posixpath.normpath((source.parent.parent / "include" / name).as_posix())
-            return read(beside, head) or read(shared, head)
+            # A path that leaves the checkout is none of its files.
+            inside = [header for header in (beside, shared)
+                      if not header.startswith("../") and not posixpath.isabs(header)]
+            return next(filter(None, (read(header, head) for header in inside)), "")
 
     return ""
 
@@ -475,7 +493,7 @@ def review(options):
     diff = diff_of(base, options.head, "-U0")
     changed = changes(diff, options.head)
     findings = list(layout_findings(diff))
-    size = len(diff_of(base, options.head))
+    size = reviewed_size(base, options.head)
 
     if size > REVIEWED_CHARACTERS:
         findings.append(("(whole diff)", 0, "diff-size",
