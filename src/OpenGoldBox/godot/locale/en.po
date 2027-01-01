@@ -1854,7 +1854,7 @@ msgstr "Armor stops only a human's magic-user spells: this race casts in any arm
 msgid "Armor training"
 msgstr "Armor training"
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:276
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:279
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Armor: {armor}"
 msgstr "Armor: {armor}"
@@ -2040,7 +2040,7 @@ msgstr "Attribute total"
 msgid "Attributes"
 msgstr "Attributes"
 
-#: src/OpenGoldBox/godot/scenes/options_layout.gd:69
+#: src/OpenGoldBox/godot/scenes/options_layout.gd:75
 msgid "Audio"
 msgstr "Audio"
 
@@ -5390,7 +5390,7 @@ msgstr "Dimension Door"
 msgid "Disable"
 msgstr "Disable"
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:281
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:284
 msgid "Disable Quick mode"
 msgstr "Disable Quick mode"
 
@@ -5515,7 +5515,7 @@ msgstr "Dispel Magic ends a spell's area."
 msgid "Displacement"
 msgstr "Displacement"
 
-#: src/OpenGoldBox/godot/scenes/options_layout.gd:71
+#: src/OpenGoldBox/godot/scenes/options_layout.gd:77
 msgid "Display"
 msgstr "Display"
 
@@ -9755,7 +9755,7 @@ msgstr "Leave shop"
 msgid "Leave the animal shape"
 msgstr "Leave the animal shape"
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:126
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:128
 msgid "Left-click to open Character Record"
 msgstr "Left-click to open Character Record"
 
@@ -14673,7 +14673,7 @@ msgstr "Revivify needs a member dead less than a minute"
 msgid "Right-click the item to equip or unequip it."
 msgstr "Right-click the item to equip or unequip it."
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:128
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:130
 msgid "Right-click to open Inventory"
 msgstr "Right-click to open Inventory"
 
@@ -19634,7 +19634,7 @@ msgstr "Weapon specializations"
 msgid "Weapon training"
 msgstr "Weapon training"
 
-#: src/OpenGoldBox/combat_view.cpp:4660 src/OpenGoldBox/godot/scenes/party_member_row.gd:273
+#: src/OpenGoldBox/combat_view.cpp:4660 src/OpenGoldBox/godot/scenes/party_member_row.gd:276
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Weapon: {weapon}"
 msgstr "Weapon: {weapon}"
