@@ -1014,11 +1014,17 @@ if(OPENGOLD_BUILD_TESTS)
     find_program(OPENGOLD_CAGE cage)
     if(NOT OPENGOLD_CAGE)
         set_tests_properties(opengold_godot_spell_effects opengold_godot_creation_goliath
-            opengold_godot_portal_markers
+            opengold_godot_portal_markers opengold_godot_slums_approach
+            opengold_godot_goblin_bow opengold_godot_player_weapon_pose
+            opengold_godot_fight_record
             opengold_godot_weapon_sets opengold_godot_combat_demo_scene
             opengold_godot_combat_death_scene opengold_godot_combat_hover_scene
             opengold_godot_combat_unconscious_scene opengold_godot_sheet_keys_slums
             PROPERTIES RESOURCE_LOCK godot_window)
+        if(NOT PRODUCTION_BUILD)
+            set_tests_properties(opengold_godot_admin_secret_doors
+                PROPERTIES RESOURCE_LOCK godot_window)
+        endif()
     endif()
     # Startup and setup checks, each with its own settings.cfg. Skipped without
     # Pool of Radiance's files.
@@ -1184,12 +1190,20 @@ if(OPENGOLD_BUILD_TESTS)
                 "-DLIBRARY=$<TARGET_FILE:opengoldbox_game>"
                 -P "${PROJECT_SOURCE_DIR}/tests/production_export.cmake")
     else()
+        # --fixed-fps: the check runs the game's clock eight times faster, and in
+        # a window that clock otherwise follows the wall, where eight slow
+        # frames outlast the note the check reads after them.
         foreach(rules original srd)
             opengold_settings_check(admin_panel_${rules} admin_panel_tests "Admin panel checks passed"
                 "-DARGS=--game=POOLRAD\;--rules=${rules}\;--default-party"
                 "-DGRAPHICAL=$<STREQUAL:${rules},original>"
-                "-DGODOT_ARGS=--resolution\;1120x800")
+                "-DGODOT_ARGS=--resolution\;1120x800\;--fixed-fps\;60")
         endforeach()
+        # The original rules' run is drawn in a window: see godot_window above.
+        if(NOT OPENGOLD_CAGE)
+            set_tests_properties(opengold_godot_admin_panel_original
+                PROPERTIES RESOURCE_LOCK godot_window)
+        endif()
     endif()
     opengold_settings_check(ally_spell_cancel ally_spell_cancel_tests "Hostile spell cancellation passed"
         "-DARGS=--game=POOLRAD\;--rules=original\;--default-party\;--original-fixtures=${CMAKE_BINARY_DIR}/original-combat-fixtures")

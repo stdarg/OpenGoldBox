@@ -661,6 +661,10 @@ func check_secret_door() -> void:
 func run_checks() -> void:
     root.gui_embed_subwindows = true
     TranslationServer.set_locale("en")
+    if check_portal_render or check_admin_preview:
+        # Only edge_pixels reads the screen, and it draws the frame it reads.
+        # Drawing every other frame took most of these two checks' time.
+        RenderingServer.render_loop_enabled = false
     if check_portal_render:
         await check_kuto_rubble()
         await check_kuto_portals()

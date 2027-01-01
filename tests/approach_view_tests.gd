@@ -18,6 +18,9 @@ func _initialize() -> void:
     for arg in OS.get_cmdline_user_args():
         if arg.begins_with("--slums-fixture="):
             fixture = arg.trim_prefix("--slums-fixture=")
+    # The checks read the view's state, never the screen, and drawing every
+    # frame took most of their time where the display is drawn in software.
+    RenderingServer.render_loop_enabled = false
     call_deferred("run_checks")
 
 
