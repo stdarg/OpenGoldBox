@@ -14,8 +14,11 @@
 #include "tour_access.h"
 
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <fstream>
 #include <iostream>
+#include <string>
 
 namespace
 {
@@ -1170,6 +1173,27 @@ void appraisal(GoldBoxGame game, const std::filesystem::path &fixture_folder)
 }
 } // namespace
 
+// Saves on players' disks hold these keys, so the text is fixed: "original:" and
+// each byte of the record in hexadecimal, but not the ones saying whether the
+// item is readied (52) or how many there are (57).
+void an_item_key_writes_its_record_as_hexadecimal()
+{
+    por::ItemRecord item;
+
+    for (std::size_t n = 0; n < item.raw.size(); ++n)
+    {
+        item.raw[n] = static_cast<std::uint8_t>(n * 4 + 3);
+    }
+
+    const std::string expected = "original:"
+                                 "03070b0f13171b1f23272b2f33373b3f43474b4f53575b5f63676b6f7377"
+                                 "7b7f83878b8f93979b9fa3a7abafb3b7bbbfc3c7cbcf00d7dbdfe300ebef"
+                                 "f3f7fb";
+    check(por::original_item_key(item) == expected, "A key is its record, byte for byte");
+    check(por::original_item_key(por::ItemRecord{}) == "original:" + std::string(126, '0'),
+          "Every byte takes two digits, the zeros too");
+}
+
 int main(int argc, char **argv)
 {
     try
@@ -1185,6 +1209,7 @@ int main(int argc, char **argv)
         {
             trading_a_scroll_warns_about_pending_scribing();
             a_readied_bag_holds_pools_packed_gear();
+            an_item_key_writes_its_record_as_hexadecimal();
         }
         for (const auto game : gold_box_games)
         {
