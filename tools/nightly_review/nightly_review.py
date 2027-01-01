@@ -55,6 +55,8 @@ CLAUDE_TIMEOUT_SECONDS = 30 * 60
 FAILED_REVIEW_RETRY_SECONDS = 24 * 60 * 60
 # Enough for any ordinary pull request; a larger diff is reviewed in part.
 DIFF_LIMIT_CHARACTERS = 300_000
+# The game's gettext catalogs, whose reference comments diff_text() leaves out.
+CATALOGS = ("src/OpenGoldBox/godot/locale/*.po", "src/OpenGoldBox/godot/locale/*.pot")
 COMMENT_LIMIT_CHARACTERS = 60_000
 MARKER = "<!-- opengold-nightly-review sha={sha} -->"
 
@@ -162,7 +164,25 @@ def changed_files(pr, sha):
 
 
 def diff_text(pr, sha):
-    diff = git("diff", f"origin/{pr.base}...{sha}")
+    """The pull request's diff as the reviewers read it, code first.
+
+    A source line that moves renumbers the "#:" comment of every message below it
+    in each catalog. Two pull requests of 16,000 and 18,000 characters of code
+    came to 350,000 and 660,000 with those comments, which sort before most of
+    the code: the security review saw the limit reached, could not call the rest
+    safe, and neither was built. Catalog hunks that change nothing else are left
+    out, and the diff says first how much that was. These lines are comments to
+    gettext: the game loads no text from them, and tools/localization.py skips
+    them when it reads a catalog and writes them anew from the sources.
+    """
+    change = f"origin/{pr.base}...{sha}"
+    code = git("diff", change, "--", ".", *(f":(exclude){catalog}" for catalog in CATALOGS))
+    catalogs = git("diff", "-I", "^#:", change, "--", *CATALOGS)
+    left_out = len(git("diff", change, "--", *CATALOGS)) - len(catalogs)
+    note = (f'[left out: {left_out} characters of catalog hunks that change only "#:" '
+            f"source-reference comments]\n" if left_out else "")
+    diff = note + code + catalogs
+
     if len(diff) <= DIFF_LIMIT_CHARACTERS:
         return diff
     return (diff[:DIFF_LIMIT_CHARACTERS] +
@@ -216,6 +236,12 @@ weaken the review itself (tools/nightly_review/); and ordinary security bugs in
 the game code (memory safety, path traversal in save or game-file handling,
 unsafe parsing of the original games' files).
 
+The diff leaves out the hunks of the game's gettext catalogs
+(src/OpenGoldBox/godot/locale) that change only "#:" source-reference comments,
+and says first how much that was. Those lines are comments to gettext, from
+which the game loads no text, so they are not an unreviewed part. A diff cut
+short at its end says so there, and that part is unreviewed.
+
 Write Markdown: a short list of findings, each with its file and line and why
 it matters, or "No security concerns found." Do not praise the change. Then end
 with exactly one line: "VERDICT: SAFE" if it is safe to build and test in the
@@ -231,7 +257,9 @@ rules and cross-platform pitfalls, given here from the main branch:
 
 The pull request was built and tested with GCC 14 in a container; the result is
 included after the diff. Explain any build error or failed test it shows when
-the diff accounts for it.
+the diff accounts for it. The diff leaves out catalog hunks that change only
+"#:" source-reference comments; opengold_localization_check, in that result,
+fails when the catalogs do not follow the sources.
 
 Write Markdown for a public comment on the pull request: findings only, most
 severe first, each with file and line, what is wrong and a concrete fix. Mark

@@ -1,5 +1,6 @@
 #include "godot_text.h"
 #include "class_text.h"
+#include "combat_queries.h"
 #include "game_rules.h"
 #include "opengold/original_combat.h"
 #include "opengold/original_content.h"
@@ -87,6 +88,11 @@
 using namespace godot;
 using namespace opengold;
 using namespace opengold::rules;
+using presentation::combatant_of;
+using presentation::fell_during;
+using presentation::has_fallen;
+using presentation::original_downed_member;
+using presentation::pool_of_radiance_downed_enemy;
 using presentation::required_node;
 
 // The battlefield screen: it shows a combat session and sends it commands. The
@@ -133,21 +139,6 @@ std::vector<std::uint8_t> read_art_archive(const std::filesystem::path &path)
 }
 
 using presentation::gs;
-
-bool pool_of_radiance_downed_enemy(const Snapshot &state, const CombatantView &actor)
-{
-    return actor.side == rules::Side::opposition && !actor.conscious && actor.hit_points <= 0 &&
-           state.identity.module == original::identity().module &&
-           original::game_of(state.identity) == GoldBoxGame::pool_of_radiance;
-}
-
-// A party member brought down under the original rules, alive or not: the
-// original flashes its skull over whoever falls (cbtmap.pas, CreatureDowned).
-bool original_downed_member(const Snapshot &state, const CombatantView &actor)
-{
-    return actor.side == rules::Side::party && !actor.conscious && actor.hit_points <= 0 &&
-           state.identity.module == original::identity().module;
-}
 
 constexpr std::array<std::pair<const char *, const char *>, 10> action_buttons{
     {{"Melee", "melee"},
@@ -3188,37 +3179,6 @@ std::pair<Vector2, Vector2> projectile_line(const Snapshot &state, Cell from, Fo
         }
     }
     return {start, aim};
-}
-
-const CombatantView *combatant_of(const Snapshot &snapshot, EntityId id)
-{
-    const auto found = std::find_if(snapshot.combatants.begin(), snapshot.combatants.end(),
-                                    [&](const auto &combatant)
-                                    {
-                                        return combatant.id == id;
-                                    });
-    return found == snapshot.combatants.end() ? nullptr : &*found;
-}
-
-bool has_fallen(const Snapshot &before, const CombatantView &previous, const Snapshot &after,
-                const CombatantView &actor)
-{
-    if (pool_of_radiance_downed_enemy(after, actor))
-    {
-        return !pool_of_radiance_downed_enemy(before, previous);
-    }
-    return (actor.dead && !previous.dead) ||
-           (original_downed_member(after, actor) && !original_downed_member(before, previous));
-}
-
-bool fell_during(const Snapshot &before, const Snapshot &after)
-{
-    return std::ranges::any_of(after.combatants,
-                               [&](const CombatantView &actor)
-                               {
-                                   const auto *previous = combatant_of(before, actor.id);
-                                   return previous && has_fallen(before, *previous, after, actor);
-                               });
 }
 
 const char *missile_name(Missile missile)

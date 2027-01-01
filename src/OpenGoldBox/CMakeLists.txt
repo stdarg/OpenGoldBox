@@ -80,9 +80,9 @@ if(PROJECT_IS_TOP_LEVEL)
 endif()
 
 add_library(opengoldbox_game SHARED rolf_tour_view.cpp rolf_tour_solar_map.cpp rolf_tour_ending.cpp rolf_tour_rest.cpp
-    rolf_tour_rest_checks.cpp rolf_tour_checks.cpp combat_view.cpp combat_nick.cpp character_creation_view.cpp creation_race_page.cpp creation_attributes.cpp creation_class_page.cpp
+    rolf_tour_rest_checks.cpp rolf_tour_checks.cpp combat_view.cpp combat_queries.cpp combat_nick.cpp character_creation_view.cpp creation_race_page.cpp creation_attributes.cpp creation_class_page.cpp
     portrait_picker.cpp portrait_catalog.cpp party_preview.cpp equipment_choice_dialog.cpp level_up_view.cpp level_up_dialog.cpp level_up_lab_view.cpp campaign_save_view.cpp save_slots.cpp
-    campaign_save_worker.cpp
+    campaign_save_worker.cpp save_slot_names.cpp
     character_pool_dialog.cpp earlier_game_dialog.cpp modify_character_dialog.cpp town_sheet_dialog.cpp spell_preparation.cpp original_portrait_parts.cpp character_sheet_view.cpp character_sheet_text.cpp party_card.cpp character_sheet_model.cpp character_sheet_data.cpp creation_sheet_model.cpp creation_sheet.cpp creation_alignment_model.cpp creation_alignment_page.cpp class_text.cpp godot_sound_output.cpp register_types.cpp old_user_folder.cpp game_classes.cpp campaign_combat.cpp ship_combat_view.cpp startup_view.cpp game_folder_questions.cpp game_lifecycle.cpp crash_reports.cpp game_log.cpp game_menu_view.cpp game_menu_host.cpp screenshot_service.cpp localization.cpp application_settings.cpp game_rules.cpp buck_rogers_icons.cpp buck_rogers_creation_pages.cpp
     display_units.cpp
     training_control.cpp spell_choice_controls.cpp training_replacement_controls.cpp cantrip_control.cpp
@@ -200,6 +200,11 @@ if(OPENGOLD_BUILD_TESTS)
     add_executable(opengold_combat_sprite_layout_tests "${PROJECT_SOURCE_DIR}/tests/combat_sprite_layout_tests.cpp")
     target_link_libraries(opengold_combat_sprite_layout_tests PRIVATE opengold_rules godot-cpp)
     add_test(NAME opengold_combat_sprite_layout_tests COMMAND opengold_combat_sprite_layout_tests)
+    add_executable(opengold_combat_queries_tests "${PROJECT_SOURCE_DIR}/tests/combat_queries_tests.cpp"
+        combat_queries.cpp)
+    target_include_directories(opengold_combat_queries_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(opengold_combat_queries_tests PRIVATE opengold_rules_original opengold_rules_srd5)
+    add_test(NAME opengold_combat_queries_tests COMMAND opengold_combat_queries_tests)
     add_executable(opengold_guarded_handler_tests "${PROJECT_SOURCE_DIR}/tests/guarded_handler_tests.cpp")
     target_compile_definitions(opengold_guarded_handler_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     add_test(NAME opengold_guarded_handler_tests COMMAND opengold_guarded_handler_tests)
@@ -232,6 +237,10 @@ if(OPENGOLD_BUILD_TESTS)
     target_compile_definitions(opengold_character_sheet_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     add_test(NAME opengold_character_sheet_tests COMMAND opengold_character_sheet_tests)
     set_tests_properties(opengold_character_sheet_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
+    add_executable(opengold_save_slot_names_tests "${PROJECT_SOURCE_DIR}/tests/save_slot_names_tests.cpp"
+        save_slot_names.cpp)
+    target_include_directories(opengold_save_slot_names_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME opengold_save_slot_names_tests COMMAND opengold_save_slot_names_tests)
     add_executable(opengold_creation_alignment_tests "${PROJECT_SOURCE_DIR}/tests/creation_alignment_tests.cpp"
         creation_alignment_model.cpp)
     target_include_directories(opengold_creation_alignment_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
