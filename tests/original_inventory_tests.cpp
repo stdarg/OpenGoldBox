@@ -1171,7 +1171,6 @@ void appraisal(GoldBoxGame game, const std::filesystem::path &fixture_folder)
     }
     std::cout << game_title(game) << " appraisal passed.\n";
 }
-} // namespace
 
 // Saves on players' disks hold these keys, so the text is fixed: "original:" and
 // each byte of the record in hexadecimal, but not the ones saying whether the
@@ -1193,6 +1192,7 @@ void an_item_key_writes_its_record_as_hexadecimal()
     check(por::original_item_key(por::ItemRecord{}) == "original:" + std::string(126, '0'),
           "Every byte takes two digits, the zeros too");
 }
+} // namespace
 
 int main(int argc, char **argv)
 {
