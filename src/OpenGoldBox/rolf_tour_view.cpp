@@ -3083,6 +3083,16 @@ void RolfTourView::level_up_requested(int slot)
     }
 }
 
+ExplorationCommand RolfTourView::step_command(presentation::Compass direction)
+{
+    // In Compass's order.
+    static constexpr std::array<ExplorationCommand, 8> steps{
+        ExplorationCommand::north,     ExplorationCommand::northeast, ExplorationCommand::east,
+        ExplorationCommand::southeast, ExplorationCommand::south,     ExplorationCommand::southwest,
+        ExplorationCommand::west,      ExplorationCommand::northwest};
+    return steps[static_cast<std::size_t>(direction)];
+}
+
 void RolfTourView::movement(ExplorationCommand command)
 {
     if (!session_)
@@ -3361,17 +3371,8 @@ void RolfTourView::respond_to_input(const Ref<InputEvent> &event)
         case presentation::Compass::west:
             left();
             break;
-        case presentation::Compass::northeast:
-            movement(ExplorationCommand::northeast);
-            break;
-        case presentation::Compass::southeast:
-            movement(ExplorationCommand::southeast);
-            break;
-        case presentation::Compass::southwest:
-            movement(ExplorationCommand::southwest);
-            break;
-        case presentation::Compass::northwest:
-            movement(ExplorationCommand::northwest);
+        default:
+            movement(step_command(*direction));
             break;
         }
 

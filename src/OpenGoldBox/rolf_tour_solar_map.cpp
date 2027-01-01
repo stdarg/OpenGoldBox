@@ -201,34 +201,7 @@ bool RolfTourView::solar_map_key(Key key)
 {
     if (const auto direction = presentation::travel_direction(key))
     {
-        switch (*direction)
-        {
-        case presentation::Compass::north:
-            fly_rocket(ExplorationCommand::north);
-            break;
-        case presentation::Compass::northeast:
-            fly_rocket(ExplorationCommand::northeast);
-            break;
-        case presentation::Compass::east:
-            fly_rocket(ExplorationCommand::east);
-            break;
-        case presentation::Compass::southeast:
-            fly_rocket(ExplorationCommand::southeast);
-            break;
-        case presentation::Compass::south:
-            fly_rocket(ExplorationCommand::south);
-            break;
-        case presentation::Compass::southwest:
-            fly_rocket(ExplorationCommand::southwest);
-            break;
-        case presentation::Compass::west:
-            fly_rocket(ExplorationCommand::west);
-            break;
-        case presentation::Compass::northwest:
-            fly_rocket(ExplorationCommand::northwest);
-            break;
-        }
-
+        fly_rocket(step_command(*direction));
         return true;
     }
 

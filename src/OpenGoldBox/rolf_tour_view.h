@@ -5,6 +5,7 @@
 #include "opengold/campaign_save.h"
 #include "opengold/exploration_session.h"
 #include "opengold/rolf_tour.h"
+#include "compass_keys.h"
 #include "item_page_dialog.h"
 #include "portrait_catalog.h"
 #include "opengold/sound_player.h"
@@ -637,6 +638,9 @@ class RolfTourView : public godot::Control
     // the pile's magic items.
     void detect_treasure_magic();
     void movement(opengold::por::ExplorationCommand command);
+    // The step that way on the wilderness map and on the solar map.
+    [[nodiscard]] static opengold::por::ExplorationCommand
+    step_command(presentation::Compass direction);
     godot::Ref<godot::Texture2D> npc_portrait(std::string_view file);
     void check_run();
     void check_town();
