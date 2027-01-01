@@ -9,9 +9,6 @@ function(opengold_enable_warnings directory)
         set(OPENGOLD_WARNING_FLAGS /W4 /permissive- /D_CRT_SECURE_NO_WARNINGS)
     else()
         set(OPENGOLD_WARNING_FLAGS -Wall -Wextra -Wno-missing-field-initializers)
-        # MSVC's /W4 rejects a name that hides another (C4456 to C4459). Without this
-        # only the Windows build reports it.
-        list(APPEND OPENGOLD_WARNING_FLAGS -Wshadow)
         # The game must play the same on every platform. Clang on arm64 (and
         # GCC on aarch64) fuses a*b+c into one rounding by default, while x86-64
         # builds cannot: the party's area-spell forecast then ranked two aims

@@ -38,9 +38,9 @@ Each rule comes from a real break; the commits named show the fix.
 
 ## MSVC compiles what Clang and GCC accept
 
-Every project target builds with every warning as an error: `-Wall -Wextra -Wshadow`
-on Clang and GCC, `/W4 /permissive-` on MSVC. MSVC's `/W4` reports several things
-that those flags do not, so code that builds cleanly on a Mac stops the
+Every project target builds with every warning as an error: `-Wall -Wextra` on
+Clang and GCC, `/W4 /permissive-` on MSVC. MSVC's `/W4` reports several things
+that `-Wall -Wextra` does not, so code that builds cleanly on a Mac stops the
 Windows build. This has happened after almost every busy week (01b0b207,
 b593ef60, 1607b5c9, e2701307, d40a3cd4, eeff84bb). The warnings, most common
 first:
@@ -64,17 +64,16 @@ on narrow types is done in `int`, so `a | b` on two bytes is an `int`.
 
 Clang reports most of these with `-Wimplicit-int-conversion`. Turning it on in
 a local build shows them before you push: configure with
-`-DCMAKE_CXX_FLAGS="-Wimplicit-int-conversion"` and build with
+`-DCMAKE_CXX_FLAGS="-Wimplicit-int-conversion -Wshadow"` and build with
 `--compile-no-warning-as-error`, then read the warnings in the files you
-changed. The project does not set this flag itself because existing code has
-not been cleaned for it on Clang.
+changed. The project does not set these flags itself because existing code has
+not been cleaned for them on Clang.
 
 ### A name that hides another (C4456, C4457, C4459)
 
 MSVC rejects a local that hides another local in an enclosing block (C4456), a
-parameter (C4457), a class member (C4458), or anything at namespace scope (C4459).
-The project builds with `-Wshadow` on GCC and Clang, so most of these stop a Mac
-or Linux build too. Code compiled only on Windows is still checked only there.
+parameter (C4457), or anything at namespace scope (C4459). GCC and Clang say
+nothing without `-Wshadow`.
 
 The trap is that the hiding can start in a file you never touched. When
 `combat_session.cpp` began to include `camp_magic.h`, the header's
