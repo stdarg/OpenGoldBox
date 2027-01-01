@@ -41,6 +41,7 @@ CPP = r"\.(?:cpp|h|hpp)$"
 HEADER = r"\.(?:h|hpp)$"
 TEST_CPP = r"^tests/.*\.(?:cpp|h)$"
 GDSCRIPT = r"\.gd$"
+GODOT_CHECK = r"^tests/.*\.gd$|_checks?\.gd$"
 # One item of a braced list: a name, or a call.
 ITEM = r"(?:[a-z_]\w*(?:(?:\.|->)\w+)*\([^(){}]*\)|[a-z_]\w*)"
 
@@ -69,21 +70,21 @@ LINE_RULES = (
     (CPP, "hidden-state",
      r"^\s+static\s+(?!(?:inline\s+|thread_local\s+)*(?:const|constexpr)\b)[\w:<>, ]+\s+\w+"
      r"\s*(?:;|=|\{)"
-     r"|^\s+mutable\s+(?!std::mutex\b)",
+     r"|^\s+mutable\s+(?!std::(?:(?:shared_|recursive_)?(?:timed_)?mutex|once_flag)\b)",
      "state that changes unseen: give it a visible owner, or lock it"),
     (CPP, "short-name",
      r"^(?!\s*for \(int ).*\b(?:auto|int)\s+[&*]?\s*[a-hl-wzA-Z]\s*=(?!=)",
      "say what the value is instead of one letter"),
     (HEADER, "nodiscard",
-     r"^\s*(?!return\b|using\b|void\b|throw\b|delete\b)(?:(?:static|virtual|const|inline|friend)"
-     r"\s+)*[\w:]+(?:<.*>)?[&*]?\s+[&*]?(?:operator==|[a-z_]\w*)\(.*\)(?:\s*const)?"
+     r"^\s*(?:(?:static|virtual|const|inline|friend)\s+)*"
+     r"(?!return\b|using\b|void\b|throw\b|delete\b)[\w:]+(?:<.*>)?[&*]?\s+[&*]?(?:operator==|[a-z_]\w*)\(.*\)(?:\s*const)?"
      r"(?:\s*=\s*\w+)?;", "a result callers must handle takes [[nodiscard]]"),
     (TEST_CPP, "test-include", r'^\s*#include "\.\./src/',
      "include by name and give the target the directory"),
     (TEST_CPP, "global-init", r"^(?:static\s+)?const\s+[\w:<>]+\s+\w+\s*(?:=|\{)[^;]*\w\(",
      "a global built by a call runs before main(): make it a function"),
-    (GDSCRIPT, "bypasses-ui", r"\.pressed\.emit\(", "a check presses a button as a player does"),
-    (GDSCRIPT, "shared-settings", r"res://settings\.cfg",
+    (GODOT_CHECK, "bypasses-ui", r"\.pressed\.emit\(", "a check presses a button as a player does"),
+    (GODOT_CHECK, "shared-settings", r"res://settings\.cfg",
      "a check must not share or rewrite the project's settings"),
     (GDSCRIPT, "shadows-builtin", r"\bvar\s+(?:hash|seed|len|range|max|min|sign|wrap)\b",
      "the name hides a GDScript built-in"),
@@ -97,6 +98,8 @@ LITERAL_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])+\'|//.*|/\
 GDSCRIPT_LITERAL_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|#.*')
 BLOCK_END = re.compile(r"^\s*\}\)?;?(?:\s*//.*)?$")
 BLOCK_START = re.compile(r"^\s*(?:if|for|while|switch|do)\b")
+# The last line of a do-while, which belongs to the block above it.
+DO_WHILE_END = re.compile(r"^\s*while\b.*;\s*(?://.*)?$")
 # A preprocessor branch or end, a case label and an access specifier belong to
 # the block they follow.
 CONTINUES_BLOCK = re.compile(r"^\s*(?:[})\].,;:?]|else\b|catch\b|while\b|break\b|#e(?:l|ndif)"
@@ -138,11 +141,17 @@ def line_findings(path, lines, added):
         if line.rstrip().endswith(STATEMENT_GOES_ON) and number + 1 in added:
             continue
 
-        if previous.endswith(STATEMENT_GOES_ON):
-            line = previous + " " + line.lstrip()
+        # The first half of the statement, when it is the part above.
+        start = previous + " " if previous.endswith(STATEMENT_GOES_ON) else ""
 
         for _, rule, pattern, message in rules:
-            if re.search(pattern, code_of(line, path, keep_strings=rule in STRING_RULES)):
+            keep_strings = rule in STRING_RULES
+            code = code_of(start + line.lstrip() if start else line, path, keep_strings)
+            # An untouched first half is read for its sense, not blamed: what is
+            # found must reach into the added lines.
+            untouched = len(code_of(start, path, keep_strings)) if number - 1 not in added else 0
+
+            if any(found.end() > untouched for found in re.finditer(pattern, code)):
                 yield number, rule, message
 
 
@@ -169,7 +178,8 @@ def missing_blank_lines(lines, added):
 
         if BLOCK_END.match(previous) and not CONTINUES_BLOCK.match(line):
             yield number, "blank-line", "needs a blank line after the block above"
-        elif BLOCK_START.match(line):
+        elif BLOCK_START.match(line) and not (BLOCK_END.match(previous)
+                                              and DO_WHILE_END.match(line)):
             above = number - 2
 
             while above >= 0 and lines[above].lstrip().startswith("//"):

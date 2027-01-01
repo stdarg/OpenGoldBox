@@ -8,6 +8,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("self_review", ROOT / "tools/self_review.py")
@@ -70,6 +71,17 @@ CASES = (
     ("tests/a.gd", '# var path = "res://settings.cfg"\n', []),
     ("tests/a.cpp", '// #include "../src/a.h"\n', []),
     ("tools/a.gd", "var hash = 1\n", ["shadows-builtin"]),
+    # A game's own script may press a button or read its settings.
+    ("src/a.gd", 'button.pressed.emit()\nvar path = "res://settings.cfg"\n', []),
+    ("dev_tools/a/close_up_check.gd", "button.pressed.emit()\n", ["bypasses-ui"]),
+    ("a.h", "    static void _bind_methods();\n", []),
+    ("a.h", "    friend void swap(A &first, A &second);\n", []),
+    ("a.h", "    virtual void update();\n", []),
+    ("a.cpp", "    do\n    {\n    }\n    while (more);\n", []),
+    ("a.cpp", "    }\n    while (more)\n    {\n", ["blank-line"]),
+    ("a.h", "    mutable std::shared_mutex lock;\n", []),
+    ("a.h", "    mutable std::recursive_mutex lock;\n", []),
+    ("a.h", "#include <mutex>\n    mutable std::once_flag loaded;\n", []),
 )
 
 
@@ -107,6 +119,15 @@ class SelfReview(unittest.TestCase):
         self.assertEqual(rules(text), ["short-name"])
         # Its first half alone still answers when the second is not new.
         self.assertEqual(rules(text, added=[1]), ["short-name"])
+
+    def test_an_untouched_half_is_not_blamed(self):
+        lines = ["    const auto *f =", "        find(caster);"]
+        self.assertEqual(list(self_review.line_findings("a.cpp", lines, {2})), [])
+
+        # What the added half completes is still reported, on that half.
+        lines = ["    const auto &roots =", '        required_node<Control>(tree, "Roots");']
+        self.assertEqual([found[:2] for found in self_review.line_findings("a.cpp", lines, {2})],
+                         [(2, "gcc-dangling")])
 
     def test_only_a_line_feed_ends_a_line(self):
         # git counts lines so: a form feed or a carriage return starts no new one.
@@ -169,6 +190,16 @@ class Checkout(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
+        # A hook or "git rebase --exec" that runs the suite names its own repository
+        # in GIT_ variables, and a contributor's settings must not change the result.
+        environment = mock.patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+
+        for name in [name for name in os.environ if name.startswith("GIT_")]:
+            del os.environ[name]
+
+        os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         # Leave the folder before it is removed: Windows keeps a folder in use.
         self.addCleanup(os.chdir, os.getcwd())
         self.git("init", "-q")
