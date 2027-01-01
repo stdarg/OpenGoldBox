@@ -28,6 +28,7 @@ Fix each finding, or say in the pull request why it does not apply. Then ask of 
   time to say what failed? Does the check restore what it changed, even on failure?
 - **Files.** Is build output outside the source tree and also made for releases? Are fixtures
   regenerated whole and consistent? Do scripts work with relative paths and on Windows?
+- **Section maps.** Does a file that opens with a map list each function you added?
 - **Scope.** Do brace-only or formatting changes have their own commit?
 
 For shadowed names and narrowing (MSVC rejects both), build as the cross-platform guide's

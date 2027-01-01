@@ -45,6 +45,19 @@ CASES = (
     ("a.cpp", 'arrange({{"Mage", side, {0, 0}, mage},\n', ["gcc16-temporary"]),
     ("a.cpp", 'format(text, {{"name", name}, {"count", count}});\n', []),
     ("a.cpp", "town.place({15, 4, MapDirection::east});\n", []),
+    ("a.cpp", 'kept(member, {.thrown_gear_left = {{"oil", 1}}});\n', ["gcc16-temporary"]),
+    ("a.cpp", "create({.battlefield = ground, .participants = all}, 42);\n", []),
+    ("src/a.cpp", "keep(member, game.value());\n", ["bare-value"]),
+    ("tests/a.cpp", "keep(member, game.value());\n", []),
+    ("a.cpp", "    kept = holder;\n    // Why.\n    std::erase_if(kept,\n"
+                "                  [id](int entry)\n                  {\n", ["blank-line"]),
+    ("a.cpp", "    kept = holder;\n\n    std::erase_if(kept,\n"
+                "                  [id](int entry)\n                  {\n", []),
+    ("a.h", "    bool readied{};\n    [[nodiscard]] bool operator==(const A &) const = default;\n",
+     ["blank-line"]),
+    ("tests/a.cpp", "namespace\n{\n} // namespace\n\nvoid loose()\n{\n}\n\nint main()\n{\n}\n",
+     ["exposed-test"]),
+    ("tests/a.cpp", "namespace\n{\nvoid kept()\n{\n}\n} // namespace\n\nint main()\n{\n}\n", []),
     ("a.cpp", 'const auto &picker =\n    required_node<Button>(*this, "Rows");\n',
      ["gcc-dangling"]),
     ("a.cpp", 'return on ? Message{"a", {{"b", c}}} : none;\n', ["gcc-dangling"]),
@@ -167,6 +180,12 @@ class SelfReview(unittest.TestCase):
         # Only a/ and b/ are read, which is why changes() asks git for them by name.
         self.assertEqual(self_review.added_lines("--- i/a.cpp\n+++ w/a.cpp\n@@ -1 +1 @@\n-a\n+b\n"),
                          {})
+
+    def test_layout_only_hunks(self):
+        head = "+++ b/a.h\n@@ -3 +3 @@\n"
+        found = list(self_review.layout_findings(head + "-bool on{}; // Why.\n+bool on{};    // Why.\n"))
+        self.assertEqual([("a.h", 3, "layout-only")], [finding[:3] for finding in found])
+        self.assertEqual([], list(self_review.layout_findings(head + "-bool on{};\n+bool off{};\n")))
 
     def test_warnings_about_added_lines(self):
         log = ("/repo/src/a.h:3:9: warning: shadows a member [-Wshadow]\n" * 2

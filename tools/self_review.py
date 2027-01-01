@@ -40,6 +40,7 @@ HEADER_OF = {name: header for header, names in HEADERS.items() for name in names
 CPP = r"\.(?:cpp|h|hpp)$"
 HEADER = r"\.(?:h|hpp)$"
 TEST_CPP = r"^tests/.*\.(?:cpp|h)$"
+GAME_CPP = r"^src/.*\.(?:cpp|h|hpp)$"
 GDSCRIPT = r"\.gd$"
 GODOT_CHECK = r"^tests/.*\.gd$|_checks?\.gd$"
 # One item of a braced list: a name, or a call.
@@ -57,12 +58,15 @@ LINE_RULES = (
     (CPP, "gcc16-temporary",
      r"[(,]\s*(?:\w+::)*[A-Z]\w*\{[^;]*(?:\{[^{}]*\w[^{}]*\}|std::move\()"
      rf"|[(,]\s*\{{\s*(?:{ITEM}(?:\s*,\s*{ITEM})+|\w+\([^{{}};]*\))\s*\}}"
-     r"|[(,=]\s*\{[^;]*std::vector<|(?:^|[(,])\s*\{\{[^{}]*\{[^{}]*\}",
+     r"|[(,=]\s*\{[^;]*std::vector<|(?:^|[(,])\s*\{\{[^{}]*\{[^{}]*\}"
+     r"|[(,]\s*\{\s*\.\w+\s*=[^;}]*\{",
      "name a temporary that may hold a vector before passing it (GCC 16)"),
     (CPP, "gcc-dangling",
      r'const auto &\w+ =\s*required_node<[\w:]+>\([^;]*"|\?\s*[A-Z]\w*\{""\s*,\s*\{\{',
      "GCC reports this as dangling (cross-platform guide): name the path first, or use if"
      " statements"),
+    (GAME_CPP, "bare-value", r"\.value\(\)",
+     "an empty optional throws an error that says nothing: check it and say what is missing"),
     (CPP, "std-qualified", r"(?<![\w:])u?int(?:8|16|32|64)_t\b", "write std:: before the type"),
     (CPP, "implicit-conversion",
      r"^\s*(?:constexpr\s+)?operator\s+(?:const\s+)?[\w:]+(?:<.*>)?\s*&?\s*\(\)",
@@ -102,6 +106,11 @@ BLOCK_START = re.compile(r"^\s*(?:if|for|while|switch|do)\b")
 DO_WHILE_END = re.compile(r"^\s*while\b.*;\s*(?://.*)?$")
 # A preprocessor branch or end, a case label and an access specifier belong to
 # the block they follow.
+# The line a lambda's body opens under.
+LAMBDA_HEAD = re.compile(r"\[[^\[\]]*\]\s*(?:\(.*\))?\s*(?:mutable\s*)?(?:->\s*[\w:<>&* ]+)?$")
+EQUALITY = re.compile(r"^\s*(?:\[\[nodiscard\]\]\s*)?[\w:]+\s+operator==\(")
+# The nightly review reads this much of a diff and calls the rest unread.
+REVIEWED_CHARACTERS = 300_000
 CONTINUES_BLOCK = re.compile(r"^\s*(?:[})\].,;:?]|else\b|catch\b|while\b|break\b|#e(?:l|ndif)"
                              r"|case\b|default\b|public\b|protected\b|private\b)")
 
@@ -203,6 +212,53 @@ def missing_blank_lines(lines, added):
             if before and not before.startswith("#") and not before.endswith(
                     ("{", ":", "else", ">")):
                 yield number, "blank-line", "needs a blank line before the block"
+        elif EQUALITY.match(line) and previous.rstrip().endswith(";"):
+            if "operator" not in previous:
+                yield number, "blank-line", "needs a blank line before the function"
+
+
+def crowded_lambdas(lines, added):
+    """A statement with a lambda's body is a block, though no keyword starts it."""
+    for number in range(2, len(lines) + 1):
+        if lines[number - 1].strip() != "{" or not LAMBDA_HEAD.search(lines[number - 2].rstrip()):
+            continue
+
+        start = number - 2
+
+        while start > 0:
+            above = code_of(lines[start - 1]).strip()
+
+            if not above or above.startswith("#") or above.endswith((";", "{", "}", ":")):
+                break
+
+            start -= 1
+
+        if not added.intersection(range(start + 1, number + 1)):
+            continue
+
+        while start > 0 and lines[start - 1].lstrip().startswith("//"):
+            start -= 1
+
+        before = code_of(lines[start - 1]).strip() if start > 0 else ""
+
+        if before.endswith((";", "}")):
+            yield start + 1, "blank-line", "needs a blank line before the block"
+
+
+def exposed_test_functions(lines, added):
+    """Functions of a test that come after its last unnamed namespace."""
+    closed = [number for number, line in enumerate(lines, 1) if line == "} // namespace"]
+
+    for number in sorted(added):
+        if not closed or number <= closed[-1]:
+            continue
+
+        found = re.match(r"(?!int main\b)[A-Za-z][\w:<>,&* ]*?[\s&*](\w+)\(", lines[number - 1])
+        # A definition has its body; a declaration ends first.
+        rest = (line for line in lines[number - 1:] if line == "{" or line.endswith(";"))
+
+        if found and next(rest, "") == "{":
+            yield number, "exposed-test", f"put {found[1]} in the unnamed namespace (SF.22)"
 
 
 def split_comments(path, lines, added):
@@ -246,6 +302,10 @@ def check_file(path, text, added, own_header="", edited=frozenset(), replaced=fr
     if re.search(CPP, path):
         found += missing_includes(lines, added, own_header)
         found += missing_blank_lines(lines, added - edited)
+        found += crowded_lambdas(lines, added - edited)
+
+    if re.search(TEST_CPP, path) and path.endswith(".cpp"):
+        found += exposed_test_functions(lines, added)
 
     if re.search(CPP + r"|\.(?:cmake|txt|gd)$", path):
         found += split_comments(path, lines, added - replaced)
@@ -258,9 +318,8 @@ def git(*arguments):
                           encoding="utf-8", errors="replace").stdout
 
 
-def added_lines(diff):
-    """What `git diff -U0` added: {path: (added, edited, replaced)} line numbers."""
-    changed = {}
+def hunks(diff):
+    """The hunks of `git diff -U0`: (path, first new line, the old lines, the new lines)."""
     path = None
     # "\ No newline at end of file" is no line of either file.
     rows = (row for row in diff.splitlines() if not row.startswith("\\"))
@@ -275,25 +334,38 @@ def added_lines(diff):
             # The hunk's own lines are read here, so none of them is taken for a
             # file's name: an added "++ x" looks like one.
             old = [next(rows, "")[1:] for _ in range(removed)]
-            numbers = range(start, start + count)
+            new = [next(rows, "")[1:] for _ in range(count)]
 
-            for _ in numbers:
-                next(rows, None)
+            if path:
+                yield path, start, old, new
 
-            if not path:
-                continue
 
-            added, edited, replaced = changed.setdefault(path, (set(), set(), set()))
-            added.update(numbers)
+def added_lines(diff):
+    """What `git diff -U0` added: {path: (added, edited, replaced)} line numbers."""
+    changed = {}
 
-            if removed == count:
-                # A line put where a blank one was changed the layout itself.
-                edited.update(number for number, was in zip(numbers, old) if was.strip())
+    for path, start, old, new in hunks(diff):
+        numbers = range(start, start + len(new))
+        added, edited, replaced = changed.setdefault(path, (set(), set(), set()))
+        added.update(numbers)
 
-            if removed:
-                replaced.update(numbers)
+        if len(old) == len(new):
+            # A line put where a blank one was changed the layout itself.
+            edited.update(number for number, was in zip(numbers, old) if was.strip())
+
+        if old:
+            replaced.update(numbers)
 
     return changed
+
+
+def layout_findings(diff):
+    """Hunks that change nothing but spacing and where lines break."""
+    for path, start, old, new in hunks(diff):
+        squeezed = "".join("".join(old).split())
+
+        if re.search(CPP, path) and squeezed and squeezed == "".join("".join(new).split()):
+            yield path, start, "layout-only", "only the layout changed: put the lines back"
 
 
 @functools.cache
@@ -330,11 +402,15 @@ def read(path, head):
     return blobs().stdout.read(int(reply[2]) + 1)[:-1].decode(errors="replace")
 
 
-def changes(base, head):
+def diff_of(base, head, *options):
     merge_base = git("merge-base", base, head or "HEAD").strip()
     target = [merge_base, head] if head else [merge_base]
-    changed = added_lines(git("-c", "core.quotePath=false", "diff", "-U0", "--no-color",
-                              "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", *target))
+    return git("-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff",
+               "--src-prefix=a/", "--dst-prefix=b/", *options, *target)
+
+
+def changes(diff, head):
+    changed = added_lines(diff)
 
     if not head:
         for path in git("-c", "core.quotePath=false", "ls-files", "--others",
@@ -386,8 +462,16 @@ def review(options):
            if options.warnings else "")
     # git names every path from the top of the checkout, so read them from there.
     os.chdir(git("rev-parse", "--show-toplevel").strip())
-    changed = changes(options.base or default_base(), options.head)
-    findings = []
+    base = options.base or default_base()
+    diff = diff_of(base, options.head, "-U0")
+    changed = changes(diff, options.head)
+    findings = list(layout_findings(diff))
+    size = len(diff_of(base, options.head))
+
+    if size > REVIEWED_CHARACTERS:
+        findings.append(("(whole diff)", 0, "diff-size",
+                         f"{size:,} characters, and review reads {REVIEWED_CHARACTERS:,}: say what"
+                         " is past the cut"))
 
     for path, (added, edited, replaced) in sorted(changed.items()):
         text = read(path, options.head)
