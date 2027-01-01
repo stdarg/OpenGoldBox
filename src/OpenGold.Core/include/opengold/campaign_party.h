@@ -1055,8 +1055,8 @@ class CampaignParty
     // Ends a fight that is over, as end_combat() does, and adds to each member
     // the items the last apply_combat() says the fight made and that outlast
     // it. A fight reports them after every command and may yet take them back,
-    // so they are added here and not as they are reported. Throws when an item
-    // cannot be kept: the fight has ended all the same, and no member gets one.
+    // so they are added here and not as they are reported. apply_combat() has
+    // refused any that an inventory would not take, so none is left to refuse.
     void finish_combat();
 
     [[nodiscard]] bool in_combat() const noexcept

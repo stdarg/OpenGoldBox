@@ -300,8 +300,7 @@ class CombatDemo::CampaignCombat
     CampaignCombat(CampaignCombat &&) noexcept = default;
     CampaignCombat &operator=(CampaignCombat &&) = delete;
 
-    // The fight is over: the party keeps what it made (finish_combat()). The
-    // fight has ended even when this throws.
+    // The fight is over: the party keeps what it made (finish_combat()).
     void finish();
 
   private:
@@ -398,10 +397,8 @@ void CombatDemo::finish_campaign_combat(Outcome outcome)
 
     if (impl_->campaign_combat_)
     {
-        // Taken out first: the fight is over even when an item cannot be kept.
-        auto fight = std::move(*impl_->campaign_combat_);
+        impl_->campaign_combat_->finish();
         impl_->campaign_combat_.reset();
-        fight.finish();
     }
 
     if (!impl_->keep_quick_)
