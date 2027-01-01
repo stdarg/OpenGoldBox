@@ -437,12 +437,19 @@ void a_conjured_hammer_is_kept_once(const std::filesystem::path &folder)
     fight.campaign_party(party);
     fight.encounter(fight_ahead(folder, before_the_sword_leader), 42);
 
-    const auto made = [&]
+    // What the fight says it has made for the cleric.
+    const auto gained = [&]
     {
         const auto view = fight.combat().snapshot();
         const auto found = std::ranges::find(view.combatants, cleric, &rules::CombatantView::id);
 
-        return found != view.combatants.end() && !found->items_gained.empty();
+        return found != view.combatants.end() ? found->items_gained
+                                              : std::vector<rules::GainedItem>{};
+    };
+
+    const auto made = [&]
+    {
+        return !gained().empty();
     };
 
     const auto clerics_turn = [&]
@@ -450,9 +457,8 @@ void a_conjured_hammer_is_kept_once(const std::filesystem::path &folder)
         return fight.combat().snapshot().actor == cleric;
     };
 
-    bool cast = false;
-
-    // The cleric casts the spell and then aims it; everyone else ends the turn.
+    // The cleric casts the spell while it is offered and then aims it; everyone
+    // else ends the turn.
     const auto cast_and_aim = [&](const std::vector<rules::Command> &commands)
     {
         if (!clerics_turn())
@@ -460,11 +466,10 @@ void a_conjured_hammer_is_kept_once(const std::filesystem::path &folder)
             return commands.end();
         }
 
-        const auto next =
-            cast ? std::ranges::find(commands, "aim", &rules::Command::verb)
-                 : std::ranges::find(commands, "Spiritual Hammer", &rules::Command::label);
-        cast = cast || next != commands.end();
-        return next;
+        const auto spell = std::ranges::find(commands, "Spiritual Hammer", &rules::Command::label);
+
+        return spell != commands.end() ? spell
+                                       : std::ranges::find(commands, "aim", &rules::Command::verb);
     };
 
     const auto wait = [](const std::vector<rules::Command> &commands)
@@ -477,8 +482,10 @@ void a_conjured_hammer_is_kept_once(const std::filesystem::path &folder)
     check(hammers() == 0, "The hammer stays the fight's while it goes on");
     play_until(fight, clerics_turn, wait, "Play on to the cleric's turn");
     check(clerics_turn(), "The cleric's turn comes round");
-    check(fight.change_pack(cleric, arrows_id, PackAction::halve) && made(),
-          "Splitting a stack mid-fight keeps the conjured hammer");
+    // The report says whether the hammer is readied too, so it is compared whole.
+    const auto before_the_split = gained();
+    check(fight.change_pack(cleric, arrows_id, PackAction::halve) && gained() == before_the_split,
+          "Splitting a stack mid-fight keeps the conjured hammer as it was");
     check(fight.sting_victory() && !party->in_combat() && hammers() == 1,
           "The fight leaves its caster one hammer");
 }

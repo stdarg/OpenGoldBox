@@ -7112,6 +7112,10 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
             {
                 // The member's own inventory says whether it takes the items, so
                 // that the report of one it would refuse is refused as it arrives.
+                // It refuses an item for what the item is, or when its IDs have
+                // run out, and nothing else a report changes uses an ID: it
+                // answers now as it will when the fight ends. Readying an item
+                // refuses nothing.
                 auto inventory = it->character.inventory();
 
                 for (const auto &item : actor.items_gained)
