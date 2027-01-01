@@ -510,15 +510,22 @@ void keep_lasting_changes(const rules::AdvancementRules &rules, PartyMember &pat
     }
 }
 
+// The inventory entry of an item a fight or a spell made.
+NewItem made_item(const rules::GainedItem &gained)
+{
+    const auto record = por::item_of_original_key(gained.definition);
+
+    return {.definition_id = gained.definition,
+            .name = gained.name,
+            .original_type = record ? record->type : -1};
+}
+
 // An item a fight made that outlasts it (the original's Spiritual Hammer)
 // joins the member's inventory, readied as the fight left it.
 void keep_gained_item(PartyMember &member, const rules::GainedItem &gained)
 {
-    const auto record = por::item_of_original_key(gained.definition);
     auto inventory = member.character.inventory();
-    const auto id = inventory.add({.definition_id = gained.definition,
-                                   .name = gained.name,
-                                   .original_type = record ? record->type : -1});
+    const auto id = inventory.add(made_item(gained));
     member.character.replace_inventory(std::move(inventory));
     if (gained.readied)
     {
@@ -7002,6 +7009,13 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
 
             if (!actor.items_gained.empty())
             {
+                for (const auto &item : actor.items_gained)
+                {
+                    // An inventory says whether it takes the item, so that one
+                    // finish_combat() could not keep is refused with its report.
+                    (void)Inventory{}.add(made_item(item));
+                }
+
                 gained.emplace_back(actor.id, actor.items_gained);
             }
 
@@ -7119,17 +7133,16 @@ void CampaignParty::apply_combat(const rules::Snapshot &snapshot)
 
 void CampaignParty::finish_combat()
 {
-    // The fight ends first, so that it is over even when an item cannot be kept.
+    // end_combat() drops the list, so it is taken first.
     const auto made = std::exchange(combat_gained_, {});
     end_combat();
-    // Everything that can throw works on a copy of the roster.
-    auto roster = state_.roster;
 
     for (const auto &[id, items] : made)
     {
-        const auto member = std::ranges::find(roster, id, &PartyMember::id);
+        const auto member = std::ranges::find(state_.roster, id, &PartyMember::id);
 
-        if (member == roster.end())
+        // A simulacrum that melted away has left with the fight.
+        if (member == state_.roster.end())
         {
             continue;
         }
@@ -7139,7 +7152,5 @@ void CampaignParty::finish_combat()
             keep_gained_item(*member, gained);
         }
     }
-
-    state_.roster = std::move(roster);
 }
 } // namespace opengold

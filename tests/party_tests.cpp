@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -1208,6 +1209,43 @@ void remaining_turn_handoff()
           "Campaign reload preserves post-combat HP, spent recovery and exact clock");
 }
 
+struct OneHeroFight
+{
+    MemberId hero{};
+    std::unique_ptr<CombatSession> combat;
+};
+
+// A fight of one hero against one enemy, which the party has begun.
+[[nodiscard]] OneHeroFight begin_one_hero_fight(CampaignParty &party)
+{
+    const auto hero = party.add_pc(character());
+    auto participants = party.participants();
+    participants.push_back({1000, "vanguard", "Enemy", Side::opposition, {2, 1}});
+    Battlefield ground{.width = 8, .height = 5};
+    ground.terrain.resize(40);
+    Encounter encounter{.battlefield = ground, .participants = participants};
+    auto combat = module()->create(std::move(encounter), 1);
+    party.begin_combat();
+    return {hero, std::move(combat)};
+}
+
+// The fight's report, in which it has made these items for the hero.
+[[nodiscard]] Snapshot report_of_items_made(const OneHeroFight &fight,
+                                            const std::vector<GainedItem> &items)
+{
+    auto snapshot = fight.combat->snapshot();
+
+    for (auto &unit : snapshot.combatants)
+    {
+        if (unit.id == fight.hero)
+        {
+            unit.items_gained = items;
+        }
+    }
+
+    return snapshot;
+}
+
 // A fight reports what it made after every command, and may yet take it back:
 // the party adds it once, when the fight is over, as the last report has it.
 void fight_made_items_are_kept_once_when_the_fight_ends()
@@ -1215,34 +1253,20 @@ void fight_made_items_are_kept_once_when_the_fight_ends()
     const auto hammers_after = [](const std::vector<bool> &reported)
     {
         CampaignParty party(module());
-        const auto hero = party.add_pc(character());
-        auto participants = party.participants();
-        participants.push_back({1000, "vanguard", "Enemy", Side::opposition, {2, 1}});
-        Battlefield ground{.width = 8, .height = 5};
-        ground.terrain.resize(40);
-        Encounter encounter{.battlefield = ground, .participants = participants};
-        auto combat = module()->create(std::move(encounter), 1);
+        const auto fight = begin_one_hero_fight(party);
+        // These rules have no hammer of the spell's; a dagger stands in.
+        const GainedItem hammer{.definition = "dagger", .name = "Hammer"};
+        const std::vector<GainedItem> one_hammer(1, hammer);
+        const std::vector<GainedItem> nothing;
+
         const auto carried = [&]
         {
-            return party.member(hero).character.inventory().items().size();
+            return party.member(fight.hero).character.inventory().items().size();
         };
 
-        party.begin_combat();
-
-        for (const bool hammer : reported)
+        for (const bool made : reported)
         {
-            auto snapshot = combat->snapshot();
-
-            for (auto &unit : snapshot.combatants)
-            {
-                if (unit.id == hero && hammer)
-                {
-                    // These rules have no hammer of the spell's; a dagger stands in.
-                    unit.items_gained.push_back({.definition = "dagger", .name = "Hammer"});
-                }
-            }
-
-            party.apply_combat(snapshot);
+            party.apply_combat(report_of_items_made(fight, made ? one_hammer : nothing));
             check(carried() == 0, "Nothing is added while the fight goes on");
         }
 
@@ -1259,61 +1283,43 @@ void fight_made_items_are_kept_once_when_the_fight_ends()
     check(hammers_after(taken_back) == 0, "An item the fight took back is not added");
 }
 
-// Begins a fight of one hero and has it report making the item for the hero.
-[[nodiscard]] MemberId begin_fight_that_made(CampaignParty &party, const GainedItem &item)
-{
-    const auto hero = party.add_pc(character());
-    auto participants = party.participants();
-    participants.push_back({1000, "vanguard", "Enemy", Side::opposition, {2, 1}});
-    Battlefield ground{.width = 8, .height = 5};
-    ground.terrain.resize(40);
-    Encounter encounter{.battlefield = ground, .participants = participants};
-    const auto combat = module()->create(std::move(encounter), 1);
-    auto snapshot = combat->snapshot();
-
-    for (auto &unit : snapshot.combatants)
-    {
-        if (unit.id == hero)
-        {
-            unit.items_gained.push_back(item);
-        }
-    }
-
-    party.begin_combat();
-    party.apply_combat(snapshot);
-    return hero;
-}
-
 // Ending a fight without finishing it drops what the fight reported making.
 void an_abandoned_fight_keeps_nothing_it_made()
 {
     CampaignParty party(module());
+    const auto fight = begin_one_hero_fight(party);
     const GainedItem hammer{.definition = "dagger", .name = "Hammer"};
-    const auto hero = begin_fight_that_made(party, hammer);
+    const std::vector<GainedItem> one_hammer(1, hammer);
+    party.apply_combat(report_of_items_made(fight, one_hammer));
     const auto in_the_fight = party.state();
     party.end_combat();
     party.restore(in_the_fight);
     party.finish_combat();
-    check(party.member(hero).character.inventory().items().empty(),
+    check(party.member(fight.hero).character.inventory().items().empty(),
           "An abandoned fight's item is not added later");
 }
 
-// An inventory refuses an item with no name. The fight is over all the same.
-void a_fight_ends_though_its_item_cannot_be_kept()
+// An inventory takes no item without a name. The report that makes one is
+// refused as it arrives, like any other the party cannot keep, so that the
+// end of the fight has nothing left to refuse.
+void a_fight_made_item_that_cannot_be_kept_is_refused()
 {
     CampaignParty party(module());
+    const auto fight = begin_one_hero_fight(party);
     const GainedItem nameless{.definition = "dagger", .name = " "};
-    const auto hero = begin_fight_that_made(party, nameless);
+    const std::vector<GainedItem> one_nameless(1, nameless);
+    const auto report = report_of_items_made(fight, one_nameless);
 
     rejects(
         [&]
         {
-            party.finish_combat();
+            party.apply_combat(report);
         },
-        "An item that cannot be kept is reported");
+        "A report of an item that cannot be kept is refused");
 
-    check(!party.in_combat() && party.member(hero).character.inventory().items().empty(),
-          "The fight is over, and the member has nothing of it");
+    party.finish_combat();
+    check(!party.in_combat() && party.member(fight.hero).character.inventory().items().empty(),
+          "The fight ends, and the member has nothing of it");
 }
 
 void untrained_equipment()
@@ -4008,7 +4014,7 @@ int main()
         remaining_turn_handoff();
         fight_made_items_are_kept_once_when_the_fight_ends();
         an_abandoned_fight_keeps_nothing_it_made();
-        a_fight_ends_though_its_item_cannot_be_kept();
+        a_fight_made_item_that_cannot_be_kept_is_refused();
         untrained_equipment();
         combat_handoff();
         combat_start_facing();
