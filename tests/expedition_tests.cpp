@@ -2012,14 +2012,18 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
                              : 42 + fight_seed_offset() + attempt);
         if (attempt == 0)
         {
-            for (const auto &unit : combat.combat().shared_snapshot()->combatants)
+            // Held by name: a range-for does not keep a temporary pointer alive
+            // for the loop, and nothing below changes the fight.
+            const auto opening = combat.combat().shared_snapshot();
+
+            for (const auto &unit : opening->combatants)
             {
                 start.cells[unit.id] = unit.cell;
             }
             fights_started.push_back(start);
             if (town.pending_encounter()->party_resting && !original_rules)
             {
-                const auto log = combat.combat().shared_snapshot()->log();
+                const auto log = opening->log();
                 for (const auto id : party->state().slots)
                 {
                     if (id && party->member(id).vitals.hit_points > 0)
