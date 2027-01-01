@@ -6,6 +6,7 @@
 
 namespace
 {
+
 using opengold::test::check;
 using presentation::decoded_save_name;
 using presentation::encoded_save_name;
@@ -47,6 +48,7 @@ void other_files()
     check(decoded_save_name("41zz").empty(), "One bad pair rejects the whole name");
     check(decoded_save_name("autosave").empty(), "An ordinary file name is not a save name");
 }
+
 } // namespace
 
 int main()

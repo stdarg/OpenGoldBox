@@ -41,12 +41,12 @@ std::string encoded_save_name(std::string_view name)
 
 std::string decoded_save_name(std::string_view stem)
 {
-    std::string result;
-
     if (stem.size() % 2)
     {
         return {};
     }
+
+    std::string result;
 
     for (std::size_t i = 0; i < stem.size(); i += 2)
     {
