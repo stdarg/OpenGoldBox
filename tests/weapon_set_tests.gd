@@ -73,7 +73,9 @@ func shown_on_screen(combat: Control, missile: Dictionary, screen: Image) -> boo
     var size: float = combat.get_node("CombatLayout").base_tile * visuals["zoom"]
     # The window's stretch takes the canvas to the screen's pixels: a window
     # smaller than 1920 x 1080, as on a narrower screen, draws the canvas scaled.
-    var stretch: Transform2D = root.get_final_transform()
+    # The final transform also steps over the bars that a window of another
+    # shape draws around the canvas, and the rendered image has none.
+    var stretch: Transform2D = root.get_stretch_transform()
     var to_screen: Transform2D = stretch * combat.get_node("BattlefieldScroll/Canvas").get_global_transform_with_canvas()
     var visible_area: Rect2 = stretch * combat.get_node("BattlefieldScroll").get_global_rect()
     var art: Image = missile["texture"].get_image()
