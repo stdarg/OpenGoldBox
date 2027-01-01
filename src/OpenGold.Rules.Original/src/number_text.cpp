@@ -3,19 +3,27 @@
 #include <array>
 #include <charconv>
 #include <cstddef>
+#include <limits>
 
 namespace opengold::original
 {
 std::string spaced_numbers(std::string_view prefix, std::span<const int> numbers)
 {
-    // A space and the widest int ("-2147483648").
-    constexpr std::size_t widest_number = 12;
+    if (numbers.empty())
+    {
+        return std::string(prefix);
+    }
+
+    // A space, a sign and an int's digits, one more than digits10 counts: 12
+    // for "-2147483648".
+    constexpr std::size_t widest_number = std::numeric_limits<int>::digits10 + 3;
+    constexpr std::size_t piece_size = 512;
     std::string text(prefix);
     text.reserve(text.size() + numbers.size() * 4);
 
     // Gathered here and appended in large pieces: an append for each number
     // costs more than writing it.
-    std::array<char, 512> piece;
+    std::array<char, piece_size> piece;
     std::size_t used = 0;
 
     for (const auto number : numbers)

@@ -40,10 +40,10 @@ void every_width()
 
     for (long long power = 1; power <= 1'000'000'000; power *= 10)
     {
-        for (const auto near : {power - 1, power, power + 1})
+        for (const auto value : {power - 1, power, power + 1})
         {
-            numbers.push_back(static_cast<int>(near));
-            numbers.push_back(static_cast<int>(-near));
+            numbers.push_back(static_cast<int>(value));
+            numbers.push_back(static_cast<int>(-value));
         }
     }
 
