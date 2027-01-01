@@ -40,6 +40,8 @@ Separate relevance from causation. A reroll may replace an independent result. D
 
 Now compare the current screen with those requirements. Look for missing facts. Apply the same removal test to inherited fields, repeated labels and new additions. Omit anything justified only by its prior presence, available space or symmetry. If the screen reveals a missed action, revisit the requirements. Report the main inclusion or omission and its tradeoff.
 
+Use tooltips to disclose information the player cannot already see. Compare their text with the rendered screen in the same state, including clipped or shortened values. Apply the [tooltip review check](../../../docs/UI-STYLE-GUIDE.md#14-opengoldbox-review).
+
 Verify sample numbers and relationships implied by grouping. Connect a bonus to its source, signed contribution and affected value. Label hypothetical comparisons. Only call rolls consecutive when the session history confirms it.
 
 **Design for the most demanding valid states first.** Identify the most facts needed together, the widest values and the longest labels. Verify which combinations can actually occur. Check separate cases when the extremes cannot coexist.

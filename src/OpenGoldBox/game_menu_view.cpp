@@ -1042,8 +1042,8 @@ void GameMenuView::game_switch_selected(std::int64_t index, std::int64_t option)
 
 void GameMenuView::movement_game_selected(std::int64_t index)
 {
-    const auto &picker =
-        required_node<OptionButton>(*this, "Options/Gameplay/Scroll/Page/Choices/MovementGame");
+    const NodePath picker_path{"Options/Gameplay/Scroll/Page/Choices/MovementGame"};
+    const auto &picker = required_node<OptionButton>(*this, picker_path);
     const auto id = picker.get_item_id(static_cast<int>(index));
     if (const auto game = opengold::game_numbered(static_cast<unsigned>(id)))
     {

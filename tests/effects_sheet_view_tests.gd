@@ -83,8 +83,20 @@ func check_cards(context: String) -> void:
     require(width <= line.size.x and Rect2(Vector2.ZERO, member(0).size).encloses(line.get_rect()),
         "%s: the line stays in the card: %s in %s" % [context, line.get_rect(), member(0).size])
     var hover: String = member(0).get_tooltip(line.get_rect().get_center())
-    for effect: String in MIRA:
-        require(hover.count(effect) == 1, "%s: hovering the line tells %s once: %s" % [context, effect, hover])
+    require(hover.begins_with("HP "), context + ": the tooltip supplies exact HP")
+    require(hover.contains("Bless") and hover.contains("6 minutes left"),
+        context + ": the tooltip keeps the remaining time for a visible effect")
+    require(not told.has("Blinded") and hover.split("\n").has("Blinded"),
+        context + ": the tooltip names the effect beyond the card's ellipsis")
+    for name in told:
+        require(not hover.split("\n").has(name), context + ": the tooltip omits the bare visible status " + name)
+    var dead_hover: String = member(2).get_tooltip(Vector2.ONE)
+    require(dead_hover.begins_with("HP ") and not dead_hover.to_lower().split("\n").has("dead")
+        and not dead_hover.to_lower().split("\n").has("dead."),
+        context + ": the tooltip omits Dead when the card already shows it: " + dead_hover)
+    var panel: PanelContainer = member(0)._make_custom_tooltip(hover)
+    require(panel.get_child(0).text == hover, context + ": the visible tooltip uses the filtered text")
+    panel.free()
 
 
 func sheet() -> Control:

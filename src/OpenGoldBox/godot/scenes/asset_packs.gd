@@ -20,7 +20,7 @@ var _refreshing := false
 var _catalog_url := Library.CATALOG
 var _pending_remove := ""
 var _cache := {}
-var _selected_row: Button
+var _selected_row: PackRow
 # The installation in progress belongs to the application (asset_jobs.gd), so
 # it carries on when this screen closes.
 @onready var jobs := get_node("/root/ApplicationLifecycle/AssetPackJobs")
@@ -29,6 +29,11 @@ var _selected_row: Button
 class PackRow extends Button:
     var manager: Panel
     var path: String
+    var card: PanelContainer
+
+    func mark_selected(selected: bool) -> void:
+        set_pressed_no_signal(selected)
+        card.theme_type_variation = &"SelectedAssetPackCard" if selected else &"AssetPackCard"
 
     func _get_drag_data(_position: Vector2) -> Variant:
         if path.is_empty() or disabled or not manager.can_reorder():
@@ -190,7 +195,7 @@ func _rows(keep := "", preserve_scroll := true) -> void:
         empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         %Rows.add_child(empty)
     if _selected_row:
-        _selected_row.set_pressed_no_signal(true)
+        _selected_row.mark_selected(true)
     %Hint.visible = _filter == Filter.ENABLED
     %Hint.text = tr("Drag enabled packs to reorder them. When packs replace the same asset, the higher pack takes precedence.") if %Hint.visible else ""
     %OrderActions.visible = %Hint.visible
@@ -201,28 +206,36 @@ func _rows(keep := "", preserve_scroll := true) -> void:
 
 
 func _row(info: Dictionary, choose: bool) -> void:
-    var card := HBoxContainer.new()
-    card.add_theme_constant_override("separation", 10)
+    var card := PanelContainer.new()
+    card.theme_type_variation = &"AssetPackCard"
     %Rows.add_child(card)
+    var content := HBoxContainer.new()
+    content.name = "Content"
+    content.add_theme_constant_override("separation", 12)
+    card.add_child(content)
 
     var row := PackRow.new()
+    row.card = card
     row.name = "Select"
     row.manager = self
     row.path = info.get("folder", "") if _filter == Filter.ENABLED else ""
     row.size_flags_horizontal = SIZE_EXPAND_FILL
-    card.add_child(row)
+    content.add_child(row)
     row.custom_minimum_size.y = 96
     row.alignment = HORIZONTAL_ALIGNMENT_LEFT
     row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     row.toggle_mode = true
+    row.flat = true
     row.expand_icon = true
     row.add_theme_constant_override("icon_max_width", 88)
     var title := str(info.name)
     var note := tr("Available")
     var actions := VBoxContainer.new()
     actions.name = "Actions"
-    actions.alignment = BoxContainer.ALIGNMENT_CENTER
-    card.add_child(actions)
+    actions.custom_minimum_size.x = 136
+    actions.size_flags_vertical = SIZE_SHRINK_BEGIN
+    actions.add_theme_constant_override("separation", 8)
+    content.add_child(actions)
     if info.has("folder"):
         var path: String = info.folder
         var priority := library.enabled.find(path)
@@ -239,12 +252,12 @@ func _row(info: Dictionary, choose: bool) -> void:
         var owned := Library.owned(library.root, path)
         if not owned:
             note += " · " + tr("Local")
-        if info.has("update"):
-            _card_action(actions, "Update", tr("Update"), _download.bind(info.update))
         var toggle := _card_action(actions, "Toggle", tr("Disable") if enabled else tr("Enable"),
             change_order.bind(path, 0))
         toggle.set_meta("unavailable", not enabled and info.get("missing", false))
         _card_action(actions, "Remove", tr("Uninstall") if owned else tr("Remove"), _remove.bind(path))
+        if info.has("update"):
+            _card_action(actions, "Update", tr("Update"), _download.bind(info.update))
     else:
         if info.previews:
             row.icon = _preview(info.previews[0])
@@ -266,11 +279,11 @@ func _card_action(actions: VBoxContainer, id: String, caption: String, action: C
     return control
 
 
-func _select(row: Button, info: Dictionary) -> void:
+func _select(row: PackRow, info: Dictionary) -> void:
     if _selected_row:
-        _selected_row.set_pressed_no_signal(false)
+        _selected_row.mark_selected(false)
     _selected_row = row
-    row.set_pressed_no_signal(true)
+    row.mark_selected(true)
     selected = info
     %DetailsScroll.scroll_vertical = 0
     _details()
@@ -413,7 +426,7 @@ func _busy() -> void:
     %Game.disabled = busy
     %Cancel.visible = busy
     for card in %Rows.get_children():
-        var actions := card.get_node_or_null("Actions")
+        var actions := card.get_node_or_null("Content/Actions")
         if actions:
             for action in actions.get_children():
                 action.disabled = busy or _locked or action.get_meta("unavailable", false)

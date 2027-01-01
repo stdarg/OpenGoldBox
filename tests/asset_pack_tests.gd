@@ -253,8 +253,20 @@ func run() -> void:
     var original_order := enabled_in(folder)
     check(not view.get_node("%Hint").visible and not view.get_node("%Up").is_visible_in_tree(),
         "All shows the flat management list without priority help or reorder controls")
-    var all_first := (rows.get_child(0).get_node("Select") as Control).get_global_rect()
-    var all_second := (rows.get_child(1).get_node("Select") as Control).get_global_rect()
+    var first_card := (rows.get_child(0) as PanelContainer).get_global_rect()
+    var second_card := (rows.get_child(1) as PanelContainer).get_global_rect()
+    var manager_body := (view.get_node("%Body") as BoxContainer).get_global_rect()
+    var details := (view.get_node("%DetailsScroll") as Control).get_global_rect()
+    check(is_equal_approx(first_card.position.x, second_card.position.x)
+        and is_equal_approx(first_card.size.x, second_card.size.x),
+        "The cards share the same left and right edges")
+    check(absf(first_card.size.x / manager_body.size.x - 0.5) < 0.08
+        and details.position.x - first_card.end.x >= 30.0,
+        "The list occupies about half the manager, with a gutter beside the details")
+    check_card_actions(rows.get_child(0), "Toggle", "Remove")
+    check_card_actions(rows.get_child(1), "Toggle", "Remove")
+    var all_first := (rows.get_child(0).get_node("Content/Select") as Control).get_global_rect()
+    var all_second := (rows.get_child(1).get_node("Content/Select") as Control).get_global_rect()
     await drag_pack(all_second.get_center(), all_first.get_center())
     check(enabled_in(folder) == original_order, "Dragging in All keeps the saved order")
 
@@ -263,8 +275,8 @@ func run() -> void:
         await process_frame
     check(view.get_node("%Hint").visible and view.get_node("%Hint").text.contains("higher pack takes precedence"),
         "Enabled explains precedence")
-    var higher := (rows.get_child(0).get_node("Select") as Control).get_global_rect()
-    var lower := (rows.get_child(1).get_node("Select") as Control).get_global_rect()
+    var higher := (rows.get_child(0).get_node("Content/Select") as Control).get_global_rect()
+    var lower := (rows.get_child(1).get_node("Content/Select") as Control).get_global_rect()
     await drag_pack(lower.get_center(), Vector2(higher.get_center().x, higher.position.y + 8))
     check(view.get("library").in_use(ART) == update.folder
         and enabled_in(folder) == [update.folder, second.folder],
@@ -276,15 +288,15 @@ func run() -> void:
     check(statuses.selected == 0, "Opening the manager starts on All")
     set_status(view, 1)
     check(view.get("library").in_use(ART) == update.folder, "Reopening restores the saved drag order")
-    (rows.get_child(0).get_node("Select") as Button).pressed.emit()
+    (rows.get_child(0).get_node("Content/Select") as Button).pressed.emit()
     view.get_node("%Down").pressed.emit()
     view.get_node("%Up").pressed.emit()
     check(view.get("selected").folder == update.folder and view.get("library").in_use(ART) == update.folder,
         "Keyboard reorder controls keep selection and change the provider")
-    (rows.get_child(0).get_node("Actions/Toggle") as Button).pressed.emit()
+    (rows.get_child(0).get_node("Content/Actions/Toggle") as Button).pressed.emit()
     check(view.get("library").in_use(ART) == second.folder, "Disable shows the next provider")
     set_status(view, 2)
-    check(rows.get_child_count() == 1 and rows.get_child(0).get_node("Actions/Toggle").text == "Enable",
+    check(rows.get_child_count() == 1 and rows.get_child(0).get_node("Content/Actions/Toggle").text == "Enable",
         "Disabled shows only the disabled card with an Enable action")
     view.get_node("%Game").item_selected.emit(1)
     check(view.get("library").enabled.is_empty(), "Switching game shows the correct profile")
@@ -515,14 +527,14 @@ func check_screen(view: Control, pack: Dictionary, manifest: Dictionary) -> void
     set_status(view, 1)
     var row: Control
     for candidate in view.get_node("%Rows").get_children():
-        if str(candidate.get_node("Select").text).contains(pack.name):
+        if str(candidate.get_node("Content/Select").text).contains(pack.name):
             row = candidate
     check(row != null, "The installed pack is in Enabled")
-    row.get_node("Select").pressed.emit()
+    row.get_node("Content/Select").pressed.emit()
     var local_size := view.get_node("%Size") as Label
     check(local_size.is_visible_in_tree() and local_size.text.begins_with("Installed size"),
         "An installed local pack displays its installed size")
-    var remove: Button = row.get_node("Actions/Remove")
+    var remove: Button = row.get_node("Content/Actions/Remove")
     check(remove.text == "Uninstall" and not remove.disabled, "An installed card offers Uninstall")
     remove.pressed.emit()
     var confirm: ConfirmationDialog = view.get_node("%Confirm")
@@ -537,15 +549,15 @@ func check_screen(view: Control, pack: Dictionary, manifest: Dictionary) -> void
 
     set_status(view, 2)
     var disabled_card: Control = view.get_node("%Rows").get_child(0)
-    var enable: Button = disabled_card.get_node("Actions/Toggle")
+    var enable: Button = disabled_card.get_node("Content/Actions/Toggle")
     check(enable.text == "Enable" and not enable.disabled, "A disabled card can be enabled again")
     enable.pressed.emit()
     set_status(view, 1)
     var reenabled_card: Control = view.get_node("%Rows").get_child(0)
-    (reenabled_card.get_node("Actions/Toggle") as Button).pressed.emit()
+    (reenabled_card.get_node("Content/Actions/Toggle") as Button).pressed.emit()
     set_status(view, 2)
     disabled_card = view.get_node("%Rows").get_child(0)
-    (disabled_card.get_node("Actions/Remove") as Button).pressed.emit()
+    (disabled_card.get_node("Content/Actions/Remove") as Button).pressed.emit()
     check(confirm.visible and confirm.dialog_text.contains("update"),
         "An installed, disabled card asks before uninstalling too")
     confirm.get_ok_button().pressed.emit()
@@ -557,10 +569,13 @@ func check_screen(view: Control, pack: Dictionary, manifest: Dictionary) -> void
     await until(func(): return not view.get("_refreshing"), "The refreshed catalog is available")
     set_status(view, 3)
     var available: Control = view.get_node("%Rows").get_child(0)
-    check(available.has_node("Actions/Install") and not available.has_node("Actions/Toggle"),
+    check(available.has_node("Content/Actions/Install") and not available.has_node("Content/Actions/Toggle"),
         "An available card offers Install without Enable or Disable")
+    for frame in 4:
+        await process_frame
+    check_card_actions(available, "Install")
     server.silent = true
-    available.get_node("Actions/Install").pressed.emit()
+    available.get_node("Content/Actions/Install").pressed.emit()
     var cancel: Button = view.get_node("%Cancel")
     check(cancel.visible and not jobs.job.is_empty(), "A download starts")
     view.get_node("%Back").pressed.emit()
@@ -573,6 +588,19 @@ func check_screen(view: Control, pack: Dictionary, manifest: Dictionary) -> void
     check(jobs.job.is_empty() and not cancel.visible and not FileAccess.file_exists(folder.path_join("pending.json")),
         "Cancel ends the installation")
 
+func check_card_actions(card: PanelContainer, primary: String, secondary := "") -> void:
+    var bounds := card.get_global_rect()
+    var button := (card.get_node("Content/Actions/" + primary) as Button).get_global_rect()
+    check(bounds.encloses(button) and button.position.y - bounds.position.y <= 12.0
+        and bounds.end.x - button.end.x <= 12.0,
+        "The primary action sits inside the upper-right corner of the card")
+    if not secondary.is_empty():
+        var below := (card.get_node("Content/Actions/" + secondary) as Button).get_global_rect()
+        check(bounds.encloses(below) and below.position.y >= button.end.y
+            and is_equal_approx(below.end.x, button.end.x),
+            "Uninstall or Remove sits immediately below the primary action")
+
+
 func check_download_size(view: Control) -> void:
     var game := {"POOLRAD": "Pool of Radiance"}
     view.call("open_packs", folder, "", game, "POOLRAD")
@@ -583,11 +611,11 @@ func check_download_size(view: Control) -> void:
     var expected := "Download size   " + String.humanize_size(bytes)
     check(size.is_visible_in_tree() and size.text == expected, "The available card shows its archive size")
     var rows := view.get_node("%Rows")
-    rows.get_child(0).get_node("Actions/Install").pressed.emit()
+    rows.get_child(0).get_node("Content/Actions/Install").pressed.emit()
     await until(func(): return jobs.job.is_empty(), "The test pack finishes downloading and installing")
     set_status(view, 1)
     check(size.is_visible_in_tree() and size.text == expected, "The enabled card retains its original archive size")
-    rows.get_child(0).get_node("Actions/Toggle").pressed.emit()
+    rows.get_child(0).get_node("Content/Actions/Toggle").pressed.emit()
     set_status(view, 2)
     check(size.is_visible_in_tree() and size.text == expected, "Disabling keeps the archive size visible")
 
