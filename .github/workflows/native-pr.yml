@@ -2,24 +2,38 @@ name: Native PR checks
 on:
   pull_request:
     branches: [main]
-    paths:
-      - '**/*.cpp'
-      - '**/*.cc'
-      - '**/*.c'
-      - '**/*.h'
-      - '**/*.hpp'
-      - '**/*.inl'
-      - '**/*.inc'
-      - '**/CMakeLists.txt'
-      - '**/*.cmake'
-      - '**/CMakePresets.json'
-      - '.github/workflows/native-pr.yml'
 
 permissions:
   contents: read
 
 jobs:
+  # main requires the Windows check. A workflow left out by a path filter never reports
+  # it, which would block the pull request; a skipped job counts as passed.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      native: ${{ steps.native.outputs.native }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The pull request's merge commit and its parents.
+          fetch-depth: 2
+      - id: native
+        run: |
+          git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+          if grep -E '\.(cpp|cc|c|h|hpp|inl|inc|cmake)$|(^|/)(CMakeLists\.txt|CMakePresets\.json|build_profile\.json)$|^\.github/(workflows/native-pr\.yml|godot-sha512\.txt)$' "$RUNNER_TEMP/changed"; then
+            echo native=true >> "$GITHUB_OUTPUT"
+          else
+            echo native=false >> "$GITHUB_OUTPUT"
+          fi
+
   windows:
+    # The name main's ruleset requires: build.yml has a job called windows too.
+    name: Windows game build
+    needs: changes
+    # Only a clear "no" skips it, so a failed changes job cannot pass the check.
+    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' }}
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -29,11 +43,30 @@ jobs:
           arch: x64
       - run: cl 2>&1 | findstr x64
         shell: cmd
-      - run: cmake -S . -B build/native-pr -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOPENGOLD_BUILD_TESTS=ON
-      - run: cmake --build build/native-pr --target opengold_ua_session_tests opengold_original_class_facts_tests
+      # The game's CMake files need the editor, though compiling the game does not run it.
+      - name: Install Godot
+        shell: bash
+        env:
+          # .github/godot-sha512.txt holds this version's checksums.
+          GODOT_VERSION: 4.7.2
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          cd "$RUNNER_TEMP/godot"
+          curl -sSfLO "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_win64.exe.zip"
+          sha512sum --check --strict --ignore-missing "$GITHUB_WORKSPACE/.github/godot-sha512.txt"
+          cmake -E tar xf "Godot_v${GODOT_VERSION}-stable_win64.exe.zip"
+          # The console launcher starts the executable named as itself without _console.
+          mv "Godot_v${GODOT_VERSION}-stable_win64.exe" godot.exe
+          mv "Godot_v${GODOT_VERSION}-stable_win64_console.exe" godot_console.exe
+          cygpath -w "$PWD" >> "$GITHUB_PATH"
+      - run: cmake -S . -B build/native-pr -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOPENGOLD_BUILD_TESTS=ON -DOPENGOLD_BUILD_GAME=ON
+      # -k 0 reports every file the compiler rejects, not only the first.
+      - run: cmake --build build/native-pr --target opengoldbox_game opengold_ua_session_tests opengold_original_class_facts_tests -- -k 0
       - run: ctest --test-dir build/native-pr --no-tests=error --output-on-failure -R '^opengold_original_class_facts_tests$'
 
   linux:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' }}
     runs-on: ubuntu-24.04
     container: docker.io/library/almalinux:8
     timeout-minutes: 45

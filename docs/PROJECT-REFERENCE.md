@@ -1078,6 +1078,10 @@ prints where it is.
 Native and CMake pull requests to main run `native-pr.yml` on x64 MSVC
 and AlmaLinux 8 with GCC 14 and GNU ld. Both link the UA session and
 original class facts tests and run only the asset-free class facts test.
+The Windows job also builds the game's extension (`opengoldbox_game`), so code
+Visual Studio's compiler rejects there stops the pull request. Its check,
+**Windows game build**, must pass before a pull request can merge into `main`; a
+pull request without native changes skips it, which counts as a pass.
 
 The workflow in `.github/workflows/build.yml` builds the three packages for
 players on GitHub's own machines, with Godot 4.7.2 and its export templates
