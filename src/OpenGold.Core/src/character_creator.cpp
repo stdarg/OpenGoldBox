@@ -821,22 +821,26 @@ void CharacterCreator::prune_spells(CharacterDraft &candidate) const
     auto unpicked = candidate;
     unpicked.spells = SpellChoices{};
     const auto offered = rules_->spell_choice_options(unpicked);
-    for (auto entry = candidate.spells->learning.begin();
-         entry != candidate.spells->learning.end();)
+
+    auto &learning = candidate.spells->learning;
+    keep_offered(learning, offered.learning);
+
+    for (const auto &group : offered.learning)
     {
-        const auto group = std::find_if(offered.learning.begin(), offered.learning.end(),
-                                        [&](const auto &g)
-                                        {
-                                            return g.id == entry->first;
-                                        });
-        if (group != offered.learning.end())
+        const auto entry = learning.find(group.id);
+
+        if (entry != learning.end() && entry->second.size() > group.count)
         {
-            keep_offered_up_to(entry->second, group->options, group->count);
+            entry->second.resize(group.count);
         }
-        entry = group == offered.learning.end() || entry->second.empty()
-                    ? candidate.spells->learning.erase(entry)
-                    : std::next(entry);
     }
+
+    std::erase_if(learning,
+                  [](const auto &entry)
+                  {
+                      return entry.second.empty();
+                  });
+
     if (candidate.spells->prepared)
     {
         const auto current = rules_->spell_choice_options(candidate);

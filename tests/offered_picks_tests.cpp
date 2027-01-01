@@ -73,7 +73,9 @@ void grouped_picks()
 
 void no_groups()
 {
-    TrainingChoices picks{{"cantrips", {"light"}}};
+    // Not one nested braced list, which GCC 16 can misread (cross-platform guide).
+    TrainingChoices picks;
+    picks["cantrips"].assign(1, "light");
     keep_offered(picks, std::vector<TrainingChoiceGroup>{});
     check(picks.empty(), "Without learning groups there is nothing to keep");
 }
