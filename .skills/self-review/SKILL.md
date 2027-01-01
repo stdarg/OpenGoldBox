@@ -13,7 +13,9 @@ python3 -B tools/self_review.py
 
 On Windows `python3` is usually the Microsoft Store's stub: run `py -3 -B tools\self_review.py`,
 or use the Python 3 that CMake found for the build. The change is compared with `upstream/main`,
-or with `origin/main` in a clone that has no `upstream` remote; `--base` names another branch.
+or with `origin/main` in a clone that has no `upstream` remote, or with the local `main` when
+there is neither, which may be far behind. The last line printed says which; `--base` names
+another branch.
 
 Fix each finding, or say in the pull request why it does not apply. Then ask of the diff:
 

@@ -19,6 +19,17 @@ spec.loader.exec_module(self_review)
 # (path, new text, the rules it breaks)
 CASES = (
     ("a.cpp", "catch (const std::exception &error)\n", ["include"]),
+    # <stdexcept>'s errors derive from std::exception, and a map's entries are pairs.
+    ("a.cpp", "#include <stdexcept>\ncatch (const std::exception &error)\n", []),
+    ("a.cpp", "#include <map>\nstd::pair<int, int> ends;\n", []),
+    ("a.cpp", "#include <string>\nstd::pair<int, int> ends;\n", ["include"]),
+    # What a comment of several lines says is no code.
+    ("a.cpp", "/*\n int a = 1;\n*/\n", []),
+    ("a.cpp", "/* Why. */ int a = 1; /* How:\n int b = 2;\n*/ int c = 3;\n",
+     ["short-name", "short-name"]),
+    # Two checks see this line crowd the block above it; it is reported once.
+    ("a.cpp", "    }\n    std::erase_if(kept,\n        [id](int entry)\n        {\n",
+     ["blank-line"]),
     ("a.cpp", "#include <cstddef>\nstd::size_t size;\n", []),
     # <cstring> declares std::size_t too, on every library.
     ("a.cpp", "#include <cstring>\nstd::size_t size;\n", []),
@@ -134,9 +145,22 @@ class SelfReview(unittest.TestCase):
         self.assertEqual(rules(text, added=[2]), ["blank-line"])
         self.assertEqual(rules(text, added=[2], edited={2}), [])
         # A call put where the blank line was is no rename: it took the layout away.
-        added, edited, _ = self_review.added_lines(
+        added, edited, _, _ = self_review.added_lines(
             "--- a/a.cpp\n+++ b/a.cpp\n@@ -2 +2 @@\n-\n+    renamed();\n")["a.cpp"]
         self.assertEqual(rules(text, added=added, edited=edited), ["blank-line"])
+
+    def test_a_removed_blank_line_answers_for_the_layout(self):
+        text = "    }\n    done();\n    more();\n"
+        *_, joined = self_review.added_lines(
+            "--- a/a.cpp\n+++ b/a.cpp\n@@ -2 +1,0 @@\n-\n")["a.cpp"]
+        self.assertEqual(joined, {2})
+        self.assertEqual(self_review.check_file("a.cpp", text, set(), joined=joined)[0][:2],
+                         (2, "blank-line"))
+        # Only the two lines brought together: the pair above them was not touched.
+        self.assertEqual(rules(text, added=[], joined={3}), [])
+        lambda_after = "    done();\n    std::erase_if(kept,\n        [id](int entry)\n        {\n"
+        self.assertEqual(rules(lambda_after, added=[], joined={2}), ["blank-line"])
+        self.assertEqual(rules(lambda_after, added=[]), [])
 
     def test_split_comments(self):
         text = "// What old_thing does.\nvoid new_thing();\nvoid old_thing();\n"
@@ -144,6 +168,10 @@ class SelfReview(unittest.TestCase):
         # A rewritten line is not an insertion, and more comment is not a new subject.
         self.assertEqual(rules(text, added=[2], replaced={2}), [])
         self.assertEqual(rules("// Why.\n// And how.\nvoid old_thing();\n", added=[2]), [])
+        # Of text files only CMake's are read for comments: a note's "#" starts none.
+        note = "# Heading\nA new line.\nThe old text.\n"
+        self.assertEqual(rules(note, "CMakeLists.txt", added=[2]), ["split-comment"])
+        self.assertEqual(rules(note, "notes.txt", added=[2]), [])
 
     def test_a_split_statement_is_reported_once(self):
         text = "const auto *f =\n    find(caster);\n"
@@ -151,6 +179,11 @@ class SelfReview(unittest.TestCase):
         self.assertEqual(rules(text), ["short-name"])
         # Its first half alone still answers when the second is not new.
         self.assertEqual(rules(text, added=[1]), ["short-name"])
+        # A statement split twice is read whole: what its first line says counts.
+        text = "const int first = 1, total =\n    second =\n    third;\n"
+        self.assertEqual(self_review.check_file("a.cpp", text, {1, 2, 3})[0][:2],
+                         (3, "one-declaration"))
+        self.assertEqual(rules(text, added=[2]), [])
 
     def test_an_untouched_half_is_not_blamed(self):
         lines = ["    const auto *f =", "        find(caster);"]
@@ -181,17 +214,21 @@ class SelfReview(unittest.TestCase):
                 # A line in a blank one's place is not an edit of it.
                 "@@ -14,2 +15,2 @@\n-\n-h\n+i\n+j\n\\ No newline at end of file\n")
         self.assertEqual(self_review.added_lines(diff),
-                         {"a.cpp": ({1, 6, 7, 11, 15, 16}, {1, 16}, {1, 11, 15, 16})})
+                         {"a.cpp": ({1, 6, 7, 11, 15, 16}, {1, 16}, {1, 11, 15, 16}, set())})
         # git ends a name that holds a space with a tab, and an added "++ b/b.cpp"
         # looks like the name of the next file.
         diff = ("--- a/my a.cpp\t\n+++ b/my a.cpp\t\n@@ -1,0 +2,2 @@\n+++ b/b.cpp\n+c\n"
                 "@@ -7,0 +10 @@\n+d\n")
         self.assertEqual(self_review.added_lines(diff),
-                         {"my a.cpp": ({2, 3, 10}, set(), set())})
+                         {"my a.cpp": ({2, 3, 10}, set(), set(), set())})
+        # git quotes a name that holds a quote or a backslash, and escapes both.
+        diff = '--- "a/a \\"b\\"\\\\c.cpp"\n+++ "b/a \\"b\\"\\\\c.cpp"\n@@ -1 +1 @@\n-a\n+b\n'
+        self.assertEqual(self_review.added_lines(diff), {'a "b"\\c.cpp': ({1}, {1}, {1}, set())})
         # Only a line feed ends a row, as it ends a line: a form feed in an added
         # line must not leave the hunk a row short.
         diff = "--- a/a.cpp\n+++ b/a.cpp\n@@ -1,0 +2,2 @@\n+a\fb\n+++ b/b.cpp\n@@ -7,0 +10 @@\n+d\n"
-        self.assertEqual(self_review.added_lines(diff), {"a.cpp": ({2, 3, 10}, set(), set())})
+        self.assertEqual(self_review.added_lines(diff),
+                         {"a.cpp": ({2, 3, 10}, set(), set(), set())})
         # Only a/ and b/ are read, which is why changes() asks git for them by name.
         self.assertEqual(self_review.added_lines("--- i/a.cpp\n+++ w/a.cpp\n@@ -1 +1 @@\n-a\n+b\n"),
                          {})
@@ -318,6 +355,14 @@ class Checkout(unittest.TestCase):
         os.chdir(self.root / "src/lib")
         self.assertEqual(self.findings(),
                          (1, CHANGE_FINDINGS + [("tests/fresh_tests.cpp", 1, "test-include")]))
+
+    def test_the_summary_names_the_base(self):
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            self_review.main(["--base", "main"])
+
+        self.assertIn("compared with main.", output.getvalue())
 
     def test_no_change(self):
         self.assertEqual(self.findings("--base", "main"), (0, []))

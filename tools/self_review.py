@@ -41,7 +41,9 @@ HEADERS = {
 }
 HEADER_OF = {name: header for header, names in HEADERS.items() for name in names.split()}
 # Other standard headers that declare a name too: any one of them will do.
-ALSO_IN = {"size_t": ("cstdio", "cstdlib", "cstring", "ctime")}
+ALSO_IN = {"size_t": ("cstdio", "cstdlib", "cstring", "ctime"),
+           # Its errors derive from std::exception, and a map's entries are pairs.
+           "exception": ("stdexcept",), "pair": ("map", "unordered_map")}
 
 CPP = r"\.(?:cpp|h|hpp)$"
 HEADER = r"\.(?:h|hpp)$"
@@ -49,6 +51,8 @@ TEST_CPP = r"^tests/.*\.(?:cpp|h)$"
 GAME_CPP = r"^src/.*\.(?:cpp|h|hpp)$"
 GDSCRIPT = r"\.gd$"
 GODOT_CHECK = r"^tests/.*\.gd$|_checks?\.gd$"
+# The files read for their comments, tracked or not: of text files, only CMake's.
+COMMENTED = CPP + r"|\.(?:cmake|gd)$|CMakeLists\.txt$"
 # One item of a braced list: a name, or a call.
 ITEM = r"(?:[a-z_]\w*(?:(?:\.|->)\w+)*\([^(){}]*\)|[a-z_]\w*)"
 
@@ -154,33 +158,49 @@ def line_findings(path, lines, added):
         return (1 <= number < len(lines)
                 and code_of(lines[number - 1], path).rstrip().endswith(STATEMENT_GOES_ON))
 
+    def statement_of(number):
+        """The lines of the statement the line is part of, however many it is split over."""
+        first = number
+
+        while goes_on(first - 1):
+            first -= 1
+
+        last = number
+
+        while goes_on(last):
+            last += 1
+
+        return range(first, last + 1)
+
     for number in sorted(added):
+        statement = statement_of(number)
+
         # Read a statement split after "=" or after its attribute as one, and only
-        # once: when both halves are new, the second answers for the whole.
-        if goes_on(number) and number + 1 in added:
+        # once: the last of its new lines answers for the whole.
+        if any(later in added for later in statement if later > number):
             continue
 
         for _, rule, pattern, message in rules:
-            keep_strings = rule in STRING_RULES
-            own = code_of(lines[number - 1], path, keep_strings)
-            above = ""
-            below = ""
+            whole = ""
+            # Where the code of each added line lies in the whole statement.
+            new = []
 
-            if goes_on(number - 1):
-                above = code_of(lines[number - 2], path, keep_strings).rstrip() + " "
-                own = own.lstrip()
+            for part in statement:
+                code = code_of(lines[part - 1], path, rule in STRING_RULES)
+                code = code if part == statement[0] else code.lstrip()
+                code = code if part == statement[-1] else code.rstrip()
+                # The space between two parts is neither's.
+                whole += "" if part == statement[0] else " "
 
-            if goes_on(number):
-                below = " " + code_of(lines[number], path, keep_strings).lstrip()
-                own = own.rstrip()
+                if part in added:
+                    new.append((len(whole), len(whole) + len(code)))
 
-            # An untouched half is read for its sense, not blamed: what is found
+                whole += code
+
+            # An untouched part is read for its sense, not blamed: what is found
             # must lie at least partly in the added lines.
-            first = len(above) if number - 1 not in added else 0
-            last = len(above) + len(own)
-
             if any(found.end() > first and found.start() < last
-                   for found in re.finditer(pattern, above + own + below)):
+                   for found in re.finditer(pattern, whole) for first, last in new):
                 yield number, rule, message
 
 
@@ -197,12 +217,13 @@ def missing_includes(lines, added, own_header):
                 yield number, "include", f"std::{name} needs #include <{header}>"
 
 
-def missing_blank_lines(lines, added):
+def missing_blank_lines(lines, added, joined=frozenset()):
     for number in range(2, len(lines) + 1):
         line = lines[number - 1]
         previous = lines[number - 2]
+        changed = {number, number - 1} & added or number in joined
 
-        if not line.strip() or not previous.strip() or not {number, number - 1} & added:
+        if not line.strip() or not previous.strip() or not changed:
             continue
 
         if BLOCK_END.match(previous) and not CONTINUES_BLOCK.match(line):
@@ -224,7 +245,7 @@ def missing_blank_lines(lines, added):
                 yield number, "blank-line", "needs a blank line before the function"
 
 
-def crowded_lambdas(lines, added):
+def crowded_lambdas(lines, added, joined=frozenset()):
     """A statement with a lambda's body is a block, though no keyword starts it."""
     for number in range(2, len(lines) + 1):
         if lines[number - 1].strip() != "{" or not LAMBDA_HEAD.search(lines[number - 2].rstrip()):
@@ -240,11 +261,13 @@ def crowded_lambdas(lines, added):
 
             start -= 1
 
-        if not added.intersection(range(start + 1, number + 1)):
-            continue
+        changed = added.intersection(range(start + 1, number + 1))
 
         while start > 0 and lines[start - 1].lstrip().startswith("//"):
             start -= 1
+
+        if not changed and start + 1 not in joined:
+            continue
 
         before = code_of(lines[start - 1]).strip() if start > 0 else ""
 
@@ -295,30 +318,66 @@ def split_comments(path, lines, added):
             yield number, "split-comment", "new lines separate the comment above from its subject"
 
 
-def check_file(path, text, added, own_header="", edited=frozenset(), replaced=frozenset()):
+def without_block_comments(lines):
+    """The lines with what a /* */ comment of several lines says left out, each line still
+    in its place: LITERAL_OR_COMMENT sees only a comment that ends on its own line."""
+    kept = []
+    inside = False
+
+    for line in lines:
+        if inside:
+            end = line.find("*/")
+            inside = end < 0
+            line = "" if inside else " " * (end + 2) + line[end + 2:]
+
+        # What is left after the literals and the comments that end on the line.
+        opened = LITERAL_OR_COMMENT.sub(lambda found: " " * len(found[0]), line).find("/*")
+
+        if opened >= 0:
+            inside = True
+            line = line[:opened]
+
+        kept.append(line)
+
+    return kept
+
+
+def check_file(path, text, added, own_header="", edited=frozenset(), replaced=frozenset(),
+               joined=frozenset()):
     """Every finding in the added lines of one file: (line, rule, message).
 
     `edited` lines took another line's place one for one, so the layout around them is not
     the change's own. `replaced` lines are in a hunk that removed lines too, so they were not
-    put between a comment and its subject.
+    put between a comment and its subject. `joined` lines follow lines that were removed and
+    nothing put in their place, so the change brought each together with the line above it.
     """
     lines = lines_of(text)
     # A diff can name lines the text read here does not have, when the two differ.
     added = {number for number in added if number <= len(lines)}
+
+    if re.search(CPP, path):
+        lines = without_block_comments(lines)
+
     found = list(line_findings(path, lines, added))
 
     if re.search(CPP, path):
         found += missing_includes(lines, added, own_header)
-        found += missing_blank_lines(lines, added - edited)
-        found += crowded_lambdas(lines, added - edited)
+        found += missing_blank_lines(lines, added - edited, joined)
+        found += crowded_lambdas(lines, added - edited, joined)
 
     if re.search(TEST_CPP, path) and path.endswith(".cpp"):
         found += exposed_test_functions(lines, added)
 
-    if re.search(CPP + r"|\.(?:cmake|txt|gd)$", path):
+    if re.search(COMMENTED, path):
         found += split_comments(path, lines, added - replaced)
 
-    return sorted(found)
+    # A line needs a rule's fix once, whichever checks saw it.
+    once = {}
+
+    for number, rule, message in sorted(found):
+        once.setdefault((number, rule), message)
+
+    return [(number, rule, message) for (number, rule), message in once.items()]
 
 
 def git(*arguments):
@@ -326,6 +385,21 @@ def git(*arguments):
     carriage return would become a line feed."""
     return subprocess.run(("git",) + arguments, check=True,
                           capture_output=True).stdout.decode(errors="replace")
+
+
+def new_path(row):
+    """The file a "+++ " row names; None for no file, or for a prefix other than b/."""
+    name = row[4:].rstrip("\t")
+
+    # git quotes a name that holds a quote, a backslash or a control character, and
+    # writes each after a backslash: the character itself, its letter, or its number.
+    if name.startswith('"') and name.endswith('"'):
+        letters = {"a": "\a", "b": "\b", "t": "\t", "n": "\n", "v": "\v", "f": "\f", "r": "\r"}
+        name = re.sub(r"\\([0-7]{3}|.)",
+                      lambda found: (chr(int(found[1], 8)) if len(found[1]) == 3
+                                     else letters.get(found[1], found[1])), name[1:-1])
+
+    return name[2:] if name.startswith("b/") else None
 
 
 def hunks(diff):
@@ -338,7 +412,7 @@ def hunks(diff):
     for row in rows:
         if row.startswith("+++ "):
             # git ends a name that holds a space with a tab.
-            path = row[6:].rstrip("\t") if row.startswith("+++ b/") else None
+            path = new_path(row)
         elif row.startswith("@@"):
             found = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))?", row)
             removed, start, count = (int(1 if part is None else part) for part in found.groups())
@@ -352,13 +426,17 @@ def hunks(diff):
 
 
 def added_lines(diff):
-    """What `git diff -U0` added: {path: (added, edited, replaced)} line numbers."""
+    """What `git diff -U0` added: {path: (added, edited, replaced, joined)} line numbers."""
     changed = {}
 
     for path, start, old, new in hunks(diff):
         numbers = range(start, start + len(new))
-        added, edited, replaced = changed.setdefault(path, (set(), set(), set()))
+        added, edited, replaced, joined = changed.setdefault(path, (set(), set(), set(), set()))
         added.update(numbers)
+
+        if not new:
+            # The hunk only removed lines: the one after them now follows the one before.
+            joined.add(start + 1)
 
         if len(old) == len(new):
             # A line put where a blank one was changed the layout itself.
@@ -485,9 +563,9 @@ def changes(diff, head):
 
     if not head:
         for path in untracked():
-            if re.search(CPP + r"|\.(?:cmake|gd)$|CMakeLists\.txt$", path):
+            if re.search(COMMENTED, path):
                 numbers = set(range(1, len(lines_of(read(path, None))) + 1))
-                changed[path] = (numbers, set(), set())
+                changed[path] = (numbers, set(), set(), set())
 
     return changed
 
@@ -549,18 +627,19 @@ def review(options):
                          f"{size:,} characters, and review reads {limit:,}: say what is past"
                          " the cut"))
 
-    for path, (added, edited, replaced) in sorted(changed.items()):
+    for path, (added, edited, replaced, joined) in sorted(changed.items()):
         text = read(path, options.head)
         header = own_header_of(path, text, options.head) if path.endswith(".cpp") else ""
-        findings += [(path, *found)
-                     for found in check_file(path, text, added, header, edited, replaced)]
+        findings += [(path, *found) for found in
+                     check_file(path, text, added, header, edited, replaced, joined)]
 
     findings += warning_findings(log, changed)
 
     for path, number, rule, message in findings:
         print(f"{path}:{number}: [{rule}] {message}")
 
-    print(f"Self-review: {len(findings)} finding(s) in {len(changed)} changed file(s).")
+    print(f"Self-review: {len(findings)} finding(s) in {len(changed)} changed file(s), "
+          f"compared with {base}.")
     return len(findings)
 
 
