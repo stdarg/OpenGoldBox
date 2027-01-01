@@ -6,6 +6,7 @@
 // body; this file only draws and forwards input.
 #include "rolf_tour_view.h"
 #include "application_settings.h"
+#include "compass_keys.h"
 #include "godot_images.h"
 #include "godot_nodes.h"
 #include "guarded_handlers.h"
@@ -198,40 +199,41 @@ void RolfTourView::change_settings()
 
 bool RolfTourView::solar_map_key(Key key)
 {
+    if (const auto direction = presentation::travel_direction(key))
+    {
+        switch (*direction)
+        {
+        case presentation::Compass::north:
+            fly_rocket(ExplorationCommand::north);
+            break;
+        case presentation::Compass::northeast:
+            fly_rocket(ExplorationCommand::northeast);
+            break;
+        case presentation::Compass::east:
+            fly_rocket(ExplorationCommand::east);
+            break;
+        case presentation::Compass::southeast:
+            fly_rocket(ExplorationCommand::southeast);
+            break;
+        case presentation::Compass::south:
+            fly_rocket(ExplorationCommand::south);
+            break;
+        case presentation::Compass::southwest:
+            fly_rocket(ExplorationCommand::southwest);
+            break;
+        case presentation::Compass::west:
+            fly_rocket(ExplorationCommand::west);
+            break;
+        case presentation::Compass::northwest:
+            fly_rocket(ExplorationCommand::northwest);
+            break;
+        }
+
+        return true;
+    }
+
     switch (key)
     {
-    case Key::KEY_UP:
-    case Key::KEY_KP_8:
-        fly_rocket(ExplorationCommand::north);
-        return true;
-    case Key::KEY_DOWN:
-    case Key::KEY_KP_2:
-        fly_rocket(ExplorationCommand::south);
-        return true;
-    case Key::KEY_LEFT:
-    case Key::KEY_KP_4:
-        fly_rocket(ExplorationCommand::west);
-        return true;
-    case Key::KEY_RIGHT:
-    case Key::KEY_KP_6:
-        fly_rocket(ExplorationCommand::east);
-        return true;
-    case Key::KEY_HOME:
-    case Key::KEY_KP_7:
-        fly_rocket(ExplorationCommand::northwest);
-        return true;
-    case Key::KEY_PAGEUP:
-    case Key::KEY_KP_9:
-        fly_rocket(ExplorationCommand::northeast);
-        return true;
-    case Key::KEY_END:
-    case Key::KEY_KP_1:
-        fly_rocket(ExplorationCommand::southwest);
-        return true;
-    case Key::KEY_PAGEDOWN:
-    case Key::KEY_KP_3:
-        fly_rocket(ExplorationCommand::southeast);
-        return true;
     case Key::KEY_M:
         toggle_rocket_move();
         return true;

@@ -22,6 +22,7 @@
 #include "game_monsters.h"
 #include "game_wall_art.h"
 #include "rolf_tour_view.h"
+#include "compass_keys.h"
 #include "spell_preparation.h"
 #include <godot_cpp/classes/popup_menu.hpp>
 #include "rolf_tour_view_internal.h"
@@ -3341,44 +3342,47 @@ void RolfTourView::respond_to_input(const Ref<InputEvent> &event)
         get_viewport()->set_input_as_handled();
         return;
     }
+
+    // On the wilderness map the arrows step that way; in a district they turn,
+    // walk forward, and turn around. The corners are the map's diagonal steps.
+    if (const auto direction = presentation::travel_direction(key->get_keycode()))
+    {
+        switch (*direction)
+        {
+        case presentation::Compass::north:
+            forward();
+            break;
+        case presentation::Compass::east:
+            right();
+            break;
+        case presentation::Compass::south:
+            turn_around();
+            break;
+        case presentation::Compass::west:
+            left();
+            break;
+        case presentation::Compass::northeast:
+            movement(ExplorationCommand::northeast);
+            break;
+        case presentation::Compass::southeast:
+            movement(ExplorationCommand::southeast);
+            break;
+        case presentation::Compass::southwest:
+            movement(ExplorationCommand::southwest);
+            break;
+        case presentation::Compass::northwest:
+            movement(ExplorationCommand::northwest);
+            break;
+        }
+
+        get_viewport()->set_input_as_handled();
+        return;
+    }
+
     switch (key->get_keycode())
     {
     case Key::KEY_ENTER:
         next();
-        break;
-    case Key::KEY_LEFT:
-    case Key::KEY_KP_4:
-        left();
-        break;
-    case Key::KEY_RIGHT:
-    case Key::KEY_KP_6:
-        right();
-        break;
-    case Key::KEY_UP:
-    case Key::KEY_KP_8:
-        forward();
-        break;
-    case Key::KEY_DOWN:
-    case Key::KEY_KP_2:
-        turn_around();
-        break;
-    // The wilderness map's diagonal steps: Home, Page Up, End and Page Down, or
-    // the keypad's corners.
-    case Key::KEY_HOME:
-    case Key::KEY_KP_7:
-        movement(ExplorationCommand::northwest);
-        break;
-    case Key::KEY_PAGEUP:
-    case Key::KEY_KP_9:
-        movement(ExplorationCommand::northeast);
-        break;
-    case Key::KEY_END:
-    case Key::KEY_KP_1:
-        movement(ExplorationCommand::southwest);
-        break;
-    case Key::KEY_PAGEDOWN:
-    case Key::KEY_KP_3:
-        movement(ExplorationCommand::southeast);
         break;
     case Key::KEY_L:
         look();

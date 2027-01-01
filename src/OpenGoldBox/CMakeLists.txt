@@ -91,6 +91,7 @@ add_library(opengoldbox_game SHARED rolf_tour_view.cpp rolf_tour_solar_map.cpp r
 if(NOT PRODUCTION_BUILD)
     target_sources(opengoldbox_game PRIVATE admin_panel.cpp)
 endif()
+target_sources(opengoldbox_game PRIVATE compass_keys.cpp)
 target_link_libraries(opengoldbox_game PRIVATE opengold_core opengold_rules_srd5 opengold_rules_original godot-cpp)
 # The commit being built, for the head of the game's log; checked on every build.
 add_custom_target(opengoldbox_commit
@@ -209,6 +210,11 @@ if(OPENGOLD_BUILD_TESTS)
         opengold_rules_original)
     target_compile_definitions(opengold_game_rules_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     add_test(NAME opengold_game_rules_tests COMMAND opengold_game_rules_tests)
+    add_executable(opengold_compass_keys_tests "${PROJECT_SOURCE_DIR}/tests/compass_keys_tests.cpp"
+        compass_keys.cpp)
+    target_include_directories(opengold_compass_keys_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(opengold_compass_keys_tests PRIVATE opengold_rules godot-cpp)
+    add_test(NAME opengold_compass_keys_tests COMMAND opengold_compass_keys_tests)
     set_tests_properties(opengold_game_rules_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
     add_executable(opengold_creation_sheet_tests "${PROJECT_SOURCE_DIR}/tests/creation_sheet_tests.cpp"
         game_rules.cpp creation_sheet_model.cpp)
