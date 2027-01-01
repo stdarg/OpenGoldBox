@@ -7,6 +7,7 @@
 #include "champions_rules.h"
 #include "death_knights_effects.h"
 #include "dark_queen_effects.h"
+#include "number_text.h"
 #include "opengold/original_rules.h"
 #include "opengold/original_spells.h"
 #include "opengold/secret_records.h"
@@ -177,28 +178,17 @@ std::vector<int> numbers_of(const Combatant &c)
 
 std::string Combatant::encode() const
 {
-    // Every combat snapshot encodes every combatant, so no number gets a
-    // string of its own.
     const auto numbers = numbers_of(*this);
     const bool imported = std::ranges::any_of(effects,
                                               [](const Effect &e)
                                               {
                                                   return e.saved_native_id != 0;
                                               });
-    std::string text(native_progression
-                         ? (imported ? imported_progression_format : native_profile_format)
-                         : (imported ? imported_profile_format : profile_format));
-    // A space and the widest int ("-2147483648").
-    constexpr std::size_t widest_number = 12;
-    text.reserve(text.size() + numbers.size() * 4);
-    std::array<char, widest_number> digits{' '};
-    for (const auto number : numbers)
-    {
-        const auto end =
-            std::to_chars(digits.data() + 1, digits.data() + digits.size(), number).ptr;
-        text.append(digits.data(), end);
-    }
-    return text;
+
+    return spaced_numbers(native_progression
+                              ? (imported ? imported_progression_format : native_profile_format)
+                              : (imported ? imported_profile_format : profile_format),
+                          numbers);
 }
 
 std::optional<Combatant> Combatant::decode(std::string_view data, std::optional<GoldBoxGame> game)
