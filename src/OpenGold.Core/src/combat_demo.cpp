@@ -23,6 +23,7 @@
 #include <set>
 #include <span>
 #include <stdexcept>
+#include <utility>
 
 namespace opengold
 {
@@ -299,6 +300,10 @@ class CombatDemo::CampaignCombat
     CampaignCombat(CampaignCombat &&) noexcept = default;
     CampaignCombat &operator=(CampaignCombat &&) = delete;
 
+    // The fight is over: the party keeps what it made (finish_combat()). The
+    // fight has ended even when this throws.
+    void finish();
+
   private:
     std::shared_ptr<CampaignParty> party_;
 };
@@ -358,6 +363,12 @@ CombatDemo::CampaignCombat::~CampaignCombat()
     }
 }
 
+void CombatDemo::CampaignCombat::finish()
+{
+    // Let go of first, so that the destructor does not end the fight again.
+    std::exchange(party_, nullptr)->finish_combat();
+}
+
 void CombatDemo::campaign_party(std::shared_ptr<CampaignParty> party)
 {
     if (impl_->combat_)
@@ -384,7 +395,15 @@ void CombatDemo::finish_campaign_combat(Outcome outcome)
     {
         return;
     }
-    impl_->campaign_combat_.reset();
+
+    if (impl_->campaign_combat_)
+    {
+        // Taken out first: the fight is over even when an item cannot be kept.
+        auto fight = std::move(*impl_->campaign_combat_);
+        impl_->campaign_combat_.reset();
+        fight.finish();
+    }
+
     if (!impl_->keep_quick_)
     {
         impl_->campaign_->take_control();
@@ -1248,9 +1267,9 @@ void CombatDemo::load_equipment_set(unsigned slot)
         {
             throw std::runtime_error("There is no acting party member.");
         }
-        if (unit->readied_items)
+        if (unit->items.readied_items)
         {
-            return *unit->readied_items;
+            return *unit->items.readied_items;
         }
         auto items = member.equipped;
         if (!party.rule_module().plays_original_records() && unit->shield_off)

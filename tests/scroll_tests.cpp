@@ -151,7 +151,7 @@ unsigned uses_left(const CombatSession &c, std::uint64_t item)
 {
     for (const auto &combatant : c.snapshot().combatants)
     {
-        for (const auto &[id, left] : combatant.item_uses_left)
+        for (const auto &[id, left] : combatant.items.item_uses_left)
         {
             if (combatant.id == 1 && id == item)
             {
@@ -532,9 +532,9 @@ unsigned monster_uses_left(const CombatSession &c)
 {
     for (const auto &combatant : c.snapshot().combatants)
     {
-        if (combatant.id == 2 && !combatant.item_uses_left.empty())
+        if (combatant.id == 2 && !combatant.items.item_uses_left.empty())
         {
-            return combatant.item_uses_left.front().second;
+            return combatant.items.item_uses_left.front().second;
         }
     }
     throw std::runtime_error("The monster's item is not reported");

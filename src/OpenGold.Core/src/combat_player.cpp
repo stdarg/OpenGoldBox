@@ -1289,7 +1289,8 @@ Command choose_in_sight(const rules::Snapshot &state, const std::vector<Command>
         [&](const auto &ally)
         {
             return ally.side == active.side && ally.conscious &&
-                   std::any_of(ally.thrown_gear_left.begin(), ally.thrown_gear_left.end(),
+                   std::any_of(ally.items.thrown_gear_left.begin(),
+                               ally.items.thrown_gear_left.end(),
                                [](const auto &gear)
                                {
                                    return gear.first == "alchemists_fire" && gear.second > 0;

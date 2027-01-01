@@ -2114,7 +2114,7 @@ void check_charges(const Catalog &catalog, const por::ItemRecord &item, const Po
     }
     const auto state = used.session->snapshot();
     const int charges = item.effect_codes[0];
-    const auto &left = view_of(state, user).item_uses_left;
+    const auto &left = view_of(state, user).items.item_uses_left;
     std::string seen = "no count";
     if (!left.empty())
     {

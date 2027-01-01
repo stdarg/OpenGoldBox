@@ -2191,7 +2191,7 @@ void the_kits_fights_end_as_the_kit_ends_them(const std::filesystem::path &kit)
             {
                 if (unit.side == opengold::rules::Side::opposition)
                 {
-                    unit.equipment_destroyed = true;
+                    unit.items.equipment_destroyed = true;
                 }
             }
         }

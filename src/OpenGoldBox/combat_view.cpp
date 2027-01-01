@@ -15,6 +15,7 @@
 #include "ally_attack_controls.h"
 #include "continue_battle_controls.h"
 #include "combat_weapon_controls.h"
+#include "command_verbs.h"
 #include "nick_controls.h"
 #include "godot_images.h"
 #include "hp_presentation.h"
@@ -84,6 +85,12 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+
+using presentation::aims_square;
+using presentation::is_inventory_action;
+using presentation::is_prompted_reaction;
+using presentation::is_spell_follow_up;
+using presentation::prompted_reactions;
 using namespace godot;
 using namespace opengold;
 using namespace opengold::rules;
@@ -151,24 +158,6 @@ constexpr std::array<std::pair<const char *, const char *>, 10> action_buttons{
      {"Dodge", "dodge"},
      {"Disengage", "disengage"}}};
 
-// Gear verbs from older profiles can lack a persistent inventory ID.
-bool is_inventory_action(const Command &command)
-{
-    const auto &verb = command.verb;
-    return command.inventory_id || verb == "ready" || verb == "unready" ||
-           verb == "weapon_select" || verb == "use" || verb == "torch" || verb == "shoot" ||
-           verb == "throw_oil" || verb == "throw_acid" || verb == "throw_alchemists_fire" ||
-           verb == "javelin_lightning" || verb == "doff_shield" || verb.ends_with("_item") ||
-           verb.find("_item_") != std::string::npos || verb.find("_scroll") != std::string::npos;
-}
-
-bool spell_follow_up(const Command &command)
-{
-    return command.verb == "flames" || command.verb == "blast_delay" ||
-           command.verb == "aim_done" || command.verb == "abort" || command.verb == "cast_later" ||
-           command.verb == "cast_cancel";
-}
-
 // A spell's sound as it goes off (magic.pas, CastSpell).
 unsigned spell_sound(std::string_view name)
 {
@@ -223,7 +212,7 @@ String buck_rogers_action_label(const Command &command)
 
 String combat_action_label(const Command &command, bool buck_rogers)
 {
-    if (is_inventory_action(command) || spell_follow_up(command) || command.verb == "cast" ||
+    if (is_inventory_action(command) || is_spell_follow_up(command) || command.verb == "cast" ||
         command.verb == "cast_at")
     {
         return {};
@@ -246,13 +235,6 @@ bool aim_shot_target(const Snapshot &state, const Command &command)
     return target != state.combatants.end() && target->side == rules::Side::opposition;
 }
 
-// The Buck Rogers commands aimed at a square of the field: a launch or
-// throw, and a landing from a jetpack's flight.
-bool aims_square(std::string_view verb)
-{
-    return verb == "launch" || verb == "land";
-}
-
 std::string spell_verb(std::string verb, unsigned slot)
 {
     if (slot == 2 && (verb == "magic_missile" || verb == "cure_wounds" || verb == "healing_word"))
@@ -260,18 +242,6 @@ std::string spell_verb(std::string verb, unsigned slot)
         verb += "_2";
     }
     return verb;
-}
-
-// The reactions React answers besides an opportunity attack.
-constexpr std::array<std::string_view, 11> prompted_reactions{
-    "shield",        "deflect",          "redirect",       "rebuke",
-    "giant_boon",    "stones_endurance", "storms_thunder", "retaliate",
-    "uncanny_dodge", "superior_defense", "counterspell"};
-
-bool is_prompted_reaction(const Command &command)
-{
-    return std::find(prompted_reactions.begin(), prompted_reactions.end(), command.verb) !=
-           prompted_reactions.end();
 }
 
 // What the Goliath's boon would add to the hit, named by its React label.
@@ -2181,12 +2151,12 @@ void CombatView::open_cast()
         entries.push_back(entry);
         combat_choices_.push_back(std::move(command));
     };
-    const bool choosing = std::ranges::any_of(offered, spell_follow_up);
+    const bool choosing = std::ranges::any_of(offered, is_spell_follow_up);
     if (choosing)
     {
         for (const auto &command : offered)
         {
-            if (spell_follow_up(command))
+            if (is_spell_follow_up(command))
             {
                 append(original_action_label(command), command);
             }
@@ -2538,7 +2508,7 @@ void CombatView::open_member_inventory(EntityId member)
                 continue;
             }
             const auto &readied =
-                unit->readied_items ? *unit->readied_items : member_record->equipped;
+                unit->items.readied_items ? *unit->items.readied_items : member_record->equipped;
             const bool ready = std::ranges::find(readied, item.id) != readied.end();
             inventory_rows.emplace(item.id, items.size());
             append(inventory_display_row(*campaign_, *member_record, item, ready,
@@ -2588,9 +2558,9 @@ void CombatView::open_member_inventory(EntityId member)
                 if (command.verb.starts_with("throw_"))
                 {
                     if (const auto count =
-                            std::ranges::find(unit->thrown_gear_left, command.verb.substr(6),
+                            std::ranges::find(unit->items.thrown_gear_left, command.verb.substr(6),
                                               &std::pair<std::string, unsigned>::first);
-                        count != unit->thrown_gear_left.end())
+                        count != unit->items.thrown_gear_left.end())
                     {
                         label = i18n::format(N_("{action} ({count} left)"),
                                              {{"action", label}, {"count", count->second}});
@@ -4416,7 +4386,7 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
             return;
         }
         const auto &commands = demo_.legal_commands();
-        if (mode_ == "aim" && std::ranges::any_of(commands, spell_follow_up))
+        if (mode_ == "aim" && std::ranges::any_of(commands, is_spell_follow_up))
         {
             const bool may_cancel = std::ranges::find(commands, std::string_view("cast_cancel"),
                                                       &Command::verb) != commands.end();

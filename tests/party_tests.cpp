@@ -1213,7 +1213,7 @@ void fight_reports_change_the_members_items()
 {
     const auto rules = module();
 
-    const auto kept = [&](const PartyMember &member, const FightItems &items)
+    const auto kept = [&](const PartyMember &member, const ItemReport &items)
     {
         return member_after_fight(member, items, *rules, GoldBoxGame::pool_of_radiance);
     };
@@ -1241,18 +1241,21 @@ void fight_reports_change_the_members_items()
     member.equipped = {sword, cursed};
     member.item_sources.emplace(scroll, record);
 
-    // Each report is named first: GCC 16 misreports vectors built inside a
-    // temporary aggregate.
-    const FightItems nothing{};
+    // Each report and each list in it is named first: GCC 16 misreports
+    // vectors built inside a temporary aggregate.
+    const ItemReport nothing{};
     const auto same = kept(member, nothing);
     check(same.equipped == member.equipped && same.character.inventory().items().size() == 5,
           "An empty report changes nothing");
-    const FightItems one_oil_left{.thrown_gear_left = {{"oil", 1}}};
+    const std::vector<std::pair<std::string, unsigned>> one_flask{{"oil", 1}};
+    const ItemReport one_oil_left{.thrown_gear_left = one_flask};
     check(carried(kept(member, one_oil_left), oil) == 1, "Thrown gear is trimmed to what is left");
-    const FightItems two_uses_left{.item_uses_left = {{oil, 2}}};
+    const std::vector<std::pair<std::uint64_t, unsigned>> two_uses{{oil, 2}};
+    const ItemReport two_uses_left{.item_uses_left = two_uses};
     check(carried(kept(member, two_uses_left), oil) == 2, "An item is trimmed to its uses left");
 
-    const FightItems too_much_oil{.thrown_gear_left = {{"oil", 4}}};
+    const std::vector<std::pair<std::string, unsigned>> four_flasks{{"oil", 4}};
+    const ItemReport too_much_oil{.thrown_gear_left = four_flasks};
 
     rejects(
         [&]
@@ -1269,35 +1272,39 @@ void fight_reports_change_the_members_items()
         "Item uses with no game to read them by are refused");
 
     const std::vector<std::uint64_t> left_readied{dagger, sword};
-    const FightItems rearmed{.readied_items = left_readied};
+    const ItemReport rearmed{.readied_items = left_readied};
     const auto readied = kept(member, rearmed);
     check(readied.equipped == std::vector{sword, dagger},
           "The readied items are the ones the fight left readied");
 
-    const FightItems destroyed{.equipment_destroyed = true};
+    const ItemReport destroyed{.equipment_destroyed = true};
     check(kept(member, destroyed).character.inventory().empty(),
           "Destroyed equipment leaves nothing");
     const GainedItem new_dagger{.definition = "dagger", .name = "New", .readied = true};
-    const FightItems conjured{.items_gained = {new_dagger}};
-    const auto gained = kept(member, conjured);
-    check(gained.character.inventory().items().size() == 6 && gained.equipped.size() == 3,
-          "An item the fight made is added, readied as it was left");
+    const std::vector<GainedItem> made{new_dagger};
+    const ItemReport conjured{.items_gained = made};
+    const auto waiting = kept(member, conjured);
+    check(waiting.character.inventory().items().size() == 5 && waiting.equipped == member.equipped,
+          "An item the fight made waits for the fight's end");
 
-    const FightItems curse_lifted{.curse_lifted = true};
+    const ItemReport curse_lifted{.curse_lifted = true};
     const auto lifted = kept(member, curse_lifted);
     check(!carried(lifted, cursed) && lifted.equipped == std::vector{sword},
           "A lifted curse puts the cursed weapon down for good");
 
-    const FightItems eaten{.item_pluses = {{scroll, 1}}};
+    const std::vector<std::pair<std::uint64_t, int>> plus_one{{scroll, 1}};
+    const ItemReport eaten{.item_pluses = plus_one};
     const auto plus = kept(member, eaten);
     check(plus.item_sources.at(scroll).stored.magic_bonus == 1, "An eaten plus is kept");
-    const FightItems freed{.uncursed_items = {scroll}};
+    const std::vector<std::uint64_t> free_of_curse{scroll};
+    const ItemReport freed{.uncursed_items = free_of_curse};
     const auto uncursed = kept(member, freed);
     check(uncursed.item_sources.at(scroll).stored.cursed_raw == 0, "A lifted item curse is kept");
     const BundleSpellUses one_spell_read{.inventory_id = scroll, .remaining = 1, .read = {5}};
-    const FightItems read_from{.bundle_uses = {one_spell_read}};
-    const auto read = kept(member, read_from);
-    check(read.item_sources.at(scroll).stored.effect_codes != record.stored.effect_codes,
+    const std::vector<BundleSpellUses> spells_read{one_spell_read};
+    const ItemReport read_from{.bundle_uses = spells_read};
+    const auto after_reading = kept(member, read_from);
+    check(after_reading.item_sources.at(scroll).stored.effect_codes != record.stored.effect_codes,
           "A spell read from a scroll is erased");
 }
 
@@ -1328,8 +1335,8 @@ void repeated_fight_reports_end_as_the_last_one()
                 if (unit.id == hero)
                 {
                     // The fight counts its oil as thrown gear too.
-                    unit.thrown_gear_left.assign(1, {"oil", left});
-                    unit.item_uses_left.assign(1, {oil, left});
+                    unit.items.thrown_gear_left.assign(1, {"oil", left});
+                    unit.items.item_uses_left.assign(1, {oil, left});
                 }
             }
 
@@ -1375,8 +1382,8 @@ void a_kept_fight_report_ends_with_its_fight()
         {
             if (unit.id == hero)
             {
-                unit.thrown_gear_left.assign(1, {"oil", left});
-                unit.item_uses_left.assign(1, {oil, left});
+                unit.items.thrown_gear_left.assign(1, {"oil", left});
+                unit.items.item_uses_left.assign(1, {oil, left});
             }
         }
 
@@ -1391,6 +1398,114 @@ void a_kept_fight_report_ends_with_its_fight()
     check(oil_carried() == 3, "The member carries three again");
     fight_leaving_two();
     check(oil_carried() == 2, "The next fight's same report is kept again");
+}
+
+// A fight reports what it made after every command, and may yet take it back:
+// the party adds it once, when the fight is over, as the last report has it.
+void fight_made_items_are_kept_once_when_the_fight_ends()
+{
+    const auto hammers_after = [](const std::vector<bool> &reported)
+    {
+        CampaignParty party(module());
+        const auto hero = party.add_pc(character());
+        auto participants = party.participants();
+        participants.push_back({1000, "vanguard", "Enemy", Side::opposition, {2, 1}});
+        Battlefield ground{.width = 8, .height = 5};
+        ground.terrain.resize(40);
+        Encounter encounter{.battlefield = ground, .participants = participants};
+        auto combat = module()->create(std::move(encounter), 1);
+        const auto carried = [&]
+        {
+            return party.member(hero).character.inventory().items().size();
+        };
+
+        party.begin_combat();
+
+        for (const bool hammer : reported)
+        {
+            auto snapshot = combat->snapshot();
+
+            for (auto &unit : snapshot.combatants)
+            {
+                if (unit.id == hero && hammer)
+                {
+                    // These rules have no hammer of the spell's; a dagger stands in.
+                    unit.items.items_gained.push_back({.definition = "dagger", .name = "Hammer"});
+                }
+            }
+
+            party.apply_combat(snapshot);
+            check(carried() == 0, "Nothing is added while the fight goes on");
+        }
+
+        party.finish_combat();
+        // The fight is over, and a second end has nothing left to add.
+        party.finish_combat();
+        return carried();
+    };
+
+    const std::vector<bool> throughout(3, true);
+    std::vector<bool> taken_back(1, true);
+    taken_back.push_back(false);
+    check(hammers_after(throughout) == 1, "Reported again and again, it is added once");
+    check(hammers_after(taken_back) == 0, "An item the fight took back is not added");
+}
+
+// Begins a fight of one hero and has it report making the item for the hero.
+[[nodiscard]] MemberId begin_fight_that_made(CampaignParty &party, const GainedItem &item)
+{
+    const auto hero = party.add_pc(character());
+    auto participants = party.participants();
+    participants.push_back({1000, "vanguard", "Enemy", Side::opposition, {2, 1}});
+    Battlefield ground{.width = 8, .height = 5};
+    ground.terrain.resize(40);
+    Encounter encounter{.battlefield = ground, .participants = participants};
+    const auto combat = module()->create(std::move(encounter), 1);
+    auto snapshot = combat->snapshot();
+
+    for (auto &unit : snapshot.combatants)
+    {
+        if (unit.id == hero)
+        {
+            unit.items.items_gained.push_back(item);
+        }
+    }
+
+    party.begin_combat();
+    party.apply_combat(snapshot);
+    return hero;
+}
+
+// Ending a fight without finishing it drops what the fight reported making.
+void an_abandoned_fight_keeps_nothing_it_made()
+{
+    CampaignParty party(module());
+    const GainedItem hammer{.definition = "dagger", .name = "Hammer"};
+    const auto hero = begin_fight_that_made(party, hammer);
+    const auto in_the_fight = party.state();
+    party.end_combat();
+    party.restore(in_the_fight);
+    party.finish_combat();
+    check(party.member(hero).character.inventory().items().empty(),
+          "An abandoned fight's item is not added later");
+}
+
+// An inventory refuses an item with no name. The fight is over all the same.
+void a_fight_ends_though_its_item_cannot_be_kept()
+{
+    CampaignParty party(module());
+    const GainedItem nameless{.definition = "dagger", .name = " "};
+    const auto hero = begin_fight_that_made(party, nameless);
+
+    rejects(
+        [&]
+        {
+            party.finish_combat();
+        },
+        "An item that cannot be kept is reported");
+
+    check(!party.in_combat() && party.member(hero).character.inventory().items().empty(),
+          "The fight is over, and the member has nothing of it");
 }
 
 void untrained_equipment()
@@ -3141,7 +3256,7 @@ void monsters_bring_their_gear()
         if (unit.side == Side::opposition)
         {
             unit.hit_points = 0;
-            unit.item_uses_left = {{gear[0].inventory_id, 2}, {gear[1].inventory_id, 0}};
+            unit.items.item_uses_left = {{gear[0].inventory_id, 2}, {gear[1].inventory_id, 0}};
         }
     }
     check(town.resolve_combat(result) && town.snapshot().phase == por::TourPhase::treasure &&
@@ -3186,7 +3301,7 @@ void a_charmed_member_keeps_its_gear()
         if (unit.id == charmed)
         {
             unit.side = Side::opposition;
-            unit.item_uses_left = {{1, 1}};
+            unit.items.item_uses_left = {{1, 1}};
         }
     }
     check(std::ranges::count(result.combatants, Side::opposition, &rules::CombatantView::side) >
@@ -4086,6 +4201,9 @@ int main()
         fight_reports_change_the_members_items();
         repeated_fight_reports_end_as_the_last_one();
         a_kept_fight_report_ends_with_its_fight();
+        fight_made_items_are_kept_once_when_the_fight_ends();
+        an_abandoned_fight_keeps_nothing_it_made();
+        a_fight_ends_though_its_item_cannot_be_kept();
         untrained_equipment();
         combat_handoff();
         combat_start_facing();

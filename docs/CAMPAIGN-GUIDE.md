@@ -3334,7 +3334,7 @@ gear.
      put away, the hammer is gone. A spell still running as the fight ends
      outlasts it by its minutes (2026-11-15), as the original's effect does:
      the hammer joins its caster's items, readied as the fight left it
-     (`CombatantView::items_gained`), and goes as the spell runs out with the
+     (`ItemReport::items_gained`), and goes as the spell runs out with the
      campaign's clock (`RulesModule::item_lasts`) or in a later fight. The
      original knows the hammer by its type and name word (`is_spiritual_hammer`).
      All ten DOS games also allow the prepared spell in camp. The kit creates

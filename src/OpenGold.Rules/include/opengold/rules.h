@@ -1069,6 +1069,40 @@ struct BundleSpellUses
     [[nodiscard]] bool operator==(const BundleSpellUses &) const = default;
 };
 
+// What a fight reports about one combatant's items. The report is cumulative:
+// it gives what is left and what is readied now, not what the last command
+// used. The campaign keeps and compares it as one value
+// (CampaignParty::apply_combat), so every item field a fight reports goes here.
+struct ItemReport
+{
+    // Disintegrate removed this unit's carried equipment, including its unready gear.
+    bool equipment_destroyed{};
+    // Remove Curse freed it from its cursed weapon; the campaign lifts the
+    // item's curse when the fight ends.
+    bool curse_lifted{};
+    // Thrown gear the combatant still carries, by item definition; the campaign
+    // trims its inventory to these counts.
+    std::vector<std::pair<std::string, unsigned>> thrown_gear_left;
+    // Charged items (MAGIC-3) by inventory ID: the charges, missiles or potions
+    // left; the campaign trims its inventory to these counts.
+    std::vector<std::pair<std::uint64_t, unsigned>> item_uses_left;
+    std::vector<BundleSpellUses> bundle_uses;
+    // The inventory IDs of the items it has readied, when the fight changed
+    // which (the original rules' readying mid-fight); the campaign equips them.
+    std::optional<std::vector<std::uint64_t>> readied_items;
+    // Items whose magic the fight changed, by inventory ID: their plus now
+    // (a black pudding eats into armor); the campaign keeps it.
+    std::vector<std::pair<std::uint64_t, int>> item_pluses;
+    // Items under no curse once the fight has lifted one's (Pool of Radiance's
+    // Remove Curse), by inventory ID; the campaign clears theirs.
+    std::vector<std::uint64_t> uncursed_items;
+    // Items the fight made that outlast it (the original's Spiritual Hammer):
+    // the campaign adds them to the inventory, readied as the fight left them.
+    std::vector<GainedItem> items_gained;
+
+    [[nodiscard]] bool operator==(const ItemReport &) const = default;
+};
+
 struct CombatantView
 {
     EntityId id{};
@@ -1100,16 +1134,11 @@ struct CombatantView
     std::vector<ItemAttackOption> light_attacks;
     bool nick_mastery{};
     std::vector<ItemAttackOption> nick_attacks;
-    // Thrown gear the combatant still carries, by item definition; the campaign
-    // trims its inventory to these counts.
-    std::vector<std::pair<std::string, unsigned>> thrown_gear_left;
-    // Charged items (MAGIC-3) by inventory ID: the charges, missiles or potions
-    // left; the campaign trims its inventory to these counts.
-    std::vector<std::pair<std::uint64_t, unsigned>> item_uses_left;
+    ItemReport items;
 
     [[nodiscard]] std::optional<unsigned> remaining_item_uses(std::uint64_t item) const
     {
-        for (const auto &[item_id, remaining] : item_uses_left)
+        for (const auto &[item_id, remaining] : items.item_uses_left)
         {
             if (item_id == item)
             {
@@ -1119,28 +1148,10 @@ struct CombatantView
         return std::nullopt;
     }
 
-    // Disintegrate removed this unit's carried equipment, including its unready gear.
-    bool equipment_destroyed{};
-    std::vector<BundleSpellUses> bundle_uses;
-    // The inventory IDs of the items it has readied, when the fight changed
-    // which (the original rules' readying mid-fight); the campaign equips them.
-    std::optional<std::vector<std::uint64_t>> readied_items;
-    // Items whose magic the fight changed, by inventory ID: their plus now
-    // (a black pudding eats into armor); the campaign keeps it.
-    std::vector<std::pair<std::uint64_t, int>> item_pluses;
-    // Items under no curse once the fight has lifted one's (Pool of Radiance's
-    // Remove Curse), by inventory ID; the campaign clears theirs.
-    std::vector<std::uint64_t> uncursed_items;
-    // Items the fight made that outlast it (the original's Spiritual Hammer):
-    // the campaign adds them to the inventory, readied as the fight left them.
-    std::vector<GainedItem> items_gained;
     // Regenerates Hit Points each turn unless Acid or Fire stops it (stopped: it
     // already took Acid or Fire since its last turn); burning; covered in oil
     // (its next Fire damage deals 5 more); carries or wields a Torch.
     bool regenerates{}, regeneration_stopped{}, burning{}, oiled{}, has_torch{};
-    // Remove Curse freed it from its cursed weapon; the campaign lifts the
-    // item's curse when the fight ends.
-    bool curse_lifted{};
     bool fled{};     // Ran off the field; it rejoins the party when the fight ends.
     bool hidden{};   // Hidden by the Hide action until an enemy finds it.
     bool banished{}; // Banishment: off the field until the spell ends.

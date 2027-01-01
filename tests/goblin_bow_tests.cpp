@@ -117,7 +117,9 @@ void other_icons_get_no_bow()
     check(refused, "The poses need an icon of their size");
 }
 
-std::shared_ptr<CampaignParty> new_party(const std::filesystem::path &folder, unsigned count = 6)
+// A party of human fighters, whose first member may be of another class.
+std::shared_ptr<CampaignParty> new_party(const std::filesystem::path &folder, unsigned count = 6,
+                                         std::string_view first_class = "fighter")
 {
     const std::shared_ptr<const rules::CharacterRules> creation =
         original::character_rules(original::default_aging, pool);
@@ -127,7 +129,7 @@ std::shared_ptr<CampaignParty> new_party(const std::filesystem::path &folder, un
     {
         CharacterCreator creator(creation, 101 + n);
         creator.select(rules::CreationField::race, "human");
-        creator.select(rules::CreationField::character_class, "fighter");
+        creator.select(rules::CreationField::character_class, n == 0 ? first_class : "fighter");
         creator.name("Guard " + std::to_string(n + 1));
         test::walk_original_creation(creator);
         test::modify_to_the_highest(*party, party->add_pc(creator.create_character()));
@@ -359,11 +361,10 @@ void write_weapon_fixture(const std::filesystem::path &folder, const std::filesy
     }
 }
 
-void combat_pack_survives_victory(const std::filesystem::path &folder)
+// Gives the member a stack of 12 Arrows +1 and returns its inventory ID.
+[[nodiscard]] std::uint64_t take_arrows(CampaignParty &party, const original::Content &content,
+                                        MemberId id)
 {
-    auto party = new_party(folder, 1);
-    const auto id = party->state().slots[0];
-    auto content = load_original_content(folder, pool);
     std::array<std::uint8_t, 63> raw{};
     raw[46] = arrow_type;
     raw[57] = 12;
@@ -373,8 +374,117 @@ void combat_pack_survives_victory(const std::filesystem::path &folder)
     ammo.stored.stored_name = "Arrows +1";
     ammo.stored.write_item_fields();
     ammo.base = content.item_types.at(ammo.stored.type);
-    party->take_item(id, ammo);
-    const auto arrows = party->member(id).character.inventory().items().back().id;
+    party.take_item(id, ammo);
+
+    return party.member(id).character.inventory().items().back().id;
+}
+
+// Trains the cleric to the level that casts Spiritual Hammer and prepares the spell.
+void prepare_spiritual_hammer(CampaignParty &party, MemberId cleric)
+{
+    party.add_coins(Coin::gold, 100000);
+
+    for (int level = 1; level < 3; ++level)
+    {
+        party.award_experience(100000, "test:cleric-" + std::to_string(level), cleric);
+        party.train_at_hall_level(cleric, 127U, {});
+    }
+
+    check(party.rest(), "The party rests");
+    rules::SpellChoices spells;
+    spells.prepared = std::vector<std::string>(1, "cleric:spiritual_hammer");
+    party.choose_spells(cleric, spells);
+}
+
+// Plays the fight until `done`: each time with the command `choose` picks from
+// the legal ones, or with "end" when it picks none.
+template <class Done, class Choose>
+void play_until(CombatDemo &fight, Done done, Choose choose, const std::string &message)
+{
+    for (unsigned step = 0; step < 50 && !done(); ++step)
+    {
+        const auto commands = fight.combat().legal_commands();
+        auto next = choose(commands);
+
+        if (next == commands.end())
+        {
+            next = std::ranges::find(commands, "end", &rules::Command::verb);
+        }
+
+        check(next != commands.end() && fight.submit(*next), message);
+    }
+}
+
+// Spiritual Hammer makes an item that outlasts a fight while its spell lasts.
+void a_conjured_hammer_is_kept_once(const std::filesystem::path &folder)
+{
+    const auto party = new_party(folder, 6, "cleric");
+    const auto cleric = party->state().slots[0];
+    prepare_spiritual_hammer(*party, cleric);
+    auto content = load_original_content(folder, pool);
+    const auto arrows_id = take_arrows(*party, content, cleric);
+    const auto hammers = [&]
+    {
+        return std::ranges::count_if(party->member(cleric).character.inventory().items(),
+                                     [](const auto &item)
+                                     {
+                                         return item.name == "Spiritual Hammer";
+                                     });
+    };
+
+    CombatDemo fight(original::rules_module(std::move(content)));
+    fight.campaign_party(party);
+    fight.encounter(fight_ahead(folder, before_the_sword_leader), 42);
+    const auto made = [&]
+    {
+        const auto view = fight.combat().snapshot();
+        const auto found = std::ranges::find(view.combatants, cleric, &rules::CombatantView::id);
+        return found != view.combatants.end() && !found->items.items_gained.empty();
+    };
+
+    const auto clerics_turn = [&]
+    {
+        return fight.combat().snapshot().actor == cleric;
+    };
+
+    bool cast = false;
+
+    // The cleric casts the spell and then aims it; everyone else ends the turn.
+    const auto cast_and_aim = [&](const std::vector<rules::Command> &commands)
+    {
+        if (!clerics_turn())
+        {
+            return commands.end();
+        }
+
+        const auto next =
+            cast ? std::ranges::find(commands, "aim", &rules::Command::verb)
+                 : std::ranges::find(commands, "Spiritual Hammer", &rules::Command::label);
+        cast = cast || next != commands.end();
+        return next;
+    };
+
+    const auto wait = [](const std::vector<rules::Command> &commands)
+    {
+        return commands.end();
+    };
+
+    play_until(fight, made, cast_and_aim, "Play on to the hammer");
+    check(made(), "The cleric casts Spiritual Hammer");
+    check(hammers() == 0, "The hammer stays the fight's while it goes on");
+    play_until(fight, clerics_turn, wait, "Play on to the cleric's turn");
+    check(fight.change_pack(cleric, arrows_id, PackAction::halve) && made(),
+          "Splitting a stack mid-fight keeps the conjured hammer");
+    check(fight.sting_victory() && !party->in_combat() && hammers() == 1,
+          "The fight leaves its caster one hammer");
+}
+
+void combat_pack_survives_victory(const std::filesystem::path &folder)
+{
+    auto party = new_party(folder, 1);
+    const auto id = party->state().slots[0];
+    auto content = load_original_content(folder, pool);
+    const auto arrows = take_arrows(*party, content, id);
     CombatDemo fight(original::rules_module(std::move(content)));
     fight.campaign_party(party);
     fight.encounter(fight_ahead(folder, before_the_sword_leader), 42);
@@ -410,18 +520,7 @@ void a_pack_change_forgets_the_kept_report(const std::filesystem::path &folder)
     const auto party = new_party(folder, 1);
     const auto id = party->state().slots[0];
     auto content = load_original_content(folder, pool);
-    std::array<std::uint8_t, 63> raw{};
-    raw[46] = arrow_type;
-    raw[57] = 12;
-    por::Equipment ammo;
-    ammo.stored = por::decode_items(raw)->front();
-    ammo.stored.magic_bonus = 1;
-    ammo.stored.stored_name = "Arrows +1";
-    ammo.stored.write_item_fields();
-    ammo.base = content.item_types.at(ammo.stored.type);
-    party->take_item(id, ammo);
-    const auto arrows = party->member(id).character.inventory().items().back().id;
-
+    const auto arrows = take_arrows(*party, content, id);
     const auto module = original::rules_module(std::move(content));
     auto participants = party->participants();
     participants.front().cell = {1, 1};
@@ -443,6 +542,8 @@ void a_pack_change_forgets_the_kept_report(const std::filesystem::path &folder)
         check(next != commands.end() && combat->submit(*next), "Advance to the fighter's turn");
     }
 
+    check(combat->snapshot().actor == id, "The fighter's turn comes");
+
     const auto quantity = [&]
     {
         return party->member(id).character.inventory().find(arrows)->get().quantity;
@@ -452,8 +553,9 @@ void a_pack_change_forgets_the_kept_report(const std::filesystem::path &folder)
           "The arrows are halved in the fight");
     auto report = combat->snapshot();
     const auto hero = std::ranges::find(report.combatants, id, &rules::CombatantView::id);
+    check(hero != report.combatants.end(), "The fighter is in the report");
     const std::pair<std::uint64_t, unsigned> six_uses{arrows, 6};
-    hero->item_uses_left.assign(1, six_uses);
+    hero->items.item_uses_left.assign(1, six_uses);
     party->apply_combat(report);
     check(party->change_combat_pack(*combat, id, arrows, PackAction::join) && quantity() == 12,
           "The arrows are joined again");
@@ -507,6 +609,7 @@ int main()
             each_leader_shows_the_weapon_it_holds(folder);
             combat_pack_survives_victory(folder);
             a_pack_change_forgets_the_kept_report(folder);
+            a_conjured_hammer_is_kept_once(folder);
         }
         std::cout << "Goblin bow checks passed.\n";
         return 0;

@@ -583,12 +583,13 @@ PartyGear party_gear(const CampaignParty &party, const PartyMember &member,
                      const rules::CombatantView *combatant)
 {
     String weapons, armor, shield;
-    if (combatant && combatant->equipment_destroyed)
+    if (combatant && combatant->items.equipment_destroyed)
     {
         return {i18n::text(N_("No weapon")), i18n::text(N_("No armor"))};
     }
-    const auto &equipped =
-        combatant && combatant->readied_items ? *combatant->readied_items : member.equipped;
+    const auto &equipped = combatant && combatant->items.readied_items
+                               ? *combatant->items.readied_items
+                               : member.equipped;
     const auto items = member.character.inventory().items();
     // The armor the member's sheet names, bracers too, where it has a sheet.
     const auto &sheet = member.character.sheet();

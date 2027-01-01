@@ -313,7 +313,7 @@ bool shows(const CombatSession &c, EntityId id, std::string_view status)
 // What is left of a carried item: charges, doses or a scroll's spells.
 unsigned uses_left(const CombatSession &c, EntityId id, std::uint64_t item = carried_id)
 {
-    for (const auto &[found, left] : unit(c, id).item_uses_left)
+    for (const auto &[found, left] : unit(c, id).items.item_uses_left)
     {
         if (found == item)
         {
@@ -2695,7 +2695,7 @@ std::unique_ptr<CombatSession> flask_thrown(const std::string &flask, const std:
               last_roll(*c, "Foe Dexterity save").against ==
                   8 + modifier(nimble(), Ability::dexterity) + proficiency,
           flask + " takes the attack and calls for a Dexterity save");
-    const auto left = unit(*c, hero_id).thrown_gear_left;
+    const auto left = unit(*c, hero_id).items.thrown_gear_left;
     check(std::find(left.begin(), left.end(), std::pair{flask, 1U}) != left.end(),
           flask + " is used up");
     return c;

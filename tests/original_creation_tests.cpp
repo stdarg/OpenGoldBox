@@ -1825,7 +1825,8 @@ void pool_archers_omit_legacy_arrows()
     }
     const auto snapshot = session->snapshot();
     const auto &view = *std::ranges::find(snapshot.combatants, archer, &rules::CombatantView::id);
-    check(shots > 0 && view.item_uses_left.empty(), "The bow shoots without spending an item");
+    check(shots > 0 && view.items.item_uses_left.empty(),
+          "The bow shoots without spending an item");
     party.apply_combat(snapshot);
     party.end_combat();
     check(party.member(archer).equipped == std::vector{bow} &&
@@ -6039,7 +6040,7 @@ void items_are_readied_mid_fight()
     }
     const auto snapshot = session->snapshot();
     const auto &view = *std::ranges::find(snapshot.combatants, archer, &rules::CombatantView::id);
-    check(view.readied_items && *view.readied_items == std::vector{longbow},
+    check(view.items.readied_items && *view.items.readied_items == std::vector{longbow},
           "The fight reports the bow readied");
     const auto &monster =
         *std::ranges::find(snapshot.combatants, rules::EntityId{1000}, &rules::CombatantView::id);

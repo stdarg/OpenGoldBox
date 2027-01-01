@@ -14600,7 +14600,7 @@ using opengold::test::DarkQueenProgress;
         mix((unit.conscious ? 1U : 0U) | (unit.dead ? 2U : 0U));
         mix_text(unit.status);
         mix(effects_once_shown);
-        mix(unit.items_gained.size());
+        mix(unit.items.items_gained.size());
     }
 
     return hash;
@@ -17505,7 +17505,7 @@ bool CensusWalk::run(GoldBoxGame game) const
                 for (const auto &item : inventory)
                 {
                     const bool spent =
-                        std::ranges::any_of(actor->item_uses_left,
+                        std::ranges::any_of(actor->items.item_uses_left,
                                             [&](const auto &entry)
                                             {
                                                 return entry.first == item.id && entry.second == 0;
@@ -17564,7 +17564,7 @@ bool CensusWalk::run(GoldBoxGame game) const
                         return std::nullopt;
                     };
                     const auto &readied =
-                        actor->readied_items ? *actor->readied_items : member.equipped;
+                        actor->items.readied_items ? *actor->items.readied_items : member.equipped;
                     const auto wearing = [&](const opengold::InventoryItem &item)
                     {
                         return std::ranges::find(readied, item.id) != readied.end();

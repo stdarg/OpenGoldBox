@@ -270,10 +270,10 @@ void TownSheetDialog::refresh_combat_inventory(Window &inventory, const CombatVi
                 i18n::text(opengold::buck_rogers_item_name(item, stock.item_words)), item));
         }
     }
-    else if (!state || !state->equipment_destroyed)
+    else if (!state || !state->items.equipment_destroyed)
     {
         const auto &readied =
-            state && state->readied_items ? *state->readied_items : member.equipped;
+            state && state->items.readied_items ? *state->items.readied_items : member.equipped;
         for (const auto &item : member.character.inventory().items())
         {
             const auto remaining = state ? state->remaining_item_uses(item.id) : std::nullopt;

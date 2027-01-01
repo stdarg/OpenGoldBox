@@ -1607,7 +1607,7 @@ void UaSession::take_loot(const rules::Snapshot &outcome)
             treasure_wealth_[static_cast<std::size_t>(Coin::platinum) + coin] +=
                 format::read_u16(monster.raw, 0x4C + 2 * coin);
         }
-        if (unit.equipment_destroyed)
+        if (unit.items.equipment_destroyed)
         {
             continue;
         }

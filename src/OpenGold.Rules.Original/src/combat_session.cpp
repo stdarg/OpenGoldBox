@@ -4,6 +4,7 @@
 #include "opengold/original_ammunition.h"
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <optional>
 
 #include <ranges>
@@ -9413,7 +9414,7 @@ rules::Snapshot Session::build_snapshot() const
     {
         rules::CombatantView view;
         view.id = f->id;
-        view.equipment_destroyed = f->equipment_destroyed;
+        view.items.equipment_destroyed = f->equipment_destroyed;
         view.name = f->name;
         view.definition = f->definition;
         view.side = f->side;
@@ -9534,8 +9535,8 @@ rules::Snapshot Session::build_snapshot() const
                 // (EffSpiritualHammer), as an item the member carries.
                 if (!item.inventory_id && item.conjured && !item.gone)
                 {
-                    view.items_gained.push_back({por::original_item_key(item.carried.item),
-                                                 item.name, item.carried.item.readied()});
+                    view.items.items_gained.push_back({por::original_item_key(item.carried.item),
+                                                       item.name, item.carried.item.readied()});
                     continue;
                 }
                 if (!item.inventory_id)
@@ -9554,14 +9555,15 @@ rules::Snapshot Session::build_snapshot() const
                                                       return b != 0;
                                                   }));
                     }
-                    view.bundle_uses.push_back({item.inventory_id, remaining, item.spells_read,
-                                                item.reveals_all, item.reveals_cleric});
+                    view.items.bundle_uses.push_back({item.inventory_id, remaining,
+                                                      item.spells_read, item.reveals_all,
+                                                      item.reveals_cleric});
                 }
                 const int left = item.gone ? 0 : held_count(item.carried, game_);
                 if (!item.was_bundle() && left != item.start_count)
                 {
-                    view.item_uses_left.emplace_back(item.inventory_id,
-                                                     static_cast<unsigned>(left));
+                    view.items.item_uses_left.emplace_back(item.inventory_id,
+                                                           static_cast<unsigned>(left));
                 }
                 if (!item.gone && item.carried.item.readied())
                 {
@@ -9571,17 +9573,18 @@ rules::Snapshot Session::build_snapshot() const
                 if (!item.gone && f->has(effect::armor_eaten) &&
                     item.carried.type.worn_location == 2)
                 {
-                    view.item_pluses.emplace_back(item.inventory_id, item.carried.item.magic_bonus);
+                    view.items.item_pluses.emplace_back(item.inventory_id,
+                                                        item.carried.item.magic_bonus);
                 }
                 if (f->has(effect::item_uncursed) && item.carried.item.cursed_raw == 0)
                 {
-                    view.uncursed_items.push_back(item.inventory_id);
+                    view.items.uncursed_items.push_back(item.inventory_id);
                 }
             }
             if (f->readied_changed)
             {
                 std::ranges::sort(readied);
-                auto &ids = view.readied_items.emplace();
+                auto &ids = view.items.readied_items.emplace();
                 for (const auto &[readied_order, id] : readied)
                 {
                     ids.push_back(id);
@@ -9598,13 +9601,13 @@ rules::Snapshot Session::build_snapshot() const
                              : usable->scroll      ? unread_spells(*usable)
                              : usable->charges > 0 ? usable->charges
                                                    : std::max(usable->quantity, 1);
-            view.item_uses_left.emplace_back(id, static_cast<unsigned>(left));
+            view.items.item_uses_left.emplace_back(id, static_cast<unsigned>(left));
         }
         if (f->shot_item)
         {
             const auto &missile = f->numbers.missile;
             const int left = missile && missile->loaded ? std::max(missile->quantity, 1) : 0;
-            view.item_uses_left.emplace_back(f->shot_item, static_cast<unsigned>(left));
+            view.items.item_uses_left.emplace_back(f->shot_item, static_cast<unsigned>(left));
         }
         state.combatants.push_back(std::move(view));
     }
@@ -10126,6 +10129,14 @@ bool Session::replace_party_inventory(EntityId member,
     }
     auto &actor = *find(member);
     const auto before = held_now(actor);
+
+    // An item the fight made is not in the campaign's pack until the fight ends.
+    std::ranges::copy_if(before, std::back_inserter(*replacement),
+                         [](const auto &item)
+                         {
+                             return item.conjured && !item.inventory_id && !item.gone;
+                         });
+
     rework_gear(actor, before, std::move(*replacement));
     actor.readied_changed = true;
     move_origin_.reset();

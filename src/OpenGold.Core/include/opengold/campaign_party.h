@@ -16,7 +16,6 @@
 #include <limits>
 #include <optional>
 #include <span>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -230,30 +229,11 @@ struct PartyMember
     std::array<std::optional<std::vector<std::uint64_t>>, 2> equipment_sets;
 };
 
-// What a fight reports about one member's items. The report is cumulative: it
-// gives what is left and what is readied now, not what the last command used.
-// rules::CombatantView says what each field means.
-struct FightItems
-{
-    bool equipment_destroyed{};
-    bool curse_lifted{};
-    std::vector<std::pair<std::string, unsigned>> thrown_gear_left;
-    std::vector<std::pair<std::uint64_t, unsigned>> item_uses_left;
-    std::vector<rules::BundleSpellUses> bundle_uses;
-    std::optional<std::vector<std::uint64_t>> readied_items;
-    std::vector<std::pair<std::uint64_t, int>> item_pluses;
-    std::vector<std::uint64_t> uncursed_items;
-    std::vector<rules::GainedItem> items_gained;
-
-    [[nodiscard]] bool operator==(const FightItems &) const = default;
-};
-
-[[nodiscard]] FightItems reported_items(const rules::CombatantView &actor);
-
-// The member as the report leaves it. Throws when the report has more of
-// something left than the member carries, or has item uses and there is no game
-// to read the items by.
-[[nodiscard]] PartyMember member_after_fight(PartyMember member, const FightItems &items,
+// The member as a fight's report on its items leaves it. The items the fight
+// made are not added: CampaignParty::finish_combat() adds those, once the fight
+// is over. Throws when the report has more of something left than the member
+// carries, or has item uses and there is no game to read the items by.
+[[nodiscard]] PartyMember member_after_fight(PartyMember member, const rules::ItemReport &items,
                                              const rules::RulesModule &rules,
                                              std::optional<GoldBoxGame> game);
 
@@ -1068,8 +1048,16 @@ class CampaignParty
     // Combat changes vitals only: characters keep their gear throughout.
     void apply_combat(const rules::Snapshot &snapshot);
 
-    // A simulacrum that melted away in the fight leaves the party.
+    // A simulacrum that melted away in the fight leaves the party. The items
+    // the fight reported making are dropped: finish_combat() keeps them.
     void end_combat() noexcept;
+
+    // Ends a fight that is over, as end_combat() does, and adds to each member
+    // the items the last apply_combat() says the fight made and that outlast
+    // it. A fight reports them after every command and may yet take them back,
+    // so they are added here and not as they are reported. Throws when an item
+    // cannot be kept: the fight has ended all the same, and no member gets one.
+    void finish_combat();
 
     [[nodiscard]] bool in_combat() const noexcept
     {
@@ -1204,7 +1192,9 @@ class CampaignParty
     // entry: restore() and every other change to a member's items refuse to run
     // then (outside_combat(), editable()). apply_combat() runs only in a fight,
     // and begin_combat() and end_combat() clear them all.
-    std::vector<std::pair<MemberId, FightItems>> combat_items_;
+    std::vector<std::pair<MemberId, rules::ItemReport>> combat_items_;
+    // What finish_combat() adds: the last report's items for each member.
+    std::vector<std::pair<MemberId, std::vector<rules::GainedItem>>> combat_gained_;
 
     void elapse(PartyState &state, std::chrono::milliseconds elapsed,
                 std::span<const MemberId> in_combat = {}) const;

@@ -2490,8 +2490,8 @@ void quick_combat_cannot_recover_a_baaz_banked_weapon()
                                                 });
         if (checking)
         {
-            check(banked && numbers->attacks[0].sides == 1 && view.readied_items &&
-                      view.readied_items->empty(),
+            check(banked && numbers->attacks[0].sides == 1 && view.items.readied_items &&
+                      view.items.readied_items->empty(),
                   "Quick fights unarmed rather than recovering the stone-bound sword");
             checked_quick = true;
             break;

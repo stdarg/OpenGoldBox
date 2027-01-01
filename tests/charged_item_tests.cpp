@@ -184,7 +184,7 @@ unsigned uses_left(const CombatSession &c, std::uint64_t item)
 {
     for (const auto &combatant : c.snapshot().combatants)
     {
-        for (const auto &[id, left] : combatant.item_uses_left)
+        for (const auto &[id, left] : combatant.items.item_uses_left)
         {
             if (combatant.id == 1 && id == item)
             {

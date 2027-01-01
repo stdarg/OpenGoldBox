@@ -418,7 +418,7 @@ void basic_poison_checks()
         check(submit(*c, "coat_weapon") && !offered(*c, "coat_weapon") &&
                   logged(*c, "Rogue coats a weapon with Basic Poison."),
               "Coating a weapon takes the Bonus Action");
-        check(unit(*c, 1).item_uses_left ==
+        check(unit(*c, 1).items.item_uses_left ==
                   std::vector<std::pair<std::uint64_t, unsigned>>{{1, 1}},
               "Coating spends a vial");
         const auto saved = c->save();

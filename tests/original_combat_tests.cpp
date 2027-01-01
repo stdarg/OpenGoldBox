@@ -2534,7 +2534,7 @@ void installed_launchers_fire_without_ammunition(GoldBoxGame game)
                 check(session.submit(order(session, "end")), "The archer can end the turn");
             }
         }
-        check(view_of(session.snapshot(), "Archer").item_uses_left.empty(),
+        check(view_of(session.snapshot(), "Archer").items.item_uses_left.empty(),
               "The weapon stays in hand and no equipment is spent");
     }
 }
@@ -2601,10 +2601,10 @@ void enchanted_ammunition_runs_out_without_disabling_the_launcher()
             const auto shot = offered(session, "ranged", "Ogre");
             check(shot && session.submit(*shot), "The archer can fire the enchanted ammunition");
             const auto view = view_of(session.snapshot(), "Archer");
-            check(
-                std::ranges::find(view.item_uses_left, std::pair{std::uint64_t{102}, remaining}) !=
-                    view.item_uses_left.end(),
-                "Combat accounts for every enchanted shot by inventory ID");
+            check(std::ranges::find(view.items.item_uses_left,
+                                    std::pair{std::uint64_t{102}, remaining}) !=
+                      view.items.item_uses_left.end(),
+                  "Combat accounts for every enchanted shot by inventory ID");
         }
         until_turn_of(session, "Archer");
         const auto numbers = left_by_fight(session, "Archer");
@@ -10257,7 +10257,7 @@ void disintegrate_destroys_equipment_in_the_later_games()
                     },
                     item_types);
                 const auto initial_uses =
-                    view_of(fight.session->snapshot(), "Target").item_uses_left;
+                    view_of(fight.session->snapshot(), "Target").items.item_uses_left;
                 cast_now(*fight.session, "Mage", 311,
                          [&]
                          {
@@ -10276,8 +10276,8 @@ void disintegrate_destroys_equipment_in_the_later_games()
                 }
                 fight.session = fight.module->restore(bytes);
                 const auto after = view_of(fight.session->snapshot(), "Target");
-                check(before.equipment_destroyed == (dead && destroys) &&
-                          after.equipment_destroyed == before.equipment_destroyed &&
+                check(before.items.equipment_destroyed == (dead && destroys) &&
+                          after.items.equipment_destroyed == before.items.equipment_destroyed &&
                           fight.session->save() == bytes,
                       std::string(game_title(game)) +
                           " preserves the spell's actual equipment result");
@@ -10285,15 +10285,15 @@ void disintegrate_destroys_equipment_in_the_later_games()
                 {
                     for (unsigned id : {11, 12})
                     {
-                        check(std::ranges::find(after.item_uses_left,
+                        check(std::ranges::find(after.items.item_uses_left,
                                                 std::pair<std::uint64_t, unsigned>{id, 0}) !=
-                                  after.item_uses_left.end(),
+                                  after.items.item_uses_left.end(),
                               "Both the readied and packed physical record are gone");
                     }
                 }
                 else
                 {
-                    check(after.item_uses_left == initial_uses,
+                    check(after.items.item_uses_left == initial_uses,
                           std::string(game_title(game)) +
                               " keeps its weapon quantities on a save or a kill-only result");
                 }
@@ -13076,9 +13076,9 @@ void spiritual_hammer_gives_its_hammer()
     until_turn_of(secret_fight, "Cleric");
     check(!offered_hammer(secret_fight, "unready") && !hammer_blow(secret_fight),
           "Its 3 rounds over, the hammer is gone");
-    check(view_of(secret_fight.snapshot(), "Cleric").items_gained.empty(),
+    check(view_of(secret_fight.snapshot(), "Cleric").items.items_gained.empty(),
           "A hammer gone with its spell does not outlast the fight");
-    const auto kept = view_of(curse_fight.snapshot(), "Cleric").items_gained;
+    const auto kept = view_of(curse_fight.snapshot(), "Cleric").items.items_gained;
     const auto record =
         kept.empty() ? std::nullopt : por::item_of_original_key(kept.front().definition);
     check(kept.size() == 1 && kept.front().name == "Spiritual Hammer" && record &&

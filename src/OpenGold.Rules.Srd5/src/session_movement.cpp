@@ -682,7 +682,7 @@ Snapshot Session::build_snapshot() const
                          std::find(def(a).equipment_keys.begin(), def(a).equipment_keys.end(),
                                    "torch") != def(a).equipment_keys.end();
         view.burning = a.burning;
-        view.curse_lifted = a.curse_lifted;
+        view.items.curse_lifted = a.curse_lifted;
         view.oiled = a.oiled_until_round >= static_cast<int>(round_);
         view.hidden = hidden(a);
         view.banished = absent(a);
@@ -711,12 +711,12 @@ Snapshot Session::build_snapshot() const
         {
             if (a.source.side == Side::party && !a.source.character_profile.empty())
             {
-                view.thrown_gear_left.emplace_back(
+                view.items.thrown_gear_left.emplace_back(
                     std::string(gear.key),
                     a.thrown_gear_left[static_cast<std::size_t>(gear.effect)]);
             }
         }
-        view.item_uses_left = a.item_uses;
+        view.items.item_uses_left = a.item_uses;
         view.temporary_hp = a.life.temporary_hp;
         view.prone = a.effects.prone;
         view.last_target = a.last_target;
@@ -1362,8 +1362,8 @@ Snapshot Session::build_snapshot() const
         view.status = gone.surrendered ? "Surrendered" : "Fled";
         view.status_messages = {{view.status, {}}};
         view.persistent = gone.vitals;
-        view.thrown_gear_left = gone.thrown_gear_left;
-        view.item_uses_left = gone.item_uses;
+        view.items.thrown_gear_left = gone.thrown_gear_left;
+        view.items.item_uses_left = gone.item_uses;
         view.fled = !gone.surrendered;
         view.surrendered = gone.surrendered;
         s.combatants.push_back(std::move(view));

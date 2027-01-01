@@ -898,9 +898,9 @@ void cursed_weapon_checks()
     {
         check(submit(*c, "end"), "Reach the Paladin's turn");
     }
-    check(!unit(*c, 2).curse_lifted, "The wielder starts bound to the sword");
+    check(!unit(*c, 2).items.curse_lifted, "The wielder starts bound to the sword");
     check(submit(*c, "remove_curse", 2) && logged(*c, "Wielder can put down the cursed weapon.") &&
-              unit(*c, 2).curse_lifted,
+              unit(*c, 2).items.curse_lifted,
           "Remove Curse frees the wielder of a cursed weapon");
     check(rules->restore(c->save())->save() == c->save(), "A checkpoint keeps the lifted curse");
 }

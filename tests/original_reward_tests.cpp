@@ -583,7 +583,7 @@ void play_rewards(GoldBoxGame game)
         revived.hit_points = hero.vitals.hit_points;
         revived.max_hit_points = hero.character.sheet().hit_points;
         revived.persistent = hero.vitals;
-        revived.equipment_destroyed = true;
+        revived.items.equipment_destroyed = true;
         outcome.combatants.push_back(revived);
         party->apply_combat(outcome);
         party->apply_combat(outcome);

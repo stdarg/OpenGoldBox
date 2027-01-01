@@ -767,11 +767,12 @@ bool EncounterHost::resolve_combat(TourHost &tour, const rules::Snapshot &result
             for (const auto &unit : result.combatants)
             {
                 if (unit.side == rules::Side::opposition && enemies.contains(unit.id) &&
-                    !unit.fled && (unit.equipment_destroyed || !unit.item_uses_left.empty()))
+                    !unit.fled &&
+                    (unit.items.equipment_destroyed || !unit.items.item_uses_left.empty()))
                 {
                     SpentGear gear{
-                        staged_records_.at(unit.id - 1000), {}, unit.equipment_destroyed};
-                    for (const auto &[item, left] : unit.item_uses_left)
+                        staged_records_.at(unit.id - 1000), {}, unit.items.equipment_destroyed};
+                    for (const auto &[item, left] : unit.items.item_uses_left)
                     {
                         gear.uses_left.emplace_back(item - 1, left);
                     }

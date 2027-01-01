@@ -1980,7 +1980,7 @@ bool offers_item(const rules::CombatSession &session, std::string_view verb, std
 std::optional<std::vector<std::uint64_t>> changed_items(const rules::CombatSession &session,
                                                         std::string_view name)
 {
-    return view_of(session.snapshot(), name).readied_items;
+    return view_of(session.snapshot(), name).items.readied_items;
 }
 
 // In a fight too a cursed weapon cannot be put away (viewchar.pas,
