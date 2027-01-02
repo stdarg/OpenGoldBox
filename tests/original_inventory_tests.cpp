@@ -23,6 +23,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace
 {
@@ -1238,6 +1239,36 @@ void an_item_key_writes_its_record_as_hexadecimal()
     check(por::original_item_key(por::ItemRecord{}) == "original:" + std::string(126, '0'),
           "Every byte takes two digits, the zeros too");
 }
+
+void only_lower_case_hexadecimal_reads_as_an_item_key()
+{
+    const std::string_view digits = "0123456789abcdef";
+    const auto blank = por::original_item_key(por::ItemRecord{});
+
+    // The key's last two characters are the record's last byte.
+    for (int code = 0; code < 256; ++code)
+    {
+        const auto character = static_cast<char>(code);
+        const auto value = digits.find(character);
+
+        for (const std::size_t place : {blank.size() - 2, blank.size() - 1})
+        {
+            auto key = blank;
+            key[place] = character;
+            const auto read = por::item_of_original_key(key);
+
+            if (value == std::string_view::npos)
+            {
+                // A colon ends the key early, which leaves it a digit short.
+                check(!read, "No other character is a digit");
+                continue;
+            }
+
+            const auto expected = place == blank.size() - 2 ? value * 16 : value;
+            check(read && read->raw.back() == expected, "Each digit has its value");
+        }
+    }
+}
 } // namespace
 
 int main(int argc, char **argv)
@@ -1256,6 +1287,7 @@ int main(int argc, char **argv)
             trading_a_scroll_warns_about_pending_scribing();
             a_readied_bag_holds_pools_packed_gear();
             an_item_key_writes_its_record_as_hexadecimal();
+            only_lower_case_hexadecimal_reads_as_an_item_key();
         }
         for (const auto game : gold_box_games)
         {

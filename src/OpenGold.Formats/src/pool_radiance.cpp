@@ -9,6 +9,7 @@
 #include "record_fields.h"
 
 #include <algorithm>
+#include <optional>
 #include <string_view>
 #include <utility>
 
@@ -444,6 +445,24 @@ namespace
 {
 constexpr std::string_view item_key_prefix = "original:";
 constexpr std::string_view hex_digits = "0123456789abcdef";
+
+// The value of one of hex_digits, or nothing for any other character. Worked out
+// from the character: a key has two for each byte of its record, and searching
+// the digits for every one cost more than the rest of reading it.
+[[nodiscard]] constexpr std::optional<int> hex_value(char digit)
+{
+    if (digit >= '0' && digit <= '9')
+    {
+        return digit - '0';
+    }
+
+    if (digit >= 'a' && digit <= 'f')
+    {
+        return digit - 'a' + 10;
+    }
+
+    return std::nullopt;
+}
 } // namespace
 
 void ItemRecord::write_item_fields() noexcept
@@ -499,12 +518,15 @@ std::optional<ItemRecord> item_of_original_key(std::string_view key)
     }
     for (std::size_t n = 0; n < bytes.size(); ++n)
     {
-        const auto high = hex_digits.find(key[2 * n]), low = hex_digits.find(key[2 * n + 1]);
-        if (high == std::string_view::npos || low == std::string_view::npos)
+        const auto high = hex_value(key[2 * n]);
+        const auto low = hex_value(key[2 * n + 1]);
+
+        if (!high || !low)
         {
             return std::nullopt;
         }
-        bytes[n] = static_cast<std::uint8_t>(high * 16 + low);
+
+        bytes[n] = static_cast<std::uint8_t>(*high * 16 + *low);
     }
     const auto items = decode_items(bytes);
     if (!items || items->size() != 1)
