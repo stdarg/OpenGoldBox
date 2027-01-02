@@ -228,6 +228,9 @@ std::optional<Combatant> Combatant::decode(std::string_view data, std::optional<
     }
     std::vector<int> numbers;
     auto rest = data.substr(profile_format.size());
+    // Each number takes a space and a digit at least.
+    numbers.reserve(rest.size() / 2);
+
     while (!rest.empty())
     {
         if (rest.front() != ' ')
@@ -247,7 +250,8 @@ std::optional<Combatant> Combatant::decode(std::string_view data, std::optional<
     // The fixed numbers ending with the effects' count, four for each effect,
     // the spells' count and a number for each spell, then the items' count and
     // ten for each item.
-    const auto fixed = numbers_of(Combatant{}).size() - 2;
+    // Counted once: it takes a whole blank combatant to find.
+    static const auto fixed = numbers_of(Combatant{}).size() - 2;
     std::size_t at = fixed;
     for (const std::size_t width : {std::size_t{4}, std::size_t{1}, std::size_t{10}})
     {
