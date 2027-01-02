@@ -257,8 +257,8 @@ void allied_transit()
     check(!grid.reachable(60).cost_to({3, 0}), "Allied occupancy cannot bypass a wall");
 }
 
-// A grid is the same as another only when they share one board, so that an
-// answer kept for one stands for the other.
+// A shared board is the same as another only when they are one board, so that
+// an answer kept for one stands for the other.
 void shared_boards()
 {
     const Battlefield board{3, 3, std::vector<Terrain>(9)};
@@ -266,10 +266,6 @@ void shared_boards()
     const auto copy = shared;
     check(&*copy == &*shared && copy == shared, "A copy reads the same squares");
     check(shared != SharedBattlefield{board}, "An equal board made apart is another board");
-    check(MovementGrid(shared, {0, 0}, {}) == MovementGrid(copy, {0, 0}, {}),
-          "Grids on one board are equal");
-    check(MovementGrid(shared, {0, 0}, {}) != MovementGrid(board, {0, 0}, {}),
-          "Grids on boards made apart are not");
     check(SharedBattlefield{}->terrain.empty(), "A board not yet read holds nothing");
 
     auto invalid = board;

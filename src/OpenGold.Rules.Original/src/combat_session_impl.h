@@ -836,6 +836,26 @@ struct FightSetup
     std::vector<bool> summoning_ground;
 };
 
+// The creatures a mover's movement search goes around or through. Those out of
+// the fight are left off. A downed monster is an obstacle while the option
+// blocks its square, and in Pool of Radiance is otherwise not there at all.
+[[nodiscard]] std::vector<rules::Occupant> occupants_for(std::span<const Fighter> fighters,
+                                                         const Fighter &mover, GoldBoxGame game,
+                                                         bool downed_monsters_block);
+
+// All that a creature's movement search reads but the movement it has left:
+// equal inputs find equal squares for an equal budget.
+struct MovementInputs
+{
+    rules::SharedBattlefield board;
+    Cell origin;
+    rules::Footprint footprint;
+    std::vector<rules::Occupant> occupants;
+    rules::StepRules step_rules{};
+
+    [[nodiscard]] bool operator==(const MovementInputs &) const = default;
+};
+
 class Session final : public rules::CombatSession
 {
   public:
@@ -975,13 +995,13 @@ class Session final : public rules::CombatSession
 
     struct RememberedReach
     {
-        rules::MovementGrid grid;
+        MovementInputs inputs;
         int budget{};
         std::vector<Cell> cells;
     };
 
     // The squares movement_reach() found for each creature last, which every
-    // command list asks for. A search is a pure function of its grid and
+    // command list asks for. A search is a pure function of its inputs and
     // budget, so an equal pair finds the same squares and nothing has to say
     // when to forget them. One for each creature, because the turns of the
     // others come between a creature's own. Shared, so copying a session costs
@@ -1366,6 +1386,7 @@ class Session final : public rules::CombatSession
         };
     }
 
+    [[nodiscard]] MovementInputs movement_inputs(const Fighter &mover) const;
     [[nodiscard]] rules::MovementGrid grid_for(const Fighter &mover) const;
     void log(Message message);
     void begin_round();

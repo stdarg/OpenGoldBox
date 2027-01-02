@@ -8,6 +8,7 @@
 #include <optional>
 
 #include <ranges>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -9309,10 +9310,12 @@ void Session::end_quiet_fight()
     log({"The party wins the fight.", {}});
 }
 
-rules::MovementGrid Session::grid_for(const Fighter &mover) const
+std::vector<rules::Occupant> occupants_for(std::span<const Fighter> fighters, const Fighter &mover,
+                                           GoldBoxGame game, bool downed_monsters_block)
 {
     std::vector<rules::Occupant> occupants;
-    for (const auto &f : fighters_)
+
+    for (const auto &f : fighters)
     {
         if (f.id == mover.id || f.condition == Condition::dead || f.condition == Condition::fled ||
             f.condition == Condition::surrendered || f.condition == Condition::gone ||
@@ -9320,23 +9323,46 @@ rules::MovementGrid Session::grid_for(const Fighter &mover) const
         {
             continue;
         }
+
         if (f.side == Side::opposition && f.downed())
         {
-            if (downed_monsters_block())
+            if (downed_monsters_block)
             {
                 occupants.push_back({f.cell, true, false, false, f.footprint});
                 continue;
             }
-            if (game_ == GoldBoxGame::pool_of_radiance)
+
+            if (game == GoldBoxGame::pool_of_radiance)
             {
                 continue;
             }
         }
+
         occupants.push_back({f.cell, f.side != mover.side, !f.able(), f.downed(), f.footprint});
     }
-    return rules::MovementGrid(
-        board_, mover.cell, occupants, false, false, false, mover.footprint, half_moves,
-        original_movement() ? rules::StepRules::original : rules::StepRules::standard);
+
+    return occupants;
+}
+
+MovementInputs Session::movement_inputs(const Fighter &mover) const
+{
+    return {board_, mover.cell, mover.footprint,
+            occupants_for(fighters_, mover, game_, downed_monsters_block()),
+            original_movement() ? rules::StepRules::original : rules::StepRules::standard};
+}
+
+namespace
+{
+[[nodiscard]] rules::MovementGrid grid_of(const MovementInputs &inputs)
+{
+    return rules::MovementGrid(inputs.board, inputs.origin, inputs.occupants, false, false, false,
+                               inputs.footprint, half_moves, inputs.step_rules);
+}
+} // namespace
+
+rules::MovementGrid Session::grid_for(const Fighter &mover) const
+{
+    return grid_of(movement_inputs(mover));
 }
 
 namespace
@@ -10049,14 +10075,17 @@ std::vector<Cell> Session::movement_reach(EntityId id) const
     {
         return cells;
     }
-    auto grid = grid_for(*mover);
+    auto inputs = movement_inputs(*mover);
     const int budget = mover->half_moves;
     auto &remembered = remembered_reaches_[id];
-    if (remembered && remembered->budget == budget && remembered->grid == grid)
+
+    if (remembered && remembered->budget == budget && remembered->inputs == inputs)
     {
         return remembered->cells;
     }
-    const auto reach = grid.reachable(budget);
+
+    const auto reach = grid_of(inputs).reachable(budget);
+
     for (int y = 0; y < board_->height; ++y)
     {
         for (int x = 0; x < board_->width; ++x)
@@ -10068,7 +10097,7 @@ std::vector<Cell> Session::movement_reach(EntityId id) const
         }
     }
     // Named first: GCC 16 misreports vectors built inside a temporary aggregate.
-    RememberedReach kept{std::move(grid), budget, cells};
+    RememberedReach kept{std::move(inputs), budget, cells};
     remembered = std::make_shared<const RememberedReach>(std::move(kept));
     return cells;
 }

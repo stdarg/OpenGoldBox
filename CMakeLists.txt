@@ -634,6 +634,13 @@ if(OPENGOLD_BUILD_TESTS)
     target_link_libraries(opengold_dark_queen_tests PRIVATE opengold_core opengold_rules_original)
     target_include_directories(opengold_dark_queen_tests PRIVATE src/OpenGold.Rules.Original/src)
     add_test(NAME opengold_dark_queen_tests COMMAND opengold_dark_queen_tests)
+    # Which creatures a movement search goes around, without a fight.
+    add_executable(opengold_original_occupants_tests tests/original_occupants_tests.cpp)
+    target_link_libraries(opengold_original_occupants_tests PRIVATE opengold_core
+        opengold_rules_original)
+    target_include_directories(opengold_original_occupants_tests PRIVATE
+        src/OpenGold.Rules.Original/src)
+    add_test(NAME opengold_original_occupants_tests COMMAND opengold_original_occupants_tests)
     # Curse's script commands as its own events use them (docs/PROJECT-REFERENCE.md).
     add_executable(opengold_goblin_bow_tests tests/goblin_bow_tests.cpp)
     target_compile_definitions(opengold_goblin_bow_tests PRIVATE OPENGOLD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
