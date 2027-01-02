@@ -23,6 +23,7 @@
 #include "opengold/original_combat.h"
 #include "opengold/wall_art.h"
 #include "installed_games.h"
+#include "temporary_directory.h"
 #include "test_support.h"
 #include "tour_access.h"
 #include "death_knights_rules.h"
@@ -40,6 +41,9 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace
 {
@@ -205,6 +209,30 @@ void later_commands_keep_the_earlier_memory_and_host_protocol()
               files.request->arguments[2].number() == 3 &&
               host.resume_host(files.request->id, {}) && host.run().state == EclState::completed,
           "Opcode 37 remains a three-number LOAD FILES rather than VGA FIND NPC");
+}
+
+// DKK.CFG names a second folder of saves, for Champions of Krynn's to import.
+void save_folders_are_not_unread_data()
+{
+    const opengold::test::TemporaryDirectory folder("opengold-death-knights-saves");
+    std::filesystem::create_directory(folder.path() / "SAVE");
+    std::filesystem::create_directory(folder.path() / "SAVE_CH");
+
+    const auto holds = [](const std::vector<std::string> &names, std::string_view name)
+    {
+        return std::ranges::find(names, name) != names.end();
+    };
+
+    const auto death_knights = opengold::take_census(folder.path(), game);
+    const auto champions =
+        opengold::take_census(folder.path(), opengold::GoldBoxGame::champions_of_krynn);
+
+    check(death_knights.unread_files.empty() && holds(death_knights.program_files, "SAVE/") &&
+              holds(death_knights.program_files, "SAVE_CH/"),
+          "Death Knights counts both folders as the player's saves");
+    check(holds(champions.program_files, "SAVE/") && holds(champions.unread_files, "SAVE_CH/") &&
+              !holds(champions.unread_files, "SAVE/"),
+          "The second folder is Death Knights' alone");
 }
 
 void installed_records()
@@ -1952,6 +1980,7 @@ int main()
         gargaths_bank_opens_the_original_vault();
         krynn_scripts_count_undead_loads_before_multiplying_creatures();
         a_champions_bank_starts_the_vault();
+        save_folders_are_not_unread_data();
         installed_records();
         death_knights_fields_grow_from_their_own_terrains();
         krynn_wilderness_fights_use_their_own_builders();
