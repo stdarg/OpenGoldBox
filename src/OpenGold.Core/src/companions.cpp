@@ -200,6 +200,25 @@ CompanionDefinition read_companion(const Json &entry, std::size_t index)
     {
         companion.items.push_back(read_item(item, where));
     }
+
+    // The levels after the first choose their own spells; a caster who joins
+    // at level 1 has only these.
+
+    if (entry.find("spells"))
+    {
+        for (const auto &spell : checks().member<Json::Array>(entry, "spells", where))
+        {
+            const auto *id = std::get_if<std::string>(&spell.value);
+
+            if (!id || id->empty())
+            {
+                checks().reject(where, "a spell is named by its id");
+            }
+
+            companion.spells.push_back(*id);
+        }
+    }
+
     return companion;
 }
 } // namespace

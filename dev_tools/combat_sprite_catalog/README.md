@@ -743,6 +743,11 @@ Format `opengold-companions-v1`; one entry per companion:
 - `items`: added in order after advancing; each a `key`, a `name`, a
   `quantity` (1 when left out) and the original's item type
   (`original_type`) where it has one. The companion joins with them on.
+- `spells`: may be left out. The cantrips and level-1 spells a caster has when
+  it is made, by the rules' spell keys; a choice the list leaves short takes
+  the rules' first other options. Each later level chooses its own, so a
+  caster who joins at level 1 needs the list to have any (New Phlan's
+  Acolyte).
 - `note`: where the values come from.
 
 The game builds a companion when a script adds the NPC. A companion who has
@@ -2130,7 +2135,9 @@ site at another instruction, an unconverted record and the wrong bank.
 
 The companions that were written in `src/OpenGold.Core/src/companions.cpp`
 (Skullcrusher, the mad fighter, Dirten, Fatima, the mystic, Genheeris) are in
-this file, each built exactly as before:
+this file, each built exactly as before. The eight hirelings of New Phlan's
+training hall (`MON3CHA` 108, 103, 122, 36, 111, 112, 109 and 110) joined them
+in #1465:
 
 ```json
 {
@@ -2164,14 +2171,17 @@ this file, each built exactly as before:
   `{"key": "mace", "name": "Mace", "quantity": 1, "original_type": 23}` (Dirten's
   mace). `quantity` is 1 when left out; `original_type` is the original's item
   type, or absent.
+- `spells`, which may be left out, are the cantrips and level-1 spells the
+  companion is made with, as `["guidance", "bless", "cure_wounds"]`. The
+  levels after the first choose their own.
 
 **The game** (`load_companions`, `build_companion`,
 `src/OpenGold.Core/src/companions.cpp`) reads the file as it starts. The
 loader refuses, naming the companion: an unknown format, an empty name, race,
 class, background, alignment or gender, a level outside 1-15, a roll outside
 3-18 or not six of them, an unknown ability or the same one twice in
-`background_increase`, an item without a key or name, and a `bank` and
-`record` given twice. The rules check the keys when the companion is built: an
+`background_increase`, an item without a key or name, a spell that is not a
+key, and a `bank` and `record` given twice. The rules check the keys when the companion is built: an
 unknown race, class, background or alignment, or a level the class cannot
 reach, stops the game when a script adds that NPC. A companion who has already
 joined keeps the character in the save; a change applies to the next time
@@ -2180,7 +2190,7 @@ someone joins.
 **Tests:** `opengold_companion_data_tests` builds each shipped companion and
 compares its level, Hit Points, scores, features, spells and items with what
 the code built before the move, builds an edited one at a new level with new
-gear, and refuses broken files.
+gear and one with its level-1 spells, and refuses broken files.
 
 <a id="dev_tools-docs-creature-stats-editor-interface-6-wandering-encounter-chances-chancesjson"></a>
 ### 6. Wandering encounter chances: `chances.json`

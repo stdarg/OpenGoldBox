@@ -62,7 +62,7 @@ func _initialize() -> void:
 	check(editor.creatures.size() > 150, "Every converted record is listed")
 	check(editor.encounters.size() > 200, "Every LOAD MONSTER is listed")
 	check(editor.chances.size() > 50, "The scripts' chances are listed")
-	check(editor.companions.size() == 6, "The six companions are listed")
+	check(editor.companions.size() == 14, "The fourteen companions are listed")
 
 	editor.creature_search.text = "castle-knight"
 	editor._show_creature_list()

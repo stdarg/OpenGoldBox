@@ -99,6 +99,157 @@
       "background_increase": {"plus_two": "intelligence", "plus_one": "constitution"},
       "level": 6,
       "items": []
+    },
+    {
+      "bank": 3,
+      "record": 108,
+      "name": "Acolyte",
+      "note": "New Phlan's hiring hall (ECL3:11, #1465), its first candidate: a level-1 Cleric with Wisdom 14 and 10 in the rest, as his record has them; an Acolyte's +2 Wisdom and +1 Intelligence reach them from the rolls. His record names no race, which the original rules read as a human. He brings his mace and shield, and for his chain armor the Chain Shirt, the chain a Cleric is trained to wear. Made at level 1, he names his spells: the Bless, Cure Wounds and Detect Magic his record has memorized, a fourth spell and three cantrips.",
+      "race": "human",
+      "gender": "male",
+      "class": "cleric",
+      "alignment": "neutral_good",
+      "background": "acolyte",
+      "rolled": [10, 10, 10, 9, 12, 10],
+      "background_increase": {"plus_two": "wisdom", "plus_one": "intelligence"},
+      "level": 1,
+      "items": [
+        {"key": "mace", "name": "Mace", "quantity": 1, "original_type": 23},
+        {"key": "shield", "name": "Shield", "quantity": 1, "original_type": 59},
+        {"key": "chain_shirt", "name": "Chain Shirt", "quantity": 1}
+      ],
+      "spells": ["guidance", "sacred_flame", "resistance", "bless", "cure_wounds", "detect_magic", "shield_of_faith"]
+    },
+    {
+      "bank": 3,
+      "record": 103,
+      "name": "Warrior",
+      "note": "The hiring hall's second candidate (#1465): a level-2 Fighter with Strength 16, Dexterity 14, Constitution 14, Intelligence 14, Wisdom 14 and Charisma 10, as his record has them; a Soldier's +2 Strength and +1 Constitution reach them from the rolls. He brings his long bow, which stays packed, and his battle axe, shield and banded armor, the Splint Armor.",
+      "race": "human",
+      "gender": "male",
+      "class": "fighter",
+      "alignment": "lawful_evil",
+      "background": "soldier",
+      "rolled": [14, 14, 13, 14, 14, 10],
+      "background_increase": {"plus_two": "strength", "plus_one": "constitution"},
+      "level": 2,
+      "items": [
+        {"key": "longbow", "name": "Longbow", "quantity": 1, "original_type": 43},
+        {"key": "battleaxe", "name": "Battleaxe", "quantity": 1, "original_type": 1},
+        {"key": "shield", "name": "Shield", "quantity": 1, "original_type": 59},
+        {"key": "splint", "name": "Splint Armor", "quantity": 1, "original_type": 57}
+      ]
+    },
+    {
+      "bank": 3,
+      "record": 122,
+      "name": "Evoker",
+      "note": "The hiring hall's third candidate (#1465): a level-2 Wizard with Strength 10, Dexterity 10, Constitution 9, Intelligence 15, Wisdom 10 and Charisma 15, as his record has them; a Sage's +2 Intelligence and +1 Constitution reach them from the rolls. He brings his six darts and his dagger.",
+      "race": "human",
+      "gender": "male",
+      "class": "wizard",
+      "alignment": "neutral",
+      "background": "sage",
+      "rolled": [10, 10, 8, 13, 10, 15],
+      "background_increase": {"plus_two": "intelligence", "plus_one": "constitution"},
+      "level": 2,
+      "items": [
+        {"key": "dart", "name": "Dart", "quantity": 6, "original_type": 9},
+        {"key": "dagger", "name": "Dagger", "quantity": 1, "original_type": 8}
+      ]
+    },
+    {
+      "bank": 3,
+      "record": 36,
+      "name": "Swordsman",
+      "note": "The hiring hall's fourth candidate (#1465): a level-3 Fighter with Strength 16, Dexterity 14, Constitution 14, Intelligence 14, Wisdom 14 and Charisma 10, as his record has them; a Soldier's +2 Strength and +1 Constitution reach them from the rolls. He brings his long bow, which stays packed, and his long sword and chain mail.",
+      "race": "human",
+      "gender": "male",
+      "class": "fighter",
+      "alignment": "lawful_evil",
+      "background": "soldier",
+      "rolled": [14, 14, 13, 14, 14, 10],
+      "background_increase": {"plus_two": "strength", "plus_one": "constitution"},
+      "level": 3,
+      "items": [
+        {"key": "longbow", "name": "Longbow", "quantity": 1, "original_type": 43},
+        {"key": "longsword", "name": "Longsword", "quantity": 1, "original_type": 36},
+        {"key": "chain_mail", "name": "Chain Mail", "quantity": 1, "original_type": 55}
+      ]
+    },
+    {
+      "bank": 3,
+      "record": 111,
+      "name": "Robber",
+      "note": "The hiring hall's fifth candidate (#1465): a level-4 Rogue, the original's thief, with Dexterity 18 and 10 in the rest, as his record has them; a Criminal's +2 Dexterity and +1 Constitution and the level-4 Ability Score Improvement's +2 Dexterity reach them from the rolls. He brings his Short Sword +1 and Leather Armor +1.",
+      "race": "human",
+      "gender": "male",
+      "class": "rogue",
+      "alignment": "chaotic_neutral",
+      "background": "criminal",
+      "rolled": [10, 14, 9, 10, 10, 10],
+      "background_increase": {"plus_two": "dexterity", "plus_one": "constitution"},
+      "level": 4,
+      "items": [
+        {"key": "shortsword+1", "name": "Shortsword +1", "quantity": 1, "original_type": 37},
+        {"key": "leather+1", "name": "Leather Armor +1", "quantity": 1, "original_type": 50}
+      ]
+    },
+    {
+      "bank": 3,
+      "record": 112,
+      "name": "Curate",
+      "note": "The hiring hall's sixth candidate (#1465): a level-4 Cleric with Strength 10, Dexterity 10, Constitution 9, Intelligence 15, Wisdom 16 and Charisma 15, as his record has them; an Acolyte's +2 Wisdom and +1 Intelligence and the level-4 Ability Score Improvement's +2 Wisdom reach them from the rolls. He brings his mace, and for his plate armor the Half Plate Armor, the plate a Cleric is trained to wear.",
+      "race": "human",
+      "gender": "male",
+      "class": "cleric",
+      "alignment": "lawful_good",
+      "background": "acolyte",
+      "rolled": [10, 10, 9, 14, 12, 15],
+      "background_increase": {"plus_two": "wisdom", "plus_one": "intelligence"},
+      "level": 4,
+      "items": [
+        {"key": "mace", "name": "Mace", "quantity": 1, "original_type": 23},
+        {"key": "half_plate", "name": "Half Plate Armor", "quantity": 1}
+      ]
+    },
+    {
+      "bank": 3,
+      "record": 109,
+      "name": "Hero",
+      "note": "The hiring hall's seventh candidate (#1465): a level-4 Fighter with Strength 17, Dexterity 17, Constitution 17, Intelligence 14, Wisdom 14 and Charisma 10, as his record has them; a Soldier's +2 Strength and +1 Constitution and the level-4 Ability Score Improvement's +2 Strength reach them from the rolls. He brings his long bow, which stays packed, and his Two-Handed Sword +1, the Greatsword, and Plate Armor +1.",
+      "race": "human",
+      "gender": "male",
+      "class": "fighter",
+      "alignment": "lawful_evil",
+      "background": "soldier",
+      "rolled": [13, 17, 16, 14, 14, 10],
+      "background_increase": {"plus_two": "strength", "plus_one": "constitution"},
+      "level": 4,
+      "items": [
+        {"key": "longbow", "name": "Longbow", "quantity": 1, "original_type": 43},
+        {"key": "greatsword+1", "name": "Greatsword +1", "quantity": 1, "original_type": 38},
+        {"key": "plate+1", "name": "Plate Armor +1", "quantity": 1, "original_type": 58}
+      ]
+    },
+    {
+      "bank": 3,
+      "record": 110,
+      "name": "Theurgist",
+      "note": "The hiring hall's eighth candidate (#1465): a level-4 Wizard with Intelligence 15 and 10 in the rest, as her record has them; a Sage's +2 Intelligence and +1 Constitution and the level-4 Ability Score Improvement's +2 Intelligence reach them from the rolls. She brings her six darts, her dagger and the Ring of Protection +1 she wears.",
+      "race": "human",
+      "gender": "female",
+      "class": "wizard",
+      "alignment": "neutral",
+      "background": "sage",
+      "rolled": [10, 10, 9, 11, 10, 10],
+      "background_increase": {"plus_two": "intelligence", "plus_one": "constitution"},
+      "level": 4,
+      "items": [
+        {"key": "dart", "name": "Dart", "quantity": 6, "original_type": 9},
+        {"key": "dagger", "name": "Dagger", "quantity": 1, "original_type": 8},
+        {"key": "ring_of_protection+1", "name": "Ring of Protection +1", "quantity": 1, "original_type": 93}
+      ]
     }
   ]
 }

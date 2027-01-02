@@ -1414,6 +1414,9 @@ if(OPENGOLD_BUILD_TESTS)
     endif()
     add_test(NAME opengold_temple_exit_tests COMMAND opengold_expedition_tests --temple-exit)
     set_tests_properties(opengold_temple_exit_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
+    # New Phlan's hiring hall: each of its eight candidates joins (#1465).
+    add_test(NAME opengold_hiring_hall_tests COMMAND opengold_expedition_tests --hiring-hall)
+    set_tests_properties(opengold_hiring_hall_tests PROPERTIES SKIP_REGULAR_EXPRESSION "Skipped: ")
     add_test(NAME opengold_encounter_override_tests
         COMMAND opengold_expedition_tests --encounter-overrides)
     # A party made under the original rules fights the Slums' orcs.

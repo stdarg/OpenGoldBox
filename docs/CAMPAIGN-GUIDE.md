@@ -223,7 +223,10 @@ names a record of the area's own MONnCHA archive (MON3CHA in New Phlan). The
 original's NPCs who join are built by `original_companion` (`companions.cpp`)
 with the creation rules the host gives the session: Skullcrusher (MON4CHA 27,
 CADORNA-1), the mad fighter of Mendor's Library, Dirten, Princess Fatima, the
-mystic of Valhingen Graveyard and Genheeris.
+mystic of Valhingen Graveyard, Genheeris and the eight hirelings of New
+Phlan's training hall (MON3CHA 108, 103, 122, 36, 111, 112, 109 and 110:
+Acolyte, Warrior, Evoker, Swordsman, Robber, Curate, Hero and Theurgist;
+#1465).
 
 Under the original rules an NPC who joins keeps the effects its record holds
 (*Curse*'s Alias and Dragonbait, *Secret*'s Vala and Sir Deric, *Dark Queen*'s

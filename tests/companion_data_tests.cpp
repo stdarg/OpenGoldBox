@@ -5,11 +5,14 @@
 #include "opengold/srd5.h"
 #include "test_support.h"
 #include "temporary_directory.h"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <tuple>
+#include <vector>
 
 using namespace opengold;
 using opengold::test::check;
@@ -47,7 +50,8 @@ std::string sheet_of(const Character &companion)
 }
 
 // Each companion as the code built them before their definitions moved to
-// data/companions (2026-11-03).
+// data/companions (2026-11-03), and the eight hirelings of New Phlan's
+// training hall (#1465) with their records' class, level and scores.
 void shipped_companions()
 {
     const auto rules = srd5::load(root / "data/rules/srd-5.2.1/combat.rules");
@@ -77,8 +81,43 @@ void shipped_companions()
         {5, 88,
          "Genheeris Human Male Wizard Neutral Evil Sage L6 HP26 scores 10 10 10 18 10 10 grants 29 "
          "spells magic_missile protection_from_evil_and_good longstrider scorching_ray blindness "
-         "fog_cloud hold_person burning_hands thunderwave shatter items"}};
-    check(companions.size() == expected.size(), "Every companion moved from the code to the file");
+         "fog_cloud hold_person burning_hands thunderwave shatter items"},
+        {3, 108,
+         "Acolyte Human Male Cleric Neutral Good Acolyte L1 HP8 scores 10 10 10 10 14 10 grants "
+         "16 spells bless cure_wounds detect_magic shield_of_faith items [mace|Mace|1|23] "
+         "[shield|Shield|1|59] [chain_shirt|Chain Shirt|1|-1]"},
+        {3, 103,
+         "Warrior Human Male Fighter Lawful Evil Soldier L2 HP20 scores 16 14 14 14 14 10 grants "
+         "16 spells items [longbow|Longbow|1|43] [battleaxe|Battleaxe|1|1] [shield|Shield|1|59] "
+         "[splint|Splint Armor|1|57]"},
+        {3, 122,
+         "Evoker Human Male Wizard Neutral Sage L2 HP8 scores 10 10 9 15 10 15 grants 15 spells "
+         "magic_missile protection_from_evil_and_good longstrider items [dart|Dart|6|9] "
+         "[dagger|Dagger|1|8]"},
+        {3, 36,
+         "Swordsman Human Male Fighter Lawful Evil Soldier L3 HP28 scores 16 14 14 14 14 10 "
+         "grants 19 spells items [longbow|Longbow|1|43] [longsword|Longsword|1|36] "
+         "[chain_mail|Chain Mail|1|55]"},
+        {3, 111,
+         "Robber Human Male Rogue Chaotic Neutral Criminal L4 HP23 scores 10 18 10 10 10 10 "
+         "grants 20 spells items [shortsword+1|Shortsword +1|1|37] "
+         "[leather+1|Leather Armor +1|1|50]"},
+        {3, 112,
+         "Curate Human Male Cleric Lawful Good Acolyte L4 HP19 scores 10 10 9 15 16 15 grants 19 "
+         "spells inflict_wounds healing_word shield_of_faith blindness "
+         "protection_from_evil_and_good command guiding_bolt items [mace|Mace|1|23] "
+         "[half_plate|Half Plate Armor|1|-1]"},
+        {3, 109,
+         "Hero Human Male Fighter Lawful Evil Soldier L4 HP40 scores 17 17 17 14 14 10 grants 21 "
+         "spells items [longbow|Longbow|1|43] [greatsword+1|Greatsword +1|1|38] "
+         "[plate+1|Plate Armor +1|1|58]"},
+        {3, 110,
+         "Theurgist Human Female Wizard Neutral Sage L4 HP18 scores 10 10 10 15 10 10 grants 23 "
+         "spells magic_missile protection_from_evil_and_good longstrider scorching_ray blindness "
+         "fog_cloud hold_person items [dart|Dart|6|9] [dagger|Dagger|1|8] "
+         "[ring_of_protection+1|Ring of Protection +1|1|93]"}};
+    check(companions.size() == expected.size(), "Every companion in the file is expected here");
+
     for (const auto &[bank, record, sheet] : expected)
     {
         const auto companion = original_companion(bank, record, companions, *creation, *rules);
@@ -154,6 +193,46 @@ void edited_companion()
         "The rules refuse an unknown class");
 }
 
+// A caster who joins at level 1 names the cantrips and spells it has then
+// (New Phlan's Acolyte, #1465): no later level chooses any for it.
+void first_level_spells()
+{
+    const std::string level = "\"level\": 8", wizard = "wizard";
+    auto text = one_companion;
+    text.replace(text.find(level), level.size(),
+                 "\"level\": 1, \"spells\": [\"guidance\", \"bless\", \"cure_wounds\"]");
+    text.replace(text.find(wizard), wizard.size(), "cleric");
+    const auto companions = load(text);
+    check(companions[0].spells == std::vector<std::string>{"guidance", "bless", "cure_wounds"} &&
+              load(one_companion)[0].spells.empty(),
+          "A companion's level-1 spells are read, and may be left out");
+    const auto rules = srd5::load(root / "data/rules/srd-5.2.1/combat.rules");
+    const auto creation = srd5::character_rules();
+
+    const auto knows = [](const Character &companion, const std::string &spell)
+    {
+        return std::ranges::any_of(companion.sheet().grants,
+                                   [&](const auto &grant)
+                                   {
+                                       return grant.id == "spell:" + spell;
+                                   });
+    };
+
+    const auto named = build_companion(companions[0], *creation, *rules);
+    const auto &prepared = named.sheet().prepared_spells;
+    check(knows(named, "guidance") && prepared.size() == 4 && prepared[0] == "bless" &&
+              prepared[1] == "cure_wounds",
+          "A level-1 companion has the cantrip it names and prepares its spells first, filled "
+          "up with the rules' own");
+    auto unnamed = companions[0];
+    unnamed.spells.clear();
+    check(build_companion(unnamed, *creation, *rules).sheet().prepared_spells.empty(),
+          "A level-1 Cleric that names no spells prepares none");
+    rejected(level, "\"level\": 1, \"spells\": [21]", "A spell is named by its key");
+    rejected(level, "\"level\": 1, \"spells\": [\"\"]", "A spell has a key");
+    rejected(level, "\"level\": 1, \"spells\": \"sleep\"", "The spells are a list");
+}
+
 void broken_companions()
 {
     rejected("companions-v1", "companions-v2", "An unknown format is refused");
@@ -191,6 +270,7 @@ int main()
     {
         shipped_companions();
         edited_companion();
+        first_level_spells();
         broken_companions();
     }
     catch (const std::exception &error)

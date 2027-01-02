@@ -27,7 +27,8 @@ struct CompanionDefinition
     int level{1};
     std::vector<NewItem> items; // added in order after advancing
     // The cantrips and spells it learns and prepares at level 1, by id; empty
-    // for one that casts none (a default party member's, data/default_parties).
+    // for one that casts none or leaves them to its later levels (a default
+    // party member's, data/default_parties, or a level-1 companion's).
     std::vector<std::string> spells;
 };
 

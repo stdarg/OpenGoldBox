@@ -50,6 +50,10 @@
 #include <sstream>
 #include <span>
 #include <stdexcept>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 #include <string_view>
 
 using namespace opengold;
@@ -7215,6 +7219,38 @@ void play_valjevo_castle(Expedition &trip, std::string &heard)
           "After the victory the party walks back to the civilized city");
 }
 
+// The square nearest the party whose map event is `event`.
+std::optional<std::pair<unsigned, unsigned>> nearest_event(const por::RolfTourSession &town,
+                                                           unsigned event)
+{
+    std::optional<std::pair<unsigned, unsigned>> best;
+    const auto pose = town.snapshot().pose;
+
+    const auto distance = [&](std::pair<unsigned, unsigned> at)
+    {
+        return std::abs(int(at.first) - int(pose.x)) + std::abs(int(at.second) - int(pose.y));
+    };
+
+    for (unsigned y = 0; y < 16; ++y)
+    {
+        for (unsigned x = 0; x < 16; ++x)
+        {
+            if (town.map().at(x, y).event_number() == event &&
+                (!best || distance({x, y}) < distance(*best)))
+            {
+                best = std::pair{x, y};
+            }
+        }
+    }
+
+    return best;
+}
+
+// New Phlan's event 10 leads into the training hall; the hall's events count
+// from 10, and its fifth, 14, is the arena.
+constexpr unsigned training_hall_event = 10;
+constexpr unsigned arena_event = 14;
+
 // The training hall's arena (ECL3:11): the arena master's duel, which the
 // first member takes against a copy of itself (CALL 0x8000). Won, it earns
 // that member alone 100 experience a level; lost, it leaves it on 1 Hit Point.
@@ -7222,31 +7258,7 @@ void arena_duel(const std::filesystem::path &directory)
 {
     auto trip = create_party(directory);
     auto &[party, town] = trip;
-    // The square nearest the party whose map event is `event`.
-    const auto nearest_event = [&](unsigned event)
-    {
-        std::optional<std::pair<unsigned, unsigned>> best;
-        const auto pose = town.snapshot().pose;
-        const auto distance = [&](std::pair<unsigned, unsigned> at)
-        {
-            return std::abs(int(at.first) - int(pose.x)) + std::abs(int(at.second) - int(pose.y));
-        };
-        for (unsigned y = 0; y < 16; ++y)
-        {
-            for (unsigned x = 0; x < 16; ++x)
-            {
-                if (town.map().at(x, y).event_number() == event &&
-                    (!best || distance({x, y}) < distance(*best)))
-                {
-                    best = std::pair{x, y};
-                }
-            }
-        }
-        return best;
-    };
-    // New Phlan's event 10 leads into the training hall; the hall's events
-    // count from 10, and its fifth, 14, is the arena.
-    const auto hall = nearest_event(10);
+    const auto hall = nearest_event(town, training_hall_event);
     check(hall.has_value(), "New Phlan has a way into the training hall");
     const auto lead = party->state().slots[0], other = party->state().slots[1];
     const auto level = static_cast<unsigned>(party->member(lead).character.sheet().level);
@@ -7260,7 +7272,7 @@ void arena_duel(const std::filesystem::path &directory)
     };
     walk_to(town, party, hall->first, hall->second, dueling);
     check(town.snapshot().script_id == 11, "The party is in the training hall");
-    const auto arena = nearest_event(14);
+    const auto arena = nearest_event(town, arena_event);
     check(arena.has_value(), "The training hall has an arena");
     walk_to(town, party, arena->first, arena->second, dueling);
     check(heard.find("WISH TO DUEL") != std::string::npos && fights_started.size() == fought + 1,
@@ -7274,6 +7286,264 @@ void arena_duel(const std::filesystem::path &directory)
             (duelist.experience == lead_xp + 100 * level ||
              (duelist.experience == lead_xp && duelist.vitals.hit_points == 1)),
         "A won duel earns the duelist 100 experience a level; a lost one leaves it on 1 Hit Point");
+}
+
+// Calls on the arena master for a partner (ECL3:11, past his duel): the party
+// walks from the town into the training hall and up to him, turns the duel
+// down and asks for a partner. It takes the first candidate whose offer
+// `takes` accepts and declines the rest, asking for another until it has one
+// or he has no more to name. Then it walks back out to where it started, so
+// the next call is a new visit. Returns what was said.
+std::string seek_partner(Expedition &trip, const std::function<bool(const std::string &)> &takes)
+{
+    auto &[party, town] = trip;
+    std::string heard;
+    bool taken = false;
+
+    const Answer hiring = [&](const por::TourSnapshot &s)
+    {
+        heard += s.dialogue + "\n";
+
+        const auto asks = [&](std::string_view question)
+        {
+            return s.dialogue.find(question) != std::string::npos;
+        };
+
+        if (asks("SEEK A PARTNER"))
+        {
+            return prefer({"YES"})(s);
+        }
+
+        if (asks("IS THIS ACCEPTABLE"))
+        {
+            const bool accepts = !taken && takes(s.dialogue);
+            taken = taken || accepts;
+            return prefer({accepts ? "YES" : "NO"})(s);
+        }
+
+        if (asks("CONSIDER SOMEONE ELSE"))
+        {
+            return prefer({taken ? "NO" : "YES"})(s);
+        }
+
+        return peaceful(s);
+    };
+
+    const auto outside = town.snapshot().pose;
+    const auto hall = nearest_event(town, training_hall_event);
+    check(hall.has_value(), "New Phlan has a way into the training hall");
+    walk_to(town, party, hall->first, hall->second, hiring);
+    check(town.snapshot().script_id == 11, "The party is in the training hall");
+    const auto arena = nearest_event(town, arena_event);
+    check(arena.has_value(), "The training hall has an arena");
+    walk_to(town, party, arena->first, arena->second, hiring);
+    walk_to(town, party, outside.x, outside.y, hiring);
+    check(town.snapshot().script_id == 0, "The party is back in the town");
+    return heard;
+}
+
+// The arena master's candidates, in the order his script rolls them (ECL3:11):
+// the creature record it adds, the title and terms it offers, and who joins
+// under the SRD's rules and under the original's.
+struct Hireling
+{
+    unsigned record;
+    std::string title, terms, srd, original;
+};
+
+const std::vector<Hireling> &hirelings()
+{
+    static const std::vector<Hireling> offered{
+        {108, "ACOLYTE", "1 SHARE",
+         "Acolyte, Human Male Neutral Good Cleric 1, morale 50; on mace shield "
+         "chain_shirt; packed; prepared bless cure_wounds detect_magic shield_of_faith",
+         "Acolyte, Human Male Neutral Good Cleric 1, morale 50; on 59 23 55; packed 71 85;"
+         " prepared cleric:bless cleric:cure_light_wounds cleric:detect_magic"},
+        {103, "WARRIOR", "1 SHARE",
+         "Warrior, Human Male Lawful Evil Fighter 2, morale 55; on battleaxe shield "
+         "splint; packed longbow; prepared",
+         "Warrior, Human Male Lawful Evil Fighter 2, morale 55; on 59 1 57; packed 43; "
+         "prepared"},
+        {122, "EVOKER", "2 SHARES",
+         "Evoker, Human Male Neutral Wizard 2, morale 60; on dagger; packed dart; prepared"
+         " magic_missile protection_from_evil_and_good longstrider",
+         "Evoker, Human Male True Neutral Magic-User 2, morale 60; on; packed 9 8; "
+         "prepared magic_user:sleep magic_user:sleep"},
+        {36, "SWORDSMAN", "3 SHARES",
+         "Swordsman, Human Male Lawful Evil Fighter 3, morale 65; on longsword chain_mail;"
+         " packed longbow; prepared",
+         "Swordsman, Human Male Lawful Evil Fighter 3, morale 65; on 55 36; packed 43; "
+         "prepared"},
+        {111, "ROBBER", "3 SHARES PLUS A PICK OF SPECIAL ITEMS",
+         "Robber, Human Male Chaotic Neutral Rogue 4, morale 70; on shortsword+1 "
+         "leather+1; packed; prepared",
+         "Robber, Human Male Chaotic Neutral Thief 4, morale 70; on 50 37; packed; prepared"},
+        {112, "CURATE", "3 SHARES PLUS A PICK OF SPECIAL ITEMS",
+         "Curate, Human Male Lawful Good Cleric 4, morale 75; on mace half_plate; packed; "
+         "prepared inflict_wounds healing_word shield_of_faith blindness "
+         "protection_from_evil_and_good command guiding_bolt",
+         "Curate, Human Male Lawful Good Cleric 4, morale 75; on 23 58; packed; prepared "
+         "cleric:bless cleric:bless cleric:cure_light_wounds cleric:cure_light_wounds "
+         "cleric:cure_light_wounds cleric:hold_person cleric:hold_person "
+         "cleric:slow_poison cleric:spiritual_hammer"},
+        {109, "HERO", "4 SHARES",
+         "Hero, Human Male Lawful Evil Fighter 4, morale 80; on greatsword+1 plate+1; "
+         "packed longbow; prepared",
+         "Hero, Human Male Lawful Evil Fighter 4, morale 80; on 38 58; packed 43; prepared"},
+        {110, "THEURGIST", "4 SHARES",
+         "Theurgist, Human Female Neutral Wizard 4, morale 85; on dagger "
+         "ring_of_protection+1; packed dart; prepared magic_missile "
+         "protection_from_evil_and_good longstrider scorching_ray blindness fog_cloud "
+         "hold_person",
+         "Theurgist, Human Female True Neutral Magic-User 4, morale 85; on 8 93; packed 9;"
+         " prepared magic_user:read_magic magic_user:knock magic_user:sleep "
+         "magic_user:sleep magic_user:stinking_cloud"}};
+    return offered;
+}
+
+const PartyMember *hired(const CampaignParty &party, const Hireling &hireling)
+{
+    const auto &roster = party.state().roster;
+    const auto found = std::ranges::find(roster, "por:MON3CHA:" + std::to_string(hireling.record),
+                                         &PartyMember::npc_source);
+    return found == roster.end() ? nullptr : &*found;
+}
+
+// Who a hired member is, what it has on, what it carries packed and the
+// spells it has prepared.
+std::string hired_as(const PartyMember &member)
+{
+    const auto &sheet = member.character.sheet();
+    std::string worn, packed, prepared;
+
+    for (const auto &item : member.character.inventory().items())
+    {
+        const bool on = std::ranges::find(member.equipped, item.id) != member.equipped.end();
+        (on ? worn : packed) +=
+            ' ' + (sheet.original ? std::to_string(item.original_type) : item.definition_id);
+    }
+
+    for (const auto &spell : sheet.prepared_spells)
+    {
+        prepared += ' ' + spell;
+    }
+
+    return sheet.name + ", " + sheet.race + ' ' + sheet.gender + ' ' + sheet.alignment + ' ' +
+           sheet.character_class + ' ' + std::to_string(sheet.level) + ", morale " +
+           std::to_string(member.morale) + "; on" + worn + "; packed" + packed + "; prepared" +
+           prepared;
+}
+
+// The party turns every candidate down, hires each of the eight, making room
+// as it fills, and gains no one while it is full.
+void hire_everyone(Expedition &trip, std::string Hireling::*joins)
+{
+    auto &[party, town] = trip;
+
+    const auto members = [&party = party]
+    {
+        std::vector<MemberId> ids;
+
+        for (const auto &member : party->state().roster)
+        {
+            ids.push_back(member.id);
+        }
+
+        return std::pair{ids, party->state().slots};
+    };
+
+    const auto offer = [](const Hireling &hireling)
+    {
+        return "FINE " + hireling.title + " WHO WILL JOIN YOU FOR " + hireling.terms;
+    };
+
+    const auto alone = members();
+
+    const auto declined = seek_partner(trip,
+                                       [](const std::string &)
+                                       {
+                                           return false;
+                                       });
+
+    check(declined.find("IS THIS ACCEPTABLE") != std::string::npos && members() == alone,
+          "A party that turns every candidate down gains no one");
+
+    bool filled = false;
+    // He names a few candidates at random on each visit.
+    constexpr unsigned visit_limit = 80;
+
+    for (unsigned visit = 0; members().first.size() < alone.first.size() + hirelings().size();
+         ++visit)
+    {
+        check(visit < visit_limit, "The arena master offers every candidate in time");
+
+        if (!party->has_room_for_npc())
+        {
+            const auto full = members();
+
+            (void)seek_partner(trip,
+                               [](const std::string &)
+                               {
+                                   return true;
+                               });
+
+            check(members() == full, "A full party gains no one");
+            filled = true;
+            party->remove(full.second.back());
+        }
+
+        (void)seek_partner(trip,
+                           [&](const std::string &said)
+                           {
+                               return std::ranges::any_of(
+                                   hirelings(),
+                                   [&](const Hireling &hireling)
+                                   {
+                                       return !hired(*trip.party, hireling) &&
+                                              said.find(offer(hireling)) != std::string::npos;
+                                   });
+                           });
+    }
+
+    check(filled, "The party was full at the hall");
+
+    for (const auto &hireling : hirelings())
+    {
+        const auto *member = hired(*party, hireling);
+        check(member && hired_as(*member) == hireling.*joins,
+              "The accepted hireling has its identity, equipment and spells: " + hireling.title);
+        check(member->character.sheet().original.has_value() == (joins == &Hireling::original),
+              "Only the Original Rules hireling keeps its native record: " + hireling.title);
+    }
+}
+
+// New Phlan's hiring hall (#1465): each of the arena master's eight
+// candidates joins under the SRD's rules as the character its record converts
+// to, and is the same in a saved game; under the original's as its record.
+void hiring_hall(const std::filesystem::path &directory)
+{
+    auto trip = create_party(directory);
+    hire_everyone(trip, &Hireling::srd);
+    const opengold::test::TemporaryDirectory folder{"opengold-hiring-hall"};
+    const auto save = folder.path() / "hired.ogs";
+    write_campaign_file(
+        save, encode_campaign(*trip.party, &trip.town, campaign_asset_identity(directory)));
+    const auto loaded = load_expedition(save, directory);
+
+    for (const auto &hireling : hirelings())
+    {
+        const auto *member = hired(*loaded.party, hireling);
+        check(member && hired_as(*member) == hireling.srd,
+              "A saved hireling is the same when loaded: " + hireling.title);
+    }
+
+    auto party = original_fighters(directory);
+    Expedition original{
+        party, por::RolfTourSession::load(directory, repository_encounters(), {}, game_monsters())};
+    original.town.companion_rules(party->character_rules(), repository_companions());
+    original.town.campaign_party(party);
+    settle(original.town, party);
+    hire_everyone(original, &Hireling::original);
 }
 
 void valjevo_castle(const std::filesystem::path &directory)
@@ -12154,6 +12424,19 @@ int main(int argc, char **argv)
             arena_duel(directory);
             return 0;
         }
+
+        if (argc == 2 && std::string_view(argv[1]) == "--hiring-hall")
+        {
+            if (directory.empty())
+            {
+                std::cout << "Skipped: Pool of Radiance's files are not here.\n";
+                return 0;
+            }
+
+            hiring_hall(directory);
+            return 0;
+        }
+
         // Plays Valjevo Castle alone with a new party.
         if (argc == 2 && std::string_view(argv[1]) == "--castle")
         {

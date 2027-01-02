@@ -1039,6 +1039,24 @@ level/options supported, code/tests, save version and any reviewed adaptation.
 Do not mark a tracking issue complete solely because its first child works.
 
 
+### New Phlan hiring-hall conversions (#1465)
+
+The eight arena-master candidates have supported SRD companion definitions, with
+record-based class, level, identity and converted equipment. The hall keeps its
+original offers, hire terms and capacity checks. Original Rules still creates
+these NPCs from their native records. The level-1 Acolyte's definition supplies
+his starting spell choices. No save or rules version changes.
+
+`opengold_hiring_hall_tests` hires every candidate through the installed hall,
+checks declined/full-party visits, compares both rulesets' identities, equipment
+and spells, and round-trips the SRD recruits through a save.
+`opengold_companion_data_tests` verifies all fourteen definitions and the optional
+starting-spells field. See [campaign guide](CAMPAIGN-GUIDE.md) for the
+campaign integration. Verified on 2027-01-02 (UTC), Linux/GCC 16: all eight
+focused companion/data/hall checks and SRD/Original campaign runs passed on the
+#1465 changes based on `4af55ac7d`; the wider integrated suite is tracked by the
+delivery run. MSVC and Clang were not run.
+
 <a id="docs-srd-coverage-final-reconciliation-185"></a>
 ### Final reconciliation (#185)
 
