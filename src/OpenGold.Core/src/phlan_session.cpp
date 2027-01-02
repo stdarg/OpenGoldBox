@@ -878,6 +878,39 @@ std::optional<std::uint32_t> RolfTourSession::vala_cage_detour(const EclRequest 
     return ring ? cage_opens : pushed_back;
 }
 
+// New Phlan's hall hires partners out (Pool of Radiance, ECL3:11). The
+// original's script names a candidate whatever the party's size, tells a
+// party of eight that it is too large only once the player has accepted one
+// (A0CDh), and after every hire asks whether to consider someone else
+// (9F23h). A party with no room that seeks a partner is told at once that it
+// is too large, in the script's own words (A0D5h), where the script would
+// name a candidate (9EABh) or say that it has none (9D61h), and the hire that
+// fills the party (9F1Ch) ends the hiring as declining another does (9F56h).
+// DEVIATIONS.md.
+std::optional<std::uint32_t> RolfTourSession::full_party_detour(const EclRequest &request) const
+{
+    constexpr unsigned hall_script = 11;
+    constexpr std::uint32_t no_candidate = 0x9D61, candidate_named = 0x9EAB, partner_joins = 0x9F1C;
+    constexpr std::uint32_t party_too_large = 0xA0D5, hiring_ends = 0x9F56;
+
+    if (game() != GoldBoxGame::pool_of_radiance || !campaign_ || current_area_ != 0 ||
+        current_script_ != hall_script || !request.instruction || campaign_->has_room_for_npc())
+    {
+        return std::nullopt;
+    }
+
+    switch (request.instruction->address)
+    {
+    case no_candidate:
+    case candidate_named:
+        return party_too_large;
+    case partner_joins:
+        return hiring_ends;
+    default:
+        return std::nullopt;
+    }
+}
+
 EclHostReply RolfTourSession::character_reply(PartySlot slot) const
 {
     // A Buck Rogers character is its record (buck_rogers_host.cpp).
@@ -4961,6 +4994,12 @@ bool RolfTourSession::handle_town_host(const EclRequest &request)
     {
         reply.continue_at = vala_cage_detour(request);
     }
+
+    if (!reply.continue_at)
+    {
+        reply.continue_at = full_party_detour(request);
+    }
+
     if (!machine_.resume_host(request.id, reply))
     {
         throw EclError("Town host reply rejected");

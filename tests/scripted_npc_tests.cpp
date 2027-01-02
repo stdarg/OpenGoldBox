@@ -22,13 +22,18 @@
 #include "tour_access.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -378,6 +383,190 @@ void scripts_count_members_in_list_order()
           "The elf's record names him member 4");
 }
 
+namespace
+{
+// What New Phlan's hall showed at one of its prompts, and how many members
+// the party had as it waited for the answer.
+struct HallPrompt
+{
+    std::string passage;
+    std::size_t members{};
+};
+
+bool says(const HallPrompt &prompt, std::string_view words)
+{
+    return prompt.passage.find(words) != std::string::npos;
+}
+
+// The candidate an offer names: "THERE IS A FINE <candidate> WHO WILL JOIN".
+std::string candidate_named(const std::string &offer)
+{
+    constexpr std::string_view before = "THERE IS A FINE", after = "WHO WILL JOIN";
+    const auto from = offer.find(before);
+    const auto to = offer.find(after);
+    check(from != std::string::npos && to != std::string::npos && from < to,
+          "The hall's offer names its candidate: " + offer);
+    auto name = offer.substr(from + before.size(), to - from - before.size());
+
+    std::erase_if(name,
+                  [](char letter)
+                  {
+                      return letter == ' ' || letter == '\n';
+                  });
+
+    return name;
+}
+
+// Plays the hall's hiring (Pool of Radiance, ECL3:11) from the arena master's
+// question, whether the party seeks a partner (9CBAh), until its script
+// ends. `answer` gets the passage of each Yes or No and returns the choice.
+// Returns every prompt in order.
+std::vector<HallPrompt> seek_partners(Campaign &campaign,
+                                      const std::function<std::size_t(const std::string &)> &answer)
+{
+    constexpr unsigned hall_script = 11;
+    constexpr std::uint32_t partner_question = 0x9CBA;
+    auto &session = campaign.session;
+    TourAccess::run_from(session, hall_script, partner_question);
+    std::vector<HallPrompt> prompts;
+
+    for (int step = 0; step < 400; ++step)
+    {
+        const auto &snapshot = session.snapshot();
+        check(snapshot.phase != TourPhase::faulted,
+              "The hall's hiring runs: " + snapshot.diagnostic);
+
+        if (snapshot.phase == TourPhase::running)
+        {
+            session.advance(1.0);
+        }
+        else if (snapshot.phase == TourPhase::awaiting_continue)
+        {
+            prompts.push_back({snapshot.dialogue, in_order(*campaign.party).size()});
+            const auto choice = snapshot.choices.size() > 1 ? answer(snapshot.dialogue) : 0;
+            check(session.choose(snapshot.continue_ticket, choice), "The hall takes the answer");
+        }
+        else
+        {
+            return prompts;
+        }
+    }
+
+    throw std::runtime_error("The hall's hiring does not end: " + session.snapshot().dialogue);
+}
+
+// New Phlan's hall offers partners only while one could join (#1458). The
+// original's script offers a candidate whatever the party's size, tells a
+// party of eight that it is too large only once the player accepts (A0CDh),
+// and after each hire asks whether to consider someone else (9F23h). Six
+// fighters hire two different candidates in one visit: at seven members they
+// are still asked and offered another; the hire that makes eight ends the
+// visit with no further question. The party of eight then asks for a partner
+// and is told at once that it is too large, with no candidate named.
+void the_hall_offers_no_partner_to_a_full_party()
+{
+    constexpr std::size_t yes = 0, no = 1;
+
+    // A visit's candidates are rolled, and it may name one twice or run out:
+    // visits are tried until one hires two.
+    for (std::uint32_t seed = 1; seed <= 40; ++seed)
+    {
+        auto campaign = start(GoldBoxGame::pool_of_radiance);
+
+        if (!campaign)
+        {
+            std::cout << "Pool of Radiance's files are not here.\n";
+            return;
+        }
+
+        auto &party = *campaign->party;
+        TourAccess::seed_dice(campaign->session, seed);
+        std::set<std::string> hired;
+
+        const auto prompts =
+            seek_partners(*campaign,
+                          [&](const std::string &passage)
+                          {
+                              if (passage.find("IS THIS ACCEPTABLE") == std::string::npos)
+                              {
+                                  return yes;
+                              }
+
+                              // The same candidate again adds no one.
+                              return hired.insert(candidate_named(passage)).second ? yes : no;
+                          });
+
+        if (in_order(party).size() < 8)
+        {
+            continue;
+        }
+
+        const auto hirelings = std::ranges::count_if(
+            party.state().slots,
+            [&](MemberId id)
+            {
+                return id && party.member(id).npc_source.starts_with("por:MON3CHA:");
+            });
+
+        check(hirelings == 2 && campaign->session.can_leave(),
+              "Two of the hall's candidates join six fighters, and the visit ends");
+
+        const auto asked_at_seven = std::ranges::find_if(
+            prompts,
+            [](const HallPrompt &prompt)
+            {
+                return prompt.members == 7 && says(prompt, "CONSIDER SOMEONE ELSE");
+            });
+
+        check(asked_at_seven != prompts.end() &&
+                  std::any_of(asked_at_seven, prompts.end(),
+                              [](const HallPrompt &prompt)
+                              {
+                                  return prompt.members == 7 && says(prompt, "IS THIS ACCEPTABLE");
+                              }),
+              "A party of seven is asked whether to consider someone else, and offered one");
+        const auto at_eight = std::ranges::find(prompts, std::size_t{8}, &HallPrompt::members);
+        check(at_eight == prompts.end(),
+              "The hire that makes eight ends the hiring, but the hall then shows: " +
+                  (at_eight == prompts.end() ? std::string{} : at_eight->passage));
+
+        const auto members = party.state().slots;
+
+        // The hall names no candidate after eight askings (9CEFh), so ten
+        // askings take both of its ways on from the question.
+        for (int asking = 0; asking < 10; ++asking)
+        {
+            const auto seeking = seek_partners(*campaign,
+                                               [&](const std::string &)
+                                               {
+                                                   return yes;
+                                               });
+
+            check(seeking.size() == 2 && says(seeking[0], "SEEK A PARTNER") &&
+                      says(seeking[1], "YOUR PARTY IS TOO LARGE"),
+                  "A party of eight that seeks a partner is told it is too large, and offered "
+                  "no one, but the hall shows: " +
+                      (seeking.empty() ? std::string{} : seeking.back().passage));
+            check(party.state().slots == members && campaign->session.can_leave(),
+                  "The party of eight leaves the hall as it came");
+        }
+
+        const auto declining = seek_partners(*campaign,
+                                             [&](const std::string &)
+                                             {
+                                                 return no;
+                                             });
+
+        check(declining.size() == 1 && says(declining[0], "SEEK A PARTNER") &&
+                  party.state().slots == members,
+              "A party of eight that seeks no partner is asked nothing more");
+        return;
+    }
+
+    check(false, "Some visit to the hall hires two different candidates");
+}
+} // namespace
+
 // A synthetic DAX script whose five entries go to its body, `body`.
 std::shared_ptr<const opengold::por::EclProgram> synthetic_script(GoldBoxGame game,
                                                                   std::vector<std::uint8_t> body)
@@ -515,6 +704,7 @@ int main()
         }
         room_counts_members_not_positions();
         scripts_count_members_in_list_order();
+        the_hall_offers_no_partner_to_a_full_party();
         a_number_past_the_party_keeps_the_current_character();
         std::cout << "Scripted NPCs join as the original games add them.\n";
     }

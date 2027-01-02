@@ -38,7 +38,7 @@ inline constexpr std::array<ScriptDigest, 340> script_digests{{
     {GoldBoxGame{0}, 8, 0x8A91FC7D, 179, 13, 1, 0x79CE14BD3EE4CBC},
     {GoldBoxGame{0}, 9, 0x598F728D, 196, 4, 29, 0x88FBA9CD707745D5},
     {GoldBoxGame{0}, 10, 0xE0874CA, 263, 23, 54, 0x36C762B945E6EA7B},
-    {GoldBoxGame{0}, 11, 0x1D98163, 78, 3, 5, 0x3079FBDB608FB917},
+    {GoldBoxGame{0}, 11, 0x1D98163, 78, 3, 5, 0x60B4A4874202B049},
     {GoldBoxGame{0}, 13, 0xC03EC565, 194, 0, 44, 0x69440DB4F9417EBD},
     {GoldBoxGame{0}, 14, 0x68BB593, 178, 2, 31, 0x94359113449BEAA3},
     {GoldBoxGame{0}, 15, 0xAAB848A7, 123, 0, 26, 0x2B5170E0E441AF2C},

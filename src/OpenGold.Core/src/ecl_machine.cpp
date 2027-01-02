@@ -1447,12 +1447,27 @@ EclRunResult EclMachine::run(std::size_t budget)
     return {state_, count, pending_, diagnostic_};
 }
 
-bool EclMachine::resume(std::uint64_t id, std::optional<std::size_t> choice)
+bool EclMachine::resume(std::uint64_t id, std::optional<std::size_t> choice,
+                        std::optional<std::uint32_t> continue_at)
 {
     if (state_ != EclState::waiting || !pending_ || pending_->id != id)
     {
         return false;
     }
+
+    if (continue_at)
+    {
+        // An address that is no instruction refuses the reply before a choice is written.
+        try
+        {
+            (void)decode(*continue_at);
+        }
+        catch (const EclError &)
+        {
+            return false;
+        }
+    }
+
     if (pending_->kind == EclRequestKind::menu)
     {
         if (!choice || *choice >= pending_->choices.size())
@@ -1495,6 +1510,12 @@ bool EclMachine::resume(std::uint64_t id, std::optional<std::size_t> choice)
                                   (is_buck_rogers(program_->game()) &&
                                    pending_->instruction->opcode == buck_rogers_clear_and_stop));
     finish_request();
+
+    if (continue_at)
+    {
+        jump(*continue_at);
+    }
+
     if (ends_script)
     {
         state_ = EclState::completed;

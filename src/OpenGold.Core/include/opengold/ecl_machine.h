@@ -5,6 +5,8 @@
 #include "opengold/mersenne_twister.h"
 #include <filesystem>
 #include <compare>
+#include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -193,8 +195,11 @@ class EclMachine
     [[nodiscard]] EclRunResult run(std::size_t budget = 1000);
     // Text expects no choice; menus use zero-based indices (PARLAY stores its value).
     // Invalid/stale replies do not change machine state or spend the pending request.
+    // `continue_at` is where the script goes on afterwards instead of its next
+    // instruction, as EclHostReply::continue_at is for a host command.
     [[nodiscard]] bool resume(std::uint64_t request_id,
-                              std::optional<std::size_t> choice = std::nullopt);
+                              std::optional<std::size_t> choice = std::nullopt,
+                              std::optional<std::uint32_t> continue_at = std::nullopt);
     [[nodiscard]] bool resume_input(std::uint64_t request_id, std::string_view input);
     [[nodiscard]] bool resume_host(std::uint64_t request_id, const EclHostReply &reply);
     // Refresh live host data while keeping the current request paused. Only

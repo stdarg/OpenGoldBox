@@ -45,6 +45,7 @@
 #include <bitset>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -716,6 +717,9 @@ class RolfTourSession final : private TourHost
     // Where Secret's throne room on mine level 6 goes on after `request`
     // so that only the Ring of Tyr frees Vala; none to go on as written.
     [[nodiscard]] std::optional<std::uint32_t> vala_cage_detour(const EclRequest &request) const;
+    // Where New Phlan's hall goes on after `request` so that a party with no
+    // room for a partner is offered none; none to go on as written.
+    [[nodiscard]] std::optional<std::uint32_t> full_party_detour(const EclRequest &request) const;
     void synchronize_clock() override;
     void pass_time(std::chrono::milliseconds elapsed) override;
     // Moves the campaign clock on to a time a script instruction wrote into

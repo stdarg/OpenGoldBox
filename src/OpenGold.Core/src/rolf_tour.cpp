@@ -1647,6 +1647,16 @@ void RolfTourSession::advance(double seconds)
             auto &request = *result.request;
             if (request.kind == EclRequestKind::text)
             {
+                if (const auto detour = full_party_detour(request))
+                {
+                    if (!machine_.resume(request.id, std::nullopt, detour))
+                    {
+                        throw EclError("Text detour rejected");
+                    }
+
+                    continue;
+                }
+
                 const auto original_text = request.text;
                 if (game() == GoldBoxGame::gateway_to_the_savage_frontier && request.instruction)
                 {
