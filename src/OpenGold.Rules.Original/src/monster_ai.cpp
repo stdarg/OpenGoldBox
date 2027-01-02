@@ -60,7 +60,7 @@ void Session::ai_turn(Fighter &f, bool magic, bool accurate_weapons)
                                              {
                                                  return o.side != f.side && o.able() && !o.turned &&
                                                         o.numbers.undead_level > 0 &&
-                                                        sees(board_, f, o);
+                                                        sees(board_.get(), f, o);
                                              });
     // Pools of Darkness's AI turns undead only while it does not flee
     // (combatai.pas, TurnUndeadAi).
@@ -197,12 +197,12 @@ std::vector<EntityId> krynn_target_order(const rules::Battlefield &board,
 
 std::vector<EntityId> Session::enemies_within(const Fighter &f, int range, bool sight) const
 {
-    return enemies_in_range(board_, fighters_, f, range, sight);
+    return enemies_in_range(board_.get(), fighters_, f, range, sight);
 }
 
 bool Session::acquire_target(Fighter &f, int range, TargetChoice choice, TargetLock held)
 {
-    return acquire_combat_target(board_, fighters_, f, range, choice, held, game_, random_);
+    return acquire_combat_target(board_.get(), fighters_, f, range, choice, held, game_, random_);
 }
 
 // Whether anything the computer does can hurt the target. The originals'
@@ -355,9 +355,9 @@ bool Session::ai_move_attack(Fighter &f, bool accurate_weapons, std::optional<Ce
         // original skipped any lock on the party's side, so monsters never
         // struck theirs first (an obvious bug, fixed).
         Fighter *target = find(f.lock);
-        if (target &&
-            (!target->able() || target->side == f.side || !can_be_hurt(*target) ||
-             !can_target(f, *target) || distance(f, *target) > reach || !sees(board_, f, *target)))
+        if (target && (!target->able() || target->side == f.side || !can_be_hurt(*target) ||
+                       !can_target(f, *target) || distance(f, *target) > reach ||
+                       !sees(board_.get(), f, *target)))
         {
             target = nullptr;
         }
@@ -463,7 +463,7 @@ bool Session::can_step(const Fighter &f, int direction, bool &edge) const
     moved.cell = {f.cell.x + dx, f.cell.y + dy};
     for (const auto square : squares_of(moved))
     {
-        if (!board_.contains(square))
+        if (!board_->contains(square))
         {
             edge = true;
             return false;
@@ -551,9 +551,9 @@ std::optional<Session::Route> Session::route_to_enemy(const Fighter &f, bool qui
     rules::Cell best{};
     EntityId target{};
     auto moved = f;
-    for (int y = 0; y < board_.height; ++y)
+    for (int y = 0; y < board_->height; ++y)
     {
-        for (int x = 0; x < board_.width; ++x)
+        for (int x = 0; x < board_->width; ++x)
         {
             moved.cell = {x, y};
             const auto cost = reach.cost_to(moved.cell);
@@ -564,7 +564,8 @@ std::optional<Session::Route> Session::route_to_enemy(const Fighter &f, bool qui
             for (const auto &o : fighters_)
             {
                 if (o.side != f.side && o.able() && can_target(f, o) && distance(moved, o) <= 1 &&
-                    (!quick || can_be_hurt(o)) && (!require_clear_attack || sees(board_, moved, o)))
+                    (!quick || can_be_hurt(o)) &&
+                    (!require_clear_attack || sees(board_.get(), moved, o)))
                 {
                     best_cost = cost;
                     best = moved.cell;
@@ -700,7 +701,7 @@ bool Session::ai_step(Fighter &f, int &last_direction, int &stuck, bool quick_ap
                         [&](const Fighter &enemy)
                         {
                             return enemy.side != f.side && enemy.able() && can_be_hurt(enemy) &&
-                                   can_target(f, enemy) && sees(board_, f, enemy);
+                                   can_target(f, enemy) && sees(board_.get(), f, enemy);
                         });
                 const bool may_detour = f.numbers.morale >= non_player || blocked_party_member;
                 const auto route = may_detour && !f.fought ? route_to_enemy(f) : std::nullopt;
@@ -939,7 +940,7 @@ std::optional<SpellAim> Session::quick_spell_aim(const Fighter &f, int number) c
         for (const auto &anchor : fighters_)
         {
             if (!anchor.able() || (anchor.side != f.side) != known.offensive ||
-                !can_aim_at_ground(board_, f.cell, anchor.cell, range))
+                !can_aim_at_ground(board_.get(), f.cell, anchor.cell, range))
             {
                 continue;
             }
@@ -1225,7 +1226,7 @@ bool Session::treasures_spell_has_target(const Fighter &f, int number) const
                        [&](const Fighter &o)
                        {
                            return o.able() && distance(f, o) <= range &&
-                                  (o.id == f.id || sees(board_, f, o)) &&
+                                  (o.id == f.id || sees(board_.get(), f, o)) &&
                                   treasures_spell_rating(f, o, number) > 0;
                        });
 }
@@ -1250,7 +1251,7 @@ Fighter *Session::treasures_spell_target(Fighter &f, int number)
         for (auto &o : fighters_)
         {
             if (o.side == f.side && o.able() && distance(f, o) <= range &&
-                (o.id == f.id || sees(board_, f, o)))
+                (o.id == f.id || sees(board_.get(), f, o)))
             {
                 friends.push_back(&o);
             }
@@ -1296,8 +1297,10 @@ std::optional<Cell> Session::treasures_area_aim(const Fighter &f, int number)
                             {
                                 return doubled_distance(at, cell) <= 2 * radius + 4;
                             });
-            if (!near_one || !board_.contains(cell) || rules::blocks_movement(board_.at(cell)) ||
-                doubled_distance(f.cell, cell) / 2 > range || !clear_line(board_, f.cell, cell))
+
+            if (!near_one || !board_->contains(cell) || rules::blocks_movement(board_->at(cell)) ||
+                doubled_distance(f.cell, cell) / 2 > range ||
+                !clear_line(board_.get(), f.cell, cell))
             {
                 continue;
             }
@@ -1525,8 +1528,8 @@ std::optional<Cell> Session::native_area_aim(const Fighter &f, int number)
             }
             const bool better =
                 score > best_score || (score == best_score && score > 0 && roll(100) <= 25);
-            if (better && board_.contains(cell) && doubled_distance(f.cell, cell) / 2 <= range &&
-                clear_line(board_, f.cell, cell))
+            if (better && board_->contains(cell) && doubled_distance(f.cell, cell) / 2 <= range &&
+                clear_line(board_.get(), f.cell, cell))
             {
                 best = cell;
                 best_score = score;

@@ -275,7 +275,7 @@ void movement()
 {
     Battlefield board{5, 5, std::vector<Terrain>(25)};
     board.terrain[2 * 5 + 3] = Terrain::difficult;
-    fx::MovementGrid grid(board, {2, 2}, {}, true);
+    fx::MovementGrid grid(opengold::rules::SharedBattlefield{board}, {2, 2}, {}, true);
     check(grid.step_cost({2, 2}, {2, 3}) == 10 && grid.step_cost({2, 2}, {3, 2}) == 15,
           "Crawling and difficult terrain add independent movement costs");
     check(grid.reachable(14).cost_to({3, 2}) == std::nullopt &&
