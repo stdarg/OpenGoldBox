@@ -31,9 +31,6 @@
 #include "tour_access.h"
 #include "teleport_wizard.h"
 #include "repository_data.h"
-#include <vector>
-#include <utility>
-#include <string>
 #include <memory>
 #include <cstdint>
 #include <algorithm>
@@ -2734,6 +2731,72 @@ void walk_into_shop(por::RolfTourSession &town, const std::shared_ptr<CampaignPa
                            ? std::size_t{0}
                            : peaceful(s);
             });
+}
+
+// The shop's quote and actual charge share Charm Person's temporary discount.
+void charm_at_the_general_store(const std::filesystem::path &directory)
+{
+    auto [party, town] = create_party(directory);
+    party->remove(party->state().slots[5]);
+    auto wizard = character("Mira", 9, "wizard");
+    const std::array<std::string, 1> spells{"charm_person"};
+    const auto scroll = wizard.add_item(
+        {.definition_id = rules::scroll_key(true, spells), .name = "Scroll of Charm Person"});
+    const auto caster = party->add_pc(std::move(wizard));
+    const auto outdoors = party->scroll_uses(caster, scroll);
+    check(outdoors.size() == 1 && outdoors.front().casts.empty(),
+          "Charm Person has no exploration target outside a shop");
+
+    walk_into_shop(town, party, 15, 8);
+    check(town.snapshot().phase == por::TourPhase::shopping, "The general store opens");
+
+    const auto arms = std::ranges::find_if(town.shop_stock(),
+                                           [&](const auto &item)
+                                           {
+                                               const auto index = &item - town.shop_stock().data();
+                                               return town.shop_price(index) >= 2;
+                                           });
+
+    check(arms != town.shop_stock().end(), "The store has something that costs at least two gold");
+    const auto item = static_cast<std::size_t>(arms - town.shop_stock().begin());
+    const auto full_price = town.shop_price(item);
+    const auto item_name = arms->label();
+
+    const auto in_shop = party->scroll_uses(caster, scroll, true);
+    check(in_shop.size() == 1 && in_shop.front().casts.size() == 1 &&
+              in_shop.front().casts.front().on_shopkeeper,
+          "The scroll offers Charm Person on the current shopkeeper");
+    auto before = party->checkpoint();
+    // These seeds give 14 (a save against the level-one scroll's DC 13)
+    // and 6 (a failed save), respectively.
+    before.random_state.value = 3;
+    party->restore(before);
+    const auto resisted =
+        town.charm_shopkeeper_from_scroll(caster, scroll, in_shop.front().casts.front().id);
+    check(!resisted.worked && town.shop_price(item) == full_price &&
+              !party->member(caster).character.inventory().find(scroll),
+          "A successful saving throw consumes the scroll without changing prices");
+
+    before.random_state.value = 1;
+    party->restore(before);
+    const auto charmed =
+        town.charm_shopkeeper_from_scroll(caster, scroll, in_shop.front().casts.front().id);
+    check(charmed.worked && !party->member(caster).character.inventory().find(scroll),
+          "A failed saving throw charms the shopkeeper and consumes the scroll");
+
+    const auto discount_price = full_price / 2 + full_price % 2;
+    const auto purse = party->purse_gold();
+    check(town.shop_price(item) == discount_price &&
+              town.buy(town.snapshot().continue_ticket, item) &&
+              party->purse_gold() == purse - discount_price,
+          "The listed half-price discount is the amount charged");
+    check(town.leave_shop(town.snapshot().continue_ticket) &&
+              town.snapshot().phase != por::TourPhase::shopping,
+          "The party leaves the charmed shop");
+    // Before advancing the shop's closing script, the same stock has its
+    // usual price again. Opening another shop also starts without a discount.
+    check(town.shop_stock().at(item).label() == item_name && town.shop_price(item) == full_price,
+          "Leaving clears the discount from the same merchandise");
 }
 
 // The general store at (15,8) sells the original's oil and the gear its
@@ -12435,6 +12498,7 @@ void installed_first_expedition(const std::filesystem::path &executable,
         return;
     }
     general_store_gear(directory);
+    charm_at_the_general_store(directory);
     temple_on_hard(directory);
     city_watch_fight(directory);
     city_hall_rewards(directory);

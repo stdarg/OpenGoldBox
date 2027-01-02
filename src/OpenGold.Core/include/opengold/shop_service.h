@@ -75,6 +75,12 @@ class ShopService
     // and its screen returns as it was when the party is done there.
     bool step_aside(TownServiceHost &host, std::uint64_t ticket);
     void step_back(TownServiceHost &host);
+
+    void charm_keeper() noexcept
+    {
+        keeper_charmed_ = true;
+    }
+
     bool buy(TownServiceHost &host, std::uint64_t ticket, std::size_t item);
     bool leave_shop(TownServiceHost &host, std::uint64_t ticket);
 
@@ -98,6 +104,7 @@ class ShopService
         shop_request_ = 0;
         price_level_.reset();
         platinum_store_ = false;
+        keeper_charmed_ = false;
     }
 
   private:
@@ -109,6 +116,7 @@ class ShopService
     // OpenGoldBox opens itself (SECRET-1).
     std::uint64_t shop_request_{};
     bool platinum_store_{};
+    bool keeper_charmed_{};
     std::optional<std::uint16_t> price_level_; // the open shop's, if it has one
     std::string aside_dialogue_;               // the shop's words while it steps aside
     // The party's pose as it leaves a shop: once the shop's script ends, the

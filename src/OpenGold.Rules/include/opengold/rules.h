@@ -547,6 +547,10 @@ struct CampAction
     Message label;
     bool whole_party{};   // affects several members at once; no target is chosen
     bool healing_spell{}; // restores Hit Points to living members
+    // One of scroll_actions() under the original rules that goes on its reader
+    // whoever is named: no target need be chosen.
+    bool on_caster{};
+    bool on_shopkeeper{};
 };
 
 // A spell a member can write on a scroll (MAGIC-6), and whether the scroll is
@@ -558,15 +562,27 @@ struct ScrollWriting
     bool arcane{};
 };
 
+// Why a member cannot copy a spell it reads on a scroll into its spellbook.
+enum class ScrollCopyRefusal : std::uint8_t
+{
+    none,
+    known,       // already in its book
+    level,       // of a level it cannot learn yet
+    marked,      // marked already, to be scribed at its next rest
+    unavailable, // not a spell this member writes into a spellbook
+};
+
 // A spell on a scroll a member can copy into its spellbook: its place on the
 // scroll, its id and its level, and its name when the rules name it (the
-// original rules'); the game names an SRD spell by its id.
+// original rules'); the game names an SRD spell by its id. One of
+// scroll_readings() may be refused, and says why.
 struct ScrollCopy
 {
     unsigned entry{};
     std::string spell;
     unsigned level{};
     std::string name;
+    ScrollCopyRefusal refusal{};
 };
 
 // A spell a rest's choice memorizes anew: its place in the choice's prepared
@@ -2621,6 +2637,20 @@ class CampMagicRules
     [[nodiscard]] virtual std::vector<CampAction>
     scroll_actions(const CharacterSheet &, const VitalState &, std::string_view scroll) const = 0;
 
+    // The scroll actions that require a shopkeeper as their target.
+    [[nodiscard]] virtual std::vector<CampAction>
+    shopkeeper_scroll_actions(const CharacterSheet &, const VitalState &, std::string_view) const
+    {
+        return {};
+    }
+
+    [[nodiscard]] virtual bool use_shopkeeper_scroll(const CharacterSheet &, VitalState &,
+                                                     std::string_view, std::string_view,
+                                                     RandomState &) const
+    {
+        throw std::runtime_error("These rules read no scrolls on shopkeepers");
+    }
+
     // Whether reading reveals the hidden names on a native scroll of this equipment slot.
     [[nodiscard]] virtual bool reveals_scroll(const CharacterSheet &, const VitalState &,
                                               unsigned /*slot*/) const
@@ -2719,6 +2749,15 @@ class CampMagicRules
     {
         return {};
     }
+
+    // Every spell the member reads on the scroll whose key is `scroll`, in the
+    // scroll's order, each with why the member cannot copy it into its
+    // spellbook when it cannot; none when the member cannot read the scroll.
+    // The inventory explains a refused spell with it. What may be copied is
+    // still scroll_copies()' and copyable_spell_level()'s to say.
+    [[nodiscard]] virtual std::vector<ScrollCopy>
+    scroll_readings(const CharacterSheet &, const VitalState &, std::string_view scroll,
+                    std::optional<unsigned> bundle_name_flags) const = 0;
 
     // How long copying a spell of `level` into a spellbook takes: two hours a
     // spell level (MAGIC-6).

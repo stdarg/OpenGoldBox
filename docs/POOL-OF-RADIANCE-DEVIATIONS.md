@@ -188,6 +188,15 @@ for controls, mechanics and walkthroughs.
   stays marked for the next rest, where the original's camp clears the
   mark as it closes (2026-11-15).
 
+- **Scroll use** (#1459, 2027-01-01). Inventory **Use** offers **Cast** and
+  **Write to Spellbook** for each readable spell. An Original Rules reader
+  can cast straight from the pack and keeps their equipped gear. Writing
+  marks the spell for the next rest. Fireball, Lightning Bolt and Haste
+  are reserved for combat in this dialog. While shopping, Charm Person
+  targets the current shopkeeper, who makes a spell saving throw. If the
+  shopkeeper fails, purchases cost half the usual price, rounded up to the
+  next whole coin, until the party leaves that shop.
+
 - **Rune scrolls** (2026-10-24). Words a script shows in runes (Sokal Keep's
   elf scroll) appear translated; the original needed the box's code wheel.
   [SOKAL-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-sokal-1-2026-10-24-sokal-keep).

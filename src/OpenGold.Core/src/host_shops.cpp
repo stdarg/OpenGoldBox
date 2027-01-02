@@ -5,6 +5,7 @@
 #include "opengold/magic_item_catalog.h"
 #include "opengold/original_rules.h"
 
+#include <cstdint>
 #include <algorithm>
 
 namespace opengold::por
@@ -146,6 +147,7 @@ void ShopService::enter_shop(TownServiceHost &host, std::uint64_t request,
         }
     }
     shop_request_ = request;
+    keeper_charmed_ = false;
     price_level_ = price_level;
     platinum_store_ = host.campaign() && host.campaign()->shop_currency() == ShopCurrency::platinum;
     host.screen().phase = TourPhase::shopping;
@@ -222,17 +224,24 @@ std::uint32_t ShopService::platinum_price(const Equipment &item, std::uint16_t l
 std::uint32_t ShopService::price(const Equipment &item, const CampaignParty *party) const noexcept
 {
     const auto rates = party ? party->coin_rates() : srd_coin_rates;
+
+    const auto discount = [this](std::uint32_t quote)
+    {
+        // Prices are charged in whole coins, rounding half a coin up.
+        return keeper_charmed_ ? quote / 2 + quote % 2 : quote;
+    };
+
     if (price_level_ && platinum_store_)
     {
-        return platinum_price(item, *price_level_, rates);
+        return discount(platinum_price(item, *price_level_, rates));
     }
     const auto stock_coin = party ? party->shop_rates().price_coin : rates.price_coin;
     const auto value = static_cast<unsigned>(item.stored.value);
     // Secret, Curse and Gateway raise a zero value before scaling.
     const auto scaled =
         price_level_ ? price_in_sixteenths(std::max(1U, value), *price_level_) : value * 16;
-    return static_cast<std::uint32_t>(
-        whole_coins(scaled * rates.worth[stock_coin], 16 * rates.worth[rates.price_coin]));
+    return discount(static_cast<std::uint32_t>(
+        whole_coins(scaled * rates.worth[stock_coin], 16 * rates.worth[rates.price_coin])));
 }
 
 bool ShopService::buy(TownServiceHost &host, std::uint64_t ticket, std::size_t item)
@@ -394,6 +403,7 @@ bool ShopService::leave_shop(TownServiceHost &host, std::uint64_t ticket)
     {
         // OpenGoldBox's own shop: no script waits on it.
         host.step_out_of_shop();
+        keeper_charmed_ = false;
         host.screen().continue_ticket = 0;
         host.screen().phase = TourPhase::completed;
         ++host.screen().revision;
@@ -410,6 +420,7 @@ bool ShopService::leave_shop(TownServiceHost &host, std::uint64_t ticket)
     }
     host.select_character(selected);
     shop_request_ = 0;
+    keeper_charmed_ = false;
     leave_after_script(shop_pose);
     host.screen().continue_ticket = 0;
     host.screen().phase = TourPhase::running;

@@ -38,6 +38,7 @@ recognized focused control can be activated with Enter or Space.
 | Party roster | **C** Create character, **I** Inventory, **M** Modify character, **V** Level up, **A** Add from Pool of Radiance, **P** Character Pool, **S** Save, **L** Load and **B** Begin Adventuring, as available. |
 | Shops and loot | **A** Appraise, **D** Detect, **F** Shop filter, **L** Leave shop or Finish looting, **Esc** Leave shop after closing any open dialog, **T** Take All, and **Enter** on the current service command. |
 | Exploration inventory | **E** Equip, **U** Unequip, **I** Identify, **C** Cast Identify, **A** Use, **S** Sell, **Z** Undo Last Sale, **D** Drop, **H** Halve, **J** Join, **T** Trade and **Esc** Close. Commands depend on the item and location. |
+| A scroll's dialog, from **Use** in the exploration inventory | **C** Cast, **W** Write to Spellbook and **Esc** Close. |
 | Character and combat inventory windows | **E** Equip or unequip the selected item and **U** Use it. **Esc** closes the window. |
 | Camp, inns and waiting | **R** Rest, **H** Wake time where offered, **W** Wait in Wait, and **Esc** Finish resting in Camp. |
 | Game menu, Options and art packs | **Esc** Return, **S** Save, **L** Load, **F5** Quick save, **F9** Quick load, **O** Options, **M** Exit to main menu, **X** Exit to desktop. Options uses **G** Gameplay and **I** Interface. |

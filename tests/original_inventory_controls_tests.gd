@@ -9,6 +9,7 @@ var fixture_dir := ""
 var game := ""
 var scribe := false
 var shop_trade := false
+var scroll_dialog := false
 var drop_warning_restart := false
 var ua_design := ""
 
@@ -17,6 +18,7 @@ func _initialize() -> void:
         if arg.begins_with("--inventory-fixtures="): fixture_dir = arg.trim_prefix("--inventory-fixtures=")
         if arg == "--scribe": scribe = true
         if arg == "--shop-trade": shop_trade = true
+        if arg == "--scroll-dialog": scroll_dialog = true
         if arg == "--drop-warning-restart": drop_warning_restart = true
         if arg.begins_with("--ua-design="): ua_design = arg.trim_prefix("--ua-design=")
         if arg.begins_with("--game="): game = arg.trim_prefix("--game=")
@@ -37,7 +39,8 @@ func run_checks() -> void:
         print("Drop warning preference restored")
         quit(0)
         return
-    var source := fixture_dir.path_join(game + ("-shop-trade" if shop_trade else "") + ".ogs")
+    var fixture := "-shop-trade" if shop_trade else "-scroll-dialog" if scroll_dialog else ""
+    var source := fixture_dir.path_join(game + fixture + ".ogs")
     if not FileAccess.file_exists(source):
         print("Original inventory controls skipped: ", game, " is not installed")
         quit(0)
@@ -81,7 +84,7 @@ func run_checks() -> void:
     require(selected.size() == 1, "The saved party reopens with its selected member")
     if selected.size() != 1: return
     var record: Window = current_scene.get_node("TownSheet")
-    if scribe:
+    if scribe or scroll_dialog:
         selected[0].emit_signal("opened")
         await settle()
         await press(record.get_node("Inventory"))
@@ -106,6 +109,12 @@ func run_checks() -> void:
         await scribe_later_entry(town, panel, items)
         restore_files()
         print("Original linked scroll scribing passed: ", game)
+        quit(0)
+        return
+    if scroll_dialog:
+        await check_scroll_dialog(town, panel, items)
+        restore_files()
+        print("Original scroll dialog passed")
         quit(0)
         return
     require(items.item_count == 1 and items.get_item_tooltip(0).get_slice("\n", 0) == "Quantity: 5", "The donor carries five units")
@@ -625,26 +634,276 @@ func trade_bracers(panel: Control, items: ItemList, row: int, recipient_slot: in
     EXPLORATION_INPUT.tap(panel.get_node("%TradePopup"), KEY_ENTER)
     await settle()
 
-func choice_for(actions: OptionButton, entry: String) -> int:
-    for index in range(actions.item_count):
-        if actions.get_item_metadata(index) == entry:
-            return index
-    return -1
+func open_scroll(town: Node, items: ItemList, row: int) -> Window:
+    items.select(row)
+    items.item_selected.emit(row)
+    await press(town.get_node("InventoryPanel/%UseItem"))
+    var dialog: Window = town.get_node("ScrollDialog")
+    require(dialog.visible and town.get_node("InventoryPanel").visible, "Use opens the scroll's dialog over the inventory")
+    return dialog
+
+func choose_scroll_spell(dialog: Window, label: String) -> void:
+    var spells: OptionButton = dialog.get_node("Content/Spells")
+    var row := range(spells.item_count).find_custom(func(index: int) -> bool: return spells.get_item_text(index) == label)
+    require(spells.visible and row >= 0, "The scroll offers a choice of " + label)
+    spells.select(row)
+    spells.item_selected.emit(row)
+    await settle()
 
 func scribe_later_entry(town: Node, panel: Node, items: ItemList) -> void:
     require(items.item_count > 0, "The mage carries the linked scroll bundle")
-    items.select(items.item_count - 1)
-    items.item_selected.emit(items.item_count - 1)
-    await press(panel.get_node("%UseItem"))
-    var cast := town.get_node("CastPanel")
-    var actions: OptionButton = cast.get_node("%Action")
-    var chosen := choice_for(actions, "copy:13")
-    require(chosen >= 0 and choice_for(actions, "copy:10") >= 0, "Two later scroll entries can be scribed")
-    actions.select(chosen)
-    actions.item_selected.emit(chosen)
-    await press(cast.get_node("%Use"))
-    require(cast.get_node("%Status").text.contains("will scribe"), "The mage marks the selected spell for the next rest")
-    require(choice_for(actions, "copy:13") == -1 and choice_for(actions, "copy:10") >= 0,
-        "Selecting physical slot 13 marks only that spell")
-    await press(cast.get_node("%Close"))
-    require(current_scene.get_node("TownSheet").visible, "Finishing with the scroll returns to its owner's record")
+    var row := items.item_count - 1
+    var dialog := await open_scroll(town, items, row)
+    var spells: OptionButton = dialog.get_node("Content/Spells")
+    var write: Button = dialog.get_node("Content/Actions/Write")
+    require(spells.item_count == 3, "The chain's five scrolls hold three spells, each offered once")
+    var third := spells.get_item_text(2)
+    for index in [1, 2]:
+        await choose_scroll_spell(dialog, spells.get_item_text(index))
+        require(write.visible and not write.disabled, "A later linked scroll's spell can be written")
+    await press(write)
+    require(not dialog.visible and panel.get_node("%Status").text.contains("will scribe"), "The mage marks the selected spell for the next rest")
+    dialog = await open_scroll(town, items, row)
+    await choose_scroll_spell(dialog, third)
+    require(write.disabled and dialog.get_node("Content/Note").text.contains("already marked"), "The marked spell says it waits for the rest")
+    await choose_scroll_spell(dialog, spells.get_item_text(1))
+    require(not write.disabled, "Writing one spell marks only that spell")
+    await press(dialog.get_node("Content/Actions/Close"))
+    require(not dialog.visible and panel.visible and items.get_selected_items() == PackedInt32Array([row]), "Close returns to the same scroll in the inventory")
+
+# The scroll dialog (#1459), played as a player does: a magic-user's Use on
+# three scrolls while exploring, through the rests that write a spell into the
+# spellbook and memorize it.
+func check_scroll_dialog(town: Node, panel: Control, items: ItemList) -> void:
+    var dialog: Window = town.get_node("ScrollDialog")
+    var spell: Label = dialog.get_node("Content/Spell")
+    var spells: OptionButton = dialog.get_node("Content/Spells")
+    var note: Label = dialog.get_node("Content/Note")
+    var cast: Button = dialog.get_node("Content/Actions/Cast")
+    var write: Button = dialog.get_node("Content/Actions/Write")
+    var targets: PopupMenu = cast.get_node("Targets")
+    var status: Label = panel.get_node("%Status")
+
+    # One spell: named once, with no list, and its actions beside it.
+    var single := scroll_row(items, "Scroll of One Spell")
+    await open_scroll(town, items, single)
+    require(spell.visible and spell.text == "Enlarge" and not spells.visible, "A scroll of one spell names it without a list")
+    require(write.visible and not write.disabled and write.text == "Write to Spellbook", "Write to Spellbook is a button of its own")
+    require(cast.visible and not cast.disabled, "A scroll in the pack can be cast directly")
+    require(note.text.contains("Writing finishes during the next rest."), "Writing says when it is done")
+    var actions: Control = cast.get_parent()
+    var close: Button = actions.get_node("Close")
+    require(close.get_global_rect().end.x > write.get_global_rect().end.x and is_equal_approx(close.get_global_rect().end.x, actions.get_global_rect().end.x), "Close is at the right end of the buttons")
+
+    # Close and Escape leave the scroll as it was, on the same row.
+    await press(close)
+    require_back(dialog, panel, items, single)
+    await open_scroll(town, items, single)
+    EXPLORATION_INPUT.tap(root, KEY_ESCAPE)
+    await settle()
+    require_back(dialog, panel, items, single)
+
+    # From the pack, it asks whom to cast Enlarge on.
+    await open_scroll(town, items, single)
+    await press(cast)
+    await settle()
+    require(targets.visible and targets.item_count == 3 and targets.get_item_text(1) == "Reader" and targets.get_item_text(2) == "Companion", "Cast lists the members to cast Enlarge on")
+    EXPLORATION_INPUT.tap(root, KEY_ESCAPE)
+    await settle()
+    require(not targets.visible and dialog.visible, "Escape closes the list of members alone")
+    await press(cast)
+    await settle()
+    for key in [KEY_DOWN, KEY_DOWN, KEY_ENTER]: EXPLORATION_INPUT.tap(root, key)
+    await settle()
+    require(not dialog.visible and status.text == "Reader reads Enlarge from the scroll.", "Enlarge is cast: " + status.text)
+    require(scroll_row(items, "Scroll of One Spell") == -1, "A scroll is gone with its only spell")
+
+    # Several spells: the list decides what the buttons offer.
+    var mixed := scroll_row(items, "Scroll of Mixed Spells")
+    items.select(mixed)
+    items.item_selected.emit(mixed)
+    await press(panel.get_node("%Equip"))
+    await open_scroll(town, items, mixed)
+    var opened := Rect2i(dialog.position, dialog.size)
+    require(spells.visible and spells.item_count == 3 and not spell.visible, "A scroll of several spells lists them")
+    await choose_scroll_spell(dialog, "Fireball")
+    require(not cast.visible and write.visible and write.disabled, "Fireball has no Cast while exploring, and is above the reader")
+    require(note.text == "Fireball can be cast only in combat.\nReader cannot learn level 3 spells yet.", "Both are explained: " + note.text)
+    await choose_scroll_spell(dialog, "Magic Missile")
+    require(not cast.visible and not write.disabled, "Magic Missile has no Cast while exploring, and can be written")
+    await choose_scroll_spell(dialog, "Detect Magic")
+    require(cast.visible and not cast.disabled and write.disabled and note.text == "Reader already knows Detect Magic.", "Detect Magic can be cast, and is known: " + note.text)
+    require(Rect2i(dialog.position, dialog.size) == opened, "The dialog keeps its place and size as the spell changes")
+    await press(cast)
+    await settle()
+    require(not targets.visible and not dialog.visible and status.text == "Reader reads Detect Magic from the scroll.", "Detect Magic is cast without a target: " + status.text)
+    mixed = scroll_row(items, "* Scroll of Mixed Spells")
+    require(mixed >= 0, "Detect Magic marks the magic scroll in the inventory")
+
+    # Only the spell written leaves the scroll, at the next rest.
+    await open_scroll(town, items, mixed)
+    require(spells.item_count == 2, "The scroll keeps its other two spells")
+    await choose_scroll_spell(dialog, "Magic Missile")
+    await press(write)
+    require(status.text == "Reader will scribe the spell at the next rest." and items.get_selected_items() == PackedInt32Array([mixed]), "Magic Missile waits for the rest: " + status.text)
+    await open_scroll(town, items, mixed)
+    await choose_scroll_spell(dialog, "Magic Missile")
+    require(write.disabled and note.text.contains("Magic Missile is already marked to be written at the next rest."), "A marked spell is not written twice: " + note.text)
+    await press(close)
+
+    # Spells for a fight have no Cast, and can still be written.
+    var battle := range(items.item_count).find_custom(func(row: int) -> bool: return inventory_name(items, row).ends_with("Scroll of Battle Spells"))
+    await open_scroll(town, items, battle)
+    for battle_spell in ["Lightning Bolt", "Haste", "Charm Person"]:
+        await choose_scroll_spell(dialog, battle_spell)
+        require(not cast.visible and write.visible and write.disabled == (battle_spell != "Charm Person"), battle_spell + " is not cast while exploring")
+        var restriction: String = "In exploration, Charm Person requires a shopkeeper." if battle_spell == "Charm Person" else battle_spell + " can be cast only in combat."
+        require(note.text.contains(restriction), battle_spell + " says why: " + note.text)
+    await press(close)
+    await check_scroll_dialog_layout(town, items, battle)
+
+    await press(panel.get_node("%Close"))
+    EXPLORATION_INPUT.tap(root, KEY_ESCAPE)
+    await settle()
+    await rest_at_inn(town)
+    await plan_magic_missile(town)
+    await press(town.get_node("%TurnAround"))
+    await rest_at_inn(town)
+    await check_memorized_magic_missile(town)
+    town.get_node("%PartyList/Rows/Member0").emit_signal("inventory_requested")
+    await settle()
+    await open_scroll(town, items, scroll_row(items, "Scroll of Mixed Spells"))
+    require(spell.visible and spell.text == "Fireball" and not spells.visible, "Only the spell written has left the scroll")
+    await press(close)
+
+func require_back(dialog: Window, panel: Control, items: ItemList, row: int) -> void:
+    require(not dialog.visible and panel.visible and items.get_selected_items() == PackedInt32Array([row])
+        and inventory_name(items, row).ends_with("Scroll of One Spell"), "Leaving the dialog returns to the same scroll, unused")
+    require(panel.is_ancestor_of(root.gui_get_focus_owner()), "The inventory has the keyboard again")
+
+func inventory_name(items: ItemList, row: int) -> String:
+    var rows: Array = items.get("_rows")
+    return rows[row][0]
+
+func scroll_row(items: ItemList, name: String) -> int:
+    return range(items.item_count).find_custom(func(row: int) -> bool: return inventory_name(items, row) == name)
+
+# The dialog fits the screen, and every note and button fits the dialog, in each
+# language at the smallest and the largest text.
+func check_scroll_dialog_layout(town: Node, items: ItemList, row: int) -> void:
+    const BUTTONS := {"Cast": "Cast", "Write": "Write to Spellbook", "Close": "Close"}
+    var display := root.get_node("DisplayLayout")
+    var percent: int = display.percent
+    var locale := TranslationServer.get_locale()
+    root.size = Vector2i(1920, 1080)
+    for text_size in [100, 200]:
+        require(display.set_text_size(text_size), "Set the text size")
+        for language in ["en", "es", "fr"]:
+            TranslationServer.set_locale(language)
+            var content: Node = town.get_node("ScrollDialog/Content")
+            # The game names the buttons once, in the language it starts in.
+            for button in BUTTONS:
+                content.get_node("Actions/" + button).text = TranslationServer.translate(BUTTONS[button])
+            await settle()
+            var dialog := await open_scroll(town, items, row)
+            var where := "at %d%% in %s" % [text_size, language]
+            var spells: OptionButton = content.get_node("Spells")
+            var note: Label = content.get_node("Note")
+            require(root.get_visible_rect().encloses(Rect2(dialog.position, dialog.size)), "The dialog is on the screen " + where)
+            for index in spells.item_count:
+                spells.select(index)
+                spells.item_selected.emit(index)
+                await settle()
+                for control: Control in [spells, note] + content.get_node("Actions").get_children():
+                    require(not control.visible or Rect2(Vector2.ZERO, dialog.size).encloses(control.get_global_rect()),
+                        "%s is inside the dialog %s: %s in %s" % [control.name, where, control.get_global_rect(), dialog.size])
+                require(note.get_visible_line_count() == note.get_line_count(), "The whole note shows %s: %s" % [where, note.text])
+            await press(content.get_node("Actions/Close"))
+    TranslationServer.set_locale(locale)
+    require(display.set_text_size(percent), "Restore the text size")
+    await settle()
+
+# The original rules finish scribing and memorizing at the inn.
+func rest_at_inn(town: Node) -> void:
+    var dialog: Window = town.get_node("InnRestDialog")
+    await press(town.get_node("%Forward"))
+    for step in range(100):
+        if dialog.visible:
+            break
+        if EXPLORATION_INPUT.end_close_up(root, town):
+            await settle()
+            continue
+        var choices: ItemList = town.get_node("%Choices")
+        if choices.is_visible_in_tree() and choices.item_count:
+            for index in range(choices.item_count):
+                if choices.get_item_text(index).to_upper() == "YES":
+                    choices.select(index)
+                    choices.item_selected.emit(index)
+                    break
+        var advance: Button = town.get_node("%Continue")
+        if advance.is_visible_in_tree() and not advance.disabled:
+            await press(advance)
+        else:
+            await settle()
+    require(dialog.visible, "The inn offers safe rest")
+    var mode: OptionButton = dialog.get_node("Content/Mode")
+    mode.select(0)
+    mode.item_selected.emit(0)
+    dialog.get_node("Content/Duration/Days").value = 1
+    await settle()
+    await press(dialog.get_node("Content/Actions/Confirm"))
+    for step in range(240):
+        if not town.get_node("%Forward").disabled:
+            return
+        var advance: Button = town.get_node("%Continue")
+        if advance.is_visible_in_tree() and not advance.disabled:
+            await press(advance)
+        else:
+            await settle()
+    require(false, "The inn lets the party leave after resting")
+
+
+func open_reader_spellbook(town: Node) -> Window:
+    town.get_node("%PartyList/Rows/Member0").emit_signal("opened")
+    await settle()
+    var record: Window = current_scene.get_node("TownSheet")
+    await press(record.get_node("Spells"))
+    return record.get_node("SpellPreparation")
+
+
+func spell_row(rows: GridContainer, spell_name: String) -> int:
+    for index in range(rows.get_child_count()):
+        var entry := rows.get_child(index)
+        if entry is Button and entry.text == spell_name:
+            return index
+    require(false, "The spellbook offers " + spell_name)
+    return -1
+
+
+func plan_magic_missile(town: Node) -> void:
+    var book := await open_reader_spellbook(town)
+    var rows: GridContainer = book.get_node("%Rows")
+    var index := spell_row(rows, "Magic Missile")
+    var add: Button = rows.get_child(index + 3).get_node("More")
+    if add.disabled:
+        for controls in rows.get_children():
+            var less := controls.get_node_or_null("Less") as Button
+            if less and not less.disabled:
+                await press(less)
+                break
+        index = spell_row(rows, "Magic Missile")
+        add = rows.get_child(index + 3).get_node("More")
+    await press(add)
+    await press(book.get_node("%Close"))
+    EXPLORATION_INPUT.tap(root, KEY_ESCAPE)
+    await settle()
+
+
+func check_memorized_magic_missile(town: Node) -> void:
+    var book := await open_reader_spellbook(town)
+    var rows: GridContainer = book.get_node("%Rows")
+    var index := spell_row(rows, "Magic Missile")
+    require(rows.get_child(index + 1).text == "1", "Magic Missile is now memorized")
+    await press(book.get_node("%Close"))
+    EXPLORATION_INPUT.tap(root, KEY_ESCAPE)
+    await settle()

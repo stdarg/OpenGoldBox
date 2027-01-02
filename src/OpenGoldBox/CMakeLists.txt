@@ -79,7 +79,7 @@ if(PROJECT_IS_TOP_LEVEL)
     configure_file("${export_config}" "${game_project}/export_presets.cfg" @ONLY)
 endif()
 
-add_library(opengoldbox_game SHARED rolf_tour_view.cpp rolf_tour_solar_map.cpp rolf_tour_ending.cpp rolf_tour_rest.cpp
+add_library(opengoldbox_game SHARED rolf_tour_view.cpp rolf_tour_solar_map.cpp rolf_tour_ending.cpp rolf_tour_rest.cpp rolf_tour_scroll_dialog.cpp
     rolf_tour_rest_checks.cpp rolf_tour_checks.cpp combat_view.cpp combat_queries.cpp combat_nick.cpp character_creation_view.cpp creation_race_page.cpp creation_attributes.cpp creation_class_page.cpp
     portrait_picker.cpp portrait_catalog.cpp party_preview.cpp equipment_choice_dialog.cpp level_up_view.cpp level_up_dialog.cpp level_up_lab_view.cpp campaign_save_view.cpp save_slots.cpp
     campaign_save_worker.cpp save_slot_names.cpp
@@ -1427,6 +1427,12 @@ if(OPENGOLD_BUILD_TESTS)
         "-DARGS=--game=POOLRAD\;--rules=original\;--shop-trade\;--inventory-fixtures=${CMAKE_BINARY_DIR}/original-inventory-fixtures"
         "-DRESTART_ARGS=--drop-warning-restart" "-DRESTART_EXPECTED=Drop warning preference restored")
     set_tests_properties(opengold_godot_original_shop_trade PROPERTIES
+        FIXTURES_REQUIRED "godot_project;original_inventory_controls"
+        SKIP_REGULAR_EXPRESSION "Skipped: |Original inventory controls skipped")
+    opengold_settings_check(original_scroll_dialog original_inventory_controls_tests
+        "Original scroll dialog passed"
+        "-DARGS=--game=POOLRAD\;--rules=original\;--scroll-dialog\;--inventory-fixtures=${CMAKE_BINARY_DIR}/original-inventory-fixtures")
+    set_tests_properties(opengold_godot_original_scroll_dialog PROPERTIES
         FIXTURES_REQUIRED "godot_project;original_inventory_controls"
         SKIP_REGULAR_EXPRESSION "Skipped: |Original inventory controls skipped")
     add_test(NAME opengold_scribe_control_fixtures COMMAND opengold_original_creation_tests

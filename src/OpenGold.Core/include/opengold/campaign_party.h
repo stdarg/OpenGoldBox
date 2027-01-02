@@ -7,6 +7,7 @@
 #include "opengold/item_conversion.h"
 #include "opengold/shop_sale.h"
 #include "opengold/training_hall.h"
+#include <string_view>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -999,12 +1000,14 @@ class CampaignParty
     // (MAGIC-6). Each action's id names the spell's place on the scroll.
     [[nodiscard]] std::vector<rules::CampAction> scroll_actions(MemberId id,
                                                                 std::uint64_t item) const;
-    // Reads one of scroll_actions() on `target`, which a spell for the whole
-    // party ignores; the spell leaves the scroll, and a scroll with none left
+    // Reads a carried scroll on `target` without changing readied equipment. A spell for the whole
+    // party ignores the target. The spell leaves the scroll, and a scroll with none left
     // is gone. It has not worked when the reading failed (Use Magic Device's Arcana check)
     // and the spell was lost to no effect. Atomic: on a throw nothing changes.
     CampCasting read_scroll(MemberId reader, std::uint64_t item, MemberId target,
                             std::string_view action, bool underwater = false);
+    [[nodiscard]] CampCasting read_shopkeeper_scroll(MemberId reader, std::uint64_t item,
+                                                     std::string_view action);
     // A spell on a scroll the member can copy into its spellbook now: its place
     // on the scroll and its level.
     using ScrollCopy = rules::ScrollCopy;
@@ -1017,6 +1020,34 @@ class CampaignParty
     // at least the party's longest preparation (camp.pas, CampScribeMenu,
     // CampSpellPrepTime; gametime.pas, CheckScribeDone).
     void copy_scroll_spell(MemberId id, std::uint64_t item, unsigned entry);
+    // Why the inventory's Use offers no Cast for a scroll's spell.
+    enum class ScrollCastRefusal : std::uint8_t
+    {
+        none,
+        combat_only, // the spell is read only in a fight
+    };
+
+    // A spell the member reads on a scroll it carries, as the inventory's Use
+    // offers it outside combat (MAGIC-6).
+    struct ScrollUse
+    {
+        std::string spell; // its id
+        std::string name;  // as ScrollCopy's
+        unsigned level{};
+        // The available casting actions, several for a spell cast in more
+        // than one way; none while cast_refusal says why.
+        std::vector<rules::CampAction> casts;
+        ScrollCastRefusal cast_refusal{};
+        // copy_scroll_spell()'s entry, while copy_refusal is none.
+        unsigned copy_entry{};
+        rules::ScrollCopyRefusal copy_refusal{};
+    };
+
+    // What Use offers for each spell on a scroll the member carries, a spell
+    // the scroll holds twice once; none when the member cannot read the
+    // scroll, or for an item that is no scroll.
+    [[nodiscard]] std::vector<ScrollUse> scroll_uses(MemberId id, std::uint64_t item,
+                                                     bool with_shopkeeper = false) const;
     // The spells the member can write on a scroll now (MAGIC-6), with a
     // bottle of Magic Ink it carries.
     [[nodiscard]] std::vector<rules::ScrollWriting> writable_spells(MemberId id) const;
@@ -1319,6 +1350,8 @@ class CampaignParty
     [[nodiscard]] static unsigned player_characters_in(const PartyState &state);
     void join(MemberId id, bool npc);
     void take_revival_changes(PartyMember &raised, rules::Revival by) const;
+    CampCasting read_scroll_on(MemberId user, std::uint64_t item, MemberId target,
+                               std::string_view action, bool underwater, bool shopkeeper);
     CampCasting read_original_scroll(MemberId user, std::uint64_t item, MemberId target,
                                      const rules::CampAction &chosen, bool underwater);
 };

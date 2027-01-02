@@ -2684,8 +2684,10 @@ with each item as its own game has it
   - In a fight a spell is read from the Items menu ("Fireball (scroll)"), with
     the SRD scroll's DC. A spell with a choice, such as Contagion's ability or
     Magic Circle's creature type, has an entry for each. Outside combat, the
-    inventory's Use opens the Cast menu with the spells that work there, and,
-    for a Wizard, "Copy … into the spellbook" for each spell it can copy.
+    inventory's Use opens the scroll's dialog: **Cast** for a spell that works
+    there, and **Write to Spellbook**, which copies it into a Wizard's book. A
+    scroll of several spells asks for one first, and a note says why either is
+    refused.
   - Reading or copying a spell erases it from the original record; the scroll
     goes with its last spell. A Wizard's copied spells are kept with the hall
     training (`boon:scroll:<spell>`), so a save rebuilds the spellbook.

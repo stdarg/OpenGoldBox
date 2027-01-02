@@ -9,6 +9,8 @@
 #include "opengold/por_sound.h"
 #include "opengold/rolf_tour.h"
 #include "opengold/script_secrets.h"
+#include <string_view>
+#include <stdexcept>
 #include <cctype>
 #include <utility>
 #include "opengold/exploration_view.h"
@@ -883,6 +885,25 @@ const std::vector<Equipment> &RolfTourSession::shop_stock() const noexcept
 std::uint32_t RolfTourSession::shop_price(std::size_t item) const
 {
     return shop_service_.price(shop_service_.shop_stock().at(item), campaign_.get());
+}
+
+CampCasting RolfTourSession::charm_shopkeeper_from_scroll(MemberId reader, std::uint64_t item,
+                                                          std::string_view action)
+{
+    if (!campaign_ || snapshot_.phase != TourPhase::shopping || magic_barred())
+    {
+        throw std::runtime_error("Charm Person requires the current shopkeeper as a target.");
+    }
+
+    const auto outcome = campaign_->read_shopkeeper_scroll(reader, item, action);
+
+    if (outcome.worked)
+    {
+        shop_service_.charm_keeper();
+        ++snapshot_.revision;
+    }
+
+    return outcome;
 }
 
 const std::vector<Equipment> &RolfTourSession::treasure_pile() const noexcept

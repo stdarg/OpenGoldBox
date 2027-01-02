@@ -21,6 +21,7 @@
 #include <set>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -5767,20 +5768,45 @@ bool CampaignParty::magical(MemberId id, std::uint64_t item) const
     return source != sources.end() && por::is_magic(source->second.stored);
 }
 
-std::vector<rules::CampAction> CampaignParty::scroll_actions(MemberId id, std::uint64_t item) const
+namespace
 {
-    const auto &reader = member(id);
+bool is_readied(const PartyMember &member, std::uint64_t item)
+{
+    return std::find(member.equipped.begin(), member.equipped.end(), item) != member.equipped.end();
+}
+
+// CampaignParty::scroll_actions() of a scroll taken as readied or not.
+std::vector<rules::CampAction> scroll_actions_when(const rules::RulesModule &rules,
+                                                   const PartyMember &reader, std::uint64_t item,
+                                                   bool as_readied, bool shopkeeper = false)
+{
     const auto carried = reader.character.inventory().find(item);
     // An original scroll is read readied, as its game's items menu asks
     // (viewchar.pas, UseItemMenu).
-    const bool readied_original =
-        carried && original_scroll(reader, item) &&
-        std::find(reader.equipped.begin(), reader.equipped.end(), item) != reader.equipped.end();
+    const bool readied_original = carried && original_scroll(reader, item) && as_readied;
+
     if (!carried || (!rules::parse_scroll_key(carried->get().definition_id) && !readied_original &&
-                     !charged_original(*rules_, reader, item)))
+                     !charged_original(rules, reader, item)))
     {
         return {};
     }
+
+    const auto key = rules_definition(reader, carried->get());
+
+    if (readied_original && (shopkeeper || !is_readied(reader, item)) &&
+        !rules.can_use_item(reader.character.sheet(), key))
+    {
+        return {};
+    }
+
+    const auto actions_for = [&](std::string_view definition)
+    {
+        return shopkeeper
+                   ? rules.shopkeeper_scroll_actions(reader.character.sheet(), reader.vitals,
+                                                     definition)
+                   : rules.scroll_actions(reader.character.sheet(), reader.vitals, definition);
+    };
+
     const auto game = original::game_of(reader.character.sheet().identity);
     if (readied_original && reader.item_sources.at(item).stored.type == 73 &&
         supports_scroll_bundles(game))
@@ -5791,8 +5817,8 @@ std::vector<rules::CampAction> CampaignParty::scroll_actions(MemberId id, std::u
         const auto &children = reader.item_sources.at(item).bundle_scrolls;
         for (std::size_t n = 0; n < children.size(); ++n)
         {
-            auto entries = rules_->scroll_actions(reader.character.sheet(), reader.vitals,
-                                                  por::original_item_key(children[n].stored));
+            auto entries = actions_for(por::original_item_key(children[n].stored));
+
             for (auto &entry : entries)
             {
                 entry.id = std::to_string(n) + "/" + entry.id;
@@ -5801,8 +5827,15 @@ std::vector<rules::CampAction> CampaignParty::scroll_actions(MemberId id, std::u
         }
         return actions;
     }
-    return rules_->scroll_actions(reader.character.sheet(), reader.vitals,
-                                  rules_definition(reader, carried->get()));
+
+    return actions_for(key);
+}
+} // namespace
+
+std::vector<rules::CampAction> CampaignParty::scroll_actions(MemberId id, std::uint64_t item) const
+{
+    const auto &reader = member(id);
+    return scroll_actions_when(*rules_, reader, item, is_readied(reader, item));
 }
 
 namespace
@@ -5921,9 +5954,22 @@ void keep_spell_outcome(PartyState &state, PartyMember &caster,
 CampCasting CampaignParty::read_scroll(MemberId user, std::uint64_t item, MemberId target,
                                        std::string_view action, bool underwater)
 {
+    return read_scroll_on(user, item, target, action, underwater, false);
+}
+
+CampCasting CampaignParty::read_shopkeeper_scroll(MemberId user, std::uint64_t item,
+                                                  std::string_view action)
+{
+    return read_scroll_on(user, item, user, action, false, true);
+}
+
+CampCasting CampaignParty::read_scroll_on(MemberId user, std::uint64_t item, MemberId target,
+                                          std::string_view action, bool underwater, bool shopkeeper)
+{
     editable();
     require_active({user, target});
-    const auto actions = scroll_actions(user, item);
+    // Exploration inventory can use a packed scroll without changing the reader's gear.
+    const auto actions = scroll_actions_when(*rules_, member(user), item, true, shopkeeper);
     const auto chosen = std::find_if(actions.begin(), actions.end(),
                                      [&](const auto &a)
                                      {
@@ -5947,7 +5993,13 @@ CampCasting CampaignParty::read_scroll(MemberId user, std::uint64_t item, Member
     const auto key = rules_definition(reader, reader.character.inventory().find(item)->get());
     auto &patient = member_in(next, chosen->whole_party ? user : target);
     bool cast = false;
-    if (chosen->whole_party)
+
+    if (chosen->on_shopkeeper)
+    {
+        cast = rules_->use_shopkeeper_scroll(reader.character.sheet(), reader.vitals, key, action,
+                                             next.random_state);
+    }
+    else if (chosen->whole_party)
     {
         auto party = camp_targets(next);
         cast = resources->use_party_scroll(reader.character.sheet(), reader.vitals, party, key,
@@ -6018,7 +6070,13 @@ CampCasting CampaignParty::read_original_scroll(MemberId user, std::uint64_t ite
     }
     const bool astray = miscast != rules::CampMiscast::none;
     bool cast = false;
-    if (chosen.whole_party && !astray)
+
+    if (chosen.on_shopkeeper && !astray)
+    {
+        cast = rules_->use_shopkeeper_scroll(reader.character.sheet(), reader.vitals, key,
+                                             chosen.id, next.random_state);
+    }
+    else if (chosen.whole_party && !astray)
     {
         auto party = camp_targets(next);
         cast = rules_->use_original_party_scroll(reader.character.sheet(), reader.vitals, party,
@@ -6079,17 +6137,36 @@ CampCasting CampaignParty::read_original_scroll(MemberId user, std::uint64_t ite
 
 namespace
 {
+// What a walk of a scroll's records collects: the spells to copy, a spell
+// once; those marked for the next rest; or every spell the member reads.
+enum class ScrollWalk : std::uint8_t
+{
+    copies,
+    marked,
+    readings,
+};
+
 // Scribe and rest walk the linked scroll records in inventory order. Each native
 // record holds three slots. The entry number identifies a slot in that walk.
 std::vector<rules::ScrollCopy> original_scribing_entries(const rules::RulesModule &rules,
                                                          const PartyMember &member,
-                                                         const InventoryItem &item, bool marked)
+                                                         const InventoryItem &item, ScrollWalk walk)
 {
     const auto entries = [&](const std::string &key, std::optional<unsigned> bundle_flags = {})
     {
-        return marked ? rules.pending_scribing(member.character.sheet(), key)
-                      : rules.scroll_copies(member.character.sheet(), member.vitals, key,
-                                            bundle_flags);
+        const auto &sheet = member.character.sheet();
+
+        switch (walk)
+        {
+        case ScrollWalk::marked:
+            return rules.pending_scribing(sheet, key);
+        case ScrollWalk::readings:
+            return rules.scroll_readings(sheet, member.vitals, key, bundle_flags);
+        case ScrollWalk::copies:
+            break;
+        }
+
+        return rules.scroll_copies(sheet, member.vitals, key, bundle_flags);
     };
     const auto source = member.item_sources.find(item.id);
     if (source == member.item_sources.end() || source->second.stored.type != 73 ||
@@ -6106,7 +6183,7 @@ std::vector<rules::ScrollCopy> original_scribing_entries(const rules::RulesModul
         for (auto copy : entries(por::original_item_key(children[child].stored), flags))
         {
             copy.entry += 3 * child;
-            if (marked ||
+            if (walk != ScrollWalk::copies ||
                 std::ranges::find(result, copy.spell, &rules::ScrollCopy::spell) == result.end())
             {
                 result.push_back(std::move(copy));
@@ -6133,7 +6210,7 @@ std::vector<CampaignParty::ScrollCopy> CampaignParty::copyable_spells(MemberId i
         {
             return {};
         }
-        copies = original_scribing_entries(*rules_, wizard, carried->get(), false);
+        copies = original_scribing_entries(*rules_, wizard, carried->get(), ScrollWalk::copies);
         std::erase_if(copies,
                       [&pending](const ScrollCopy &copy)
                       {
@@ -6214,13 +6291,130 @@ void CampaignParty::copy_scroll_spell(MemberId id, std::uint64_t item, unsigned 
     state_ = std::move(next);
 }
 
+namespace
+{
+// The place on its scroll of the spell a scroll action reads, as
+// original_scribing_entries() numbers a linked scroll's: "1/2:..." reads the
+// second record's third spell.
+unsigned scroll_action_entry(std::string_view action)
+{
+    const auto split = action.find('/');
+
+    if (split == std::string_view::npos)
+    {
+        return static_cast<unsigned>(action[0] - '0');
+    }
+
+    const auto child = static_cast<unsigned>(std::stoul(std::string(action.substr(0, split))));
+    return 3 * child + static_cast<unsigned>(action[split + 1] - '0');
+}
+
+// The inventory's Use offers no Cast for Haste outside a fight, though the
+// originals' camps read it from a scroll there
+// (docs/POOL-OF-RADIANCE-DEVIATIONS.md, Scroll use).
+bool read_in_fights_only(std::string_view spell)
+{
+    return spell == "magic_user:haste";
+}
+} // namespace
+
+std::vector<CampaignParty::ScrollUse> CampaignParty::scroll_uses(MemberId id, std::uint64_t item,
+                                                                 bool with_shopkeeper) const
+{
+    const auto &reader = member(id);
+    const auto carried = reader.character.inventory().find(item);
+
+    if (!carried)
+    {
+        return {};
+    }
+
+    const auto key = rules_definition(reader, carried->get());
+    const auto copies = copyable_spells(id, item);
+
+    if (original_scroll(reader, item) && !is_readied(reader, item) && copies.empty() &&
+        !rules_->can_use_item(reader.character.sheet(), key))
+    {
+        return {};
+    }
+
+    const auto readings =
+        rules_->plays_original_records()
+            ? original_scribing_entries(*rules_, reader, carried->get(), ScrollWalk::readings)
+            : rules_->scroll_readings(reader.character.sheet(), reader.vitals, key, std::nullopt);
+    auto casts = scroll_actions_when(*rules_, reader, item, true);
+
+    if (with_shopkeeper)
+    {
+        auto shop_casts = scroll_actions_when(*rules_, reader, item, true, true);
+        casts.insert(casts.end(), std::make_move_iterator(shop_casts.begin()),
+                     std::make_move_iterator(shop_casts.end()));
+    }
+
+    const auto marked = pending_scribing(reader);
+    std::vector<ScrollUse> uses;
+
+    for (const auto &reading : readings)
+    {
+        if (std::ranges::find(uses, reading.spell, &ScrollUse::spell) != uses.end())
+        {
+            continue;
+        }
+
+        ScrollUse use;
+        use.spell = reading.spell;
+        use.name = reading.name;
+        use.level = reading.level;
+
+        for (const auto &cast : casts)
+        {
+            if (scroll_action_entry(cast.id) == reading.entry && !read_in_fights_only(use.spell))
+            {
+                use.casts.push_back(cast);
+            }
+        }
+
+        if (use.casts.empty())
+        {
+            use.cast_refusal = ScrollCastRefusal::combat_only;
+        }
+
+        const auto copy = std::ranges::find(copies, use.spell, &ScrollCopy::spell);
+
+        const bool marked_elsewhere =
+            std::ranges::any_of(marked,
+                                [&use](const auto &pending)
+                                {
+                                    return pending.second.spell == use.spell;
+                                });
+
+        if (copy != copies.end())
+        {
+            use.copy_entry = copy->entry;
+        }
+        else if (reading.refusal != rules::ScrollCopyRefusal::none)
+        {
+            use.copy_refusal = reading.refusal;
+        }
+        else
+        {
+            use.copy_refusal = marked_elsewhere ? rules::ScrollCopyRefusal::marked
+                                                : rules::ScrollCopyRefusal::unavailable;
+        }
+
+        uses.push_back(std::move(use));
+    }
+
+    return uses;
+}
+
 std::vector<std::pair<std::uint64_t, rules::ScrollCopy>>
 CampaignParty::pending_scribing(const PartyMember &member) const
 {
     std::vector<std::pair<std::uint64_t, rules::ScrollCopy>> pending;
     for (const auto &carried : member.character.inventory().items())
     {
-        for (auto &marked : original_scribing_entries(*rules_, member, carried, true))
+        for (auto &marked : original_scribing_entries(*rules_, member, carried, ScrollWalk::marked))
         {
             pending.emplace_back(carried.id, std::move(marked));
         }

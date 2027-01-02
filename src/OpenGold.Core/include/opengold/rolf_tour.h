@@ -41,6 +41,7 @@
 #include "opengold/vga_host.h"
 #include "opengold/buck_rogers_host.h"
 #include "opengold/door_host.h"
+#include <string_view>
 #include <algorithm>
 #include <bitset>
 #include <cstdint>
@@ -145,6 +146,8 @@ class RolfTourSession final : private TourHost
     void trade_item(MemberId donor, std::uint64_t item, MemberId recipient);
     CampCasting read_scroll_outside_combat(opengold::MemberId reader, std::uint64_t item,
                                            opengold::MemberId patient, std::string_view action);
+    CampCasting charm_shopkeeper_from_scroll(MemberId reader, std::uint64_t item,
+                                             std::string_view action);
     // A spell cast outside combat while exploring, `action` its camp action,
     // on `patient`. Treasures' scripts may wait for one (the last spell's
     // cell, 4Bh, at FFh, as before Cortarra's twins): the spell's number is

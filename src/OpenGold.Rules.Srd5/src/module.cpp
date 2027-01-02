@@ -1,5 +1,7 @@
 #include "module.h"
 #include "session.h"
+#include "spell_costs.h"
+#include "status_effects.h"
 #include "class_spell_lists.h"
 #include "feature_grants.h"
 #include "training.h"
@@ -13,9 +15,12 @@
 #include <iterator>
 #include <limits>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 // The SRD campaign rules module: training, advancement, equipment, rests
 // and temples; srd5.cpp reads the rules content it is built from.
@@ -3410,6 +3415,43 @@ class Module final : public RulesModule, public RestResourceRules
         return actions;
     }
 
+    std::vector<CampAction> shopkeeper_scroll_actions(const CharacterSheet &sheet,
+                                                      const VitalState &state,
+                                                      std::string_view key) const override
+    {
+        const auto scroll = rules::parse_scroll_key(key);
+
+        if (!scroll || state.dead || state.hit_points <= 0)
+        {
+            return {};
+        }
+
+        std::vector<CampAction> actions;
+
+        for (unsigned index = 0; index < scroll->spells.size(); ++index)
+        {
+            const auto &entry = scroll->spells[index];
+
+            if (entry.id != "charm_person" || !scroll_reader(sheet, state, *scroll, entry))
+            {
+                continue;
+            }
+
+            const auto &spell = *detail::find_spell(entry.id);
+            const auto verb = cast_at(spell, std::max(entry.level, spell.level),
+                                      std::string(spell.id), std::string(spell.label))
+                                  .first;
+            actions.push_back({std::to_string(index) + ":" + verb,
+                               {"Cast {spell}", {{"spell", std::string(spell.label), true}}},
+                               false,
+                               false,
+                               false,
+                               true});
+        }
+
+        return actions;
+    }
+
     // The reader of one of scroll_actions(), and the camp action it uses.
     std::pair<Actor, std::string_view> scroll_caster(const CharacterSheet &sheet,
                                                      const VitalState &state, std::string_view key,
@@ -3446,6 +3488,30 @@ class Module final : public RulesModule, public RestResourceRules
                10 + static_cast<int>(level);
     }
 
+    bool use_shopkeeper_scroll(const CharacterSheet &sheet, VitalState &state, std::string_view key,
+                               std::string_view action, RandomState &random) const override
+    {
+        const auto actions = shopkeeper_scroll_actions(sheet, state, key);
+
+        if (std::ranges::find(actions, action, &CampAction::id) == actions.end())
+        {
+            throw std::runtime_error("That spell cannot be read from the scroll now");
+        }
+
+        auto [reader, verb] = scroll_caster(sheet, state, key, action);
+
+        if (scroll_check_fails(reader, verb, random))
+        {
+            return false;
+        }
+
+        // A shopkeeper without a combat profile has the Commoner's unmodified Wisdom save.
+        const auto &spell = *detail::find_spell(verb);
+        return !detail::saving_throw(spell.save, 0, scroll_dc(slot_level_of(verb, spell)), {},
+                                     random.value)
+                    .success;
+    }
+
     bool use_scroll(const CharacterSheet &user, VitalState &user_state,
                     const CharacterSheet &target, VitalState &target_state, std::string_view key,
                     std::string_view action, RandomState &random_state) const override
@@ -3474,29 +3540,81 @@ class Module final : public RulesModule, public RestResourceRules
         return true;
     }
 
+    // Why the member cannot copy the spell into a spellbook (MAGIC-6): it is
+    // no Wizard spell of a level above the cantrips, or the member no Wizard;
+    // its level is above those the Wizard can prepare; or it is in the book.
+    rules::ScrollCopyRefusal copy_refusal(const CharacterSheet &sheet, std::string_view spell) const
+    {
+        using rules::ScrollCopyRefusal;
+        const auto *found = detail::find_spell(spell);
+        const auto wizard_level =
+            static_cast<unsigned>(detail::class_levels(sheet)[CharacterClass::wizard]);
+
+        if (!found || found->id != spell || !found->level || wizard_level == 0 ||
+            !detail::on_class_list(detail::CharacterClass::wizard, spell))
+        {
+            return ScrollCopyRefusal::unavailable;
+        }
+
+        if (found->level > (wizard_level + 1) / 2)
+        {
+            return ScrollCopyRefusal::level;
+        }
+        const auto book = spell_access(sheet).spellbook;
+
+        const bool in_book = std::any_of(book.begin(), book.end(),
+                                         [&](const auto &known)
+                                         {
+                                             return known.id == spell;
+                                         });
+
+        return in_book ? ScrollCopyRefusal::known : ScrollCopyRefusal::none;
+    }
+
     std::optional<unsigned> copyable_spell_level(const CharacterSheet &sheet,
                                                  std::string_view spell) const override
     {
-        const auto *found = detail::find_spell(spell);
-        if (!found || found->id != spell || !found->level ||
-            detail::class_levels(sheet)[CharacterClass::wizard] == 0 ||
-            !detail::on_class_list(detail::CharacterClass::wizard, spell) ||
-            found->level >
-                (static_cast<unsigned>(detail::class_levels(sheet)[CharacterClass::wizard]) + 1) /
-                    2)
+        if (copy_refusal(sheet, spell) != rules::ScrollCopyRefusal::none)
         {
             return std::nullopt;
         }
-        const auto book = spell_access(sheet).spellbook;
-        if (std::any_of(book.begin(), book.end(),
-                        [&](const auto &known)
-                        {
-                            return known.id == spell;
-                        }))
+
+        return detail::find_spell(spell)->level;
+    }
+
+    // The spells of an identified scroll the member can read, as
+    // scroll_actions() reads them, or could copy; only an arcane scroll's are
+    // copied.
+    std::vector<rules::ScrollCopy> scroll_readings(const CharacterSheet &sheet,
+                                                   const VitalState &state, std::string_view key,
+                                                   std::optional<unsigned>) const override
+    {
+        using rules::ScrollCopyRefusal;
+        std::vector<rules::ScrollCopy> readings;
+        const auto scroll = rules::parse_scroll_key(key);
+
+        if (!scroll || scroll->unidentified || state.dead || state.hit_points <= 0)
         {
-            return std::nullopt;
+            return readings;
         }
-        return found->level;
+
+        for (unsigned n = 0; n < scroll->spells.size(); ++n)
+        {
+            const auto &entry = scroll->spells[n];
+            const auto refusal =
+                scroll->arcane ? copy_refusal(sheet, entry.id) : ScrollCopyRefusal::unavailable;
+
+            if (refusal == ScrollCopyRefusal::unavailable &&
+                !scroll_reader(sheet, state, *scroll, entry))
+            {
+                continue;
+            }
+
+            readings.push_back(
+                {n, std::string(entry.id), detail::find_spell(entry.id)->level, {}, refusal});
+        }
+
+        return readings;
     }
 
     std::vector<ScrollWriting> writable_spells(const CharacterSheet &sheet) const override

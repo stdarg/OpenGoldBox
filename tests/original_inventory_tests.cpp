@@ -13,11 +13,15 @@
 #include "test_support.h"
 #include "tour_access.h"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string>
 
 namespace
@@ -729,31 +733,8 @@ void legacy_scroll_counts(por::RolfTourSession &world, CampaignParty &party, Mem
     party.restore(initial);
 }
 
-void write_control_fixture(GoldBoxGame game, const std::filesystem::path &folder,
-                           const std::filesystem::path &fixture_folder, por::RolfTourSession &world,
-                           const std::shared_ptr<CampaignParty> &party, MemberId donor)
+void settle_inventory_fixture(por::RolfTourSession &world, GoldBoxGame game)
 {
-    por::Equipment stack;
-    stack.stored.type = 36;
-    stack.stored.stored_name = "Trade stack";
-    stack.stored.stack_size = 5;
-    stack.stored.weight = 1;
-    stack.stored.write_item_fields();
-    stack.base = world.resources()->item_templates.at(stack.stored.type);
-    party->take_item(donor, stack);
-    std::filesystem::create_directories(fixture_folder);
-    world.campaign_party(party);
-    if (game == GoldBoxGame::death_knights_of_krynn || game == GoldBoxGame::dark_queen_of_krynn)
-    {
-        // Use a native END in Gargath or Palanthas. The UI fixture requires
-        // free exploration, without a fight or a campaign award.
-        const unsigned script = game == GoldBoxGame::death_knights_of_krynn ? 36 : 4;
-        const auto &program = *world.resources()->programs.at(script);
-        const auto walk = por::walk_reachable(program);
-        const auto end = std::ranges::find(walk.instructions, 0, &por::EclInstruction::opcode);
-        check(end != walk.instructions.end(), "The installed district script reaches END");
-        test::TourAccess::inspect_instruction(world, script, end->address);
-    }
     for (unsigned step = 0; !world.can_leave() && step < 500; ++step)
     {
         const auto &shown = world.snapshot();
@@ -785,6 +766,36 @@ void write_control_fixture(GoldBoxGame game, const std::filesystem::path &folder
     check(world.can_leave(), std::string(game_title(game)) + " reaches free exploration " +
                                  std::to_string(static_cast<int>(world.snapshot().phase)) + " " +
                                  world.snapshot().dialogue);
+}
+
+void write_control_fixture(GoldBoxGame game, const std::filesystem::path &folder,
+                           const std::filesystem::path &fixture_folder, por::RolfTourSession &world,
+                           const std::shared_ptr<CampaignParty> &party, MemberId donor)
+{
+    por::Equipment stack;
+    stack.stored.type = 36;
+    stack.stored.stored_name = "Trade stack";
+    stack.stored.stack_size = 5;
+    stack.stored.weight = 1;
+    stack.stored.write_item_fields();
+    stack.base = world.resources()->item_templates.at(stack.stored.type);
+    party->take_item(donor, stack);
+    std::filesystem::create_directories(fixture_folder);
+    world.campaign_party(party);
+
+    if (game == GoldBoxGame::death_knights_of_krynn || game == GoldBoxGame::dark_queen_of_krynn)
+    {
+        // Use a native END in Gargath or Palanthas. The UI fixture requires
+        // free exploration, without a fight or a campaign award.
+        const unsigned script = game == GoldBoxGame::death_knights_of_krynn ? 36 : 4;
+        const auto &program = *world.resources()->programs.at(script);
+        const auto walk = por::walk_reachable(program);
+        const auto end = std::ranges::find(walk.instructions, 0, &por::EclInstruction::opcode);
+        check(end != walk.instructions.end(), "The installed district script reaches END");
+        test::TourAccess::inspect_instruction(world, script, end->address);
+    }
+
+    settle_inventory_fixture(world, game);
     const auto saved = encode_campaign(*party, &world, campaign_asset_identity(folder), game);
     std::ofstream out(fixture_folder / (std::string(game_folder(game)) + ".ogs"), std::ios::binary);
     out << saved;
@@ -903,6 +914,53 @@ void write_shop_trade_fixture(const std::filesystem::path &folder,
     check(false, "The shop trade fixture has a street entrance");
 }
 
+// A magic-user's pack for the scroll dialog's check, in Pool of Radiance: a
+// scroll of one spell cast on a member while exploring; one of several, with
+// one such spell, one the reader may learn and one above its level; and one of
+// spells cast only in a fight.
+void write_scroll_dialog_fixture(const std::filesystem::path &folder,
+                                 const std::filesystem::path &fixture_folder,
+                                 por::RolfTourSession &world,
+                                 const std::shared_ptr<const rules::CharacterRules> &creation)
+{
+    constexpr auto game = GoldBoxGame::pool_of_radiance;
+    auto party = std::make_shared<CampaignParty>(
+        original::rules_module(load_original_content(folder, game)), creation);
+    const auto reader =
+        test::add_original_character(*party, creation, {25, "human", "magic_user", "Reader"});
+    const auto companion =
+        test::add_original_character(*party, creation, {26, "human", "fighter", "Companion"});
+    check(party->member(companion).vitals.hit_points > 0, "The reader has a member to cast on");
+    party->select(PartySlot{0});
+
+    const auto give_scroll = [&](const char *name, std::array<std::uint8_t, 3> spells)
+    {
+        por::Equipment scroll;
+        scroll.stored.type = 61; // Pool's magic-user scroll.
+        scroll.stored.stored_name = name;
+        scroll.stored.effect_codes = spells;
+        scroll.stored.weight = 1;
+        scroll.stored.write_item_fields();
+        scroll.base = world.resources()->item_templates.at(scroll.stored.type);
+        party->take_item(reader, scroll);
+    };
+
+    constexpr std::uint8_t charm_person = 10, detect_magic = 11, enlarge = 12, magic_missile = 15,
+                           fireball = 47, haste = 48, lightning_bolt = 51;
+    give_scroll("Scroll of One Spell", {enlarge, 0, 0});
+    give_scroll("Scroll of Mixed Spells", {fireball, detect_magic, magic_missile});
+    give_scroll("Scroll of Battle Spells", {lightning_bolt, haste, charm_person});
+    world.campaign_party(party);
+    settle_inventory_fixture(world, game);
+    // The Wayfarer's Rest has a safe room behind the door to the south.
+    test::TourAccess::place(world, {4, 11, por::MapDirection::south});
+    party->add_coins(Coin::gold, 100);
+    const auto saved = encode_campaign(*party, &world, campaign_asset_identity(folder), game);
+    std::ofstream out(fixture_folder / "POOLRAD-scroll-dialog.ogs", std::ios::binary);
+    out << saved;
+    check(out.good(), "The scroll dialog fixture is written");
+}
+
 void appraisal(GoldBoxGame game, const std::filesystem::path &fixture_folder)
 {
     const auto folder = test::installed_game_folder(game);
@@ -932,6 +990,7 @@ void appraisal(GoldBoxGame game, const std::filesystem::path &fixture_folder)
         if (game == GoldBoxGame::pool_of_radiance)
         {
             write_shop_trade_fixture(folder, fixture_folder, world, *party, creation, buyer);
+            write_scroll_dialog_fixture(folder, fixture_folder, world, creation);
         }
         return;
     }

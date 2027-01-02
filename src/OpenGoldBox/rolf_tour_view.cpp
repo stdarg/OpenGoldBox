@@ -37,8 +37,6 @@
 #include "opengold/magic_item_catalog.h"
 #include "opengold/minimap_landmarks.h"
 #include "opengold/npc_portraits.h"
-#include "opengold/srd5.h"
-#include "opengold/scroll_key.h"
 #include "opengold/ua_session.h"
 #include "godot_path.h"
 #include "godot_keys.h"
@@ -84,7 +82,9 @@
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <algorithm>
+#include <cstdint>
 #include <span>
+#include <string>
 #include <utility>
 #include <array>
 #include <cmath>
@@ -770,6 +770,8 @@ void RolfTourView::prepare_view()
     setup_rest();
     setup_inn_rest();
     setup_wait();
+    setup_scroll_dialog();
+
     if (entry_ == Entry::new_campaign)
     {
         restart();
@@ -1980,14 +1982,15 @@ void RolfTourView::inventory_selected(std::int64_t index)
             .set_disabled(occupied_slots().size() < 2 || !campaign_->can_trade_item(m.id, item.id));
     }
     // The Manual and some potions are used outside combat (MAGIC-3), and a
-    // scroll whose spell the member can read or copy now (MAGIC-6).
+    // scroll the member can read: its dialog says what each spell on it
+    // allows now, and why not (MAGIC-6).
     // Where a Pools of Darkness or Pool of Radiance script bars magic, the
     // items menu offers no Use (viewchar.pas, UseItemMenu).
     required_node<Button>(*this, "InventoryPanel/%UseItem")
         .set_visible(!(dax() && dax()->magic_barred()) &&
                      (campaign_->rule_module().usable_outside_combat(item.definition_id) ||
                       (dax() && dax()->item_page(m.id, item.id)) ||
-                      !campaign_->copyable_spells(m.id, item.id).empty() ||
+                      !campaign_->scroll_uses(m.id, item.id).empty() ||
                       !campaign_->scroll_actions(m.id, item.id).empty()));
     try
     {
@@ -2475,11 +2478,18 @@ void RolfTourView::use_inventory_item()
             presentation::show_item_page(*this, *page, i18n::text(item.name));
             return;
         }
-        // A scroll's spells are read, or copied, from the Cast menu (MAGIC-6);
-        // an original scroll's are scribed.
-        if (opengold::rules::parse_scroll_key(item.definition_id) ||
-            !campaign_->copyable_spells(id, item.id).empty() ||
-            !campaign_->scroll_actions(id, item.id).empty())
+
+        // A scroll's spells are read, or written into a spellbook, from its
+        // own dialog (MAGIC-6).
+        if (!campaign_->scroll_uses(id, item.id).empty())
+        {
+            show_scroll_dialog(item.id);
+            return;
+        }
+
+        // A charged item's power is used from the Cast menu, as a scroll's
+        // spell is read.
+        if (!campaign_->scroll_actions(id, item.id).empty())
         {
             scroll_item_ = item.id;
             required_node<Control>(*this, "InventoryPanel").hide();
@@ -2521,58 +2531,47 @@ void RolfTourView::use_inventory_item()
     }
 }
 
-// The name of the charged item the Cast menu uses, not a scroll it reads;
-// empty when it is neither.
-String RolfTourView::charged_item_name() const
+// The name of the inventory holder's `item` when it is a charged item, used
+// as a scroll is read; empty for a scroll.
+String RolfTourView::charged_item_name(std::uint64_t item) const
 {
-    if (!scroll_item_ || !campaign_->rule_module().plays_original_records())
+    if (!campaign_->rule_module().plays_original_records())
     {
         return {};
     }
-    const auto item =
-        campaign_->member(inventory_holder()).character.inventory().find(*scroll_item_);
-    return item && campaign_->rule_module().usable_outside_combat(item->get().definition_id)
-               ? i18n::text(item->get().name)
+
+    const auto carried = campaign_->member(inventory_holder()).character.inventory().find(item);
+    return carried && campaign_->rule_module().usable_outside_combat(carried->get().definition_id)
+               ? i18n::text(carried->get().name)
                : String();
 }
 
-// Reads the scroll's spell `id` on `patient`, or copies one ("copy:N") into
-// the member's spellbook (MAGIC-6).
-void RolfTourView::read_or_copy_scroll(const std::string &id, opengold::MemberId patient,
-                                       const String &label)
+// Reads the spell `action` of the inventory holder's scroll on `patient`, or
+// uses a charged item's power the same way (MAGIC-6), and says what came of
+// it. `spell` names the scroll's spell.
+String RolfTourView::read_item_spell(std::uint64_t item, const std::string &action,
+                                     opengold::MemberId patient, const String &spell)
 {
     const auto caster = inventory_holder();
     const auto name = member_name(caster);
-    String result;
-    if (id.starts_with("copy:"))
+    // Named first: its last charge takes the item from the inventory.
+    const auto used = charged_item_name(item);
+    const auto casting =
+        dax() && campaign_->rule_module().plays_original_records()
+            ? dax_session().read_scroll_outside_combat(caster, item, patient, action)
+            : campaign_->read_scroll(caster, item, patient, action);
+
+    if (casting.miscast)
     {
-        campaign_->copy_scroll_spell(caster, *scroll_item_,
-                                     static_cast<unsigned>(std::stoul(id.substr(5))));
-        result =
-            campaign_->rule_module().plays_original_records()
-                ? i18n::format(N_("{name} will scribe the spell at the next rest."),
-                               {{"name", name}})
-                : i18n::format(N_("{name} copies the spell into the spellbook."), {{"name", name}});
+        return i18n::format(N_("{name} miscasts a spell."), {{"name", name}});
     }
-    else
+    if (!used.is_empty())
     {
-        const auto used = charged_item_name();
-        const auto casting =
-            dax() && campaign_->rule_module().plays_original_records()
-                ? dax_session().read_scroll_outside_combat(caster, *scroll_item_, patient, id)
-                : campaign_->read_scroll(caster, *scroll_item_, patient, id);
-        result = casting.miscast ? i18n::format(N_("{name} miscasts a spell."), {{"name", name}})
-                 : !used.is_empty()
-                     ? i18n::format(N_("{name} uses the {item}."), {{"name", name}, {"item", used}})
-                 : casting.worked
-                     ? i18n::format(N_("{name} reads {spell} from the scroll."),
-                                    {{"name", name}, {"spell", label}})
-                     : i18n::format(N_("{name} fails to read {spell}, and it is lost."),
-                                    {{"name", name}, {"spell", label}});
+        return i18n::format(N_("{name} uses the {item}."), {{"name", name}, {"item", used}});
     }
-    refresh_cast();
-    refresh();
-    required_node<Label>(*this, "CastPanel/%Status").set_text(result);
+    return i18n::format(casting.worked ? N_("{name} reads {spell} from the scroll.")
+                                       : N_("{name} fails to read {spell}, and it is lost."),
+                        {{"name", name}, {"spell", spell}});
 }
 
 void RolfTourView::cast_identify()
@@ -2640,20 +2639,19 @@ void RolfTourView::refresh_cast()
         return;
     }
     const auto &member = campaign_->member(caster);
-    // A scroll read or copied from: the member's own, while it still holds a
-    // spell (MAGIC-6).
+
+    // A charged item used: the member's own, while it still holds a charge.
     if (scroll_item_ && !member.character.inventory().find(*scroll_item_))
     {
         scroll_item_.reset();
     }
     const auto name = String::utf8(member.character.sheet().name.c_str());
-    const auto used = charged_item_name();
     required_node<Label>(*this, "CastPanel/%Header")
-        .set_text(!used.is_empty()
-                      ? i18n::format(N_("{name}: use the {item}"), {{"name", name}, {"item", used}})
-                  : scroll_item_ ? i18n::format(N_("{name}: read a scroll"), {{"name", name}})
-                                 : i18n::format(N_("{name}: cast a spell or use a feature"),
-                                                {{"name", name}}));
+        .set_text(
+            scroll_item_
+                ? i18n::format(N_("{name}: use the {item}"),
+                               {{"name", name}, {"item", charged_item_name(*scroll_item_)}})
+                : i18n::format(N_("{name}: cast a spell or use a feature"), {{"name", name}}));
     cast_options_.clear();
     const auto add = [&](const String &label, const std::string &id, bool whole_party)
     {
@@ -2669,26 +2667,6 @@ void RolfTourView::refresh_cast()
         for (const auto &offered : campaign_->scroll_actions(caster, *scroll_item_))
         {
             add(i18n::render(offered.label), offered.id, offered.whole_party);
-        }
-        // Copying takes a bottle of Magic Ink of the spell's level or higher
-        // and two hours a spell level; the original's scribing takes no ink
-        // and is done at the next day's rest.
-        const bool original = campaign_->rule_module().plays_original_records();
-        for (const auto &copy : campaign_->copyable_spells(caster, *scroll_item_))
-        {
-            if (original)
-            {
-                add(i18n::format(N_("Scribe {spell} into the spellbook at the next rest"),
-                                 {{"spell", i18n::text(copy.name)}}),
-                    "copy:" + std::to_string(copy.entry), true);
-                continue;
-            }
-            add(i18n::format(
-                    N_("Copy {spell} into the spellbook (Magic Ink of level {level} or higher, {hours} hours)"),
-                    {{"spell", i18n::text(opengold::srd5::spell_label(copy.spell))},
-                     {"level", static_cast<int>(copy.level)},
-                     {"hours", static_cast<int>(2 * copy.level)}}),
-                "copy:" + std::to_string(copy.entry), true);
         }
     }
     else
@@ -2792,7 +2770,7 @@ void RolfTourView::expand_teleport(std::vector<opengold::rules::CampAction> &act
 
 void RolfTourView::cast_action_selected(std::int64_t index)
 {
-    // A whole-party action, and copying a spell, choose no member.
+    // A whole-party action chooses no member.
     const bool party = index >= 0 && static_cast<std::size_t>(index) < cast_options_.size() &&
                        cast_options_[static_cast<std::size_t>(index)].whole_party;
     required_node<OptionButton>(*this, "CastPanel/%Target").set_visible(!party);
@@ -2815,8 +2793,12 @@ void RolfTourView::cast_use()
             static_cast<unsigned>(static_cast<int64_t>(target->get_selected_metadata()));
         if (scroll_item_)
         {
-            read_or_copy_scroll(std::string(id.utf8().get_data()), patient,
+            const auto used =
+                read_item_spell(*scroll_item_, std::string(id.utf8().get_data()), patient,
                                 action->get_item_text(action->get_selected()));
+            refresh_cast();
+            refresh();
+            status->set_text(used);
             return;
         }
         const auto result = use_outside_combat(

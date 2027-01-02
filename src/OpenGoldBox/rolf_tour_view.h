@@ -1,6 +1,7 @@
 #ifndef OPENGOLD_ROLF_TOUR_VIEW_H
 #define OPENGOLD_ROLF_TOUR_VIEW_H
 
+#include <cstdint>
 #include <filesystem>
 #include "opengold/campaign_save.h"
 #include "opengold/exploration_session.h"
@@ -20,6 +21,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <string>
 #include <tuple>
 #include <functional>
 #include <future>
@@ -376,8 +378,8 @@ class RolfTourView : public godot::Control
     std::optional<std::tuple<opengold::MemberId, std::uint64_t, opengold::MemberId>> trade_warned_;
     std::optional<opengold::PartyState> identify_check_retained_;
     std::uint64_t identify_check_sword_{};
-    // The scroll whose spells the Cast menu offers (MAGIC-6); none while it
-    // offers the member's own spells and features.
+    // The charged item whose power the Cast menu offers, used as a scroll is
+    // read; none while it offers the member's own spells and features.
     std::optional<std::uint64_t> scroll_item_;
 
     // What the Cast menu offers: an action's id and whether it needs a target.
@@ -517,9 +519,36 @@ class RolfTourView : public godot::Control
     void refresh_cast();
     void cast_action_selected(std::int64_t index);
     void cast_use();
-    [[nodiscard]] godot::String charged_item_name() const;
-    void read_or_copy_scroll(const std::string &id, opengold::MemberId patient,
-                             const godot::String &label);
+    [[nodiscard]] godot::String charged_item_name(std::uint64_t item) const;
+    [[nodiscard]] godot::String read_item_spell(std::uint64_t item, const std::string &action,
+                                                opengold::MemberId patient,
+                                                const godot::String &spell);
+    // The scroll dialog (rolf_tour_scroll_dialog.cpp): the inventory's Use on
+    // a scroll offers a Cast and a Write to Spellbook for the spell chosen.
+    void setup_scroll_dialog();
+    void show_scroll_dialog(std::uint64_t item);
+    [[nodiscard]] const opengold::CampaignParty::ScrollUse &selected_scroll_use() const;
+    void scroll_spell_selected(std::int64_t index);
+    void scroll_cast();
+    // Reads the spell as `cast` does, after asking whom to cast it on when it
+    // needs a target.
+    void cast_scroll_action(const opengold::rules::CampAction &cast);
+    void open_scroll_cast_menu();
+    void scroll_cast_chosen(std::int64_t id);
+    void read_scroll_spell(const opengold::rules::CampAction &cast, opengold::MemberId patient);
+    void scroll_write();
+    // Closes the dialog on a used scroll and tells the result in the inventory.
+    void finish_scroll_use(const godot::String &result);
+    void close_scroll_dialog();
+    void scroll_dialog_input(const godot::Ref<godot::InputEvent> &event);
+    // The scroll the dialog is open on, and what Use offers for each of its
+    // spells.
+    std::uint64_t scroll_dialog_item_{};
+    std::vector<opengold::CampaignParty::ScrollUse> scroll_uses_;
+    // The cast the dialog's menu lists targets for; none while the menu lists
+    // the ways a spell is cast.
+    std::optional<opengold::rules::CampAction> scroll_cast_needing_target_;
+    godot::ObjectID scroll_dialog_opener_;
     bool refresh_rest_use(const std::vector<opengold::MemberRestInfo> &infos, bool spending);
     // Teleport's cheapest offer becomes one entry for each place the party has
     // been (TELEPORT-1), its id followed by "@" and the map; its other slots'

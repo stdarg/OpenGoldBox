@@ -32,6 +32,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 
 // The original rules as the rules module the game's fights and party run
@@ -1132,6 +1133,19 @@ class OriginalModule final : public RulesModule, public SheetDisplayRules
     [[nodiscard]] std::vector<ScrollCopy>
     scroll_copies(const CharacterSheet &, const VitalState &, std::string_view scroll,
                   std::optional<unsigned> bundle_flags) const override;
+    [[nodiscard]] std::vector<CampAction>
+    shopkeeper_scroll_actions(const CharacterSheet &, const VitalState &,
+                              std::string_view scroll) const override;
+    [[nodiscard]] bool use_shopkeeper_scroll(const CharacterSheet &, VitalState &,
+                                             std::string_view scroll, std::string_view action,
+                                             RandomState &) const override;
+    [[nodiscard]] std::vector<CampAction> scroll_actions_for(const CharacterSheet &,
+                                                             const VitalState &,
+                                                             std::string_view scroll,
+                                                             bool shopkeeper) const;
+    [[nodiscard]] std::vector<ScrollCopy>
+    scroll_readings(const CharacterSheet &, const VitalState &, std::string_view scroll,
+                    std::optional<unsigned> bundle_flags) const override;
     [[nodiscard]] std::vector<ScrollCopy> pending_scribing(const CharacterSheet &,
                                                            std::string_view scroll) const override;
     [[nodiscard]] std::vector<std::chrono::minutes>
@@ -4731,7 +4745,9 @@ void add_fire_shield_choices(std::vector<CampAction> &actions, const std::string
         actions.push_back({prefix + std::string(id),
                            {"Cast {spell} ({choice})",
                             {{"spell", "Fire Shield", true}, {"choice", flames, true}}},
-                           false});
+                           false,
+                           false,
+                           true});
     }
 }
 
@@ -4807,15 +4823,21 @@ std::string scroll_action_id(std::size_t at, int number)
 CampAction item_action(int number, const Spell &known)
 {
     const bool for_party = known.camp_target == party_target;
+    const bool on_caster = known.camp_target == 1;
+
     if (known.caster_class == SpellClass::item)
     {
         return {"0:" + std::string(power_prefix) + std::to_string(number),
                 {"Use {spell}", {{"spell", std::string(known.name), true}}},
-                for_party};
+                for_party,
+                false,
+                on_caster};
     }
     return {scroll_action_id(0, number),
             {"Cast {spell}", {{"spell", std::string(known.name), true}}},
-            for_party};
+            for_party,
+            false,
+            on_caster};
 }
 } // namespace
 
@@ -5325,6 +5347,21 @@ std::vector<CampAction> OriginalModule::scroll_actions(const CharacterSheet &she
                                                        const VitalState &state,
                                                        std::string_view scroll) const
 {
+    return scroll_actions_for(sheet, state, scroll, false);
+}
+
+std::vector<CampAction> OriginalModule::shopkeeper_scroll_actions(const CharacterSheet &sheet,
+                                                                  const VitalState &state,
+                                                                  std::string_view scroll) const
+{
+    return scroll_actions_for(sheet, state, scroll, true);
+}
+
+std::vector<CampAction> OriginalModule::scroll_actions_for(const CharacterSheet &sheet,
+                                                           const VitalState &state,
+                                                           std::string_view scroll,
+                                                           bool shopkeeper) const
+{
     const auto record = por::item_of_original_key(scroll);
     if (!sheet.original || !record || state.dead || state.hit_points <= 0 ||
         state.description == stoned_description || state.description == animated_description)
@@ -5334,7 +5371,7 @@ std::vector<CampAction> OriginalModule::scroll_actions(const CharacterSheet &she
     if (const auto power = camp_item_power(scroll, content_))
     {
         const auto &known = *spell(*power, content_.game);
-        return cast_from_item(*power, known)
+        return !shopkeeper && cast_from_item(*power, known)
                    ? std::vector<CampAction>(1, item_action(*power, known))
                    : std::vector<CampAction>{};
     }
@@ -5364,7 +5401,11 @@ std::vector<CampAction> OriginalModule::scroll_actions(const CharacterSheet &she
             }
             continue;
         }
-        if (record->effect_codes[at] == 0 || !known || !read_in_camp(number, game))
+
+        const bool allowed_target =
+            shopkeeper ? spell_id(number) == "magic_user:charm_person" : read_in_camp(number, game);
+
+        if (record->effect_codes[at] == 0 || !known || !allowed_target)
         {
             continue;
         }
@@ -5375,7 +5416,10 @@ std::vector<CampAction> OriginalModule::scroll_actions(const CharacterSheet &she
         }
         actions.push_back({scroll_action_id(at, number),
                            {"Cast {spell}", {{"spell", std::string(known->name), true}}},
-                           known->camp_target == party_target});
+                           known->camp_target == party_target,
+                           false,
+                           known->camp_target == 1,
+                           shopkeeper});
     }
     return actions;
 }
@@ -5396,6 +5440,27 @@ int scroll_spell(std::span<const CampAction> offered, std::string_view action, G
     return *number;
 }
 } // namespace
+
+bool OriginalModule::use_shopkeeper_scroll(const CharacterSheet &reader, VitalState &state,
+                                           std::string_view scroll, std::string_view action,
+                                           RandomState &random) const
+{
+    const auto game = game_of(reader.identity);
+    const int number = scroll_spell(shopkeeper_scroll_actions(reader, state, scroll), action, game);
+
+    if (!reads_camp_scroll(reader, random))
+    {
+        return false;
+    }
+
+    end_casters_invisibility(reader, state);
+    // Shops have no combat records. Use the standard spell save for a level-one fighter.
+    Combatant keeper{};
+    level_in(keeper.class_levels, ClassSlot::fighter) = 1;
+    keeper.saving_throws = original::saving_throws(keeper.class_levels, game);
+    const auto category = static_cast<Save>(spell(number, game)->save_type);
+    return !detail::makes_saving_throw(keeper, game, roll_die(random, 20), category, 0, {});
+}
 
 bool OriginalModule::use_original_scroll(const CharacterSheet &user, VitalState &user_state,
                                          const CharacterSheet &target, VitalState &target_state,
@@ -5558,9 +5623,34 @@ std::vector<ScrollCopy> OriginalModule::scroll_copies(const CharacterSheet &shee
                                                       std::string_view scroll,
                                                       std::optional<unsigned> bundle_flags) const
 {
+    std::vector<ScrollCopy> copies;
+
+    for (auto &reading : scroll_readings(sheet, state, scroll, bundle_flags))
+    {
+        const bool listed =
+            std::ranges::find(copies, reading.spell, &ScrollCopy::spell) != copies.end();
+
+        if (reading.refusal == ScrollCopyRefusal::none && !listed)
+        {
+            copies.push_back(std::move(reading));
+        }
+    }
+
+    return copies;
+}
+
+// The spells the scribing menu walks on a scroll (scroll_copies), each with
+// why it is not offered: the scroll is not one this member scribes from, or
+// the spell is marked already, in the book, or of a class and level the
+// member has no slots for.
+std::vector<ScrollCopy> OriginalModule::scroll_readings(const CharacterSheet &sheet,
+                                                        const VitalState &state,
+                                                        std::string_view scroll,
+                                                        std::optional<unsigned> bundle_flags) const
+{
     const auto record = por::item_of_original_key(scroll);
     if (!sheet.original || !record || state.dead || state.hit_points <= 0 ||
-        state.description == animated_description)
+        state.description == animated_description || record->type >= content_.item_types.size())
     {
         return {};
     }
@@ -5570,6 +5660,13 @@ std::vector<ScrollCopy> OriginalModule::scroll_copies(const CharacterSheet &shee
     const auto game = game_of(sheet.identity);
     const bool readable = (record->hidden_name_words & scroll_identification_mask(game)) == 0 ||
                           reveals_scroll(sheet, state, slot);
+
+    if (!original_scroll_type(game, record->type, slot) || !readable)
+    {
+        return {};
+    }
+
+    bool scribed_from = true;
     // spellcst.c items_add checks the Dark Queen bundle head before walking
     // its children.
     if (game == GoldBoxGame::dark_queen_of_krynn)
@@ -5578,23 +5675,18 @@ std::vector<ScrollCopy> OriginalModule::scroll_copies(const CharacterSheet &shee
         const unsigned order = numbers.robe_order == 1   ? 0x20U
                                : numbers.robe_order == 2 ? 0x10U
                                                          : 0U;
-        if (!(flags & order))
-        {
-            return {};
-        }
+        scribed_from = (flags & order) != 0;
     }
     // Darkness and Treasures call AddAllScrollSpells with allItems set
     // for Scribe. Like the C games, they omit cleric scrolls here while
     // still allowing the reader to cast directly from one.
     if ((vga_engine(game) || game == GoldBoxGame::unlimited_adventures) && slot == cleric_scroll)
     {
-        return {};
+        scribed_from = false;
     }
-    if (!original_scroll_type(game, record->type, slot) || !readable)
-    {
-        return {};
-    }
-    std::vector<ScrollCopy> copies;
+
+    std::vector<ScrollCopy> readings;
+
     for (std::size_t at = 0; at < record->effect_codes.size(); ++at)
     {
         const int number = canonical_spell(record->effect_codes[at] & 0x7F, game);
@@ -5607,22 +5699,38 @@ std::vector<ScrollCopy> OriginalModule::scroll_copies(const CharacterSheet &shee
             }
             continue;
         }
-        if (record->effect_codes[at] & pending_scribe)
+
+        const auto id = spell_id(number);
+
+        if (!known || id.empty())
         {
             continue;
         }
-        const auto id = spell_id(number);
+
         const bool in_book =
             std::ranges::find(numbers.known_spells, number) != numbers.known_spells.end();
-        const bool listed = std::ranges::find(copies, id, &ScrollCopy::spell) != copies.end();
-        if (!known || id.empty() || in_book || listed || slots_for(numbers, *known) == 0)
+        auto refusal = ScrollCopyRefusal::none;
+        if (!scribed_from)
         {
-            continue;
+            refusal = ScrollCopyRefusal::unavailable;
         }
-        copies.push_back({static_cast<unsigned>(at), id, static_cast<unsigned>(known->level),
-                          std::string(known->name)});
+        else if (record->effect_codes[at] & pending_scribe)
+        {
+            refusal = ScrollCopyRefusal::marked;
+        }
+        else if (in_book)
+        {
+            refusal = ScrollCopyRefusal::known;
+        }
+        else if (slots_for(numbers, *known) == 0)
+        {
+            refusal = ScrollCopyRefusal::level;
+        }
+
+        readings.push_back({static_cast<unsigned>(at), id, static_cast<unsigned>(known->level),
+                            std::string(known->name), refusal});
     }
-    return copies;
+    return readings;
 }
 
 // The spells marked on a scroll to be scribed at the next rest (camp.pas,

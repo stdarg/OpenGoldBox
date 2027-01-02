@@ -225,8 +225,8 @@ void RolfTourView::check_identification_spells()
     {
         throw std::runtime_error("Wearing a Ring of Protection +2 must add 2 to AC and saves");
     }
-    // A Bard reads Friends from an arcane scroll through Use and the Cast menu
-    // (MAGIC-6); Fireball stays on it for a fight.
+    // A Bard reads Friends from an arcane scroll through Use and the scroll's
+    // dialog (MAGIC-6); Fireball, cast only in a fight, stays on it.
     const auto carried_now = campaign_->member(campaign_->selected()).character.inventory().items();
     const auto parchment = std::find_if(carried_now.begin(), carried_now.end(),
                                         [](const auto &item)
@@ -240,23 +240,54 @@ void RolfTourView::check_identification_spells()
         throw std::runtime_error("The inventory must offer Use for a scroll the Bard can read");
     }
     required_node<Button>(*this, "InventoryPanel/%UseItem").emit_signal("pressed");
-    auto &spell_choice = required_node<OptionButton>(*this, "CastPanel/%Action");
-    if (!required_node<Control>(*this, "CastPanel").is_visible() ||
-        spell_choice.get_item_count() != 1 ||
-        spell_choice.get_selected_metadata() != Variant(String("0:friends")))
+    auto &scroll = required_node<Window>(*this, "ScrollDialog");
+    auto &spell_choice = required_node<OptionButton>(scroll, "Content/Spells");
+    auto &cast = required_node<Button>(scroll, "Content/Actions/Cast");
+    auto &write = required_node<Button>(scroll, "Content/Actions/Write");
+
+    if (!scroll.is_visible() || spell_choice.get_item_count() != 2)
     {
-        throw std::runtime_error("Use on a scroll must open the Cast menu with its spell");
+        throw std::runtime_error("Use on a scroll must open its dialog with both spells");
     }
-    required_node<Button>(*this, "CastPanel/%Use").emit_signal("pressed");
+
+    const auto choose_spell = [&](const String &label)
+    {
+        for (int row = 0; row < spell_choice.get_item_count(); ++row)
+        {
+            if (spell_choice.get_item_text(row) == label)
+            {
+                spell_choice.select(row);
+                spell_choice.emit_signal("item_selected", row);
+                return;
+            }
+        }
+
+        throw std::runtime_error("The scroll's dialog must offer each of its spells");
+    };
+
+    choose_spell("Fireball");
+
+    if (cast.is_visible() || !write.is_disabled())
+    {
+        throw std::runtime_error("Fireball must offer a Bard no Cast here, and no spellbook");
+    }
+
+    choose_spell("Friends");
+
+    if (!cast.is_visible() || cast.is_disabled())
+    {
+        throw std::runtime_error("Friends must offer Cast outside a fight");
+    }
+
+    cast.emit_signal("pressed");
     const auto read =
         campaign_->member(campaign_->selected()).character.inventory().find(parchment_id);
-    if (!read || read->get().definition_id != "scroll:arcane:fireball" ||
-        !required_node<Label>(*this, "CastPanel/%Status").get_text().contains("reads"))
+    if (!read || read->get().definition_id != "scroll:arcane:fireball" || scroll.is_visible() ||
+        !required_node<Label>(*this, "InventoryPanel/%Status").get_text().contains("reads"))
     {
         throw std::runtime_error("Reading Friends must leave Fireball on the scroll");
     }
-    required_node<Button>(*this, "CastPanel/%Close").emit_signal("pressed");
-    required_node<Button>(*this, "%Inventory").emit_signal("pressed");
+
     campaign_->restore(std::move(*identify_check_retained_));
     identify_check_retained_.reset();
     refresh();

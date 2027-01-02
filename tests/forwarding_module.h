@@ -3,7 +3,10 @@
 #include "opengold/character_rules.h"
 #include "opengold/rules.h"
 #include <memory>
+#include <optional>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace opengold::test
 {
@@ -787,6 +790,14 @@ class ForwardingModule : public rules::RulesModule, public rules::RestResourceRu
                   std::string_view scroll, std::optional<unsigned> bundle_name_flags) const override
     {
         return rules_->scroll_copies(sheet, state, scroll, bundle_name_flags);
+    }
+
+    std::vector<rules::ScrollCopy>
+    scroll_readings(const rules::CharacterSheet &sheet, const rules::VitalState &state,
+                    std::string_view scroll,
+                    std::optional<unsigned> bundle_name_flags) const override
+    {
+        return rules_->scroll_readings(sheet, state, scroll, bundle_name_flags);
     }
 
     std::chrono::minutes copying_time(unsigned level) const override

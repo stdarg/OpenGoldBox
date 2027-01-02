@@ -10,6 +10,7 @@ const CONTROL_TYPES := {
     "RestSpells": {"Title": "Label", "Known": "RichTextLabel", "Choices": "ScrollContainer", "ReplaceLabel": "Label", "WithLabel": "Label", "Replace": "OptionButton", "With": "OptionButton", "Error": "Label", "Cancel": "Button", "Apply": "Button"},
     "RestTraining": {"Title": "Label", "Current": "Label", "Limit": "Label", "Choices": "ScrollContainer", "Error": "Label", "Cancel": "Button", "Apply": "Button", "Save": "Button"},
     "SaveSlots": {"Help": "Label", "Slots": "ItemList", "Name": "LineEdit", "Status": "Label", "Action": "Button", "Cancel": "Button"},
+    "ScrollDialog": {"Content/Spell": "Label", "Content/Spells": "OptionButton", "Content/Note": "Label", "Content/Actions/Cast": "Button", "Content/Actions/Cast/Targets": "PopupMenu", "Content/Actions/Write": "Button", "Content/Actions/Close": "Button"},
 }
 
 func check_form_rows() -> bool:

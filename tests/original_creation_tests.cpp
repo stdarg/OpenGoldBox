@@ -8,6 +8,8 @@
 #include "opengold/buck_rogers_creation.h"
 #include "opengold/shop_service.h"
 #include <vector>
+#include <array>
+#include <cstdint>
 #include <memory>
 #include <set>
 #include "opengold/creature_catalog.h"
@@ -7465,12 +7467,28 @@ void original_inventory_scrolls_use_each_games_table(
                 const auto denied = party.member(mage).character.inventory().items().back().id;
                 check(party.copyable_spells(mage, denied).empty(),
                       "Dark Queen tests the bundle head's robe marks before listing its children");
+                const auto refused = party.scroll_uses(mage, denied);
+
+                check(!refused.empty() &&
+                          std::ranges::all_of(refused,
+                                              [](const auto &use)
+                                              {
+                                                  return use.copy_refusal ==
+                                                         rules::ScrollCopyRefusal::unavailable;
+                                              }),
+                      "Use says a scroll of another order's cannot be written from");
             }
             const auto copies = party.copyable_spells(mage, bundle_id);
+            const auto uses = party.scroll_uses(mage, bundle_id);
+
             for (const unsigned entry : {10U, 13U})
             {
                 check(std::ranges::find(copies, entry, &rules::ScrollCopy::entry) != copies.end(),
                       "A later linked scroll offers the correct physical slot for scribing");
+                const auto use =
+                    std::ranges::find(uses, entry, &CampaignParty::ScrollUse::copy_entry);
+                check(use != uses.end() && use->copy_refusal == rules::ScrollCopyRefusal::none,
+                      "Use writes a later linked scroll's spell from the same slot");
                 party.copy_scroll_spell(mage, bundle_id, entry);
             }
             const DesignSave bundle_design{"SCROLL.DSN", {}};
@@ -7844,6 +7862,11 @@ void original_linked_scrolls_spend_in_native_order()
         const std::string chosen = "1/0:cast:cleric:cure_light_wounds";
         check(options.size() == 4 && options[2].id == chosen,
               "Each linked entry is offered in DOS order, even when spells repeat");
+        const auto uses = party.scroll_uses(reader, id);
+        check(uses.size() == 2 && uses[0].casts.size() == 1 &&
+                  uses[0].casts[0].id == options[0].id && uses[1].casts.size() == 1 &&
+                  uses[1].casts[0].id == options[3].id,
+              "Use offers a repeated spell once, each by its place in the chain");
         const auto save = [&]
         {
             const DesignSave design{"SCROLL.DSN", {}};
@@ -7994,6 +8017,119 @@ void pool_scrolls_are_read_in_camp()
           "The second caster returns to its own score");
 }
 
+// What the inventory's Use offers for each spell on a scroll outside a fight
+// (CampaignParty::scroll_uses): how it is cast and whether it is written into
+// the spellbook, each with the reason when it is not.
+void a_scrolls_spells_say_what_use_allows()
+{
+    using CastRefusal = CampaignParty::ScrollCastRefusal;
+    using CopyRefusal = rules::ScrollCopyRefusal;
+    auto types = scroll_types();
+    types[61].class_restrictions = 0x01; // Pool's magic-user scroll.
+    const original::Content content{{}, types};
+    std::shared_ptr<const rules::CharacterRules> creation = original::character_rules();
+    CampaignParty party(original::rules_module(content), creation);
+    const auto mage = member_with(party, creation, "magic_user", "Mira");
+    const auto priest = member_with(party, creation, "cleric", "Tobin");
+    const auto fighter = member_with(party, creation, "fighter", "Gareth");
+    constexpr std::uint8_t charm_person = 10, detect_magic = 11, enlarge = 12, magic_missile = 15,
+                           sleep = 21, fireball = 47, haste = 48, lightning_bolt = 51;
+
+    const auto give = [&](MemberId member, std::array<std::uint8_t, 3> spells)
+    {
+        return carried(party, member, magic_user_scroll(types, spells, true));
+    };
+
+    // Three combat spells: one to learn, one known, one above the slots.
+    const auto fighting = give(mage, {magic_missile, sleep, fireball});
+    const auto uses = party.scroll_uses(mage, fighting);
+    check(uses.size() == 3 && uses[0].spell == "magic_user:magic_missile" &&
+              uses[0].name == "Magic Missile" && uses[0].level == 1 &&
+              uses[0].copy_refusal == CopyRefusal::none && uses[0].copy_entry == 0,
+          "Magic Missile is one the magic-user can write");
+    check(uses[1].copy_refusal == CopyRefusal::known && uses[2].copy_refusal == CopyRefusal::level,
+          "Sleep is known already and Fireball beyond the slots, and each says so");
+
+    check(std::ranges::all_of(uses,
+                              [](const auto &use)
+                              {
+                                  return use.cast_refusal == CastRefusal::combat_only &&
+                                         use.casts.empty();
+                              }),
+          "None of the three is cast outside a fight");
+
+    // A spell of each kind the exploration's Cast is asked about.
+    const auto mixed = give(mage, {detect_magic, haste, charm_person});
+    const auto packed = party.scroll_uses(mage, mixed);
+    check(packed.size() == 3 && packed[0].cast_refusal == CastRefusal::none &&
+              packed[0].casts.size() == 1 && packed[1].cast_refusal == CastRefusal::combat_only &&
+              packed[2].cast_refusal == CastRefusal::combat_only,
+          "A scroll in the pack offers the one spell it casts here");
+    party.equip(mage, mixed, rules::EquipmentOperation::equip);
+    const auto readied = party.scroll_uses(mage, mixed);
+    check(readied.size() == 3 && readied[0].cast_refusal == CastRefusal::none &&
+              readied[0].casts.size() == 1 &&
+              readied[0].casts[0].id == "0:cast:magic_user:detect_magic" &&
+              readied[0].casts[0].on_caster && !readied[0].casts[0].whole_party,
+          "The readied scroll casts Detect Magic, which needs no target");
+    check(readied[0].copy_refusal == CopyRefusal::known &&
+              readied[1].copy_refusal == CopyRefusal::level &&
+              readied[2].copy_refusal == CopyRefusal::none,
+          "What can be written does not depend on the spell's casting");
+    const auto camp = party.scroll_actions(mage, mixed);
+    check(readied[1].cast_refusal == CastRefusal::combat_only && readied[1].casts.empty() &&
+              std::ranges::find(camp, "1:cast:magic_user:haste", &rules::CampAction::id) !=
+                  camp.end(),
+          "Use keeps Haste for a fight, though the original's camp reads it");
+    check(readied[2].cast_refusal == CastRefusal::combat_only && readied[2].casts.empty(),
+          "Charm Person has no camp target in the original's spell table");
+    party.unequip(mage, mixed);
+
+    const auto in_shop = party.scroll_uses(mage, mixed, true);
+    check(in_shop[2].casts.size() == 1 && in_shop[2].casts.front().on_shopkeeper,
+          "Charm Person can target the current shopkeeper");
+    const auto original_gear = party.member(mage).equipped;
+    const auto charm = party.read_shopkeeper_scroll(mage, mixed, in_shop[2].casts.front().id);
+    check(!charm.miscast && party.scroll_uses(mage, mixed, true).size() == 2 &&
+              party.member(mage).equipped == original_gear,
+          "Attempting to charm the shopkeeper spends only Charm Person without touching gear");
+    const auto detect = party.read_scroll(mage, mixed, mage, packed[0].casts.front().id);
+    check(detect.worked && party.detecting_magic() && party.member(mage).equipped == original_gear,
+          "Detect Magic works from an unreadied scroll and leaves readied equipment alone");
+
+    // Enlarge is cast on a member; the second Lightning Bolt adds no row.
+    const auto aimed = give(mage, {enlarge, lightning_bolt, lightning_bolt});
+    party.equip(mage, aimed, rules::EquipmentOperation::equip);
+    const auto targeted = party.scroll_uses(mage, aimed);
+    check(targeted.size() == 2 && targeted[0].casts.size() == 1 &&
+              !targeted[0].casts[0].on_caster && !targeted[0].casts[0].whole_party,
+          "Enlarge asks for a member");
+    check(targeted[1].spell == "magic_user:lightning_bolt" &&
+              targeted[1].cast_refusal == CastRefusal::combat_only,
+          "A spell twice on the scroll is offered once, and Lightning Bolt not cast here");
+
+    // A spell marked on one scroll is marked on every scroll.
+    const auto again = give(mage, {magic_missile, 0, 0});
+    party.copy_scroll_spell(mage, fighting, uses[0].copy_entry);
+    check(party.scroll_uses(mage, fighting)[0].copy_refusal == CopyRefusal::marked &&
+              party.scroll_uses(mage, again)[0].copy_refusal == CopyRefusal::marked,
+          "Magic Missile waits for the next rest on both scrolls");
+
+    check(party.scroll_uses(fighter, give(fighter, {magic_missile, 0, 0})).empty(),
+          "A fighter reads no scroll");
+    const auto hidden = carried(party, mage, magic_user_scroll(types, {enlarge, 0, 0}, false));
+    check(party.scroll_uses(mage, hidden).empty(), "An unknown scroll offers nothing");
+
+    // A cleric's scroll is read by the cleric alone.
+    constexpr std::uint8_t cure_light_wounds = 3;
+    const auto divine = carried(party, priest, cleric_scroll(types, {cure_light_wounds, 0, 0}));
+    party.equip(priest, divine, rules::EquipmentOperation::equip);
+    const auto cure = party.scroll_uses(priest, divine);
+    check(cure.size() == 1 && cure[0].casts.size() == 1 &&
+              cure[0].copy_refusal == CopyRefusal::known,
+          "A cleric casts Cure Light Wounds, and has no need to write it");
+}
+
 // Pool of Radiance's Restoration, read from one of the city's scrolls in
 // camp (magic.pas, SpellRestoration): the drained member gets its level back.
 void pool_restoration_scroll_gives_a_level_back()
@@ -8106,6 +8242,7 @@ int main(int argc, char **argv)
         find_traps_follows_its_caster();
         prayer_targets_and_secret_memory();
         pool_scrolls_are_read_in_camp();
+        a_scrolls_spells_say_what_use_allows();
         original_inventory_scrolls_use_each_games_table();
         original_linked_scrolls_spend_in_native_order();
         pool_restoration_scroll_gives_a_level_back();

@@ -1,0 +1,62 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/dialog_window_size.gd" id="1_window_size"]
+[ext_resource type="Script" path="res://scenes/dialog_layouts/scroll_dialog_layout.gd" id="2_layout"]
+
+[node name="ScrollDialog" type="Control"]
+script = ExtResource("1_window_size")
+offset_right = 640.0
+offset_bottom = 236.0
+
+[node name="Content" type="VBoxContainer" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = 18.0
+offset_right = -20.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"VBoxContainerGap10"
+
+[node name="Spell" type="Label" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"LabelGoldText19"
+autowrap_mode = 3
+
+[node name="Spells" type="OptionButton" parent="Content"]
+layout_mode = 2
+fit_to_longest_item = false
+
+[node name="Note" type="Label" parent="Content"]
+layout_mode = 2
+size_flags_vertical = 3
+autowrap_mode = 3
+
+[node name="Actions" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"HBoxContainerGap16"
+
+[node name="Cast" type="Button" parent="Content/Actions"]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+metadata/button_key = "C"
+
+[node name="Targets" type="PopupMenu" parent="Content/Actions/Cast"]
+
+[node name="Write" type="Button" parent="Content/Actions"]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+metadata/button_key = "W"
+
+[node name="Spacer" type="Control" parent="Content/Actions"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Close" type="Button" parent="Content/Actions"]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+metadata/key_hint = "Esc"
+
+[node name="Layout" type="Node" parent="."]
+script = ExtResource("2_layout")

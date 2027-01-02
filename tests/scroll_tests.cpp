@@ -250,11 +250,19 @@ void camp()
           "Collect a scroll of Cure Light Wounds, Cure Light Wounds");
     const auto item = party.member(id).character.inventory().items().back().id;
     auto wounded = party.checkpoint();
+    wounded.roster.front().vitals.hit_points = 0;
+    party.restore(wounded);
+    check(party.scroll_uses(id, item).empty(), "An unconscious Cleric reads no scroll");
     wounded.roster.front().vitals.hit_points = 1;
     party.restore(std::move(wounded));
     const auto actions = party.scroll_actions(id, item);
     check(actions.size() == 2 && actions.front().id == "0:cure_wounds",
           "The Cast menu offers each spell on the scroll");
+    const auto uses = party.scroll_uses(id, item);
+    check(uses.size() == 1 && uses[0].spell == "cure_wounds" && uses[0].level == 1 &&
+              uses[0].casts.size() == 1 && uses[0].casts[0].id == actions.front().id &&
+              uses[0].copy_refusal == rules::ScrollCopyRefusal::unavailable,
+          "Use offers a spell twice on the scroll once, and a Cleric has no spellbook");
     party.read_scroll(id, item, id, "0:cure_wounds");
     check(party.member(id).vitals.hit_points > 1 &&
               party.member(id).character.inventory().find(item)->get().definition_id ==
@@ -307,7 +315,9 @@ void stand_ins()
     party.advance_time(std::chrono::minutes{6});
     check(party.reaction_charisma(id) == charisma, "Friends ends after six minutes");
 
-    check(party.scroll_actions(id, fireball).empty() && party.copyable_spells(id, fireball).empty(),
+    check(party.scroll_actions(id, fireball).empty() &&
+              party.copyable_spells(id, fireball).empty() &&
+              party.scroll_uses(id, fireball).empty(),
           "A hidden scroll offers nothing");
     party.read_scroll(id, both, id, "0:read_magic");
     const auto &reader = party.member(id);
@@ -385,6 +395,13 @@ void copying()
     const auto copies = party.copyable_spells(id, item);
     check(copies.size() == 1 && copies.front().entry == 0 && copies.front().level == 1,
           "Only the level-1 spell can be copied by a level-1 Wizard");
+    const auto uses = party.scroll_uses(id, item);
+    check(uses.size() == 2 && uses[0].copy_entry == 0 &&
+              uses[0].copy_refusal == rules::ScrollCopyRefusal::none &&
+              uses[1].spell == "fireball" &&
+              uses[1].copy_refusal == rules::ScrollCopyRefusal::level &&
+              uses[1].cast_refusal == CampaignParty::ScrollCastRefusal::combat_only,
+          "Use says Fireball is above the Wizard's level, and cast only in a fight");
     test::rejects(
         [&]
         {
@@ -408,6 +425,10 @@ void copying()
               party.member(id).character.inventory().find(item)->get().definition_id ==
                   "scroll:arcane:fireball",
           "The spell is in the spellbook after two hours, and leaves the scroll");
+    check(party.award_loot({}, {scroll(61, {number, 0, 0})}, "test:known"), "Collect it again");
+    const auto known_item = party.member(id).character.inventory().items().back().id;
+    check(party.scroll_uses(id, known_item).front().copy_refusal == rules::ScrollCopyRefusal::known,
+          "Use says the spell is in the spellbook already");
     check(std::none_of(party.member(id).character.inventory().items().begin(),
                        party.member(id).character.inventory().items().end(),
                        [](const auto &carried)
