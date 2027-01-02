@@ -372,6 +372,13 @@ Cell next_square_cell(std::span<const Cell> cells, const opengold::rules::Battle
     return from;
 }
 
+const Command *offered_command(std::span<const Command> offered, std::string_view verb)
+{
+    const auto found = std::ranges::find(offered, verb, &Command::verb);
+
+    return found == offered.end() ? nullptr : &*found;
+}
+
 SquareClick square_click(const Snapshot &state, std::span<const Command> offered,
                          const ClickContext &context, Cell cell)
 {
