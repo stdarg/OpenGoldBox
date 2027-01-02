@@ -49,7 +49,8 @@ class Session::Forecast
         // Other callers can evaluate a hypothetical burst before choosing a spell.
         if (caster_.aiming == number_ && area >= 8 && area <= 14 &&
             (session_.blocked_lightning_aim(number_, aim) ||
-             !can_aim_at_ground(session_.board_, caster_.cell, aim, spell_range(spell_, level_))))
+             !can_aim_at_ground(session_.board_.get(), caster_.cell, aim,
+                                spell_range(spell_, level_))))
         {
             return std::nullopt;
         }
@@ -571,15 +572,17 @@ class Session::Forecast
             }
             return aims;
         }
-        const auto &board = session_.board_;
+
+        // A handle of its own, which keeps this board for as long as it is read.
+        const rules::SharedBattlefield board = session_.board_;
         const int range = spell_range(spell_, level_);
-        for (int y = 0; y < board.height; ++y)
+        for (int y = 0; y < board->height; ++y)
         {
-            for (int x = 0; x < board.width; ++x)
+            for (int x = 0; x < board->width; ++x)
             {
                 const Cell cell{x, y};
                 if (!session_.blocked_lightning_aim(number_, cell) &&
-                    can_aim_at_ground(board, caster_.cell, cell, range))
+                    can_aim_at_ground(board.get(), caster_.cell, cell, range))
                 {
                     aims.push_back(cell);
                 }

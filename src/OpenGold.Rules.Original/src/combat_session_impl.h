@@ -851,11 +851,10 @@ class Session final : public rules::CombatSession
           turning_penalty_(setup.turning_penalty), starting_time_minutes_(setup.time_minutes),
           zero_gravity_(setup.zero_gravity)
     {
-        rules::validate_battlefield(board_);
-        if (!board_.buck_terrain.empty() &&
-            (!buck_rogers() || board_.buck_terrain.size() != board_.terrain.size() ||
-             board_.move_cost.size() != board_.terrain.size() || board_.buck_first_tile > 1 ||
-             std::ranges::any_of(board_.buck_terrain,
+        if (!board_->buck_terrain.empty() &&
+            (!buck_rogers() || board_->buck_terrain.size() != board_->terrain.size() ||
+             board_->move_cost.size() != board_->terrain.size() || board_->buck_first_tile > 1 ||
+             std::ranges::any_of(board_->buck_terrain,
                                  [](unsigned kind)
                                  {
                                      return kind == 0 || kind > combat_terrain_kinds;
@@ -863,7 +862,7 @@ class Session final : public rules::CombatSession
         {
             throw std::invalid_argument("Invalid Buck Rogers battlefield terrain");
         }
-        if (!summoning_ground_.empty() && summoning_ground_.size() != board_.terrain.size())
+        if (!summoning_ground_.empty() && summoning_ground_.size() != board_->terrain.size())
         {
             throw std::invalid_argument("Summoning terrain does not match the battlefield");
         }
@@ -970,7 +969,7 @@ class Session final : public rules::CombatSession
     // The identity's game, read once: game_of compares the edition's name.
     // A checkpoint keeps the identity alone.
     GoldBoxGame game_{};
-    rules::Battlefield board_;
+    rules::SharedBattlefield board_;
     std::vector<Fighter> fighters_;
     std::vector<bool> summoning_ground_;
 
@@ -2298,7 +2297,7 @@ void Session::bolt_walk(Cell origin, Cell aim, int length, bool bounce, const St
                 {
                     more = walk.next();
                     here = standing_at(walk.at);
-                    off_field = !board_.contains(walk.at);
+                    off_field = !board_->contains(walk.at);
                 } while (more && (here == 0 || here == last) && !off_field &&
                          !ends_bolt_leg(walk.at) && walk.distance < budget);
             }
@@ -2391,7 +2390,7 @@ void Session::treasures_bolt_walk(Cell origin, Cell aim, int length, bool near_b
                 do
                 {
                     more = walk.next();
-                    off_field = !board_.contains(walk.at);
+                    off_field = !board_->contains(walk.at);
                     here = off_field ? 0 : standing_at(walk.at);
                     rough = !off_field && ends_bolt_leg(walk.at);
                 } while (more && (here == 0 || here == last) && !off_field && !rough &&

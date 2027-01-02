@@ -9,6 +9,7 @@
 
 #include <ranges>
 #include <utility>
+#include <vector>
 
 // A fight under the original rules, as Pool of Radiance's combat units play it
 // (docs/CAMPAIGN-GUIDE.md, "Combat"): melee and missiles.
@@ -722,13 +723,13 @@ bool Session::place_near(Fighter &f, Cell wanted)
     // leaves it walled in).
     const auto at = [this](Cell c)
     {
-        return static_cast<std::size_t>(c.y * board_.width + c.x);
+        return static_cast<std::size_t>(c.y * board_->width + c.x);
     };
-    std::vector<bool> reached(static_cast<std::size_t>(board_.width * board_.height));
+    std::vector<bool> reached(static_cast<std::size_t>(board_->width * board_->height));
     std::vector<Cell> frontier;
     for (const auto &o : fighters_)
     {
-        if (o.side != f.side && o.able() && board_.contains(o.cell))
+        if (o.side != f.side && o.able() && board_->contains(o.cell))
         {
             reached[at(o.cell)] = true;
             frontier.push_back(o.cell);
@@ -742,8 +743,8 @@ bool Session::place_near(Fighter &f, Cell wanted)
             for (int dx = -1; dx <= 1; ++dx)
             {
                 const Cell next{frontier[n].x + dx, frontier[n].y + dy};
-                if (board_.contains(next) && !reached[at(next)] &&
-                    !rules::blocks_movement(board_.at(next)))
+                if (board_->contains(next) && !reached[at(next)] &&
+                    !rules::blocks_movement(board_->at(next)))
                 {
                     reached[at(next)] = true;
                     frontier.push_back(next);
@@ -758,11 +759,11 @@ bool Session::place_near(Fighter &f, Cell wanted)
                std::all_of(squares.begin(), squares.end(),
                            [this](Cell c)
                            {
-                               return board_.contains(c) && !rules::blocks_movement(board_.at(c));
+                               return board_->contains(c) && !rules::blocks_movement(board_->at(c));
                            }) &&
                (!enemies_stand || reached[at(f.cell)]);
     };
-    const int reach = std::max(board_.width, board_.height);
+    const int reach = std::max(board_->width, board_->height);
     for (int ring = 0; ring <= reach; ++ring)
     {
         for (int dy = -ring; dy <= ring; ++dy)
@@ -1324,7 +1325,7 @@ Session::AttackBlock Session::attack_block(const Fighter &attacker, const Fighte
     {
         return AttackBlock::range;
     }
-    return sees(board_, attacker, target, true) ? AttackBlock::none : AttackBlock::wall;
+    return sees(board_.get(), attacker, target, true) ? AttackBlock::none : AttackBlock::wall;
 }
 
 // The attack the attacker can make on the target, if any (cbtacts.pas,
@@ -1517,7 +1518,7 @@ std::vector<EntityId> Session::ranked_ids(std::span<const Cell> origin, int rang
                     continue;
                 }
                 const bool visible = ground ? ground_walk(from, to, range, false).reached
-                                            : clear_line(board_, from, to);
+                                            : clear_line(board_.get(), from, to);
                 if (visible)
                 {
                     nearest = Target{fighter.id, gap, direction_toward(from, to)};
@@ -2707,7 +2708,7 @@ void Session::finish_cast(Fighter &caster)
     {
         const int range = spell_range(known, caster_level(caster, known, game_));
         if (!blocked_lightning_aim(caster.aiming, chosen->cell) &&
-            can_aim_at_ground(board_, caster.cell, chosen->cell, range,
+            can_aim_at_ground(board_.get(), caster.cell, chosen->cell, range,
                               fireball_projectile(caster.aiming)))
         {
             resolve_spell(caster, within(chosen->cell, known.area & 7), chosen->cell);
@@ -2791,7 +2792,7 @@ void Session::jump(Fighter &jumper, Cell to)
     const int item = jumper.using_item;
     jumper.using_item = -1;
     jumper.aiming = jumper.picks_left = 0;
-    if (standing_at(to) || !board_.contains(to) || rules::blocks_movement(board_.at(to)))
+    if (standing_at(to) || !board_->contains(to) || rules::blocks_movement(board_->at(to)))
     {
         log({"{name} cannot go there.", {{"name", jumper.name}}});
         return;
@@ -2904,7 +2905,7 @@ bool Session::reachable_by_spell(const Fighter &caster, const Fighter &target, i
         return false;
     }
     return distance(caster, target) <= spell_range(known, caster_level(caster, known, game_)) &&
-           sees(board_, caster, target) && can_target(caster, target);
+           sees(board_.get(), caster, target) && can_target(caster, target);
 }
 
 std::vector<rules::Command> Session::aiming_commands(const Fighter &caster) const
@@ -2951,13 +2952,13 @@ std::vector<rules::Command> Session::aiming_commands(const Fighter &caster) cons
     {
         // A square in range, with a clear line up to the aim point.
         const int range = spell_range(known, caster_level(caster, known, game_));
-        for (int y = 0; y < board_.height; ++y)
+        for (int y = 0; y < board_->height; ++y)
         {
-            for (int x = 0; x < board_.width; ++x)
+            for (int x = 0; x < board_->width; ++x)
             {
                 const Cell cell{x, y};
                 if (blocked_lightning_aim(caster.aiming, cell) ||
-                    !can_aim_at_ground(board_, caster.cell, cell, range,
+                    !can_aim_at_ground(board_.get(), caster.cell, cell, range,
                                        fireball_projectile(caster.aiming)))
                 {
                     continue;
@@ -3072,7 +3073,7 @@ int Session::burst_gap(Cell aim, const Fighter &f) const
     int nearest = 1000;
     for (const auto square : squares_of(f))
     {
-        if (burst_reaches(board_, aim, square))
+        if (burst_reaches(board_.get(), aim, square))
         {
             nearest = std::min(nearest, doubled_distance(aim, square));
         }
@@ -3182,7 +3183,7 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
     if (fireball_projectile(number))
     {
         const auto wall =
-            rules::first_wall(board_, rules::square_midpoint(caster.cell),
+            rules::first_wall(board_.get(), rules::square_midpoint(caster.cell),
                               rules::square_midpoint(aim), rules::WallGeometry::original_heights);
         if (wall)
         {
@@ -3797,7 +3798,7 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
     case 183:
     {
         // Dimension Door: to the square aimed at, free of any hold.
-        if (standing_at(aim) || !board_.contains(aim) || rules::blocks_movement(board_.at(aim)))
+        if (standing_at(aim) || !board_->contains(aim) || rules::blocks_movement(board_->at(aim)))
         {
             break;
         }
@@ -4027,7 +4028,7 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
     std::erase_if(cue.area,
                   [&](Cell cell)
                   {
-                      return board_.at(cell) == rules::Terrain::obstacle;
+                      return board_->at(cell) == rules::Terrain::obstacle;
                   });
     if (cue.area.empty() && cue.beam_path.empty())
     {
@@ -4794,7 +4795,7 @@ std::optional<Cell> Session::equip_for_quick(Fighter &f)
         for (const auto &other : fighters_)
         {
             if (other.side == f.side || !other.able() || !can_be_hurt(other) ||
-                !can_target(f, other) || !sees(board_, f, other))
+                !can_target(f, other) || !sees(board_.get(), f, other))
             {
                 continue;
             }
@@ -4803,7 +4804,7 @@ std::optional<Cell> Session::equip_for_quick(Fighter &f)
                 const bool moved = move_cost > 0;
                 armed.cell = cell;
                 const auto verb = attack_verb(armed, other);
-                if (!verb || (moved && *verb != "melee") || !sees(board_, armed, other))
+                if (!verb || (moved && *verb != "melee") || !sees(board_.get(), armed, other))
                 {
                     return;
                 }
@@ -5119,8 +5120,8 @@ std::vector<Cell> Session::path_squares(const Fighter &caster, Cell aim, int max
     {
         LineWalk out(caster.cell, {caster.cell.x + (aim.x - caster.cell.x) * max_range * 2,
                                    caster.cell.y + (aim.y - caster.cell.y) * max_range * 2});
-        while (out.next() && board_.contains(out.at) &&
-               board_.at(out.at) != rules::Terrain::obstacle)
+        while (out.next() && board_->contains(out.at) &&
+               board_->at(out.at) != rules::Terrain::obstacle)
         {
             if (out.distance <= LineWalk(caster.cell, aim).distance)
             {
@@ -5136,7 +5137,7 @@ std::vector<Cell> Session::path_squares(const Fighter &caster, Cell aim, int max
     std::vector<Cell> squares;
     const auto gather = [&](Cell from)
     {
-        if (!board_.contains(from))
+        if (!board_->contains(from))
         {
             return;
         }
@@ -5999,11 +6000,11 @@ Session::MeteorFall Session::meteor_fall(const Fighter &caster, Cell aim, Cell o
     MeteorFall fall{{aim.x + offset.x, aim.y + offset.y}, {}};
     const auto lands = [&]
     {
-        if (!board_.contains(fall.landing))
+        if (!board_->contains(fall.landing))
         {
             return false;
         }
-        const auto blocked = first_blocked(board_, caster.cell, fall.landing);
+        const auto blocked = first_blocked(board_.get(), caster.cell, fall.landing);
         fall.landing = blocked.value_or(fall.landing);
         return !blocked;
     };
@@ -6279,7 +6280,7 @@ int Session::prayer_bonus(const Fighter &f) const
     {
         const auto *node = carrier.able() ? carrier.find_effect(effect::prayer) : nullptr;
         if (!node ||
-            (carrier.id != f.id && (distance(carrier, f) > 6 || !sees(board_, carrier, f))))
+            (carrier.id != f.id && (distance(carrier, f) > 6 || !sees(board_.get(), carrier, f))))
         {
             continue;
         }
@@ -6383,7 +6384,7 @@ bool Session::lightning_at(Cell cell, int damage, int level, Save save, int elem
 // Whether a bolt striking a square turns there: a wall stands on it.
 bool Session::turns_bolt(Cell cell) const
 {
-    return board_.contains(cell) && board_.at(cell) == rules::Terrain::obstacle;
+    return board_->contains(cell) && board_->at(cell) == rules::Terrain::obstacle;
 }
 
 // The DOS cursor can aim Lightning Bolt just before a wall (cbtacts.pas,
@@ -6401,13 +6402,13 @@ bool Session::blocked_lightning_aim(int spell_number, Cell cell) const
 // so there only the terrain does.
 bool Session::ends_bolt_leg(Cell cell) const
 {
-    if (!board_.contains(cell) || board_.at(cell) != rules::Terrain::open)
+    if (!board_->contains(cell) || board_->at(cell) != rules::Terrain::open)
     {
         return true;
     }
-    const auto square = static_cast<std::size_t>(cell.y * board_.width + cell.x);
-    return (bolt_legs_count_apart() || treasures()) && !board_.move_cost.empty() &&
-           board_.move_cost[square] > 1;
+    const auto square = static_cast<std::size_t>(cell.y * board_->width + cell.x);
+    return (bolt_legs_count_apart() || treasures()) && !board_->move_cost.empty() &&
+           board_->move_cost[square] > 1;
 }
 
 // The bolt runs on from the aim, away from the caster (magic.pas,
@@ -6500,7 +6501,7 @@ Cloud Session::cloud_over(EntityId caster, int index, Cell aim, CloudKind kind) 
     for (std::size_t n = 0; n < squares.size(); ++n)
     {
         cloud.covers[n] =
-            board_.contains(squares[n]) && board_.at(squares[n]) != rules::Terrain::obstacle;
+            board_->contains(squares[n]) && board_->at(squares[n]) != rules::Terrain::obstacle;
     }
     return cloud;
 }
@@ -6946,7 +6947,7 @@ void Session::turn_undead(Fighter &cleric)
         for (auto &f : fighters_)
         {
             if (f.side == cleric.side || !f.able() || f.turned || f.numbers.undead_level < 1 ||
-                f.numbers.undead_level > 10 || !sees(board_, cleric, f))
+                f.numbers.undead_level > 10 || !sees(board_.get(), cleric, f))
             {
                 continue;
             }
@@ -7073,7 +7074,7 @@ void Session::darkness_turn_undead(Fighter &cleric)
         Fighter *target = nullptr;
         if (ega_krynn)
         {
-            for (const auto id : krynn_target_order(board_, fighters_, cleric, 255, true))
+            for (const auto id : krynn_target_order(board_.get(), fighters_, cleric, 255, true))
             {
                 auto *candidate = find(id);
                 const int rank = candidate->numbers.undead_level;
@@ -7090,7 +7091,7 @@ void Session::darkness_turn_undead(Fighter &cleric)
             {
                 const int undead = f.numbers.undead_level;
                 if (f.side == cleric.side || !f.able() || f.turned || undead < 1 ||
-                    undead > highest || !sees(board_, cleric, f))
+                    undead > highest || !sees(board_.get(), cleric, f))
                 {
                     continue;
                 }
@@ -7238,7 +7239,7 @@ Fighter *Session::strongest_undead(const Fighter &turner, int highest_level)
     {
         const int level = f.numbers.undead_level;
         if (f.side == turner.side || !f.able() || f.turned || level < 1 || level > highest_level ||
-            !sees(board_, turner, f))
+            !sees(board_.get(), turner, f))
         {
             continue;
         }
@@ -8151,8 +8152,8 @@ void Session::summon_reserves(Fighter &caster)
              ++dir)
         {
             const Cell cell{anchor.x + step_x[dir], anchor.y + step_y[dir]};
-            if (!board_.contains(cell) ||
-                !summoning_ground_[static_cast<std::size_t>(cell.y * board_.width + cell.x)])
+            if (!board_->contains(cell) ||
+                !summoning_ground_[static_cast<std::size_t>(cell.y * board_->width + cell.x)])
             {
                 continue;
             }
@@ -8162,7 +8163,7 @@ void Session::summon_reserves(Fighter &caster)
                 squares_of(*reserve),
                 [&](Cell square)
                 {
-                    return board_.contains(square) && !rules::blocks_movement(board_.at(square));
+                    return board_->contains(square) && !rules::blocks_movement(board_->at(square));
                 });
             if (!fits || !cell_free(*reserve))
             {
@@ -8791,7 +8792,7 @@ bool Session::saving_throw(const Fighter &f, Save save, int modifier, const Figh
                                                         return viewer.side == Side::party &&
                                                                viewer.able() &&
                                                                can_target(viewer, f) &&
-                                                               sees(board_, viewer, f);
+                                                               sees(board_.get(), viewer, f);
                                                     }))
     {
         return saved;
@@ -9089,7 +9090,7 @@ void Session::attempt_flee(Fighter &f)
         std::any_of(fighters_.begin(), fighters_.end(),
                     [this, &f](const Fighter &other)
                     {
-                        return other.side != f.side && other.able() && sees(board_, f, other);
+                        return other.side != f.side && other.able() && sees(board_.get(), f, other);
                     });
     const int fastest = highest_enemy_movement(f);
     const int own = movement_of(f);
@@ -9113,10 +9114,10 @@ void Session::attempt_flee(Fighter &f)
 // left stay behind, worth nothing.
 void Session::end_fight_by_escape(const Fighter &escaped)
 {
-    escape_side_ = escaped.cell.y <= 0                   ? 0U
-                   : escaped.cell.x >= board_.width - 1  ? 1U
-                   : escaped.cell.y >= board_.height - 1 ? 2U
-                                                         : 3U;
+    escape_side_ = escaped.cell.y <= 0                    ? 0U
+                   : escaped.cell.x >= board_->width - 1  ? 1U
+                   : escaped.cell.y >= board_->height - 1 ? 2U
+                                                          : 3U;
     for (auto &f : fighters_)
     {
         if (f.side == Side::opposition && f.condition == Condition::okay)
@@ -9137,7 +9138,7 @@ std::vector<Cell> Session::off_field_steps(const Fighter &f) const
         {
             const Cell step{square.x + step_x[static_cast<std::size_t>(direction)],
                             square.y + step_y[static_cast<std::size_t>(direction)]};
-            if (!board_.contains(step) &&
+            if (!board_->contains(step) &&
                 std::find(steps.begin(), steps.end(), step) == steps.end())
             {
                 steps.push_back(step);
@@ -9376,7 +9377,7 @@ rules::Snapshot Session::build_snapshot() const
     state.round_limit_reached = round_limit_reached_;
     state.battle_may_continue = may_continue_battle();
     state.allies_attacked = allies_attacked_;
-    state.battlefield = board_;
+    state.battlefield = board_.get();
     state.log_entries = rules::SharedLog(log_);
     // Buck Rogers chaff and aerosol mist are shown where they lie, as the
     // original draws its clouds: the player must see what stops a launched
@@ -9704,7 +9705,7 @@ std::vector<rules::Command> Session::legal_commands() const
         for (const auto &target : fighters_)
         {
             if (target.id != actor->id && target.able() &&
-                distance(*actor, target) <= detect_evil_range && sees(board_, *actor, target))
+                distance(*actor, target) <= detect_evil_range && sees(board_.get(), *actor, target))
             {
                 offer("detect_evil", target.id);
             }
@@ -9949,14 +9950,14 @@ std::optional<std::vector<Cell>> Session::preview_area(const rules::Command &com
     const auto &spell = *game_spell(caster->aiming);
     const bool projectile = fireball_projectile(caster->aiming);
     if (blocked_lightning_aim(caster->aiming, center) ||
-        !can_aim_at_ground(board_, caster->cell, center,
+        !can_aim_at_ground(board_.get(), caster->cell, center,
                            spell_range(spell, caster_level(*caster, spell, game_)), projectile))
     {
         return std::nullopt;
     }
     if (projectile)
     {
-        const auto wall = rules::first_wall(board_, rules::square_midpoint(caster->cell),
+        const auto wall = rules::first_wall(board_.get(), rules::square_midpoint(caster->cell),
                                             rules::square_midpoint(center),
                                             rules::WallGeometry::original_heights);
         if (wall)
@@ -9981,13 +9982,13 @@ std::vector<Cell> Session::spell_footprint(int number, Cell center) const
 std::vector<Cell> Session::burst_squares(Cell center, int radius) const
 {
     std::vector<Cell> cells;
-    for (int y = 0; y < board_.height; ++y)
+    for (int y = 0; y < board_->height; ++y)
     {
-        for (int x = 0; x < board_.width; ++x)
+        for (int x = 0; x < board_->width; ++x)
         {
             const Cell square{x, y};
             if (in_burst(doubled_distance(center, square), radius) &&
-                burst_reaches(board_, center, square))
+                burst_reaches(board_.get(), center, square))
             {
                 cells.push_back(square);
             }
@@ -10056,9 +10057,9 @@ std::vector<Cell> Session::movement_reach(EntityId id) const
         return remembered->cells;
     }
     const auto reach = grid.reachable(budget);
-    for (int y = 0; y < board_.height; ++y)
+    for (int y = 0; y < board_->height; ++y)
     {
-        for (int x = 0; x < board_.width; ++x)
+        for (int x = 0; x < board_->width; ++x)
         {
             if (reach.cost_to({x, y}))
             {

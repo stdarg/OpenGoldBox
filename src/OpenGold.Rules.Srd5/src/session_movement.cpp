@@ -301,7 +301,7 @@ detail::MovementGrid Session::movement_grid(const Actor &mover) const
             }
         }
     }
-    return {board,
+    return {rules::SharedBattlefield{board},
             mover.source.cell,
             occupants,
             mover.effects.prone,

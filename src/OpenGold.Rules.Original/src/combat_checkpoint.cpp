@@ -1,5 +1,10 @@
 #include "combat_session_impl.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <utility>
+
 // The Session's checkpoint (combat_session_impl.h; docs/CAMPAIGN-GUIDE.md): save()
 // writes the fight and restored() reads one back.
 
@@ -61,7 +66,7 @@ void Session::restore_chosen_aims(Reader &in)
         SpellAim aim{{in.as<int>(), in.as<int>()}, {}, in.as<int>()};
         const auto targets = in.as<std::size_t>();
         if (!caster || targets > 8 || (planning ? !caster->aiming : !caster->pending_spell) ||
-            (!planning && !board_.contains(aim.cell)))
+            (!planning && !board_->contains(aim.cell)))
         {
             invalid_checkpoint();
         }
@@ -91,9 +96,10 @@ std::string Session::save_without_chosen_aims() const
     const bool dark_queen = game_ == GoldBoxGame::dark_queen_of_krynn;
     const bool native_calendar = dark_queen || game_ == GoldBoxGame::death_knights_of_krynn;
     const auto format =
-        !board_.buck_terrain.empty() ? buck_terrain_checkpoint_format :
-        move_origin_ ? (dark_queen ? moving_dark_queen_checkpoint_format : moving_checkpoint_format)
-                     : (dark_queen ? dark_queen_checkpoint_format : checkpoint_format);
+        !board_->buck_terrain.empty() ? buck_terrain_checkpoint_format
+        : move_origin_
+            ? (dark_queen ? moving_dark_queen_checkpoint_format : moving_checkpoint_format)
+            : (dark_queen ? dark_queen_checkpoint_format : checkpoint_format);
     const auto destroyed = std::ranges::count(fighters_, true, &Fighter::equipment_destroyed);
     if (destroyed)
     {
@@ -104,7 +110,7 @@ std::string Session::save_without_chosen_aims() const
         out(std::string(dark_queen ? summoning_dark_queen_checkpoint_format
                                    : summoning_checkpoint_format));
     }
-    out(std::string(format), board_.width, board_.height);
+    out(std::string(format), board_->width, board_->height);
     if (native_calendar)
     {
         out(starting_time_minutes_);
@@ -113,22 +119,23 @@ std::string Session::save_without_chosen_aims() const
     {
         out(underwater_);
     }
-    for (const auto tile : board_.terrain)
+    for (const auto tile : board_->terrain)
     {
         out(static_cast<unsigned>(tile));
     }
-    out(board_.plants.size());
-    for (const bool plant : board_.plants)
+    out(board_->plants.size());
+    for (const bool plant : board_->plants)
     {
         out(plant);
     }
-    out(board_.blocking.size());
-    for (std::size_t n = 0; n < board_.blocking.size(); ++n)
+    out(board_->blocking.size());
+    for (std::size_t n = 0; n < board_->blocking.size(); ++n)
     {
-        out(static_cast<unsigned>(board_.clearance[n]), static_cast<unsigned>(board_.blocking[n]));
+        out(static_cast<unsigned>(board_->clearance[n]),
+            static_cast<unsigned>(board_->blocking[n]));
     }
-    out(board_.move_cost.size());
-    for (const auto cost : board_.move_cost)
+    out(board_->move_cost.size());
+    for (const auto cost : board_->move_cost)
     {
         out(static_cast<unsigned>(cost));
     }
@@ -228,11 +235,11 @@ std::string Session::save_without_chosen_aims() const
     {
         out(id, overkill);
     }
-    if (!board_.buck_terrain.empty())
+    if (!board_->buck_terrain.empty())
     {
-        out(std::string("BUCKTERRAIN1"), static_cast<unsigned>(board_.buck_first_tile),
-            board_.buck_terrain.size());
-        for (const auto kind : board_.buck_terrain)
+        out(std::string("BUCKTERRAIN1"), static_cast<unsigned>(board_->buck_first_tile),
+            board_->buck_terrain.size());
+        for (const auto kind : board_->buck_terrain)
         {
             out(static_cast<unsigned>(kind));
         }
@@ -491,7 +498,7 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
     session->identity_ = std::move(identity);
     session->game_ = game_of(session->identity_);
     session->item_types_ = content.item_types;
-    auto &board = session->board_;
+    rules::Battlefield board;
     board.width = in.as<int>();
     board.height = in.as<int>();
     if (native_calendar)
@@ -544,7 +551,9 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
         }
         board.move_cost.push_back(static_cast<std::uint8_t>(cost));
     }
-    rules::validate_battlefield(board);
+
+    // Checks the board as it is made.
+    session->board_ = rules::SharedBattlefield{std::move(board)};
     session->random_.value = in.as<std::uint64_t>();
     session->round_ = in.as<unsigned>();
     session->revision_ = in.as<std::uint64_t>();
@@ -774,7 +783,7 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
         {
             throw std::runtime_error("Invalid Buck Rogers combat terrain");
         }
-        auto &field = session->board_;
+        auto field = session->board_.get();
         const auto first = in.as<unsigned>();
         const auto size = in.as<std::size_t>();
         if (first > 1 || size != field.terrain.size() || size != field.move_cost.size())
@@ -794,6 +803,9 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
             }
             field.buck_terrain.push_back(static_cast<std::uint8_t>(kind));
         }
+
+        // Makes a new board with the terrain IDs, checked again as a battlefield.
+        session->board_ = rules::SharedBattlefield{std::move(field)};
     }
     if (moving)
     {
@@ -802,9 +814,10 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
         if (!actor || !actor->able() || actor->helpless() || session->buck_rogers() ||
             session->outcome_ != rules::Outcome::ongoing ||
             dark_queen != (session->game_ == GoldBoxGame::dark_queen_of_krynn) ||
-            !board.contains(origin.cell) || origin.cell.x > board.width - actor->footprint.width ||
-            origin.cell.y > board.height - actor->footprint.height || origin.half_moves <= 0 ||
-            origin.direction < 0 || origin.direction > 7)
+            !session->board_->contains(origin.cell) ||
+            origin.cell.x > session->board_->width - actor->footprint.width ||
+            origin.cell.y > session->board_->height - actor->footprint.height ||
+            origin.half_moves <= 0 || origin.direction < 0 || origin.direction > 7)
         {
             invalid_checkpoint();
         }
@@ -813,7 +826,7 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
     if (summoning)
     {
         const auto mask = in.text();
-        if (mask.size() != board.terrain.size() ||
+        if (mask.size() != session->board_->terrain.size() ||
             mask.find_first_not_of("01") != std::string::npos)
         {
             throw std::runtime_error("Invalid summoning terrain in combat checkpoint");

@@ -1,6 +1,9 @@
 #include "combat_session_impl.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
+#include <utility>
 
 // The Session's Buck Rogers ground combat (combat_session_impl.h).
 
@@ -391,12 +394,12 @@ Session::GroundWalk Session::ground_walk(Cell from, Cell to, int range, bool sto
             --grace;
         }
         else if (!ground_cloud_at(at, CloudMatter::gas) &&
-                 (board_.at(at) == rules::Terrain::cover ||
-                  board_.at(at) == rules::Terrain::impassable_cover))
+                 (board_->at(at) == rules::Terrain::cover ||
+                  board_->at(at) == rules::Terrain::impassable_cover))
         {
             walk.blocked = true;
         }
-        const bool wall = board_.at(at) == rules::Terrain::obstacle && from != to;
+        const bool wall = board_->at(at) == rules::Terrain::obstacle && from != to;
         if (wall || stop || line.distance > limit)
         {
             walk.stop = at;
@@ -429,7 +432,7 @@ bool Session::ground_reaches(const Fighter &attacker, const Fighter &target) con
     const auto &items = g.gear.items;
     const auto &types = g.gear.types;
     if (distance(attacker, target) > readied_weapon_range(items, types) ||
-        !sees(board_, attacker, target))
+        !sees(board_.get(), attacker, target))
     {
         return false;
     }
@@ -627,33 +630,39 @@ void Session::ground_attack(Fighter &attacker, Fighter &defender)
 // underlying terrain when clouds or a downed combatant cover its picture.
 void Session::ground_blast_terrain(Cell cell)
 {
-    if (board_.buck_terrain.empty())
+    if (board_->buck_terrain.empty())
     {
         return;
     }
     const auto index = [&](Cell at)
     {
-        return static_cast<std::size_t>(at.y * board_.width + at.x);
+        return static_cast<std::size_t>(at.y * board_->width + at.x);
     };
-    const auto set = [&](Cell at, std::uint8_t kind)
-    {
-        const auto where = index(at);
-        board_.buck_terrain[where] = kind;
-        board_.terrain[where] = combat_ground(kind);
-        board_.move_cost[where] = combat_terrain(kind).cost;
-    };
-    auto kind = combat_terrain(board_.buck_terrain[index(cell)]).blast_result;
+
+    auto kind = combat_terrain(board_->buck_terrain[index(cell)]).blast_result;
+
     if (kind == 0)
     {
         return;
     }
+
+    rules::Battlefield blasted = board_.get();
+
+    const auto set = [&](Cell at, std::uint8_t terrain_id)
+    {
+        const auto where = index(at);
+        blasted.buck_terrain[where] = terrain_id;
+        blasted.terrain[where] = combat_ground(terrain_id);
+        blasted.move_cost[where] = combat_terrain(terrain_id).cost;
+    };
+
     if (kind >= 250)
     {
         if (roll(100) <= 25)
         {
             const std::uint8_t below = roll(100) <= 25 ? 147 : 153;
             const Cell next{cell.x, cell.y + 1};
-            if (board_.contains(next))
+            if (board_->contains(next))
             {
                 set(next, below);
             }
@@ -666,6 +675,7 @@ void Session::ground_blast_terrain(Cell cell)
         }
     }
     set(cell, kind);
+    board_ = rules::SharedBattlefield{std::move(blasted)};
 }
 
 void Session::ground_scan_blast(Cell aim, int radius)
@@ -686,7 +696,7 @@ void Session::ground_scan_blast(Cell aim, int radius)
         for (int y = aim.y - 3; y <= aim.y + 3; ++y)
         {
             const Cell cell{x, y};
-            if (!board_.contains(cell))
+            if (!board_->contains(cell))
             {
                 continue;
             }
@@ -697,7 +707,7 @@ void Session::ground_scan_blast(Cell aim, int radius)
                 ground_blast_terrain(cell);
             }
             else if (leaper != fighters_.end() && !standing_at(cell) &&
-                     !rules::blocks_movement(board_.at(cell)))
+                     !rules::blocks_movement(board_->at(cell)))
             {
                 const int distance = doubled_distance(leaper->cell, cell);
                 if (distance < best_distance)
@@ -760,7 +770,7 @@ void Session::ground_launch(Fighter &attacker, Cell aim)
         {
             const Cell landing{from.x + scatter_offset(aim.x - from.x, random_),
                                from.y + scatter_offset(aim.y - from.y, random_)};
-            if (!board_.contains(landing))
+            if (!board_->contains(landing))
             {
                 continue;
             }
@@ -812,9 +822,9 @@ void Session::ground_launch(Fighter &attacker, Cell aim)
                                   lay_ground_cloud(aim, *matter, zero_gravity_,
                                                    [this](Cell cell)
                                                    {
-                                                       return board_.contains(cell) &&
+                                                       return board_->contains(cell) &&
                                                               !rules::blocks_movement(
-                                                                  board_.at(cell));
+                                                                  board_->at(cell));
                                                    }));
         }
     }
@@ -1029,7 +1039,7 @@ void Session::ground_intimidate(Fighter &f)
     for (auto &enemy : fighters_)
     {
         if (!enemy.ground || enemy.side == f.side || !enemy.able() || enemy.helpless() ||
-            distance(f, enemy) > 1 || !sees(board_, f, enemy))
+            distance(f, enemy) > 1 || !sees(board_.get(), f, enemy))
         {
             continue;
         }
@@ -1148,11 +1158,11 @@ void Session::ground_jetpack(Fighter &f)
         do
         {
             next = lurch_step(at, random_);
-        } while (!board_.contains(next));
+        } while (!board_->contains(next));
         at = next;
         auto moved = f;
         moved.cell = at;
-        if (!rules::blocks_movement(board_.at(at)) && cell_free(moved) && at != f.cell)
+        if (!rules::blocks_movement(board_->at(at)) && cell_free(moved) && at != f.cell)
         {
             landing = at;
         }
@@ -1218,14 +1228,14 @@ std::vector<rules::Command> Session::ground_commands(const Fighter &actor) const
     {
         auto moved = actor;
         moved.cell = cell;
-        return board_.contains(cell) && !rules::blocks_movement(board_.at(cell)) &&
+        return board_->contains(cell) && !rules::blocks_movement(board_->at(cell)) &&
                cell_free(moved);
     };
     if (g.flying)
     {
-        for (int y = 0; y < board_.height; ++y)
+        for (int y = 0; y < board_->height; ++y)
         {
-            for (int x = 0; x < board_.width; ++x)
+            for (int x = 0; x < board_->width; ++x)
             {
                 if (open({x, y}))
                 {
@@ -1246,15 +1256,15 @@ std::vector<rules::Command> Session::ground_commands(const Fighter &actor) const
         if (area && items[*weapon].quantity > 0)
         {
             const int range = readied_weapon_range(items, types);
-            for (int y = 0; y < board_.height; ++y)
+            for (int y = 0; y < board_->height; ++y)
             {
-                for (int x = 0; x < board_.width; ++x)
+                for (int x = 0; x < board_->width; ++x)
                 {
                     const Cell cell{x, y};
                     const int dx = std::abs(x - actor.cell.x), dy = std::abs(y - actor.cell.y);
                     if (cell != actor.cell &&
                         (2 * std::max(dx, dy) + std::min(dx, dy)) / 2 <= range &&
-                        !rules::blocks_movement(board_.at(cell)) &&
+                        !rules::blocks_movement(board_->at(cell)) &&
                         ground_walk(actor.cell, cell, 255, false).reached)
                     {
                         add("launch", 0, cell);
