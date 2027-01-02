@@ -776,6 +776,12 @@ class CampaignParty
         std::uint32_t fee{};
     };
 
+    // The class mask of one of New Phlan's halls under rules that train at
+    // halls: its script's classes (original_class_mask) and, at the Clerics'
+    // hall, the Paladins of Pool of Radiance while its creation offers them
+    // (the game's Enable Paladins option). The hall's greeting, its list of
+    // members and its training all read this one mask.
+    [[nodiscard]] unsigned hall_class_mask(TrainingHall hall) const;
     // The classes one of New Phlan's halls trains, of those a character can
     // have under the party's rules.
     [[nodiscard]] std::vector<std::string> classes_trained(TrainingHall hall) const;

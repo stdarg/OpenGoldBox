@@ -24,6 +24,7 @@ endif()
 set(ENV{OPENGOLD_SHOP_FIXTURE} "${FIXTURES}/shop.ogs")
 set(ENV{OPENGOLD_HALL_FIXTURE} "${FIXTURES}/hall.ogs")
 set(ENV{OPENGOLD_ORIGINAL_HALL_FIXTURE} "${FIXTURES}/original-hall.ogs")
+set(ENV{OPENGOLD_HALL_PICKER_FIXTURES} "${FIXTURES}/hall-picker")
 set(ENV{OPENGOLD_FORTUNE_FIXTURE} "${FIXTURES}/fortune-teller.ogs")
 set(ENV{OPENGOLD_GATE_FIXTURE} "${FIXTURES}/west-gate.ogs")
 set(ENV{OPENGOLD_OHLO_ACCEPTED_FIXTURE} "${FIXTURES}/ohlo-accepted.ogs")
@@ -33,7 +34,9 @@ set(ENV{OPENGOLD_SLUMS_TREASURE_FIXTURE} "${FIXTURES}/slums-treasure.ogs")
 set(ENV{OPENGOLD_SLUMS_FIXTURES} "${FIXTURES}/slums")
 set(ENV{OPENGOLD_TOWN_SERVICE_FIXTURES} "${FIXTURES}/town")
 execute_process(COMMAND "${EXPEDITION}" RESULT_VARIABLE result)
-foreach(fixture shop.ogs hall.ogs original-hall.ogs west-gate.ogs fortune-teller.ogs ohlo-accepted.ogs ohlo-door.ogs rope-guild-door.ogs slums-treasure.ogs slums/hobgoblins.ogs slums/hobgoblins-conditions.ogs slums/orcs.ogs slums/trolls.ogs
+foreach(fixture shop.ogs hall.ogs original-hall.ogs
+        hall-picker/clerics.ogs hall-picker/magic-users.ogs hall-picker/fighters.ogs hall-picker/thieves.ogs
+        west-gate.ogs fortune-teller.ogs ohlo-accepted.ogs ohlo-door.ogs rope-guild-door.ogs slums-treasure.ogs slums/hobgoblins.ogs slums/hobgoblins-conditions.ogs slums/orcs.ogs slums/trolls.ogs
         town/shop-9-13.ogs town/temple-11-3-sick.ogs town/inn-4-12-wounded.ogs)
     if(NOT result STREQUAL "0" OR NOT EXISTS "${FIXTURES}/${fixture}")
         message(FATAL_ERROR "The expedition route did not write ${fixture} (${result})")

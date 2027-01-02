@@ -4253,12 +4253,31 @@ void CampaignParty::grant_experience_shares(unsigned amount, std::span<const Mem
     state_ = std::move(next);
 }
 
+unsigned CampaignParty::hall_class_mask(TrainingHall hall) const
+{
+    const auto mask = original_class_mask(hall);
+
+    if (hall != TrainingHall::clerics || !rules_->trains_at_halls() ||
+        original::game_of(rules_->identity()) != GoldBoxGame::pool_of_radiance)
+    {
+        return mask;
+    }
+
+    constexpr unsigned paladins = 0x10;
+    const auto playable = character_rules()->choices(rules::CreationField::character_class);
+    const auto enabled = std::ranges::find(playable, "paladin", &rules::CreationChoice::id);
+    return mask | (enabled != playable.end() ? paladins : 0U);
+}
+
 std::vector<std::string> CampaignParty::classes_trained(TrainingHall hall) const
 {
     const auto playable = character_rules()->choices(rules::CreationField::character_class);
     std::vector<std::string> classes;
+
     for (const auto klass :
-         rules_->trains_at_halls() ? original_hall_classes(hall) : hall_classes(hall))
+         rules_->trains_at_halls()
+             ? original_mask_classes(hall_class_mask(hall), original::game_of(rules_->identity()))
+             : hall_classes(hall))
     {
         if (std::ranges::find(playable, klass, &rules::CreationChoice::id) != playable.end())
         {
@@ -4270,7 +4289,7 @@ std::vector<std::string> CampaignParty::classes_trained(TrainingHall hall) const
 
 CampaignParty::HallTraining CampaignParty::hall_training(MemberId id, TrainingHall hall) const
 {
-    return hall_training(id, original_class_mask(hall));
+    return hall_training(id, hall_class_mask(hall));
 }
 
 CampaignParty::HallTraining CampaignParty::hall_training(MemberId id, unsigned class_mask) const
@@ -4327,7 +4346,7 @@ CampaignParty::HallTraining CampaignParty::hall_training(MemberId id, unsigned c
 void CampaignParty::train_at_hall_level(MemberId id, TrainingHall hall,
                                         std::vector<std::string> spells)
 {
-    train_at_hall_level(id, original_class_mask(hall), std::move(spells));
+    train_at_hall_level(id, hall_class_mask(hall), std::move(spells));
 }
 
 void CampaignParty::train_at_hall_level(MemberId id, unsigned class_mask,

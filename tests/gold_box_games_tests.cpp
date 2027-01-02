@@ -28,6 +28,7 @@
 #include "opengold/character_creator.h"
 #include "opengold/combat_demo.h"
 #include "tour_access.h"
+#include <utility>
 #include <algorithm>
 #include <map>
 #include "opengold/game_census.h"
@@ -1116,6 +1117,41 @@ std::vector<std::string> train_everyone()
 {
     return {"YES",      "paladin 1", "paladin 2",    "ranger 3",
             "cleric 4", "cleric 5",  "magic_user 6", "Leave"};
+}
+
+// A training hall lists only the members it can train now. Drops the answers
+// before the first one offered there that name other members of the party, so
+// train_everyone() passes over whom a hall leaves out.
+void skip_members_not_listed(const opengold::por::RolfTourSession &session,
+                             const opengold::CampaignParty &party,
+                             std::vector<std::string> &answers)
+{
+    const auto &screen = session.snapshot();
+    const bool at_hall_list = !screen.host_choices.empty() && !screen.choices.empty() &&
+                              screen.choices.back() == "Leave" && !session.temple_leave_choice();
+
+    if (!at_hall_list)
+    {
+        return;
+    }
+
+    const auto listed = [&](const std::string &answer)
+    {
+        return std::ranges::find(screen.choices, answer) != screen.choices.end();
+    };
+
+    const auto names_member = [&](const std::string &answer)
+    {
+        return std::ranges::any_of(party.state().slots,
+                                   [&](opengold::MemberId id)
+                                   {
+                                       return id &&
+                                              party.member(id).character.sheet().name == answer;
+                                   });
+    };
+
+    const auto first_offered = std::ranges::find_if(answers, listed);
+    answers.erase(std::remove_if(answers.begin(), first_offered, names_member), first_offered);
 }
 
 // Curse's story, beat by beat, as its cluebook tells it (the route test, plan
@@ -10856,6 +10892,10 @@ void secret_hall_names_no_fee()
         std::cout << "Secret's files are not here; its hall is not visited.\n";
         return;
     }
+
+    auto experienced = town->party->checkpoint();
+    experienced.roster.front().experience = 10'000'000;
+    town->party->restore(std::move(experienced));
     using opengold::por::TourPhase;
     opengold::test::TourAccess::run_from(town->session, 16, 0x8C8C);
     for (int step = 0; step < 50 && town->session.snapshot().phase == TourPhase::running; ++step)
@@ -21842,6 +21882,8 @@ bool CensusWalk::run(GoldBoxGame game) const
                         continue;
                     }
                 }
+
+                skip_members_not_listed(session, *party, answers);
                 // In order; a passing beat's answers are each for whatever asks
                 // it on the way, so the first one offered is taken.
                 for (auto answer = answers.begin(); answer != answers.end(); ++answer)

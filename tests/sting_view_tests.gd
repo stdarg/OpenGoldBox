@@ -62,7 +62,7 @@ func choose(text: String) -> void:
     await press("CampaignTown/%Continue")
     await settle(20)
 
-# Step through the door, answer the hall's YES, and wait for its members.
+# Step through the door and answer the hall's YES: it lists no one yet.
 func enter_hall() -> void:
     await press("CampaignTown/%Forward")
     for prompt in range(40):
@@ -72,7 +72,8 @@ func enter_hall() -> void:
             continue
         await press("CampaignTown/%Continue")
     await choose("YES")
-    require(choice_index("Arden") >= 0, "The hall lists the members: " + dialogue())
+    require(choice_index("Arden") < 0 and dialogue().contains("No one in the party can train here now."),
+        "The hall lists no fighter without the gold and the experience: " + dialogue())
 
 func check_hall() -> void:
     var path := ProjectSettings.globalize_path("user://saves/" + SLOT.to_utf8_buffer().hex_encode() + ".ogs")
@@ -89,10 +90,12 @@ func check_hall() -> void:
     await press_key(KEY_J)
     require(dialogue().contains("I Understand, master...") == sting,
             "J at the hall answers only under --sting: " + dialogue())
-    await choose("Arden")
-    require(dialogue().contains("a level 2 Fighter") == sting,
-            "The hall trains a new fighter only under --sting: " + dialogue())
+    require((choice_index("Arden") >= 0) == sting,
+            "The hall lists a new fighter only under --sting: " + dialogue())
     if sting:
+        await choose("Arden")
+        require(dialogue().contains("a level 2 Fighter"),
+            "Under --sting the hall trains a new fighter: " + dialogue())
         await choose("Train")
         require(dialogue().contains("has trained"), "Under --sting the fighter trains: " + dialogue())
     await choose("Leave")

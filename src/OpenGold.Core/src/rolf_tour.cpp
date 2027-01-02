@@ -1670,6 +1670,13 @@ void RolfTourSession::advance(double seconds)
                         gold_script_text(game(), current_script_, request.instruction->address,
                                          std::move(request.text), campaign_->coin_rates());
                 }
+
+                if (campaign_ && game() == GoldBoxGame::pool_of_radiance)
+                {
+                    request.text =
+                        HallService::greeting_classes(*campaign_, std::move(request.text));
+                }
+
                 if (request.clear)
                 {
                     snapshot_.dialogue = rune_scroll_;

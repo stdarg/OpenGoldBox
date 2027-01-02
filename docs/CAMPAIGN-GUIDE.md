@@ -1372,7 +1372,8 @@ closes and is saved for the next launch.
 
 `[pool_of_radiance] enable_paladins` controls **Enable Paladins in Pool of
 Radiance** under Original Rules. It defaults to `on`. Choosing `off` removes
-the class from new character creation. Paladins already in a save can still play and train.
+the class from new character creation and from the Clerics' hall. Paladins
+already in a save can still play, and train at the Fighters' hall.
 
 The [First Edition Player’s Handbook](https://drduick.com/D%26D/books/ADnD_Players_Handbook.pdf#page=25)
 defines the class. A Paladin is a lawful-good human with minimum Strength 12,
@@ -1391,8 +1392,9 @@ level and Cure Disease once a week at levels 1–5, twice at levels 6–10, with
 one more weekly use every five levels. Daily and weekly limits use elapsed
 campaign time and survive a save and reload.
 
-New Phlan’s fighter hall uses Paladin XP thresholds. Pool caps the class at
-level 8, reached at 175,001 XP. The shared class progression includes its
+New Phlan’s Clerics’ and Fighters’ halls both train Paladins, by the Paladin XP
+thresholds, and their greetings name them: “We train only Clerics and Paladins
+here.” Pool caps the class at level 8, reached at 175,001 XP. The shared class progression includes its
 first cleric slot at level 9 and its last slot increase at level 20. Spell
 slots beyond Pool’s cap therefore take effect in compatible campaigns where
 the class may reach those levels.

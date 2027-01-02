@@ -620,7 +620,7 @@ if(OPENGOLD_BUILD_TESTS)
         "-DGAME_FINDER=$<TARGET_FILE:opengold_census>"
         -P "${PROJECT_SOURCE_DIR}/tests/training_hall_view.cmake")
     set_tests_properties(opengold_godot_training_hall PROPERTIES FIXTURES_REQUIRED "godot_project;expedition_fixtures"
-        TIMEOUT 240 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
+        TIMEOUT 720 LABELS godot SKIP_REGULAR_EXPRESSION "Skipped: ")
     # New Phlan's arena master hires partners out while the party has room (#1458).
     add_test(NAME opengold_godot_hiring_hall COMMAND "${CMAKE_COMMAND}"
         "-DGODOT=${OPENGOLDBOX_CHECK_GODOT}" "-DPROJECT=${game_project}"

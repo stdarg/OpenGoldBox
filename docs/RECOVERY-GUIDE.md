@@ -1435,7 +1435,8 @@ Human's independent extra Origin-feat source remains #71.
 
 New Phlan has four training halls, one for each of Pool of Radiance's class
 groups. Under the original rules a hall trains as the original's does
-([original rules](CAMPAIGN-GUIDE.md#docs-original-rules)). Under the SRD rules a hall does not raise
+([original rules](CAMPAIGN-GUIDE.md#docs-original-rules)), and lists only the
+members it can train now. Under the SRD rules a hall does not raise
 levels: characters level up from
 the roster's Advance button anywhere, as in other D&D games. A hall instead
 sells **sessions of experience** and teaches **skill lessons**, all paid from
@@ -1453,7 +1454,7 @@ lists its services in the dialogue, as the temple does
 #### Which hall trains whom
 
 Each hall trains the SRD classes of one AD&D 2nd edition class group. A member
-of another group's class is turned away. A multiclass member may use the hall
+of another group's class is not listed. A multiclass member may use the hall
 of any of its classes ([MULTI-1](SRD-CONTENT-REFERENCE.md#docs-srd-decisions-multi-1-2026-11-05-multiclassing)).
 
 | Hall | Trains |
@@ -1562,8 +1563,8 @@ temple lists its healing:
   fees, and **Back**.
 - **Leave**, which lets the script go on.
 
-Members of another hall's classes are not listed. Choosing a service buys it at
-once from the party's gold and returns to the list with one line saying what
+Members of another hall's classes are not listed, and a hall with no one to
+train says so. Choosing a service buys it at once from the party's gold and returns to the list with one line saying what
 happened ("Arden gains 150 experience.") or why it was refused ("The party's
 gold cannot pay 500 gp."). The party's gold shows beside the list. A party may
 buy any number of services before leaving. Fees are grouped as each language

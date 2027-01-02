@@ -17,7 +17,15 @@ for controls, mechanics and walkthroughs.
 - **Paladins.** DOS Pool of Radiance offers no paladin class. OpenGoldBox
   enables it by default under Original Rules. Turning off **Enable Paladins in
   Pool of Radiance** removes it from new character creation. Existing paladins
-  can still play and train. [Campaign options](CAMPAIGN-GUIDE.md#paladins-in-pool-of-radiance).
+  can still play and train. With the option on, the Clerics' hall trains them
+  beside the Fighters', and both halls' greetings say so.
+  [Campaign options](CAMPAIGN-GUIDE.md#paladins-in-pool-of-radiance).
+- **The training list names only who can train** (the user, 2027-01-01;
+  [#1462](https://github.com/stdarg/OpenGoldBox/issues/1462)). The original
+  trained the selected character, or said why not. A hall here lists the
+  members it can train now: conscious, of a class it teaches, with the
+  experience for that class's next level and below its level limit, in a party
+  that can pay. When there is no one, it says so.
 - **Exceptional Strength.** An eligible paladin can get percentile Strength
   at 18 in OpenGoldBox, including when Modify raises the score to 18.
 

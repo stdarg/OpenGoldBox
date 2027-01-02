@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <array>
 #include <initializer_list>
-#include <iterator>
 #include <set>
 #include <utility>
 
@@ -53,8 +52,15 @@ Landmark training_halls(const LandmarkServices &services)
     Landmark shared{LandmarkCategory::training, "Training Halls", {}};
     for (const auto &room : hall_rooms)
     {
-        std::ranges::move(services.classes_trained(room.hall),
-                          std::back_inserter(shared.classes_trained));
+        // Two halls can train one class, as Pool of Radiance's Fighters' and
+        // Clerics' halls both train its Paladins: the shared list names it once.
+        for (auto &klass : services.classes_trained(room.hall))
+        {
+            if (std::ranges::find(shared.classes_trained, klass) == shared.classes_trained.end())
+            {
+                shared.classes_trained.push_back(std::move(klass));
+            }
+        }
     }
     return shared;
 }

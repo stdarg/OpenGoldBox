@@ -32,6 +32,13 @@ class HallService
     // the win's `request`.
     void open_hall_after_win(TownServiceHost &host, std::uint64_t request);
 
+    // The class word a Pool of Radiance hall's script prints in its greeting
+    // ("'WE TRAIN ONLY CLERICS HERE. DO YOU WANT TO TRAIN?'"), with the
+    // Paladins the hall also trains under the party's rules
+    // (CampaignParty::classes_trained). Any other text comes back unchanged.
+    [[nodiscard]] static std::string greeting_classes(const opengold::CampaignParty &party,
+                                                      std::string script_word);
+
     // The win's request once the party has left the win's training, once.
     [[nodiscard]] std::optional<std::uint64_t> finished_win_training() noexcept
     {
@@ -103,6 +110,10 @@ class HallService
     std::optional<HallVisit> hall_visit_;
     std::optional<std::uint64_t> win_trained_;
     void show_hall(TownServiceHost &host, std::vector<opengold::rules::Message> notice);
+    // What the original's hall would do for a member now. Its list of members
+    // and its training both ask this, so the list names no one it turns away.
+    [[nodiscard]] opengold::CampaignParty::HallTraining training_offer(TownServiceHost &host,
+                                                                       opengold::MemberId id) const;
     // The hall as the original runs it (chargen.pas, TrainingMenu): its
     // members, what one will become, and a magic-user's new spell.
     void show_original_hall(TownServiceHost &host, std::vector<opengold::rules::Message> notice);

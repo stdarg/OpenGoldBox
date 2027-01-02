@@ -1883,6 +1883,7 @@
   "{name} is now a 1st level {class}.",
   "{class}",
   "Who will train?",
+  "No one in the party can train here now.",
   "{name} will become:",
   "a level {level} {class}",
   "Train",

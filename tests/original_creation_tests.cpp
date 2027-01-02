@@ -7,6 +7,8 @@
 #include "opengold/character_pool.h"
 #include "opengold/buck_rogers_creation.h"
 #include "opengold/shop_service.h"
+#include <vector>
+#include <memory>
 #include <set>
 #include "opengold/creature_catalog.h"
 #include "opengold/coin_purse.h"
@@ -5294,6 +5296,76 @@ void mummy_rot_blocks_ordinary_healing()
     }
 }
 
+// Pool of Radiance's Clerics' hall trains Paladins while the game's Enable
+// Paladins option offers them (#1462). The hall's mask is the one rule its
+// greeting, its list of members and its training read; no other hall and no
+// other game gains a class by it.
+void pool_clerics_hall_trains_paladins()
+{
+    const auto pool = GoldBoxGame::pool_of_radiance;
+    bool enabled = true;
+
+    const std::shared_ptr<const rules::CharacterRules> creation =
+        original::character_rules(original::Aging::off, pool,
+                                  [&]
+                                  {
+                                      return enabled;
+                                  });
+
+    CampaignParty party(original::rules_module({{}, {}, pool}), creation);
+    const auto paladin = member_with(party, creation, "paladin", "Rowan");
+    const auto cleric = member_with(party, creation, "cleric", "Mara");
+    auto ready = party.checkpoint();
+    ready.wealth[3] = 5000;
+    ready.roster[0].experience = 2751;
+    ready.roster[1].experience = 1501;
+    party.restore(std::move(ready));
+    using Classes = std::vector<std::string>;
+    check(party.hall_class_mask(TrainingHall::clerics) == (0x02U | 0x10U) &&
+              party.classes_trained(TrainingHall::clerics) == Classes{"cleric", "paladin"} &&
+              party.hall_class_mask(TrainingHall::magic_users) == 0x01U &&
+              party.hall_class_mask(TrainingHall::thieves) == 0x04U &&
+              party.hall_class_mask(TrainingHall::fighters) ==
+                  original_class_mask(TrainingHall::fighters),
+          "With Paladins enabled the Clerics' hall's mask adds them, and no other hall's changes");
+    const auto offer = party.hall_training(paladin, TrainingHall::clerics);
+    check(offer.denial == TrainingDenial::none && offer.classes == Classes{"paladin"} &&
+              party.hall_training(cleric, TrainingHall::clerics).denial == TrainingDenial::none &&
+              party.hall_training(paladin, TrainingHall::magic_users).denial ==
+                  TrainingDenial::other_hall,
+          "The Clerics' hall offers the Paladin its own class, and the Magic-Users' hall none");
+    enabled = false;
+    check(party.hall_class_mask(TrainingHall::clerics) == 0x02U &&
+              party.classes_trained(TrainingHall::clerics) == Classes{"cleric"} &&
+              party.hall_training(paladin, TrainingHall::clerics).denial ==
+                  TrainingDenial::other_hall &&
+              party.hall_training(cleric, TrainingHall::clerics).denial == TrainingDenial::none &&
+              party.hall_training(paladin, TrainingHall::fighters).denial == TrainingDenial::none,
+          "With Paladins off the Clerics' hall trains clerics alone; a saved Paladin still "
+          "trains with the fighters");
+
+    check(throws(
+              [&]
+              {
+                  party.train_at_hall_level(paladin, TrainingHall::clerics, {});
+              }) &&
+              party.member(paladin).character.sheet().level == 1,
+          "The training refuses whom the hall's mask leaves out");
+    enabled = true;
+    party.train_at_hall_level(paladin, TrainingHall::clerics, {});
+    check(party.member(paladin).character.sheet().level == 2 &&
+              party.member(paladin).character.sheet().character_class == "Paladin" &&
+              party.member(paladin).character.sheet().original->class_levels.at(3) == 2 &&
+              party.state().wealth[3] == 4000,
+          "The Clerics' hall trains the Paladin a level of Paladin for the hall's fee");
+
+    const auto curse = GoldBoxGame::curse_of_the_azure_bonds;
+    const CampaignParty later(original::rules_module({{}, {}, curse}),
+                              original::character_rules(original::Aging::off, curse));
+    check(later.hall_class_mask(TrainingHall::clerics) == 0x02U,
+          "A later game's clerics' mask stays its script's");
+}
+
 void pool_paladin_progression_and_camp()
 {
     const auto pool = GoldBoxGame::pool_of_radiance;
@@ -8044,6 +8116,7 @@ int main(int argc, char **argv)
         a_black_pudding_eats_armor();
         time_passes_between_rests();
         mummy_rot_blocks_ordinary_healing();
+        pool_clerics_hall_trains_paladins();
         pool_paladin_progression_and_camp();
         ua_paladins_confirm_healthy_cures();
         barkskin_in_camp_uses_the_titles_handler();

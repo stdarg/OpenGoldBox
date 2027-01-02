@@ -3,6 +3,9 @@
 #include "host_services.h"
 #include "opengold/original_rules.h"
 
+#include <utility>
+#include <string>
+#include <optional>
 #include <algorithm>
 #include <array>
 
@@ -53,6 +56,33 @@ Message refusal(opengold::TrainingDenial denial, const std::string &name, std::u
 }
 } // namespace
 
+std::string HallService::greeting_classes(const opengold::CampaignParty &party,
+                                          std::string script_word)
+{
+    const auto hall = opengold::training_hall_named(script_word);
+
+    if (!hall || !party.rule_module().trains_at_halls())
+    {
+        return script_word;
+    }
+
+    const auto trained = party.classes_trained(*hall);
+
+    if (std::ranges::find(trained, "paladin") == trained.end())
+    {
+        return script_word;
+    }
+
+    return script_word + "AND PALADINS ";
+}
+
+opengold::CampaignParty::HallTraining HallService::training_offer(TownServiceHost &host,
+                                                                  opengold::MemberId id) const
+{
+    return hall_visit_->sting ? host.campaign()->sting_training(id)
+                              : host.campaign()->hall_training(id, hall_visit_->class_mask);
+}
+
 void HallService::open_hall(TownServiceHost &host, std::uint64_t request)
 {
     // Pool of Radiance's halls name their classes; the later games' set a
@@ -65,7 +95,7 @@ void HallService::open_hall(TownServiceHost &host, std::uint64_t request)
         {
             throw EclError("Training hall without a known class word");
         }
-        hall_visit_ = HallVisit{request, *hall, 0, {}, opengold::original_class_mask(*hall)};
+        hall_visit_ = HallVisit{request, *hall, 0, {}, host.campaign()->hall_class_mask(*hall)};
     }
     else
     {
@@ -172,6 +202,12 @@ void HallService::show_hall(TownServiceHost &host, std::vector<Message> notice)
                         {{"name", name}}},
                 {HallChoice::Kind::lessons, id});
         }
+
+        if (choices.empty())
+        {
+            dialogue.push_back({"No one in the party can train here now.", {}});
+        }
+
         add({"Leave", {}}, {HallChoice::Kind::leave});
     }
     host.show_host_menu(std::move(dialogue), std::move(choices));
@@ -350,25 +386,29 @@ void HallService::show_original_hall(TownServiceHost &host, std::vector<Message>
     }
     else
     {
-        // Secret, Pools of Darkness and the Krynn games train for nothing,
-        // and their halls name no price (chargen.pas, TrainingMenu). Treasures
-        // names it once it knows how many classes the member trains.
-        if (dialogue.empty() && (opengold::original_training_fee(host.game()) == 0 ||
-                                 host.game() == GoldBoxGame::treasures_of_the_savage_frontier))
-        {
-            dialogue.push_back({"Who will train?", {}});
-        }
-        if (dialogue.empty())
-        {
-            dialogue.push_back({"Training costs 1000 gp. Who will train?", {}});
-        }
+        // The list names only the members the hall's training accepts now
+        // (training_offer, which the training itself checks again).
+        bool trains_someone = false;
+        std::optional<Message> price_unpaid;
+
         for (const auto id : host.campaign()->state().slots)
         {
             if (id)
             {
                 const auto &candidate = host.campaign()->member(id);
                 const auto &sheet = candidate.character.sheet();
-                add({"{name}", {{"name", sheet.name}}}, {HallChoice::Kind::train, id});
+                const auto offer = training_offer(host, id);
+
+                if (offer.denial == opengold::TrainingDenial::none)
+                {
+                    add({"{name}", {{"name", sheet.name}}}, {HallChoice::Kind::train, id});
+                    trains_someone = true;
+                }
+                else if (offer.denial == opengold::TrainingDenial::gold)
+                {
+                    price_unpaid = original_refusal(offer.denial, host.game(), offer.fee);
+                }
+
                 // The party menu's Human Change Class, at a hall (chargen.pas).
                 if (visit.class_mask && opengold::original::changes_class(sheet, candidate.vitals))
                 {
@@ -387,6 +427,33 @@ void HallService::show_original_hall(TownServiceHost &host, std::vector<Message>
                 }
             }
         }
+
+        if (!trains_someone)
+        {
+            // The hall names its price when the party cannot pay it.
+            if (price_unpaid)
+            {
+                dialogue.push_back(std::move(*price_unpaid));
+            }
+
+            dialogue.push_back({"No one in the party can train here now.", {}});
+        }
+        else if (dialogue.empty())
+        {
+            // Secret, Pools of Darkness and the Krynn games train for nothing,
+            // and their halls name no price (chargen.pas, TrainingMenu). Treasures
+            // names it once it knows how many classes the member trains.
+            if (opengold::original_training_fee(host.game()) == 0 ||
+                host.game() == GoldBoxGame::treasures_of_the_savage_frontier)
+            {
+                dialogue.push_back({"Who will train?", {}});
+            }
+            else
+            {
+                dialogue.push_back({"Training costs 1000 gp. Who will train?", {}});
+            }
+        }
+
         add({"Leave", {}}, {HallChoice::Kind::leave});
     }
     host.show_host_menu(std::move(dialogue), std::move(choices));
@@ -411,9 +478,8 @@ bool HallService::choose_at_original_hall(TownServiceHost &host, const HallChoic
     auto &visit = *hall_visit_;
     const auto &member = host.campaign()->member(picked.member);
     const auto name = member.character.sheet().name;
-    const auto offer = visit.sting
-                           ? host.campaign()->sting_training(picked.member)
-                           : host.campaign()->hall_training(picked.member, visit.class_mask);
+    const auto offer = training_offer(host, picked.member);
+
     if (offer.denial != TrainingDenial::none)
     {
         visit.member = 0;

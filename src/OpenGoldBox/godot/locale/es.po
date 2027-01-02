@@ -11731,6 +11731,10 @@ msgid "No one has attacked for 15 rounds, and the fight ends."
 msgstr "Nadie ha atacado en 15 asaltos, y el combate termina."
 
 #: src/OpenGoldBox/godot/locale/dynamic_sources.json:1
+msgid "No one in the party can train here now."
+msgstr "Nadie del grupo puede entrenar aquí ahora."
+
+#: src/OpenGoldBox/godot/locale/dynamic_sources.json:1
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "No one in the party needs {spell}."
 msgstr "Nadie del grupo necesita {spell}."

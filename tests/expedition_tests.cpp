@@ -31,6 +31,11 @@
 #include "tour_access.h"
 #include "teleport_wizard.h"
 #include "repository_data.h"
+#include <vector>
+#include <utility>
+#include <string>
+#include <memory>
+#include <cstdint>
 #include <algorithm>
 #include <array>
 #include <bitset>
@@ -72,15 +77,16 @@ namespace
 {
 // A Godot check runs this binary only for the save fixtures its environment
 // names; once each is written, the rest of the expedition need not run.
-constexpr std::array<const char *, 16> fixture_variables{
-    "OPENGOLD_SHOP_FIXTURE",          "OPENGOLD_HALL_FIXTURE",
-    "OPENGOLD_ORIGINAL_HALL_FIXTURE", "OPENGOLD_REST_CHOICE_FIXTURE",
-    "OPENGOLD_OHLO_FIXTURE",          "OPENGOLD_OHLO_ACCEPTED_FIXTURE",
-    "OPENGOLD_SLUMS_FIXTURES",        "OPENGOLD_KUTO_WELL_FIXTURE",
-    "OPENGOLD_KUTO_NORRIS_FIXTURE",   "OPENGOLD_GATE_FIXTURE",
-    "OPENGOLD_WHOLE_MAP_FIXTURE",     "OPENGOLD_TOWN_SERVICE_FIXTURES",
-    "OPENGOLD_SLUMS_EVENT_FIXTURES",  "OPENGOLD_SLUMS_TREASURE_FIXTURE",
-    "OPENGOLD_ROPE_GUILD_FIXTURE",    "OPENGOLD_FORTUNE_FIXTURE"};
+constexpr std::array<const char *, 17> fixture_variables{
+    "OPENGOLD_SHOP_FIXTURE",           "OPENGOLD_HALL_FIXTURE",
+    "OPENGOLD_HALL_PICKER_FIXTURES",   "OPENGOLD_ORIGINAL_HALL_FIXTURE",
+    "OPENGOLD_REST_CHOICE_FIXTURE",    "OPENGOLD_OHLO_FIXTURE",
+    "OPENGOLD_OHLO_ACCEPTED_FIXTURE",  "OPENGOLD_SLUMS_FIXTURES",
+    "OPENGOLD_KUTO_WELL_FIXTURE",      "OPENGOLD_KUTO_NORRIS_FIXTURE",
+    "OPENGOLD_GATE_FIXTURE",           "OPENGOLD_WHOLE_MAP_FIXTURE",
+    "OPENGOLD_TOWN_SERVICE_FIXTURES",  "OPENGOLD_SLUMS_EVENT_FIXTURES",
+    "OPENGOLD_SLUMS_TREASURE_FIXTURE", "OPENGOLD_ROPE_GUILD_FIXTURE",
+    "OPENGOLD_FORTUNE_FIXTURE"};
 std::set<std::string, std::less<>> written_fixtures;
 
 bool requested_fixtures_written()
@@ -3219,17 +3225,11 @@ void original_hall_tests()
             town.advance(.5);
         }
         const bool fighters = std::string_view(hall) == "FIGHTERS ";
-        check(town.snapshot().choices.size() == 3 && town.snapshot().choices.back() == "Leave",
-              "The original's hall lists the members and Leave");
+        check(town.snapshot().choices ==
+                  std::vector<std::string>{fighters ? "Arden" : "Mira", "Leave"},
+              "The original's hall lists the member it trains and Leave");
         const std::size_t trainee = fighters ? 0 : 1;
-        if (fighters)
-        {
-            check(route_choose(town, town.snapshot().continue_ticket, 1) &&
-                      town.snapshot().dialogue.find("We don't train that class here.") !=
-                          std::string::npos,
-                  "The fighters' hall does not train a magic-user");
-        }
-        check(route_choose(town, town.snapshot().continue_ticket, trainee) &&
+        check(route_choose(town, town.snapshot().continue_ticket, 0) &&
                   town.snapshot().dialogue.find("will become:") != std::string::npos &&
                   town.snapshot().dialogue.find("a level 2") != std::string::npos,
               "The hall says what the member will become");
@@ -3252,6 +3252,317 @@ void original_hall_tests()
     check(party->member(party->state().slots[1]).character.sheet().original->known_spells.size() ==
               5,
           "The magic-user learned a fifth spell");
+}
+
+// Gives the party's members these amounts of experience, in order, and the
+// party 20,000 gp.
+void set_experience(CampaignParty &party, std::initializer_list<unsigned> experience)
+{
+    auto ready = party.checkpoint();
+    std::size_t member = 0;
+
+    for (const auto amount : experience)
+    {
+        ready.roster.at(member++).experience = amount;
+    }
+
+    ready.wealth = {0, 0, 0, 20'000, 0, 0, 0};
+    party.restore(std::move(ready));
+}
+
+// An original-rules party of Pool of Radiance for its halls' lists (#1462),
+// with 20,000 gp. In order: Mira, a magic-user, and Tanis, an elven
+// fighter/magic-user, with the experience for their next levels (Tanis's
+// 10,000 are 5,000 in each class); Novice, a magic-user without any; Arden, a
+// fighter, Mara, a cleric, and Rowan, a Paladin, with theirs. Creation offers
+// the Paladin while `paladins_enabled` says so, as the game's Enable Paladins
+// option does.
+std::shared_ptr<CampaignParty> hall_trainees(std::function<bool()> paladins_enabled)
+{
+    auto files = rules_files();
+    files.allow_pool_paladins = std::move(paladins_enabled);
+    auto party = new_campaign_party({GameRules::Set::original, original::default_aging}, files);
+    std::uint64_t seed = 90;
+
+    const auto join = [&](const char *race, const char *klass, const char *name)
+    {
+        CharacterCreator creator(party->character_rules(), seed++);
+        creator.select(rules::CreationField::race, race);
+        creator.select(rules::CreationField::character_class, klass);
+        creator.name(name);
+
+        for (const bool roll : {false, false, false, true, false, false})
+        {
+            if (roll)
+            {
+                creator.roll();
+            }
+
+            creator.next();
+        }
+
+        (void)party->add_pc(creator.create_character());
+    };
+
+    join("human", "magic_user", "Mira");
+    join("elf", "fighter_magic_user", "Tanis");
+    join("human", "magic_user", "Novice");
+    join("human", "fighter", "Arden");
+    join("human", "cleric", "Mara");
+    join("human", "paladin", "Rowan");
+    set_experience(*party, {2600, 10'000, 0, 2600, 2600, 2800});
+    return party;
+}
+
+// The original's hall lists only the members its training accepts now
+// (#1462): one with a class the hall teaches, the experience for that class's
+// next level, a level below the game's limit, and a party that can pay. A
+// multiclass member trains in the hall's class alone. Pool of Radiance's
+// Clerics' hall also trains Paladins while the game's Enable Paladins option
+// offers them, and says so in its greeting.
+void original_hall_lists_who_it_trains()
+{
+    bool paladins_enabled = true;
+
+    const auto party = hall_trainees(
+        [&paladins_enabled]
+        {
+            return paladins_enabled;
+        });
+
+    const auto mage = party->state().slots[0];
+    const auto fighter_mage = party->state().slots[1];
+    const auto paladin = party->state().slots[5];
+
+    const auto with_experience = [&](std::initializer_list<unsigned> experience)
+    {
+        set_experience(*party, experience);
+    };
+
+    using Names = std::vector<std::string>;
+
+    const auto visit = [&](const char *hall)
+    {
+        auto resources = std::make_shared<por::PhlanResources>();
+        por::RolfTourSession town({}, program({0x38, 0, 0, 0}), {}, 0x9914, {}, resources);
+        town.campaign_party(party);
+        settle_synthetic(town);
+        test::TourAccess::set_string(town, por::ecl_training_hall_name, hall);
+        check(route_explore(town, por::ExplorationCommand::look), "The hall's event starts");
+
+        for (unsigned n = 0; n < 100 && town.snapshot().phase == por::TourPhase::running; ++n)
+        {
+            town.advance(.5);
+        }
+
+        return town;
+    };
+
+    const auto pick = [](por::RolfTourSession &town, std::string_view label)
+    {
+        const auto &choices = town.snapshot().choices;
+        const auto found = std::ranges::find(choices, label);
+        return found != choices.end() &&
+               route_choose(town, town.snapshot().continue_ticket,
+                            static_cast<std::size_t>(found - choices.begin()));
+    };
+
+    const auto says = [](const por::RolfTourSession &town, std::string_view words)
+    {
+        return town.snapshot().dialogue.find(words) != std::string::npos;
+    };
+
+    const auto class_level = [&](MemberId id, std::size_t slot)
+    {
+        return party->member(id).character.sheet().original->class_levels.at(slot);
+    };
+
+    constexpr std::size_t fighter_slot = 2, paladin_slot = 3, magic_user_slot = 5;
+    {
+        auto town = visit("MAGIC USERS ");
+        check(town.snapshot().choices == Names{"Mira", "Tanis", "Leave"} &&
+                  says(town, "Training costs 1000 gp. Who will train?"),
+              "The Magic-Users' hall lists the magic-user and the fighter/magic-user with the "
+              "experience, and neither the novice nor the fighter");
+        check(pick(town, "Tanis") && says(town, "a level 2 Magic-User") && !says(town, "Fighter"),
+              "The multiclass member will rise in the hall's class alone");
+        check(pick(town, "Train") && says(town, "Choose a spell") &&
+                  route_choose(town, town.snapshot().continue_ticket, 0) &&
+                  says(town, "Tanis has trained") &&
+                  class_level(fighter_mage, magic_user_slot) == 2 &&
+                  class_level(fighter_mage, fighter_slot) == 1 &&
+                  gold_value(party->state().wealth) == 19'000,
+              "It trains as a magic-user, though its fighter class has the experience too");
+        check(town.snapshot().choices == Names{"Mira", "Leave"},
+              "A trained member leaves the list until it has the experience again");
+    }
+
+    check(visit("FIGHTERS ").snapshot().choices == Names{"Tanis", "Arden", "Rowan", "Leave"},
+          "The Fighters' hall lists its fighters and the Paladin");
+    check(por::HallService::greeting_classes(*party, "CLERICS ") == "CLERICS AND PALADINS " &&
+              por::HallService::greeting_classes(*party, "FIGHTERS ") == "FIGHTERS AND PALADINS " &&
+              por::HallService::greeting_classes(*party, "MAGIC USERS ") == "MAGIC USERS " &&
+              por::HallService::greeting_classes(*party, "ACOLYTE") == "ACOLYTE",
+          "A hall's greeting names the Paladins it trains beside its script's class");
+    {
+        auto town = visit("CLERICS ");
+        check(town.snapshot().choices == Names{"Mara", "Rowan", "Leave"},
+              "With Paladins enabled the Clerics' hall lists the cleric and the Paladin");
+        check(pick(town, "Rowan") && says(town, "a level 2 Paladin") && pick(town, "Train") &&
+                  says(town, "Rowan has trained") && class_level(paladin, paladin_slot) == 2 &&
+                  party->member(paladin).character.sheet().character_class == "Paladin",
+              "The Paladin it trains rises as a Paladin");
+    }
+
+    with_experience({2600, 10'000, 0, 2600, 2600, 5600});
+    paladins_enabled = false;
+    check(por::HallService::greeting_classes(*party, "CLERICS ") == "CLERICS " &&
+              visit("CLERICS ").snapshot().choices == Names{"Mara", "Leave"},
+          "With Paladins off the Clerics' hall greets and lists clerics alone");
+    paladins_enabled = true;
+    {
+        auto town = visit("THIEVES ");
+        check(town.snapshot().choices == Names{"Leave"} &&
+                  town.snapshot().dialogue == "No one in the party can train here now.",
+              "A hall that can train no one says so and offers only to leave");
+        check(pick(town, "Leave") && town.snapshot().phase != por::TourPhase::awaiting_continue,
+              "The party leaves the hall that trains no one");
+    }
+
+    // The level limit: Pool of Radiance's magic-users stop at the sixth.
+    for (unsigned level = 2;
+         party->hall_training(mage, TrainingHall::magic_users).denial == TrainingDenial::none;
+         ++level)
+    {
+        const auto spells =
+            party->advancement_options(mage, party->default_advancement(mage)).spells;
+        party->train_at_hall_level(mage, TrainingHall::magic_users,
+                                   spells.empty() ? std::vector<std::string>{}
+                                                  : std::vector<std::string>{spells.front().id});
+        check(class_level(mage, magic_user_slot) == static_cast<int>(level),
+              "The magic-user trains a level");
+        with_experience({1'000'000, 0, 0, 0, 0, 0});
+    }
+
+    check(class_level(mage, magic_user_slot) == 6 &&
+              visit("MAGIC USERS ").snapshot().choices == Names{"Leave"},
+          "A magic-user at the game's level limit is not listed, whatever its experience");
+    with_experience({0, 0, 0, 2600, 0, 0});
+    party->set_wealth({0, 0, 0, 999, 0, 0, 0});
+    {
+        const auto town = visit("FIGHTERS ");
+        check(town.snapshot().choices == Names{"Leave"} &&
+                  town.snapshot().dialogue ==
+                      "Training costs 1000 gp.\nNo one in the party can train here now.",
+              "A party that cannot pay is told the price and that no one can train");
+    }
+}
+
+// The approach to each of New Phlan's four training halls (ECL3:11).
+struct PhlanHall
+{
+    unsigned x{};
+    unsigned y{};
+    unsigned facing{};
+    std::string_view save;
+};
+
+constexpr PhlanHall clerics_hall{6, 0, 3, "clerics.ogs"},
+    magic_users_hall{6, 0, 1, "magic-users.ogs"}, fighters_hall{8, 1, 0, "fighters.ogs"},
+    thieves_hall{9, 1, 0, "thieves.ogs"};
+
+// A new game of `party` standing at the hall's door, facing it.
+por::RolfTourSession at_hall_door(const std::filesystem::path &directory,
+                                  const std::shared_ptr<CampaignParty> &party,
+                                  const PhlanHall &hall)
+{
+    auto town = por::RolfTourSession::load(directory, repository_encounters(), {}, game_monsters());
+    use_shop_data(town);
+    town.companion_rules(party->character_rules(), repository_companions());
+    town.campaign_party(party);
+    settle(town, party);
+    walk_to(town, party, hall.x, hall.y);
+    face(town, party, hall.facing);
+    return town;
+}
+
+// The same rule through New Phlan's own script (#1462): each hall's greeting
+// names the classes it trains, and YES lists the members it trains now.
+void new_phlan_halls_greet_and_list(const std::filesystem::path &directory)
+{
+    bool paladins_enabled = true;
+
+    const auto party = hall_trainees(
+        [&paladins_enabled]
+        {
+            return paladins_enabled;
+        });
+
+    using Names = std::vector<std::string>;
+
+    struct Seen
+    {
+        std::string greeting, answer;
+        Names listed;
+    };
+
+    const auto visit = [&](const PhlanHall &hall)
+    {
+        Seen seen;
+        auto town = at_hall_door(directory, party, hall);
+        check(route_explore(town, por::ExplorationCommand::forward), "The party enters the hall");
+
+        settle(town, party,
+               [&](const por::TourSnapshot &s) -> std::size_t
+               {
+                   if (s.dialogue.find("DO YOU WANT TO TRAIN?") != std::string::npos)
+                   {
+                       seen.greeting = s.dialogue;
+                       return static_cast<std::size_t>(std::ranges::find(s.choices, "YES") -
+                                                       s.choices.begin());
+                   }
+
+                   if (!s.choices.empty() && s.choices.back() == "Leave")
+                   {
+                       seen.answer = s.dialogue;
+                       seen.listed = s.choices;
+                       return s.choices.size() - 1;
+                   }
+
+                   return peaceful(s);
+               });
+
+        return seen;
+    };
+
+    const auto greets = [](const Seen &seen, std::string_view classes)
+    {
+        return seen.greeting ==
+               "'WE TRAIN ONLY " + std::string(classes) + " HERE. DO YOU WANT TO TRAIN?'";
+    };
+
+    const auto clerics = visit(clerics_hall);
+    check(greets(clerics, "CLERICS AND PALADINS") &&
+              clerics.listed == Names{"Mara", "Rowan", "Leave"},
+          "With Paladins enabled the Clerics' Hall greets and lists clerics and Paladins: " +
+              clerics.greeting);
+    const auto mages = visit(magic_users_hall);
+    check(greets(mages, "MAGIC USERS") && mages.listed == Names{"Mira", "Tanis", "Leave"} &&
+              mages.answer == "Training costs 1000 gp. Who will train?",
+          "The Magic-Users' Hall lists its two members with the experience: " + mages.greeting);
+    const auto fighters = visit(fighters_hall);
+    check(greets(fighters, "FIGHTERS AND PALADINS") &&
+              fighters.listed == Names{"Tanis", "Arden", "Rowan", "Leave"},
+          "The Fighters' Hall greets and lists fighters and Paladins: " + fighters.greeting);
+    const auto thieves = visit(thieves_hall);
+    check(greets(thieves, "THIEVES") && thieves.listed == Names{"Leave"} &&
+              thieves.answer == "No one in the party can train here now.",
+          "The Thieves' Hall says it can train no one of this party: " + thieves.greeting);
+    paladins_enabled = false;
+    const auto clerics_alone = visit(clerics_hall);
+    check(greets(clerics_alone, "CLERICS") && clerics_alone.listed == Names{"Mara", "Leave"},
+          "With Paladins off the Clerics' Hall greets and lists clerics alone: " +
+              clerics_alone.greeting);
 }
 
 // Pool of Radiance's STING (chargen.pas, MainMenu and TrainingMenu): J at a
@@ -3295,9 +3606,11 @@ void original_hall_sting_tests()
         }
         return town;
     };
-    const auto refused_for_gold = [](por::RolfTourSession &town)
+
+    // A party that cannot pay is told the price and offered no one to train.
+    const auto refused_for_gold = [](const por::RolfTourSession &town)
     {
-        return route_choose(town, town.snapshot().continue_ticket, 0) &&
+        return town.snapshot().choices == std::vector<std::string>{"Leave"} &&
                town.snapshot().dialogue.find("Training costs 1000 gp.") != std::string::npos;
     };
     const auto fighter = party->state().slots[0];
@@ -12044,6 +12357,34 @@ void installed_first_expedition(const std::filesystem::path &executable,
         write_campaign_file(fixture, encode_campaign(*party, &town, assets));
         written_fixtures.insert("OPENGOLD_ORIGINAL_HALL_FIXTURE");
     }
+
+    // tests/training_hall_picker_tests.gd enters each hall from its own save:
+    // the mixed party of hall_trainees() at three doors, and at the Fighters'
+    // six fighters who can all train, a list long enough to scroll.
+    if (const auto *fixtures = std::getenv("OPENGOLD_HALL_PICKER_FIXTURES"))
+    {
+        const std::filesystem::path hall_folder(fixtures);
+        std::filesystem::create_directories(hall_folder);
+
+        const auto trainees = hall_trainees(
+            []
+            {
+                return true;
+            });
+
+        const auto fighters = original_fighters(directory);
+        set_experience(*fighters, {2600, 2600, 2600, 2600, 2600, 2600});
+
+        for (const auto &hall : {clerics_hall, magic_users_hall, fighters_hall, thieves_hall})
+        {
+            const auto &party = hall.x == fighters_hall.x ? fighters : trainees;
+            auto town = at_hall_door(directory, party, hall);
+            write_campaign_file(hall_folder / hall.save, encode_campaign(*party, &town, assets));
+        }
+
+        written_fixtures.insert("OPENGOLD_HALL_PICKER_FIXTURES");
+    }
+
     // A level-3 Hunter Ranger and a level-3 Circle of the Land Druid saved
     // right after a Long Rest ("-long.ogs") and a Short Rest ("-short.ogs"),
     // with the choices those rests can change still open, for screenshots.
@@ -12281,6 +12622,8 @@ int main(int argc, char **argv)
                 return 0;
             }
             original_hall_tests();
+            original_hall_lists_who_it_trains();
+            new_phlan_halls_greet_and_list(directory);
             original_hall_sting_tests();
             staged_monster_records(directory);
             original_rules_orcs(directory);
