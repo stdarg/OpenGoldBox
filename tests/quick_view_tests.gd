@@ -63,7 +63,41 @@ func load_fixture(name: String) -> void:
     var file := FileAccess.open(path, FileAccess.WRITE); file.store_buffer(bytes); file.close()
     current_scene.get_node("Load").pressed.emit(); await settle()
 
+func health_at(cell: Vector2i) -> int:
+    for actor: Dictionary in current_scene.battlefield_visuals()["actors"]:
+        if actor.cell == cell:
+            return actor.hit_points
+    require(false, "A combatant is shown at " + str(cell))
+    return -1
+
+func check_quick_cure(enabled: bool) -> void:
+    TranslationServer.set_locale("en")
+    current_scene.set_process(false)
+    await load_fixture("quick-cure")
+    await key(KEY_SPACE)
+    await key(KEY_Q)
+    var magic: Button = current_scene.get_node("%QuickMagic")
+    if magic.text.ends_with("On") != enabled:
+        await key(KEY_M)
+    var scratched := health_at(Vector2i(2, 1))
+    require(health_at(Vector2i(1, 2)) == 1 and scratched > 1,
+        "The Quick cleric has a badly wounded and a scratched ally")
+    current_scene.set_process(true)
+    for frame in range(360):
+        await process_frame
+        if health_at(Vector2i(1, 2)) > 1 or shown("Quick"):
+            break
+    current_scene.set_process(false)
+    require((health_at(Vector2i(1, 2)) > 1) == enabled,
+        "Quick restores the badly wounded ally's HP only with magic enabled: " +
+        current_scene.get_node("%Log").get_parsed_text())
+    require(health_at(Vector2i(2, 1)) == scratched,
+        "Quick chooses the wounded ally over the scratched ally")
+    await key(KEY_SPACE)
+
+
 func run_checks() -> void:
+    root.size = Vector2i(1920, 1080)
     path = ProjectSettings.globalize_path("user://checks/combat.save")
     original = FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else null
     DirAccess.make_dir_recursive_absolute(path.get_base_dir())
@@ -111,4 +145,6 @@ func run_checks() -> void:
         current_scene.get_node("%TakeControl").pressed.emit(); await settle()
         require(not shown("TakeControl") and not current_scene.ally_controls()[0]["quick"],
             "Take control returns the party")
+    await check_quick_cure(true)
+    await check_quick_cure(false)
     cleanup(); print("Quick combat controls passed"); quit()

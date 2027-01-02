@@ -54,6 +54,13 @@ CharacterSheet caster(std::string klass, unsigned ability, std::vector<std::stri
     {
         d.training = {{"class:bard", {"performance", "persuasion", "insight"}}};
     }
+
+    if (klass == "cleric")
+    {
+        d.training = {{"class:cleric", {"medicine", "persuasion"}},
+                      {"class:cleric:divine_order", {"protector"}}};
+    }
+
     if (klass == "wizard")
     {
         d.training = {{"class:wizard", {"investigation", "medicine"}}};
@@ -279,6 +286,32 @@ int main()
                      {{first_ally_id, "healer", "Ally", Side::party, {1, 3}}, troll_beside},
                      sword_and_shield, pack),
               "torch");
+        {
+            const auto ally_sheet = fighter();
+            const auto ally_profile = module->character_profile(ally_sheet, {}).data;
+            const auto healer =
+                caster("cleric", 4, {"sacred_flame", "spare_the_dying", "resistance"},
+                       {"cure_wounds", "bless"}, 1);
+            write(*module, directory, "quick-cure",
+                  battle(*module, healer,
+                         {{first_ally_id,
+                           "campaign-character",
+                           "Scratched",
+                           Side::party,
+                           {2, 1},
+                           ally_profile,
+                           VitalState{ally_sheet.hit_points - 1}},
+                          {first_ally_id + 1,
+                           "campaign-character",
+                           "Wounded",
+                           Side::party,
+                           {1, 2},
+                           ally_profile,
+                           VitalState{1}},
+                          near}),
+                  "cure_wounds");
+        }
+
         auto tall_troll = troll_near;
         tall_troll.footprint = {1, 2};
         write(*module, directory, "readied-bow",

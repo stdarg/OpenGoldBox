@@ -4,6 +4,9 @@
 #include <optional>
 #include <algorithm>
 #include <ranges>
+#include <array>
+#include <tuple>
+#include <vector>
 
 // The Session's computer play (combat_session_impl.h; combatai.pas): the
 // original's AI, and Treasures' and Dark Queen's spell ratings and area aims.
@@ -52,6 +55,12 @@ void Session::ai_turn(Fighter &f, bool magic, bool accurate_weapons)
         }
         return;
     }
+
+    if (party_quick && magic && quick_cast(f, true))
+    {
+        return;
+    }
+
     if (ai_use_item(f))
     {
         end_actions(f);
@@ -912,6 +921,44 @@ bool Session::ai_cast(Fighter &f, bool magic)
     return false;
 }
 
+namespace
+{
+// Cure Light, Serious and Critical Wounds, Heal and the druid's Cure Light Wounds.
+bool heals_wounds(int spell)
+{
+    static constexpr std::array cures{3, 158, 171, 236, 298};
+    return std::ranges::find(cures, spell) != cures.end();
+}
+
+// Bleeding to death, or on its feet with half its Hit Points or fewer: what
+// Quick heals before it does anything else. One whose bleeding has stopped is
+// in no danger, and stays down for the fight whatever it gains.
+bool badly_wounded(const Fighter &f)
+{
+    return f.condition == Condition::dying ||
+           (f.able() && static_cast<long long>(f.hit_points) * 2 <= f.numbers.max_hit_points);
+}
+
+// One bleeding to death first, then those on their feet by the share of their
+// Hit Points they have left, then the rest.
+bool healed_before(const Fighter &a, const Fighter &b)
+{
+    const auto turn = [](const Fighter &f)
+    {
+        return f.condition == Condition::dying ? 0 : f.able() ? 1 : 2;
+    };
+
+    if (turn(a) != turn(b))
+    {
+        return turn(a) < turn(b);
+    }
+
+    return static_cast<long long>(a.hit_points) * b.numbers.max_hit_points <
+           static_cast<long long>(b.hit_points) * a.numbers.max_hit_points;
+}
+
+} // namespace
+
 // Once a spell is offered, use the same target search at cast time and
 // again when a delayed spell comes due.
 std::optional<SpellAim> Session::quick_spell_aim(const Fighter &f, int number) const
@@ -928,8 +975,8 @@ std::optional<SpellAim> Session::quick_spell_aim(const Fighter &f, int number) c
         return SpellAim{*aim, area >= 8 && area <= 14 ? within(*aim, area & 7)
                                                       : std::vector<EntityId>{standing_at(*aim)}};
     }
-    constexpr int bless = 1, curse = 2, cure_light = 3, missile = 15, prayer = 42,
-                  cure_serious = 158, cure_critical = 171, heal = 236, druid_cure = 298;
+
+    constexpr int bless = 1, curse = 2, missile = 15, prayer = 42;
     constexpr int shield_effect = 17;
     const int level = caster_level(f, known, game_);
     // If even the most favorable resistance roll blocks an effect, it is
@@ -947,19 +994,19 @@ std::optional<SpellAim> Session::quick_spell_aim(const Fighter &f, int number) c
         {
             return false;
         }
+
+        if (heals_wounds(number))
+        {
+            return (target.able() || target.downed()) && !target.has(effect::rot) &&
+                   target.hit_points < target.numbers.max_hit_points;
+        }
+
         switch (number)
         {
         case bless:
             return target.able() && !target.has(effect::bless) && !enemy_next_to(target);
         case prayer:
             return target.able() && !f.has(effect::prayer);
-        case cure_light:
-        case cure_serious:
-        case cure_critical:
-        case heal:
-        case druid_cure:
-            return (target.able() || target.downed()) && !target.has(effect::rot) &&
-                   target.hit_points < target.numbers.max_hit_points;
         case missile:
             return target.able() && !target.has(shield_effect) &&
                    (game_ != GoldBoxGame::pool_of_radiance || level >= 2);
@@ -1022,46 +1069,81 @@ std::optional<SpellAim> Session::quick_spell_aim(const Fighter &f, int number) c
         return best;
     }
 
-    const int picks = area <= 7 ? (area & 3) + 1 : 1;
-    std::vector<EntityId> targets;
+    std::vector<const Fighter *> takers;
+
     for (const auto &target : fighters_)
     {
         if (reachable_by_spell(f, target, number) && useful(target))
         {
-            targets.push_back(target.id);
-            if (targets.size() == static_cast<std::size_t>(picks))
-            {
-                break;
-            }
+            takers.push_back(&target);
         }
     }
+
+    if (heals_wounds(number))
+    {
+        std::ranges::stable_sort(takers,
+                                 [](const Fighter *a, const Fighter *b)
+                                 {
+                                     return healed_before(*a, *b);
+                                 });
+    }
+
+    const int picks = area <= 7 ? (area & 3) + 1 : 1;
+    std::vector<EntityId> targets;
+
+    for (const auto *target : takers | std::views::take(picks))
+    {
+        targets.push_back(target->id);
+    }
+
     return targets.empty()
                ? std::nullopt
                : std::optional<SpellAim>{{find(targets.front())->cell, std::move(targets)}};
 }
 
-bool Session::quick_cast(Fighter &f)
+bool Session::quick_cast(Fighter &f, bool urgent_only)
 {
     if (f.fleeing || !has_able_foe(f))
     {
         return false;
     }
-    std::vector<int> ranked;
+
+    struct Choice
+    {
+        int spell;
+        // It would heal a badly wounded ally, which comes before every other
+        // spell whatever weight the game's own AI gives its cures (#1455).
+        bool urgent;
+    };
+
+    std::vector<Choice> ranked;
+
     for (const auto &command : legal_commands())
     {
-        if (command.verb == "cast" && game_spell(static_cast<int>(command.item))->ai_priority > 0)
+        if (command.verb != "cast")
         {
-            ranked.push_back(static_cast<int>(command.item));
+            continue;
+        }
+
+        const auto number = static_cast<int>(command.item);
+        const auto cure = heals_wounds(number) ? quick_spell_aim(f, number) : std::nullopt;
+        const bool urgent = cure && badly_wounded(*find(cure->targets.front()));
+
+        if (urgent || (!urgent_only && game_spell(number)->ai_priority > 0))
+        {
+            ranked.push_back({number, urgent});
         }
     }
     std::ranges::stable_sort(ranked, std::greater{},
-                             [this](int number)
+                             [this](const Choice &choice)
                              {
-                                 const auto &known = *game_spell(number);
-                                 return std::pair{known.ai_priority, -(known.casting_time / 3)};
+                                 const auto &known = *game_spell(choice.spell);
+                                 return std::tuple{choice.urgent, known.ai_priority,
+                                                   -(known.casting_time / 3)};
                              });
-    for (const int number : ranked)
+    for (const auto &choice : ranked)
     {
+        const int number = choice.spell;
         const auto aim = quick_spell_aim(f, number);
         if (!aim)
         {

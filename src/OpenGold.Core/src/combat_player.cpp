@@ -8,6 +8,8 @@
 #include <queue>
 #include <stdexcept>
 #include <tuple>
+#include <optional>
+#include <string_view>
 
 // The computer player: the choices the demonstration AI, Quick combat and the
 // flee policy make from a fight's public state and legal commands. It submits
@@ -162,6 +164,12 @@ const AiSpell *ai_spell(std::string_view id)
     return found == ai_spells.end() ? nullptr : &*found;
 }
 
+bool matches_spell_verb(std::string_view verb, std::string_view spell)
+{
+    return verb == spell ||
+           (verb.starts_with(spell) && verb.size() > spell.size() && verb[spell.size()] == '_');
+}
+
 // The known spell a command casts: the longest of the creature's spell ids that
 // is the verb or begins it before a suffix ("magic_missile_2"); empty if none.
 std::string_view spell_of(const CombatantView &caster, std::string_view verb)
@@ -169,9 +177,7 @@ std::string_view spell_of(const CombatantView &caster, std::string_view verb)
     std::string_view found;
     for (const auto &id : caster.spells)
     {
-        if ((verb == id ||
-             (verb.starts_with(id) && verb.size() > id.size() && verb[id.size()] == '_')) &&
-            id.size() > found.size())
+        if (matches_spell_verb(verb, id) && id.size() > found.size())
         {
             found = id;
         }
@@ -852,58 +858,112 @@ Command choose_in_sight(const rules::Snapshot &state, const std::vector<Command>
             }
         }
     }
-    // The most wounded ally at half its Hit Points or lower is healed (#266),
-    // by Lay On Hands first because it costs no spell slot. Borrowed view into
-    // local offered commands.
-    const auto heal_most_wounded =
-        [&](std::initializer_list<std::string_view> verbs) -> const Command *
+
+    // Heal the most wounded ally at half its Hit Points or lower (#266,
+    // #1455). For the same target, prefer a lower cast rank. Returned pointers
+    // borrow the caller's offered commands.
+    const auto heal_most_wounded = [&](const auto &rank) -> const Command *
     {
         const Command *best = nullptr;
         const CombatantView *worst = nullptr;
+        int best_rank = 0;
+
         for (const auto &command : offered)
         {
-            if (std::find(verbs.begin(), verbs.end(), command.verb) == verbs.end())
+            const std::optional<int> command_rank = rank(std::string_view(command.verb));
+
+            if (!command_rank)
             {
                 continue;
             }
+
             const auto &target = *find_combatant(state, command.target);
-            // The lower share of its maximum, compared without division.
-            if (target.side == active.side && is_hurt(target) &&
-                (!worst || static_cast<long long>(target.hit_points) * worst->max_hit_points <
-                               static_cast<long long>(worst->hit_points) * target.max_hit_points))
+
+            if (target.side != active.side || !is_hurt(target))
+            {
+                continue;
+            }
+
+            const auto left =
+                worst ? static_cast<long long>(target.hit_points) * worst->max_hit_points : 0;
+            const auto right =
+                worst ? static_cast<long long>(worst->hit_points) * target.max_hit_points : 0;
+
+            if (!worst || left < right || (left == right && *command_rank < best_rank))
             {
                 best = &command;
                 worst = &target;
+                best_rank = *command_rank;
             }
         }
+
         return best;
     };
-    // Magic items first, as the original's Quick characters used their
-    // readied ones, whether or not Quick magic is on (MAGIC-3).
-    if (const auto item = choose_item(state, active, offered))
-    {
-        return *item;
-    }
+
     // Lay On Hands and Divine Spark cost no spell slot.
-    if (const auto *command = heal_most_wounded({"lay_on_hands", "divine_spark"}))
+    const auto free_healing = [](std::string_view verb)
+    {
+        return verb == "lay_on_hands" || verb == "divine_spark" ? std::optional(0) : std::nullopt;
+    };
+
+    if (const auto *command = heal_most_wounded(free_healing))
     {
         return *command;
     }
-    // Preserve Life is offered only beside a Bloodied ally, and Lesser
-    // Restoration only on a Blinded one.
+
+    // Preserve Life heals a nearby Bloodied ally without a spell slot.
     for (const auto &command : offered)
     {
-        if (command.verb == "turn_undead" || command.verb == "preserve_life" ||
-            command.verb.starts_with("lesser_restoration_") || command.verb == "spare_the_dying")
+        if (command.verb == "preserve_life")
         {
             return command;
         }
     }
-    if (const auto *command = heal_most_wounded({"cure_wounds", "cure_wounds_2", "healing_word",
-                                                 "healing_word_2", "healing_word_innate_bonus"}))
+
+    // Accept every offered slot variant of these single-target healing spells.
+    const auto healing_spell = [](std::string_view verb) -> std::optional<int>
+    {
+        if (item_verb(verb))
+        {
+            return std::nullopt;
+        }
+
+        static constexpr std::array<std::string_view, 3> spells{"cure_wounds", "healing_word",
+                                                                "heal"};
+
+        for (const auto spell : spells)
+        {
+            if (matches_spell_verb(verb, spell))
+            {
+                return cast_rank(verb, spell);
+            }
+        }
+
+        return std::nullopt;
+    };
+
+    if (const auto *command = heal_most_wounded(healing_spell))
     {
         return *command;
     }
+
+    // With no urgent cure, keep the existing item and support-action order.
+    // A magic item may be used whether or not Quick magic is on (MAGIC-3).
+    if (const auto item = choose_item(state, active, offered))
+    {
+        return *item;
+    }
+
+    // Lesser Restoration is offered only on a Blinded ally.
+    for (const auto &command : offered)
+    {
+        if (command.verb == "turn_undead" || command.verb.starts_with("lesser_restoration_") ||
+            command.verb == "spare_the_dying")
+        {
+            return command;
+        }
+    }
+
     // A dying ally who is not healed is stabilized when no enemy is within reach.
     const bool threatened = std::any_of(state.combatants.begin(), state.combatants.end(),
                                         [&](const auto &a)

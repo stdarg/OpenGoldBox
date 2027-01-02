@@ -14509,6 +14509,7 @@ void quick_magic_finds_its_target_round_a_corner()
                 {
                     return actor == "Cleric" ? choose_quick_command(session, magic)
                                              : order(session, "end");
+
                 },
                 [&]
                 {
@@ -14525,6 +14526,172 @@ void quick_magic_finds_its_target_round_a_corner()
 
             check(cursed == magic, "The Curse falls on the orc only with Quick Magic on");
         }
+    }
+}
+
+// A Cleric on Quick with Bless and a cure memorized, the first to act, and two
+// allies beside it: one barely scratched, listed first, and one wounded. No
+// enemy is near, so Bless would help them all.
+struct Ward
+{
+    rules::VitalState wounded{30};
+    rules::Cell wounded_at{1, 3};
+    int cleric_hit_points{30};
+    int cure{cure_light_wounds};
+    bool undead{};
+    int scratched{95};
+};
+
+Fight fight_with_a_ward(const Ward &ward, std::uint64_t seed, GoldBoxGame game)
+{
+    constexpr int bless = 1;
+    auto cleric = caster(ClassSlot::cleric, 5, {bless, ward.cure});
+    cleric.hit_points = ward.cleric_hit_points;
+    cleric.initiative_bonus = 20;
+    auto scratched = creature(100);
+    scratched.hit_points = ward.scratched;
+    auto foe = creature(100, 0);
+    foe.movement = 0; // The UI fixture must not let an enemy interrupt the cure.
+    foe.undead_level = ward.undead ? 1 : 0;
+
+    auto fight = arrange({{"Cleric", rules::Side::party, {1, 2}, cleric},
+                          {"Scratched", rules::Side::party, {2, 2}, scratched},
+                          {"Wounded", rules::Side::party, ward.wounded_at, creature(100)},
+                          {"Orc", rules::Side::opposition, {7, 7}, foe}},
+                         seed, {}, 100, game, false, false,
+                         [&](rules::Encounter &encounter)
+                         {
+                             encounter.participants[2].state = ward.wounded;
+                         });
+
+    until_turn_of(*fight.session, "Cleric");
+
+    if (ward.undead)
+    {
+        check(offered(*fight.session, "turn").has_value(), "Turn Undead competes with healing");
+    }
+
+    return fight;
+}
+
+// The Cleric plays one round on Quick, and the others end their turns. The
+// spell it casts, or nothing.
+std::string quick_spell_of_the_round(rules::CombatSession &session, bool magic)
+{
+    const auto round = session.snapshot().round;
+
+    play_until(
+        session,
+        [&](const std::string &actor)
+        {
+            return actor == "Cleric" ? choose_quick_command(session, magic) : order(session, "end");
+        },
+        [&]
+        {
+            return session.snapshot().round != round;
+        });
+
+    std::string cast;
+
+    for (const auto &entry : session.snapshot().log_entries)
+    {
+        if (entry.message.source == "{name} casts {spell}.")
+        {
+            const auto spell =
+                std::ranges::find(entry.message.arguments, "spell", &rules::MessageArgument::name);
+            check(cast.empty() && spell != entry.message.arguments.end(),
+                  "The Cleric casts one spell in the round");
+            cast = spell->value;
+        }
+    }
+
+    return cast;
+}
+
+// With Quick Magic on a badly wounded ally is healed before anything else
+// (#1455), in every game, whatever weight its own AI gives its cures: the one
+// worst off, within the spell's touch. With nobody badly wounded in reach the
+// Cleric goes on to its other spells.
+void quick_heals_the_badly_wounded_first()
+{
+    const auto dying = rules::VitalState{0, false, {}, std::string(original::dying_description)};
+
+    for (const auto game : gold_box_games)
+    {
+        if (is_buck_rogers(game))
+        {
+            continue;
+        }
+
+        const auto plays = [&](const Ward &ward, bool magic, std::string_view expected)
+        {
+            auto fight = fight_with_a_ward(ward, 4, game);
+            auto &session = *fight.session;
+            const auto cast = quick_spell_of_the_round(session, magic);
+            check(cast == expected, "Game " + std::to_string(static_cast<int>(game)) +
+                                        ": the Cleric casts " + (cast.empty() ? "nothing" : cast) +
+                                        ", not " + std::string(expected) + ", with " +
+                                        std::to_string(ward.wounded.hit_points) +
+                                        " of 100 Hit Points left to the Wounded");
+            check(view_of(session.snapshot(), "Scratched").hit_points == ward.scratched,
+                  "No cure goes to the ally who is only scratched");
+            return fight;
+        };
+
+        const auto hit_points = [](const Fight &fight, std::string_view name)
+        {
+            return view_of(fight.session->snapshot(), name).hit_points;
+        };
+
+        constexpr std::string_view cure = "Cure Light Wounds", bless = "Bless";
+        check(hit_points(plays({}, true, cure), "Wounded") > 30,
+              "The badly wounded ally gains Hit Points");
+        check(hit_points(plays({.wounded = {50}}, true, cure), "Wounded") > 50,
+              "Half the Hit Points is badly wounded");
+
+        if (game == GoldBoxGame::pool_of_radiance)
+        {
+            check(hit_points(plays({.undead = true}, true, cure), "Wounded") > 30,
+                  "An urgent cure takes priority over an available Turn Undead action");
+            check(hit_points(plays({.wounded = {51}}, true, bless), "Wounded") == 51,
+                  "Above half, Pool keeps its ordinary Bless priority");
+            check(hit_points(plays({.wounded = {0}}, true, bless), "Wounded") == 0,
+                  "One down and no longer bleeding does not gain urgent priority");
+        }
+
+        check(hit_points(plays({.wounded_at = {4, 5}, .scratched = 100}, true, bless), "Wounded") ==
+                  30,
+              "An ally out of the cure's touch is not waited for");
+        check(hit_points(plays({.wounded = {100}, .scratched = 100}, true, bless), "Wounded") ==
+                  100,
+              "Without a useful healing target the Cleric chooses Bless");
+        check(hit_points(plays({.cure = 1}, true, bless), "Wounded") == 30,
+              "Without a memorized cure the Cleric uses its available Bless");
+        check(hit_points(plays({}, false, {}), "Wounded") == 30,
+              "With Quick Magic off nobody is healed");
+        const auto saved = plays({.wounded = dying}, true, cure);
+        check(view_of(saved.session->snapshot(), "Wounded").status == "unconscious" &&
+                  hit_points(saved, "Wounded") > 0,
+              "An ally bleeding to death is healed");
+
+        check(hit_points(plays({.wounded = {100}, .cleric_hit_points = 10}, true, cure), "Cleric") >
+                  10,
+              "The Cleric heals its own bad wounds");
+        check(hit_points(plays({.wounded = {20}, .cleric_hit_points = 10}, true, cure), "Cleric") ==
+                  10,
+              "The lower share of its Hit Points decides, not the lower number");
+    }
+
+    for (const auto &[game, number, name] :
+         {std::tuple{GoldBoxGame::curse_of_the_azure_bonds, 158, "Cure Serious Wounds"},
+          std::tuple{GoldBoxGame::curse_of_the_azure_bonds, 171, "Cure Critical Wounds"},
+          std::tuple{GoldBoxGame::secret_of_the_silver_blades, 236, "Heal"},
+          std::tuple{GoldBoxGame::secret_of_the_silver_blades, 298, "Cure Light Wounds"}})
+    {
+        auto fight = fight_with_a_ward({.cure = number}, 4, game);
+        check(quick_spell_of_the_round(*fight.session, true) == name &&
+                  view_of(fight.session->snapshot(), "Wounded").hit_points > 30,
+              "Quick heals with " + std::string(name));
     }
 }
 
@@ -14728,6 +14895,7 @@ void write_planned_cast_fixtures(const std::filesystem::path &folder)
               fireball_seed(orc_beside_the_mage, "{name} loses a spell.", pool_campaign),
               pool_campaign, false, true));
     write("planned_cure.save", fight_before_a_cure(cure_seed(pool_campaign), pool_campaign));
+    write("quick_cure.save", fight_with_a_ward({}, 4, GoldBoxGame::pool_of_radiance));
 
     for (const auto &[number, already_blessed, name] :
          {std::tuple{1, false, "quick_spell_blocked.save"},
@@ -16658,6 +16826,7 @@ int main()
         quick_takes_its_best_action_behind_the_front_rank();
         quick_chooses_again_where_its_walk_takes_it();
         quick_magic_finds_its_target_round_a_corner();
+        quick_heals_the_badly_wounded_first();
         sleep_takes_the_weak();
         sleep_follows_the_native_budget_and_target_order();
         charm_person_turns_a_foe();

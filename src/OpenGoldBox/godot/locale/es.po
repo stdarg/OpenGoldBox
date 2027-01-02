@@ -21748,7 +21748,7 @@ msgstr "Salvación de Sabiduría de {name}: d20 {roll} + {bonus} (Aura de protec
 msgid "{name} Wisdom save: d20 {roll} + {bonus} = {total} vs DC {dc} ({result})."
 msgstr "Salvación de Sabiduría de {name}: d20 {roll} + {bonus} = {total} contra CD {dc} ({result})."
 
-#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1364 src/OpenGold.Rules.Original/src/combat_session.cpp:2843 src/OpenGold.Rules.Original/src/monster_ai.cpp:1085 src/OpenGold.Rules.Original/src/monster_ai.cpp:1609 src/OpenGold.Rules.Original/src/monster_ai.cpp:1852
+#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1364 src/OpenGold.Rules.Original/src/combat_session.cpp:2843 src/OpenGold.Rules.Original/src/monster_ai.cpp:1167 src/OpenGold.Rules.Original/src/monster_ai.cpp:1691 src/OpenGold.Rules.Original/src/monster_ai.cpp:1934
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} aborts the spell."
 msgstr "{name} abandona el conjuro."
@@ -24153,7 +24153,7 @@ msgstr "{name} se asfixia."
 msgid "{name} surrenders."
 msgstr "{name} se rinde."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10438 src/OpenGold.Rules.Original/src/ground_combat.cpp:1398 src/OpenGold.Rules.Original/src/monster_ai.cpp:307
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10438 src/OpenGold.Rules.Original/src/ground_combat.cpp:1398 src/OpenGold.Rules.Original/src/monster_ai.cpp:316
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} takes a defensive stance."
 msgstr "{name} adopta una postura defensiva."
@@ -24763,7 +24763,7 @@ msgstr "{name} usa Metabolismo asombroso."
 msgid "{name} uses Wholeness of Body."
 msgstr "{name} usa Integridad corporal."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10331 src/OpenGold.Rules.Original/src/monster_ai.cpp:856
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10331 src/OpenGold.Rules.Original/src/monster_ai.cpp:865
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} uses an item."
 msgstr "{name} usa un objeto."

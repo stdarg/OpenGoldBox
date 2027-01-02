@@ -3571,6 +3571,18 @@ Quick chooses again among its spells, shots and swings, and it also chooses agai
 when a cloud closes its way. A blocked melee approach no longer hides a legal
 shot or a useful spell.
 
+With Quick Magic enabled, a usable healing spell takes priority over an unrelated
+item or Turn Undead action when an ally is badly wounded. Under the Original
+rules, Quick first helps an ally bleeding to death, then a standing ally with
+half its maximum Hit Points or fewer; among standing allies it favors the lowest
+remaining fraction of Hit Points. The patient must be within the spell's reach
+from the caster's current square. Delayed cures check the target again when they
+complete. An already stable, unconscious ally does not take priority: Original
+healing does not stand that ally up during the fight. SRD Quick likewise favors
+an ally at half Hit Points or fewer and can use any offered slot of Cure Wounds
+or Healing Word, or Heal. With no useful legal healing target, Quick considers
+its other actions.
+
 **What the caster may know.** Its own side's Hit Points, saves, magic
 resistance, immunities and spell effects, as they are. An enemy's Hit Points
 it can only guess: at most 4.5 a Hit Die (2 for a creature of less than

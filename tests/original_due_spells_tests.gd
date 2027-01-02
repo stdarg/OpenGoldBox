@@ -562,9 +562,71 @@ func check_enemy_sleep() -> void:
     require(details.begins_with("Goblin\n") and not details.contains("Asleep"),
         "The tooltip removes Sleep after the goblin wakes: " + details)
 
+func quick_key(code: Key) -> void:
+    for down in [true, false]:
+        var event := InputEventKey.new()
+        event.keycode = code
+        event.pressed = down
+        root.push_input(event)
+    await settle(2)
+
+func press_quick_button(button: Button) -> void:
+    require(button.is_visible_in_tree() and not button.disabled,
+        "The turn-ending control is available")
+    for down in [true, false]:
+        var event := InputEventMouseButton.new()
+        event.button_index = MOUSE_BUTTON_LEFT
+        event.position = button.get_global_rect().get_center()
+        event.pressed = down
+        root.push_input(event)
+    await settle(2)
+
+func check_quick_cure(enabled: bool) -> void:
+    await load_turn("quick_cure.save", "Cleric")
+    current_scene.set_process(false)
+    await quick_key(KEY_SPACE)
+    await click_square(Vector2i(1, 2))
+    await quick_key(KEY_Q)
+    var magic: Button = current_scene.get_node("%QuickMagic")
+    require(magic.is_visible_in_tree(), "Q hands the cleric to Quick: " + heading())
+    if magic.text.ends_with("On") != enabled:
+        await quick_key(KEY_M)
+    require(magic.text.ends_with("On") == enabled, "M selects the requested Quick Magic setting")
+    var before := visible_health(current_scene.battlefield_visuals())
+    require(before[Vector2i(1, 3)][0] == 30 and before[Vector2i(2, 2)][0] == 95,
+        "The cure fixture has a badly wounded and a scratched ally")
+    current_scene.set_process(true)
+    for frame in range(600):
+        var health := visible_health(current_scene.battlefield_visuals())
+        if health[Vector2i(1, 3)][0] > 30:
+            break
+        var end_turn: Button = current_scene.get_node("%End")
+        if end_turn.is_visible_in_tree() and not end_turn.disabled:
+            if not enabled:
+                break
+            await press_quick_button(end_turn)
+        await process_frame
+    current_scene.set_process(false)
+    var after := visible_health(current_scene.battlefield_visuals())
+    if enabled:
+        require(log_text().contains("Cleric begins casting Cure Light Wounds.") and
+            log_text().contains("Cleric casts Cure Light Wounds.") and
+            log_text().contains("Wounded is healed.") and after[Vector2i(1, 3)][0] > 30,
+            "Quick completes its delayed cure on the badly wounded ally: " + log_text())
+    else:
+        require(not log_text().contains("Cleric begins casting") and
+            after[Vector2i(1, 3)][0] == 30,
+            "With Quick Magic off the cleric keeps the cure: " + log_text())
+    require(after[Vector2i(2, 2)][0] == 95, "Quick leaves the scratched ally's HP unchanged")
+    # Cleanup may run during the cure animation, when combat input is suppressed.
+    current_scene.get_node("%TakeControl").pressed.emit()
+    current_scene.set_process(true)
+    await settle()
+
+
 func run_checks() -> void:
     require(not fixtures.is_empty(), "--original-fixtures required")
-    root.size = Vector2i(1600, 1000)
+    root.size = Vector2i(1920, 1080)
     change_scene_to_file("res://scenes/combat_demo.tscn")
     await settle()
     await check_goes_off("planned_fireball.save", "Mage", "Fireball", Vector2i(6, 2), "fireball", "Orc")
@@ -582,6 +644,8 @@ func run_checks() -> void:
     await check_blocked_quick_uses_magic(false, false)
     await check_blocked_quick_uses_magic(true, true)
     await check_blocked_quick_uses_magic(true, false, true)
+    await check_quick_cure(true)
+    await check_quick_cure(false)
     await check_wall_impact()
     await check_wall_aim("wall_bless.save", "Bless", [Vector2i(1, 2), Vector2i(2, 2)])
     await check_wall_aim("wall_bless_clear.save", "Bless", [Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 3)])

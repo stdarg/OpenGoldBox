@@ -1817,7 +1817,7 @@ class Session final : public rules::CombatSession
     [[nodiscard]] bool foe_beside(const Fighter &f) const;
     bool ai_use_item(Fighter &f);
     bool ai_cast(Fighter &f, bool magic);
-    bool quick_cast(Fighter &f);
+    [[nodiscard]] bool quick_cast(Fighter &f, bool urgent_only = false);
     [[nodiscard]] std::optional<SpellAim> quick_spell_aim(const Fighter &f, int number) const;
     bool aim_quick_spell(Fighter &f);
     // The best aims found so far for area spells a party-side caster weighs

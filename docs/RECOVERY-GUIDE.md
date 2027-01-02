@@ -1057,6 +1057,19 @@ focused companion/data/hall checks and SRD/Original campaign runs passed on the
 #1465 changes based on `4af55ac7d`; the wider integrated suite is tracked by the
 delivery run. MSVC and Clang were not run.
 
+### Quick healing (#1455)
+
+Quick clerics prioritize badly wounded allies over unrelated actions, respecting
+legal spell targets and Quick Magic. SRD selection recognizes every offered Cure
+Wounds and Healing Word slot and Heal; Original selection rechecks its most urgent
+patient when a delayed cure completes. No save or rules version changes.
+
+`opengold_quick_tests` and `opengold_original_combat_tests` cover competing allies,
+range, Quick Magic off, alternative actions, higher-level healing and Original
+bleeding versus stable unconscious allies. The `opengold_godot_quick` and
+`opengold_godot_original_due_spells` checks use Quick's keyboard controls and verify
+actual Hit Point gains. See the [campaign guide](CAMPAIGN-GUIDE.md) for the policy.
+
 <a id="docs-srd-coverage-final-reconciliation-185"></a>
 ### Final reconciliation (#185)
 

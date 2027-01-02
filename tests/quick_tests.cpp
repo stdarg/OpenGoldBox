@@ -14,6 +14,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <tuple>
 #include <utility>
 #include <cstdint>
 #include <cstddef>
@@ -425,6 +426,140 @@ void quick_shoots_when_the_way_to_melee_is_closed()
     }
 }
 
+// A cleric with a healing spell and Bless, whose spell choices compete on Quick.
+Character quick_cleric(unsigned level = 1)
+{
+    CharacterDraft draft;
+    draft.race = "human";
+    draft.gender = "female";
+    draft.character_class = "cleric";
+    draft.background = "acolyte";
+    draft.alignment = "lawful_good";
+    draft.name = "Cleric";
+    draft.rolled = true;
+
+    for (auto &roll : draft.rolls)
+    {
+        roll = {{6, 5, 4, 1}, 3};
+    }
+
+    draft.rolls[4] = {{6, 6, 6, 1}, 3};
+    draft.cantrips = {"sacred_flame", "spare_the_dying", "resistance"};
+    draft.spells = SpellChoices{{}, std::vector<std::string>{"cure_wounds", "bless"}, {}, {}};
+    draft.training = {{"class:cleric", {"medicine", "persuasion"}},
+                      {"class:cleric:divine_order", {"protector"}}};
+    Character hero(*srd5::character_rules(), draft, {});
+    VitalState life{hero.sheet().hit_points};
+    const auto rules = module();
+
+    while (hero.sheet().level < static_cast<int>(level))
+    {
+        check(hero.advance(*rules, life, rules->default_advancement(hero.sheet())),
+              "Advance the Quick cleric");
+    }
+
+    return hero;
+}
+
+void quick_heals_the_wounded_ally()
+{
+    const auto rules = module();
+    const auto cleric_profile = rules->character_profile(quick_cleric().sheet(), {}).data;
+    const auto ally_sheet = fighter().sheet();
+    const auto ally_profile = rules->character_profile(ally_sheet, {}).data;
+    const int scratched = ally_sheet.hit_points - 1;
+
+    for (const auto &[magic, reachable, wounded] :
+         {std::tuple{true, true, true}, std::tuple{false, true, true},
+          std::tuple{true, false, true}, std::tuple{true, true, false}})
+    {
+        const int before = wounded ? 1 : scratched;
+        Encounter encounter{
+            {12, 6, std::vector<Terrain>(72)},
+            {{1, "campaign-character", "Cleric", Side::party, {1, 2}, cleric_profile},
+             {2,
+              "campaign-character",
+              "Scratched",
+              Side::party,
+              {2, 2},
+              ally_profile,
+              VitalState{scratched}},
+             {3, "campaign-character", "Wounded", Side::party, reachable ? Cell{1, 3} : Cell{7, 4},
+              ally_profile, VitalState{before}},
+             {4, "campaign-character", "Full", Side::party, {0, 2}, ally_profile},
+             {98, "bandit", "Bandit", Side::opposition, {8, 2}}}};
+        auto fight = rules->create(std::move(encounter), 5);
+        reach_turn_of(*fight, 1);
+        const auto command = choose_quick_command(*fight, magic);
+        const bool should_heal = magic && reachable && wounded;
+        check((command.verb == "cure_wounds") == should_heal,
+              "Quick selects healing only for a useful reachable target with magic on: " +
+                  command.verb);
+
+        if (should_heal)
+        {
+            check(command.target == 3, "Quick chooses the badly wounded ally ahead of others");
+        }
+        else
+        {
+            check(command.verb != "end" && command.verb != "guard",
+                  "Without a useful cure Quick considers another useful action");
+        }
+
+        check(fight->submit(command), "The cleric's chosen action is legal");
+        check((unit_hit_points(fight->snapshot(), 3) > before) == should_heal,
+              "The chosen cure restores the wounded ally's Hit Points");
+        check(unit_hit_points(fight->snapshot(), 2) == scratched,
+              "Quick does not waste its cure on the scratched ally");
+    }
+
+    for (const auto &[level, spell, verb] :
+         {std::tuple{5U, "cure_wounds", "cure_wounds_3"},
+          std::tuple{5U, "healing_word", "healing_word_3"}, std::tuple{11U, "heal", "heal"}})
+    {
+        auto high_sheet = quick_cleric(level).sheet();
+        high_sheet.prepared_spells = {spell, "bless"};
+        const auto high_profile = rules->character_profile(high_sheet, {}).data;
+        Encounter encounter{
+            {12, 6, std::vector<Terrain>(72)},
+            {{1, "campaign-character", "Cleric", Side::party, {1, 2}, high_profile},
+             {2, "campaign-character", "Wounded", Side::party, {1, 3}, ally_profile, VitalState{1}},
+             {98, "skeleton", "Skeleton", Side::opposition, {5, 2}}}};
+        auto fight = rules->create(std::move(encounter), 5);
+        reach_turn_of(*fight, 1);
+        auto offered = fight->legal_commands();
+
+        std::erase_if(offered,
+                      [&](const Command &command)
+                      {
+                          const bool healing = command.verb.starts_with("cure_wounds") ||
+                                               command.verb.starts_with("healing_word") ||
+                                               command.verb == "heal";
+                          return (healing && command.verb != verb) ||
+                                 command.verb == "divine_spark" || command.verb == "preserve_life";
+                      });
+
+        check(std::ranges::any_of(offered,
+                                  [&](const Command &command)
+                                  {
+                                      return command.verb == verb && command.target == 2;
+                                  }),
+              "The higher-level healing cast is available: " + std::string(verb));
+
+        check(std::ranges::any_of(offered,
+                                  [](const Command &command)
+                                  {
+                                      return command.verb == "turn_undead";
+                                  }),
+              "Turn Undead competes with the higher-level healing cast");
+        const auto command = choose_demo_command(fight->snapshot(), offered, Searching::party);
+        check(command.verb == verb && command.target == 2,
+              "Quick uses the available healing cast for its wounded ally: " + command.verb);
+        check(fight->submit(command) && unit_hit_points(fight->snapshot(), 2) > 1,
+              "The higher-level healing cast resolves and restores Hit Points");
+    }
+}
+
 // The difficulty setting makes the party's enemies harder, not its own Quick
 // members worse: their spell, item and defensive choices use the highest level.
 void quick_plays_at_the_highest_level()
@@ -475,6 +610,7 @@ int main()
         quick_plays_at_the_highest_level();
         quick_chooses_the_more_accurate_attack();
         quick_shoots_when_the_way_to_melee_is_closed();
+        quick_heals_the_wounded_ally();
         std::cout << "Quick combat tests passed\n";
     }
     catch (const std::exception &e)
