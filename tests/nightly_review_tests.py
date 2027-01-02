@@ -64,6 +64,35 @@ class SecurityVerdict(unittest.TestCase):
                 self.assertFalse(self.verdict(answer))
 
 
+class CodeVerdict(unittest.TestCase):
+    def test_only_a_clear_clean_verdict_counts(self):
+        build = nightly_review.BuildResult("passed", "ok", Path("log"))
+        for answer, clean in (("No issues found.\n\nVERDICT: CLEAN", True),
+                              ("**Bug** a.cpp:3\n\nVERDICT: ISSUES", False),
+                              ("No issues found.", False), ("", False)):
+            with self.subTest(answer=answer), \
+                    mock.patch.object(nightly_review, "ask_claude", return_value=answer):
+                self.assertEqual(nightly_review.code_review("diff", build), (clean, answer))
+
+
+class AskingClaude(unittest.TestCase):
+    def ask(self, returncode, stdout="", stderr=""):
+        finished = subprocess.CompletedProcess([], returncode, stdout, stderr)
+        with mock.patch.object(nightly_review.subprocess, "run", return_value=finished):
+            return nightly_review.ask_claude("Review.", "diff")
+
+    def test_an_answer_is_returned(self):
+        self.assertEqual(self.ask(0, "Fine.\n", "a warning"), "Fine.")
+
+    def test_a_failure_gives_claudes_own_reason(self):
+        for stdout, stderr, reason in (("Limit, resets 7pm\n", "a warning", "^Limit, resets 7pm$"),
+                                       ("", "no login\n", "^no login$"),
+                                       ("", "", "^exit status 1$")):
+            with self.subTest(reason=reason), \
+                    self.assertRaisesRegex(nightly_review.ClaudeError, reason):
+                self.ask(1, stdout, stderr)
+
+
 def catalog(first_line, second_line, second_text="Dos"):
     """A catalog of two messages, far enough apart to change in separate hunks."""
     translator_notes = "# A translator's note.\n" * 8
@@ -186,6 +215,81 @@ class LogSummaries(unittest.TestCase):
         self.assertEqual(nightly_review.build_errors(log), "FAILED: a.o\na.cpp:3:1: error: oops")
 
 
+class Merging(unittest.TestCase):
+    TRUSTED = nightly_review.PullRequest(7, "A change", nightly_review.MERGED_AUTHORS[0],
+                                         "main", "")
+
+    def merge(self, pr=TRUSTED, outcome="passed", clean=True, failing=None):
+        """Returns what was done and the `gh pr` subcommands run; `failing` is one that fails."""
+        commands = []
+
+        def gh(*arguments, **_options):
+            commands.append(arguments)
+            if arguments[1] == failing:
+                raise subprocess.CalledProcessError(1, "gh", stderr="it has conflicts\n")
+            return ""
+
+        build = nightly_review.BuildResult(outcome, "", Path("log"))
+        with mock.patch.object(nightly_review, "gh", gh), mock.patch("sys.stderr"):
+            done = nightly_review.merge_if_clean(pr, SHA, build, clean)
+        return done, commands
+
+    def test_a_clean_pull_request_is_squashed_at_the_reviewed_commit(self):
+        done, commands = self.merge()
+        self.assertEqual(done, "squash-merged")
+        self.assertEqual([command[1] for command in commands], ["checks", "merge"])
+        self.assertIn("--squash", commands[1])
+        self.assertEqual(commands[1][-2:], ("--match-head-commit", SHA))
+
+    def test_anything_against_it_leaves_it_open(self):
+        for reason, options in (("not merged", {"outcome": "tests failed"}),
+                                ("found issues", {"clean": False}),
+                                ("not a trusted author", {"pr": PULL}),
+                                ("checks have not all passed", {"failing": "checks"})):
+            with self.subTest(reason=reason):
+                done, commands = self.merge(**options)
+                self.assertIn(reason, done)
+                self.assertNotIn("merge", [command[1] for command in commands])
+
+    def test_a_refused_merge_says_why(self):
+        self.assertEqual(self.merge(failing="merge")[0], "not merged: it has conflicts")
+
+
+class ReviewingACommit(unittest.TestCase):
+    def review(self, safe=True, dry_run=False):
+        """Returns the summary line and the mocks for the comment and the merge."""
+        build = nightly_review.BuildResult("passed", "ok", Path("log"))
+        with mock.patch.multiple(
+                nightly_review, changed_files=mock.Mock(return_value=[]),
+                diff_text=mock.Mock(return_value="diff"),
+                security_review=mock.Mock(return_value=(safe, "security")),
+                build_and_test=mock.Mock(return_value=build),
+                code_review=mock.Mock(return_value=(True, "code")),
+                post_comment=mock.DEFAULT, merge_if_clean=mock.DEFAULT) as mocks, \
+                mock.patch("builtins.print"):
+            mocks["merge_if_clean"].return_value = "squash-merged"
+            line = nightly_review.review_commit(PULL, SHA, dry_run)
+        return line, mocks["post_comment"], mocks["merge_if_clean"]
+
+    def test_the_merge_follows_the_comment_and_is_reported(self):
+        line, post_comment, merge = self.review()
+        self.assertEqual(line, "#7 passed, squash-merged")
+        post_comment.assert_called_once()
+        merge.assert_called_once()
+
+    def test_a_dry_run_posts_and_merges_nothing(self):
+        line, post_comment, merge = self.review(dry_run=True)
+        self.assertEqual(line, "#7 passed")
+        post_comment.assert_not_called()
+        merge.assert_not_called()
+
+    def test_a_flagged_pull_request_is_never_merged(self):
+        line, post_comment, merge = self.review(safe=False)
+        self.assertEqual(line, "#7 flagged by the security review")
+        post_comment.assert_called_once()
+        merge.assert_not_called()
+
+
 class OnePullRequestFailing(unittest.TestCase):
     def test_its_failure_becomes_its_summary_line(self):
         with mock.patch.object(nightly_review, "review", side_effect=RuntimeError("tag")), \
@@ -239,6 +343,17 @@ class WhichCommitsAreReviewed(unittest.TestCase):
         self.fail_review()
         self.assertEqual(self.run_review(head="d" * 40), "#7 passed")
         self.assertEqual(self.run_review(force=True), "#7 passed")
+
+    def test_a_claude_failure_is_retried_at_every_run_and_told_once(self):
+        self.review_commit.side_effect = nightly_review.ClaudeError("Limit, resets 7pm")
+        with mock.patch("sys.stderr"):
+            self.assertEqual(self.run_review(),
+                             "#7 not reviewed yet, Claude failed: Limit, resets 7pm")
+            self.assertIsNone(self.run_review())
+        self.assertEqual(self.review_commit.call_count, 2)
+
+        self.review_commit.side_effect = None
+        self.assertEqual(self.run_review(), "#7 passed")
 
     def test_a_failed_dry_run_leaves_no_record(self):
         self.fail_review(dry_run=True)

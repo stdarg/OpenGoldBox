@@ -4,7 +4,8 @@
 
 Every 30 minutes a Linux machine reviews each open pull request on
 `stdarg/OpenGoldBox` that is new or has new commits since its last review, posts
-the review on the pull request, and pushes a one-line summary to a phone through
+the review on the pull request, squash-merges it if it is clean and its author is
+trusted, and pushes a one-line summary to a phone through
 [ntfy](https://ntfy.sh). The tool is in `tools/nightly_review/`; it and its timer
 keep the name from when it ran once a night.
 
@@ -33,12 +34,21 @@ head commit yet:
 4. **Comment.** The three results go into one comment on the pull request, posted
    with the machine's `gh` login. A hidden marker names the commit reviewed, so a
    new push gets a new review and an unchanged pull request is left alone.
+5. **Merge.** The reviewed commit is squash-merged when the build and tests
+   passed, the code review ends in a clean verdict (nothing found, or only nits),
+   every GitHub check passed (the run waits up to 30 minutes for them), and the
+   author is in `MERGED_AUTHORS` in `nightly_review.py`. Otherwise it stays open
+   and the phone message says why. The tests ran on the pull request's own
+   commit, not on its merge with a `main` that has moved since. Nothing updates
+   the main checkout after a merge.
 
 After the last pull request, one ntfy message lists each one's outcome, such as
-`#612 passed; #613 tests failed; #614 flagged by the security review`. A run
-with nothing to review sends nothing. A pull request whose review breaks is
-listed as `review failed` and the others go on; it is tried again a day later,
-or at the next run once it has a new commit. A run that fails before reaching
+`#612 passed, squash-merged; #613 tests failed, not merged; #614 flagged by the
+security review`. A run with nothing to review sends nothing. A pull request
+whose review breaks is listed as `review failed` and the others go on; it is
+tried again a day later, or at the next run once it has a new commit. When it is
+Claude that fails, such as at a usage limit, the message gives Claude's reason
+once per commit, and every run tries again until it answers. A run that fails before reaching
 the pull requests sends "pull request review failed" with the error.
 
 Runs never overlap: one that takes longer than 30 minutes is left to finish, and a
@@ -62,6 +72,11 @@ settings or MCP servers (`claude -p --tools ""`): it can only read the diff and
 write text, so instructions hidden in a pull request can't make it act. The
 pull request's text is fenced with a random tag as data. A comment can still be
 wrong; the container, not the review, is what keeps the machine safe.
+
+Merged code leaves the container: people build it on their own machines, and the
+next pull of the main checkout can change the reviewer. So a clean verdict merges
+only the pull requests of the authors in `MERGED_AUTHORS`; anyone else's waits for
+a person.
 
 The libraries CMake would download, godot-cpp and Zstandard, are fetched by the
 host from their official repositories, at the commits the pull request's CMake
@@ -91,7 +106,7 @@ Rebuild the image after a change to `tools/nightly_review/Containerfile` or
 ## Running it by hand
 
 ```
-tools/nightly_review/nightly_review.py --pr 612 --dry-run   # print, post nothing
+tools/nightly_review/nightly_review.py --pr 612 --dry-run   # print, post and merge nothing
 tools/nightly_review/nightly_review.py --pr 612 --force     # review again
 systemctl --user start opengold-nightly-review.service      # the next run, now
 journalctl --user -u opengold-nightly-review.service        # what it did
