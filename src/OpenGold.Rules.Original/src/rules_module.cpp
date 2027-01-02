@@ -4720,7 +4720,8 @@ void cast_on_party(const CharacterSheet &user, VitalState &user_state, std::span
             apply_pool_animation(target, member.npc || target.morale >= 0x80);
             target.effects.push_back({pool_animation, 0, level, true});
             target.hit_points = target.max_hit_points;
-            state = {target.hit_points, false, target.encode(), std::string(animated_description)};
+            state = {target.hit_points, false, target.encode(), std::string(animated_description),
+                     state.spells_always_ready};
             --remaining;
         }
         return;

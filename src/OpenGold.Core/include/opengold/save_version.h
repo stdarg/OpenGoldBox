@@ -21,7 +21,7 @@ namespace opengold
 //      committed as docs/save-schema/v<version>.txt.
 //   5. Keep a save the version before wrote in tests/fixtures, and test that it
 //      loads and that the new field survives a save and a load.
-inline constexpr unsigned save_version = 73;
+inline constexpr unsigned save_version = 74;
 // The refusal of a save without a supported reader: {saved} is the
 // save's version and {version} save_version. Hosts translate it.
 inline constexpr std::string_view save_version_message =

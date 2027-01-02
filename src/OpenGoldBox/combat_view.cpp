@@ -2038,6 +2038,15 @@ bool CombatView::change_pack(rules::EntityId member, std::uint64_t item, PackAct
     return true;
 }
 
+#ifndef PRODUCTION_BUILD
+void CombatView::change_member_for_testing(rules::EntityId member,
+                                           const std::function<void()> &change)
+{
+    demo_.change().change_member_for_testing(member, change);
+    refresh_units();
+}
+#endif
+
 String CombatView::gear_refusal(rules::EntityId member, std::uint64_t inventory_id) const
 {
     if (const auto blocker = inventory_action_blocker(member); !blocker.is_empty())

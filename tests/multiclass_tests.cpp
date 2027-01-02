@@ -7,6 +7,8 @@
 #include "opengold/campaign_save.h"
 #include "opengold/srd5.h"
 #include "test_support.h"
+#include <utility>
+#include <string_view>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -406,6 +408,80 @@ void cleric_wizard()
     check(rejected, "A class prepares no more than its own count");
 }
 
+#ifndef PRODUCTION_BUILD
+// The Admin Panel's spell grant: both casting classes' whole lists, which an
+// ordinary grant loses to a cast and a lasting one keeps through casts, a rest
+// and a save.
+void granted_spells_of_both_classes()
+{
+    for (const bool lasting : {false, true})
+    {
+        CampaignParty party(module());
+        const auto id = party.add_pc(starting("cleric"));
+        const auto guard = party.add_pc(fighter());
+        party.award_experience(900, "caster-xp");
+        party.advance(id, take_level(party, id, "wizard"));
+        const auto own = party.camp_actions(id);
+
+        auto state = party.checkpoint();
+
+        const auto grant = [&](PartyMember &member)
+        {
+            return srd5::enable_all_test_spells(party.rule_module(), member.character.sheet(),
+                                                member.vitals);
+        };
+
+        const auto alone = [&](std::string_view klass)
+        {
+            CampaignParty one_class(module());
+            (void)one_class.add_pc(starting(std::string(klass)));
+            auto member = one_class.checkpoint().roster.front();
+            return grant(member);
+        };
+
+        const auto granted = grant(state.roster.front());
+        check(granted > alone("cleric") && granted > alone("wizard"),
+              "A Cleric/Wizard is granted both classes' spells");
+        check(grant(state.roster.back()) == 0, "A Fighter has no spell list");
+        state.roster.front().vitals.spells_always_ready = lasting;
+        party.restore(std::move(state));
+
+        const auto offers = [&](std::string_view action)
+        {
+            const auto actions = party.camp_actions(id);
+            return std::ranges::find(actions, action, &CampAction::id) != actions.end();
+        };
+
+        std::string cast;
+
+        for (const auto &action : party.camp_actions(id))
+        {
+            if (action.id == "death_ward" &&
+                std::ranges::find(own, action.id, &CampAction::id) == own.end())
+            {
+                cast = action.id;
+                break;
+            }
+        }
+
+        check(!cast.empty(), "A granted spell can be cast in camp");
+        party.use_camp_action(id, guard, cast);
+        check(offers(cast) == lasting,
+              "Only a lasting grant still offers the spell after a cast: " + cast);
+        check(party.rest() && offers(cast) == lasting,
+              "A rest neither ends nor makes a grant: " + cast);
+
+        CampaignParty restored(module());
+        restored.restore(decode_campaign(encode_campaign(party, nullptr, "grant"),
+                                         *srd5::character_rules(), *module(), "grant", nullptr)
+                             .party);
+        check(restored.member(id).vitals == party.member(id).vitals &&
+                  restored.camp_actions(id).size() == party.camp_actions(id).size(),
+              "A save keeps the grant as it is");
+    }
+}
+#endif
+
 // Bard 1 / Cleric 1: both lists have Cure Wounds, Healing Word and more, and
 // a spell is prepared for one class only, so the Cleric's preparation leaves
 // out the Bard's prepared spells. It once offered them, and the level was
@@ -766,6 +842,9 @@ int main()
         fighter_wizard();
         scholar_without_skills();
         cleric_wizard();
+#ifndef PRODUCTION_BUILD
+        granted_spells_of_both_classes();
+#endif
         shared_list();
         land_druid();
         own_pools();

@@ -2,6 +2,8 @@
 #include "camp_magic.h"
 #include "effect_views.h"
 #include "opengold/original_ammunition.h"
+#include <vector>
+#include <string>
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
@@ -2515,7 +2517,12 @@ void Session::drain_levels(Fighter &victim, int levels)
                 std::min(victim.attacks_left[0],
                          attacks_this_round(paced(victim, numbers.attacks[0].rate_per_two_rounds),
                                             static_cast<int>(round_)));
-            trim_native_spells(numbers, game_);
+
+            if (!victim.keeps_spells)
+            {
+                trim_native_spells(numbers, game_);
+            }
+
             if (loss->dead || victim.has(effect::animated))
             {
                 victim.condition = Condition::gone;
@@ -3111,15 +3118,26 @@ SpellDice Session::shared_dice(int number, int level, int necklace_missile)
     }
 }
 
-// A spell lost: its memorized copy is gone (cbtacts.pas, ProcessAttackResult).
-void Session::lose_spell(Fighter &caster)
+namespace
 {
-    const int lost = caster.aiming ? caster.aiming : caster.pending_spell;
+// The memorized copy of a spell is gone.
+void forget_copy(Fighter &caster, int spell)
+{
     auto &spells = caster.numbers.spells;
-    if (const auto copy = std::find(spells.begin(), spells.end(), lost); copy != spells.end())
+    const auto copy = std::ranges::find(spells, spell);
+
+    if (copy != spells.end() && !caster.keeps_spells)
     {
         spells.erase(copy);
     }
+}
+} // namespace
+
+// A spell lost: its memorized copy is gone (cbtacts.pas, ProcessAttackResult).
+void Session::lose_spell(Fighter &caster)
+{
+    forget_copy(caster, caster.aiming ? caster.aiming : caster.pending_spell);
+
     if (caster.pending_spell || caster.aiming)
     {
         log({"{name} loses a spell.", {{"name", caster.name}}});
@@ -3216,11 +3234,7 @@ void Session::resolve_spell(Fighter &caster, std::vector<EntityId> targets, Cell
     }
     else
     {
-        auto &spells = caster.numbers.spells;
-        if (const auto copy = std::find(spells.begin(), spells.end(), number); copy != spells.end())
-        {
-            spells.erase(copy);
-        }
+        forget_copy(caster, number);
     }
     log({"{name} casts {spell}.",
          {{"name", caster.name}, {"spell", std::string(known.name), true}}});
@@ -9506,7 +9520,8 @@ rules::Snapshot Session::build_snapshot() const
                 ? std::string(animated_description)
             : f->condition == Condition::gone && party_repair_game(game_)
                 ? std::string(gone_description)
-                : std::string()};
+                : std::string(),
+            f->keeps_spells};
         // A Buck Rogers creature shows its ascending Armor Class and its
         // record's status, and leaves its record and items as the fight left
         // them: Hit Points, injury, rounds and readied gear
@@ -10172,23 +10187,125 @@ bool Session::replace_party_inventory(EntityId member,
     {
         return false;
     }
-    auto &actor = *find(member);
-    const auto before = held_now(actor);
 
-    // An item the fight made is not in the campaign's pack until the fight ends.
-    std::ranges::copy_if(before, std::back_inserter(*replacement),
-                         [](const auto &item)
-                         {
-                             return item.conjured && !item.inventory_id && !item.gone;
-                         });
-
-    rework_gear(actor, before, std::move(*replacement));
-    actor.readied_changed = true;
+    take_pack(*find(member), std::move(*replacement));
     move_origin_.reset();
     ++revision_;
     forget_snapshot();
     return true;
 }
+
+void Session::take_pack(Fighter &member, std::vector<Held> pack) const
+{
+    const auto before = held_now(member);
+
+    // An item the fight made is not in the campaign's pack until the fight ends.
+    std::ranges::copy_if(before, std::back_inserter(pack),
+                         [](const auto &item)
+                         {
+                             return item.conjured && !item.inventory_id && !item.gone;
+                         });
+
+    rework_gear(member, before, std::move(pack));
+    member.readied_changed = true;
+}
+
+#ifndef PRODUCTION_BUILD
+namespace
+{
+// A lasting testing grant readies every spell of the fighter's classes, and
+// keeps them ready.
+void keep_granted_spells(Fighter &f, const rules::VitalState &state, GoldBoxGame game)
+{
+    f.keeps_spells = state.spells_always_ready;
+
+    if (f.keeps_spells)
+    {
+        f.numbers.spells = class_list_spells(f.numbers.class_levels, game);
+    }
+}
+} // namespace
+
+bool Session::take_changed_member(const rules::Participant &changed)
+{
+    auto *found = find(changed.id);
+
+    if (outcome_ != rules::Outcome::ongoing || !found || !changed.state)
+    {
+        return false;
+    }
+
+    auto &fighter = *found;
+
+    // A Buck Rogers member is its record, which the campaign keeps as the
+    // fight leaves it.
+    if (fighter.ground)
+    {
+        auto gear = decode_ground_record(changed.character_profile);
+
+        if (!gear)
+        {
+            return false;
+        }
+
+        fighter.ground->gear = std::move(*gear);
+        fighter.hit_points = fighter.ground->creature().hit_points;
+        ground_refresh(fighter);
+        ++revision_;
+        forget_snapshot();
+        return true;
+    }
+
+    const auto profile = Combatant::decode(changed.character_profile, game_);
+    auto record = decode_fight_record(changed.character_record);
+    auto pack = decode_party_equipment(changed.inventory, item_types_, game_);
+
+    // An item in use is known by its place in the pack, which would change; and
+    // one raised from the dead is not the character it was.
+    if (!fighter.record || fighter.using_item >= 0 || fighter.has(effect::animated) ||
+        fighter.has(pool_animation) || !profile || !record || !pack)
+    {
+        return false;
+    }
+
+    record->npc_flag = fighter.record->npc_flag;
+    fighter.record = std::move(*record);
+    take_pack(fighter, std::move(*pack));
+
+    // What its levels give. What the fight did to these numbers, such as a
+    // prayer's THAC0, stays.
+    auto &numbers = fighter.numbers;
+    const auto levels_before = std::exchange(numbers.class_levels, profile->class_levels);
+    follow_class_levels(numbers, levels_before, game_);
+    numbers.max_hit_points = profile->max_hit_points;
+    numbers.attack_level = profile->attack_level;
+    numbers.thief_level = profile->thief_level;
+
+    if (fighter.able())
+    {
+        fighter.hit_points = changed.state->hit_points;
+    }
+
+    // The campaign keeps the member's memorized spells, and the drains of a
+    // game that lists them, with the numbers the fight last left it.
+    if (const auto kept = carried_state(changed.state->resources, game_).last_fight)
+    {
+        numbers.spells = kept->spells;
+        numbers.native_progression = kept->native_progression;
+    }
+
+    keep_granted_spells(fighter, *changed.state, game_);
+
+    if (fighter.id == actor_)
+    {
+        move_origin_.reset();
+    }
+
+    ++revision_;
+    forget_snapshot();
+    return true;
+}
+#endif
 
 bool Session::submit(const rules::Command &command)
 {
@@ -10828,6 +10945,13 @@ std::unique_ptr<rules::CombatSession> create_session(rules::Identity identity,
                     }
                 }
             }
+
+#ifndef PRODUCTION_BUILD
+            if (p.state)
+            {
+                keep_granted_spells(f, *p.state, content.game);
+            }
+#endif
         }
         else if (const auto found = content.bestiary.find(p.definition);
                  found != content.bestiary.end())

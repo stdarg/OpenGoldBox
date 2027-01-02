@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -299,12 +300,13 @@ class CharacterCreationView : public godot::Control
     void admin_window_input(const godot::Ref<godot::InputEvent> &event, godot::Window *window);
     void admin_item_selected(std::int64_t index);
     void admin_add_gold();
-    void admin_enable_spells();
+    void admin_enable_spells(bool permanently);
     void admin_level_up();
     void admin_preview_secret_doors(bool enabled);
     void admin_set_map_revealed(bool revealed);
     void admin_filter_items();
     void admin_give_item();
+    void admin_change_member(opengold::MemberId member, const std::function<void()> &change);
     void admin_refresh_party();
     std::vector<opengold::por::Equipment> admin_catalog_;
 #endif

@@ -480,6 +480,10 @@ void restore_vitals(Actor &a, const VitalState &state)
 {
     a.life.hp = state.hit_points;
     a.life.dead = state.dead;
+#ifndef PRODUCTION_BUILD
+    a.test_spells.clear();
+    a.keeps_test_spells = state.spells_always_ready;
+#endif
     // Empty resources describe a fresh character: every pool and Hit Die is
     // full. Callers supply the full Second Wind and spell-slot values.
     a.hit_dice = a.definition.hit_die ? a.definition.level : 0;
@@ -634,7 +638,12 @@ VitalState vitals(const Actor &a)
                                                   std::to_string(a.life.failures) + " failures"
                                             : "");
     }
-    return {a.life.hp, a.life.dead, out.str(), description};
+
+    VitalState state{a.life.hp, a.life.dead, out.str(), description};
+#ifndef PRODUCTION_BUILD
+    state.spells_always_ready = a.keeps_test_spells;
+#endif
+    return state;
 }
 } // namespace opengold::srd5::detail
 

@@ -11,6 +11,7 @@
 #include "opengold/original.h"
 #include "opengold/original_content.h"
 #include "opengold/original_rules.h"
+#include "opengold/original_spells.h"
 #include "opengold/pool_radiance.h"
 #include "installed_games.h"
 #include "original_creation_support.h"
@@ -27,6 +28,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -648,6 +650,183 @@ void a_pack_change_forgets_the_kept_report(const std::filesystem::path &folder)
     check(quantity() == 6, "The same report is kept again after the pack changed");
 }
 
+#ifndef PRODUCTION_BUILD
+// The Admin Panel's tools during a fight: the member goes on with the numbers
+// it would begin a fight with after the change, its turn goes on, and the party
+// keeps the change.
+void a_fight_takes_a_member_the_testing_tools_changed(const std::filesystem::path &folder)
+{
+    const auto party = new_party(folder, 2, "magic_user");
+    const auto mage = party->state().slots[0];
+    const auto fighter = party->state().slots[1];
+    const auto content = load_original_content(folder, pool);
+    CombatDemo fight(original::rules_module(load_original_content(folder, pool)));
+    fight.campaign_party(party);
+    fight.encounter(fight_ahead(folder, before_the_sword_leader), 42);
+
+    const auto view_of = [&](MemberId member)
+    {
+        const auto state = fight.combat().snapshot();
+        return *std::ranges::find(state.combatants, member, &rules::CombatantView::id);
+    };
+
+    const auto wait_for_turn = [&](MemberId member)
+    {
+        play_until(
+            fight,
+            [&]
+            {
+                return fight.combat().snapshot().actor == member;
+            },
+            [](const std::vector<rules::Command> &commands)
+            {
+                return commands.end();
+            },
+            "Play on to the member's turn");
+        check(fight.combat().snapshot().actor == member, "The member's turn comes");
+    };
+
+    const auto offered = [&](std::string_view verb, std::string_view label)
+    {
+        const auto commands = fight.combat().legal_commands();
+
+        const auto found =
+            std::ranges::find_if(commands,
+                                 [&](const rules::Command &command)
+                                 {
+                                     return command.verb == verb && command.label == label;
+                                 });
+
+        return found == commands.end() ? std::nullopt : std::optional{*found};
+    };
+
+    wait_for_turn(fighter);
+    const auto before = fight.combat().snapshot();
+    const auto first = view_of(fighter);
+    int levels_taken = 0;
+
+    while (party->sting_training(fighter).denial == TrainingDenial::none)
+    {
+        const auto hurt = view_of(fighter);
+
+        fight.change_member_for_testing(fighter,
+                                        [&]
+                                        {
+                                            party->train_by_sting(fighter, {});
+                                        });
+
+        ++levels_taken;
+        const auto raised = view_of(fighter);
+        check(raised.max_hit_points > hurt.max_hit_points &&
+                  raised.hit_points - hurt.hit_points ==
+                      raised.max_hit_points - hurt.max_hit_points,
+              "A level's Hit Points are the fighter's at once");
+        const auto live = original::Combatant::decode(raised.persistent.resources, pool);
+        const auto fielded = party->participants();
+        const auto anew = original::Combatant::decode(
+            std::ranges::find(fielded, fighter, &rules::Participant::id)->character_profile, pool);
+        check(live && anew && live->thac0 == anew->thac0 &&
+                  live->saving_throws == anew->saving_throws && live->level == anew->level &&
+                  live->class_levels == anew->class_levels && live->attacks == anew->attacks &&
+                  live->attack_level == anew->attack_level &&
+                  live->max_hit_points == anew->max_hit_points,
+              "The fighter goes on with the numbers a new fight would give it");
+    }
+
+    check(levels_taken > 1 && party->member(fighter).character.sheet().level == levels_taken + 1,
+          "The fighter rises to the end of its table in one fight");
+
+    std::uint64_t arrows = 0;
+
+    fight.change_member_for_testing(fighter,
+                                    [&]
+                                    {
+                                        arrows = take_arrows(*party, content, fighter);
+                                    });
+
+    const auto ready = fight.combat().legal_commands();
+
+    check(std::ranges::any_of(ready,
+                              [&](const rules::Command &command)
+                              {
+                                  return command.verb == "ready" && command.inventory_id == arrows;
+                              }),
+          "An item given in the fight can be readied on the same turn");
+
+    const auto after = fight.combat().snapshot();
+    check(after.actor == before.actor && after.round == before.round &&
+              std::ranges::equal(after.combatants, before.combatants, {}, &rules::CombatantView::id,
+                                 &rules::CombatantView::id) &&
+              view_of(fighter).initiative == first.initiative &&
+              view_of(fighter).movement_feet == first.movement_feet,
+          "The turn, its order and its movement go on as they were");
+
+    fight.change_member_for_testing(
+        mage,
+        [&]
+        {
+            auto state = party->checkpoint();
+            auto &member = state.roster.front();
+            check(original::enable_all_test_spells(member.character.sheet(), member.vitals) > 0,
+                  "The magic-user has a class spell list");
+            member.vitals.spells_always_ready = true;
+            party->restore(std::move(state));
+        });
+
+    const auto granted = party->memorized_spells(mage);
+    check(!granted.empty() && party->memorized_spells(fighter).empty(),
+          "A grant to one member leaves the others their own spells");
+
+    for (unsigned turn = 0; turn < 2; ++turn)
+    {
+        wait_for_turn(mage);
+        const auto cast = offered("cast", "Mirror Image");
+        check(cast && fight.submit(*cast),
+              "A level 1 magic-user casts the level 2 spell it was granted each turn");
+        check(party->member(mage).vitals.spells_always_ready &&
+                  party->memorized_spells(mage) == granted,
+              "The cast uses nothing of the lasting grant up");
+    }
+
+    const auto kept = party->checkpoint();
+    bool refused = false;
+    try
+    {
+        fight.change_member_for_testing(fighter,
+                                        [&]
+                                        {
+                                            (void)take_arrows(*party, content, fighter);
+                                            throw std::runtime_error("refused");
+                                        });
+    }
+    catch (const std::runtime_error &)
+    {
+        refused = true;
+    }
+
+    check(refused && party->in_combat() &&
+              party->member(fighter).character.inventory().items().size() ==
+                  kept.roster.back().character.inventory().items().size(),
+          "A change that is refused leaves the party as it was, in its fight");
+
+    wait_for_turn(fighter);
+    check(fight.sting_victory(), "The original fight ends from the fighter's turn");
+
+    if (fight.asking_to_continue())
+    {
+        fight.answer_continue(false);
+    }
+
+    check(!party->in_combat() &&
+              party->member(fighter).character.sheet().level == levels_taken + 1 &&
+              party->member(fighter).character.inventory().find(arrows) &&
+              party->memorized_spells(mage) == granted,
+          "The party goes on exploring with what the fight's changes gave it");
+    check(party->rest() && party->memorized_spells(mage) == granted,
+          "A rest leaves the lasting grant as it was");
+}
+#endif
+
 // For the screen's check (goblin_bow.cmake): the party before each room.
 void write_fixtures(const std::filesystem::path &folder, const std::filesystem::path &to)
 {
@@ -704,6 +883,9 @@ int main()
             a_conjured_hammer_takes_a_place_and_is_kept_once(folder, original_pack_limit - 2,
                                                              MidFightSplit::skipped);
             a_pack_change_forgets_the_kept_report(folder);
+#ifndef PRODUCTION_BUILD
+            a_fight_takes_a_member_the_testing_tools_changed(folder);
+#endif
         }
         std::cout << "Goblin bow checks passed.\n";
         return 0;

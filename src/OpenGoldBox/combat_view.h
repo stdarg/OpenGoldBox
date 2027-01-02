@@ -12,6 +12,7 @@
 #include <array>
 #include <chrono>
 #include <exception>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -54,6 +55,11 @@ class CombatView : public godot::Control
                                                     opengold::PackAction action) const;
     bool change_pack(opengold::rules::EntityId member, std::uint64_t item,
                      opengold::PackAction action, std::optional<unsigned> retained);
+#ifndef PRODUCTION_BUILD
+    // CombatDemo::change_member_for_testing() in the fight on screen.
+    void change_member_for_testing(opengold::rules::EntityId member,
+                                   const std::function<void()> &change);
+#endif
     [[nodiscard]] std::vector<opengold::rules::Command>
     inventory_commands(opengold::rules::EntityId member) const;
     void use_inventory_command(const opengold::rules::Command &command);

@@ -574,8 +574,22 @@ class CampaignParty
     void unequip(MemberId id, std::uint64_t item);
     void save_equipment_set(MemberId id, unsigned slot);
 #ifndef PRODUCTION_BUILD
-    [[nodiscard]] unsigned enable_all_test_spells(MemberId member);
+    enum class TestSpellGrant
+    {
+        until_cast,
+        permanent
+    };
+
+    // Readies every spell of the member's classes, of any level. The count is
+    // 0, and nothing changes, for a member whose classes cast none.
+    [[nodiscard]] unsigned enable_all_test_spells(MemberId member, TestSpellGrant grant);
+    void add_gold_for_testing(std::uint32_t gold);
     [[nodiscard]] unsigned level_up_for_testing(MemberId member);
+    // Makes `change` to the member while `combat`, this party's fight, goes
+    // on, and has the fight take the member as it is then. Throws, leaving
+    // the party as it was, when either refuses.
+    void change_fighting_member_for_testing(rules::CombatSession &combat, MemberId member,
+                                            const std::function<void()> &change);
 #endif
     void load_equipment_set(MemberId id, unsigned slot);
     [[nodiscard]] const std::vector<std::uint64_t> &equipment_set(MemberId id, unsigned slot) const;
@@ -1150,6 +1164,7 @@ class CampaignParty
 
   private:
     void reconcile_wealth(PartyState &state) const;
+    void add_coins_to_purse(Coin coin, std::uint32_t count, MemberId owner);
     // After `member`'s readied gear was `gear_before`: the memorized spells it
     // no longer has slots for, forgotten as forget_spells_past_worn_slots
     // has it (a Ring of Wizardry taken off, sold, dropped or taken).
@@ -1255,10 +1270,11 @@ class CampaignParty
 
     // The report each member's inventory already reflects in this fight, so
     // that apply_combat() copies no member to keep the same report again. Only
-    // change_combat_pack() edits items during a fight, and it drops the member's
-    // entry: restore() and every other change to a member's items refuse to run
-    // then (outside_combat(), editable()). apply_combat() runs only in a fight,
-    // and begin_combat() and end_combat() clear them all.
+    // change_combat_pack() and change_fighting_member_for_testing() edit items
+    // during a fight, and they drop the member's entry: restore() and every
+    // other change to a member's items refuse to run then (outside_combat(),
+    // editable()). apply_combat() runs only in a fight, and begin_combat() and
+    // end_combat() clear them all.
     std::vector<std::pair<MemberId, FightItems>> combat_items_;
     // What finish_combat() adds: the last report's items for each member.
     std::vector<std::pair<MemberId, std::vector<rules::GainedItem>>> combat_gained_;

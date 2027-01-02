@@ -1,4 +1,5 @@
 #include "character_creation_view.h"
+#include "combat_view.h"
 #include "game_resources.h"
 #include "godot_nodes.h"
 #include "game_lifecycle.h"
@@ -19,24 +20,33 @@
 #include <godot_cpp/classes/line_edit.hpp>
 #include <godot_cpp/classes/margin_container.hpp>
 #include <godot_cpp/classes/option_button.hpp>
+#include <godot_cpp/classes/panel_container.hpp>
 #include <godot_cpp/classes/style_box_flat.hpp>
 #include <godot_cpp/classes/v_box_container.hpp>
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <functional>
 #include <stdexcept>
 
 using namespace godot;
 using namespace opengold;
 using presentation::required_node;
 
-unsigned CampaignParty::enable_all_test_spells(MemberId id)
+unsigned CampaignParty::enable_all_test_spells(MemberId id, TestSpellGrant grant)
 {
     auto &target = edit(id);
     const auto &sheet = target.character.sheet();
-    return sheet.original ? original::enable_all_test_spells(sheet, target.vitals)
-                          : srd5::enable_all_test_spells(*rules_, sheet, target.vitals);
+    const auto count = sheet.original ? original::enable_all_test_spells(sheet, target.vitals)
+                                      : srd5::enable_all_test_spells(*rules_, sheet, target.vitals);
+
+    if (count && grant == TestSpellGrant::permanent)
+    {
+        target.vitals.spells_always_ready = true;
+    }
+
+    return count;
 }
 
 unsigned CampaignParty::level_up_for_testing(MemberId id)
@@ -95,6 +105,11 @@ void por::RolfTourSession::clear_map_knowledge_for_testing()
 
 namespace
 {
+constexpr const char *character_list = "Body/Rows/CharacterTools/Rows/Recipient/Character";
+constexpr const char *show_secret_doors = "Body/Rows/MapTools/Row/ShowAllSecretDoors";
+constexpr const char *reveal_map = "Body/Rows/MapTools/Row/RevealMap";
+constexpr const char *hide_map = "Body/Rows/MapTools/Row/HideMap";
+
 template <typename T> T &child(Node &parent, const char *name)
 {
     auto *control = memnew(T);
@@ -140,6 +155,14 @@ Button &button(Node &parent, const char *name, const char *title)
 void label(Node &parent, const char *name, const char *title)
 {
     child<Label>(parent, name).set_text(i18n::text(title));
+}
+
+// Controls that work on the same thing, inside the theme's thin neutral border.
+PanelContainer &tool_group(Node &parent, const char *name)
+{
+    auto &group = child<PanelContainer>(parent, name);
+    group.set_theme_type_variation("CombatLogPanel");
+    return group;
 }
 
 void fill_recipients(OptionButton &list, const CampaignParty &party)
@@ -286,16 +309,23 @@ void CharacterCreationView::open_admin_panel()
             .connect("pressed",
                      presentation::guarded(this, &CharacterCreationView::admin_add_gold));
         child<Label>(rows, "PartyGold");
-        auto &caster = child<HBoxContainer>(rows, "Spells");
-        label(caster, "Label", N_("Character"));
-        child<OptionButton>(caster, "Character").set_h_size_flags(Control::SIZE_EXPAND_FILL);
-        button(caster, "EnableSpells", N_("Enable All Spells"))
+        auto &character_tools = child<VBoxContainer>(tool_group(rows, "CharacterTools"), "Rows");
+        auto &recipient_row = child<HBoxContainer>(character_tools, "Recipient");
+        label(recipient_row, "Label", N_("Character"));
+        child<OptionButton>(recipient_row, "Character").set_h_size_flags(Control::SIZE_EXPAND_FILL);
+        auto &character_actions = child<HBoxContainer>(character_tools, "Actions");
+        button(character_actions, "EnableSpells", N_("Enable All Spells"))
             .connect("pressed",
-                     presentation::guarded(this, &CharacterCreationView::admin_enable_spells));
-        button(caster, "LevelUp", N_("Level Up"))
+                     presentation::guarded(this, &CharacterCreationView::admin_enable_spells)
+                         .bind(false));
+        button(character_actions, "EnableSpellsPermanently", N_("Enable All Spells Permanently"))
+            .connect("pressed",
+                     presentation::guarded(this, &CharacterCreationView::admin_enable_spells)
+                         .bind(true));
+        button(character_actions, "LevelUp", N_("Level Up"))
             .connect("pressed",
                      presentation::guarded(this, &CharacterCreationView::admin_level_up));
-        auto &map_tools = child<HBoxContainer>(rows, "Map");
+        auto &map_tools = child<HBoxContainer>(tool_group(rows, "MapTools"), "Row");
         auto &secret_doors = child<CheckBox>(map_tools, "ShowAllSecretDoors");
         secret_doors.set_text(i18n::text(N_("Show All Secret Doors")));
         secret_doors.set_theme_type_variation("PlainCheckBox");
@@ -327,30 +357,25 @@ void CharacterCreationView::open_admin_panel()
     }
     auto &window = required_node<Window>(*this, "AdminPanel");
     auto &amount = required_node<LineEdit>(window, "Body/Rows/Gold/Amount");
-    fill_recipients(required_node<OptionButton>(window, "Body/Rows/Spells/Character"), *campaign_);
+    auto &characters = required_node<OptionButton>(window, character_list);
+    fill_recipients(characters, *campaign_);
     const bool fighting = play_state().fighting;
     const auto *town = Object::cast_to<RolfTourView>(get_node_or_null("CampaignTown"));
-    auto &secret_doors = required_node<CheckBox>(window, "Body/Rows/Map/ShowAllSecretDoors");
+    auto &secret_doors = required_node<CheckBox>(window, show_secret_doors);
     secret_doors.set_pressed_no_signal(town && town->previewing_secret_doors());
-    secret_doors.set_disabled(fighting || !town);
-    const bool map_disabled = fighting || !town || !town->can_change_map_visibility();
-    required_node<Button>(window, "Body/Rows/Map/RevealMap").set_disabled(map_disabled);
-    required_node<Button>(window, "Body/Rows/Map/HideMap").set_disabled(map_disabled);
-    for (const auto *path :
-         {"Gold/AddGold", "Spells/EnableSpells", "Spells/LevelUp", "Actions/Shop"})
-    {
-        required_node<Button>(window, String("Body/Rows/") + path).set_disabled(fighting);
-    }
-    amount.set_editable(!fighting);
+    secret_doors.set_disabled(!town);
+    const bool map_disabled = !town || !town->can_change_map_visibility();
+    required_node<Button>(window, reveal_map).set_disabled(map_disabled);
+    required_node<Button>(window, hide_map).set_disabled(map_disabled);
     show_party_gold(window, *campaign_);
-    notice(window, fighting ? i18n::text(N_("Finish combat to use the testing tools.")) : String{});
+    notice(window, {});
     fit_admin_panel(&window);
     window.move_to_center();
     window.popup();
     if (fighting)
     {
         pause_fight_for(window);
-        required_node<Button>(window, "Body/Rows/Actions/Close").grab_focus();
+        characters.grab_focus();
     }
     else
     {
@@ -369,13 +394,28 @@ void CharacterCreationView::admin_preview_secret_doors(bool enabled)
 void CharacterCreationView::admin_set_map_revealed(bool revealed)
 {
     auto *town = Object::cast_to<RolfTourView>(get_node_or_null("CampaignTown"));
-    if (!town || !town->can_change_map_visibility() || play_state().fighting)
+    if (!town || !town->can_change_map_visibility())
     {
         return;
     }
     town->set_map_revealed(revealed);
     notice(required_node<Window>(*this, "AdminPanel"),
            i18n::text(revealed ? N_("Map revealed.") : N_("Map hidden.")));
+}
+
+// A fight going on takes the member as the change leaves it.
+void CharacterCreationView::admin_change_member(MemberId member,
+                                                const std::function<void()> &change)
+{
+    if (campaign_->in_combat())
+    {
+        required_node<CombatView>(*this, "CampaignCombat")
+            .change_member_for_testing(member, change);
+    }
+    else
+    {
+        change();
+    }
 }
 
 void CharacterCreationView::admin_refresh_party()
@@ -401,7 +441,7 @@ void CharacterCreationView::admin_add_gold()
     }
     try
     {
-        campaign_->add_coins(Coin::gold, gold);
+        campaign_->add_gold_for_testing(gold);
         amount.clear();
         admin_refresh_party();
         show_party_gold(window, *campaign_);
@@ -413,19 +453,29 @@ void CharacterCreationView::admin_add_gold()
     }
 }
 
-void CharacterCreationView::admin_enable_spells()
+void CharacterCreationView::admin_enable_spells(bool permanently)
 {
     auto &window = required_node<Window>(*this, "AdminPanel");
-    auto &list = required_node<OptionButton>(window, "Body/Rows/Spells/Character");
+    auto &list = required_node<OptionButton>(window, character_list);
     const auto id = recipient(list);
+    using enum CampaignParty::TestSpellGrant;
     try
     {
-        const auto count = campaign_->enable_all_test_spells(id);
-        const auto name = list.get_item_text(list.get_selected());
-        notice(window, count
-                           ? i18n::format(N_("{name} has {count} spells ready to cast."),
-                                          {{"name", name}, {"count", count}})
-                           : i18n::format(N_("{name} has no class spell list."), {{"name", name}}));
+        unsigned count = 0;
+
+        admin_change_member(id,
+                            [&]
+                            {
+                                count = campaign_->enable_all_test_spells(
+                                    id, permanently ? permanent : until_cast);
+                            });
+
+        const auto *message = !count        ? N_("{name} has no class spell list.")
+                              : permanently ? N_("{name} has {count} spells ready to cast "
+                                                 "permanently.")
+                                            : N_("{name} has {count} spells ready to cast.");
+        notice(window, i18n::format(message, {{"name", list.get_item_text(list.get_selected())},
+                                              {"count", count}}));
         admin_refresh_party();
     }
     catch (const std::exception &failure)
@@ -437,10 +487,18 @@ void CharacterCreationView::admin_enable_spells()
 void CharacterCreationView::admin_level_up()
 {
     auto &window = required_node<Window>(*this, "AdminPanel");
-    auto &list = required_node<OptionButton>(window, "Body/Rows/Spells/Character");
+    auto &list = required_node<OptionButton>(window, character_list);
+    const auto id = recipient(list);
     try
     {
-        const auto level = campaign_->level_up_for_testing(recipient(list));
+        unsigned level = 0;
+
+        admin_change_member(id,
+                            [&]
+                            {
+                                level = campaign_->level_up_for_testing(id);
+                            });
+
         notice(window,
                i18n::format(N_("{name} is now level {level}."),
                             {{"name", list.get_item_text(list.get_selected())}, {"level", level}}));
@@ -550,7 +608,14 @@ void CharacterCreationView::admin_give_item()
     {
         const auto index = static_cast<std::int64_t>(list.get_item_metadata(selected[0]));
         const auto &item = admin_catalog_.at(static_cast<std::size_t>(index));
-        campaign_->take_item(recipient(characters), item);
+        const auto id = recipient(characters);
+
+        admin_change_member(id,
+                            [&]
+                            {
+                                campaign_->take_item(id, item);
+                            });
+
         notice(window,
                i18n::format(N_("Gave {item} to {name}."),
                             {{"item", presentation::gs(item.label())},

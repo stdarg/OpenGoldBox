@@ -1,0 +1,642 @@
+OPENGOLD-CAMPAIGN 74
+uint64 checksum of campaign state
+if dialogue is present: DIALOGUE uint32 state byte length
+string
+string
+string
+string
+uint32
+string
+if Unlimited Adventures design:
+  string
+array 8
+  uint32
+uint32
+uint32
+uint32
+bool
+array 7
+  uint32
+uint64
+uint64
+uint32
+int32
+uint64
+uint64
+uint64
+list
+  string
+uint32
+if tag E (Exit Only Save):
+if tag Q (quoted pooled valuables):
+array 2
+  uint32
+uint32
+uint64
+map
+  uint32
+  uint32
+list
+  string
+  string
+  string
+  string
+  string
+  string
+  list
+    string
+  array 6
+    array 4
+      int32
+    uint32
+  array 6
+    uint32
+  uint32
+  bool
+  map
+    string
+    list
+      string
+  optional
+    list
+      string
+  optional
+    map
+      string
+      list
+        string
+    optional
+      list
+        string
+    string
+    string
+  string
+  uint32
+  uint32
+  uint32
+  uint32
+  uint32
+  array 2
+    array 6
+      uint32
+  string
+  int32
+  list
+    string
+    string
+    array 6
+      uint32
+    list
+      string
+    map
+      string
+      list
+        string
+    optional
+      map
+        string
+        list
+          string
+    optional
+      string
+    string
+    string
+    string
+    string
+    string
+    string
+    string
+    string
+    string
+  list
+    uint32
+    uint64
+    map
+      string
+      list
+        string
+    optional
+      list
+        string
+    string
+    string
+  list
+    uint32
+    uint64
+    list
+      string
+  list
+    uint32
+    string
+  uint64
+  list
+    uint64
+    string
+    string
+    uint32
+    int32
+  uint32
+  string
+  int32
+  bool
+  string
+  string
+  if tag A (permanent Admin spell grant):
+  list
+    uint64
+  uint32
+  uint32
+  optional
+    uint64
+  map
+    uint64
+    uint64
+    array 63
+      uint8
+    string
+    uint8
+    array 3
+      uint8
+    int32
+    int32
+    uint8
+    uint8
+    uint8
+    uint16
+    uint16
+    uint8
+    array 3
+      uint8
+    array 16
+      uint8
+    uint8
+    uint8
+    uint8
+    uint8
+    uint8
+    uint8
+    uint8
+    uint8
+    int32
+    uint8
+    uint8
+    int32
+    uint8
+    uint8
+    uint8
+    optional
+      int32
+    optional
+      int32
+    optional
+      int32
+    optional
+      int32
+    int32
+    string
+    string
+    if tag B (linked scrolls):
+      one scroll per native bundle count
+        array 63
+          uint8
+        string
+        uint8
+        array 3
+          uint8
+        int32
+        int32
+        uint8
+        uint8
+        uint8
+        uint16
+        uint16
+        uint8
+        array 3
+          uint8
+        array 16
+          uint8
+        uint8
+        uint8
+        uint8
+        uint8
+        uint8
+        uint8
+        uint8
+        uint8
+        int32
+        uint8
+        uint8
+        int32
+        uint8
+        uint8
+        uint8
+        string
+        string
+  string
+  bool
+  uint32
+  uint8
+  if Original Champions individual wealth:
+    array 7
+      uint32
+  if tag L (equipment sets):
+    array 2
+      optional
+        list
+          uint64
+  list
+    string
+    string
+    uint32
+    map
+      string
+      string
+bool
+if town:
+  uint32
+  uint32
+  uint64
+  uint32
+  uint32
+  bool
+  if Dark Queen of Krynn:
+    uint32
+  if a game whose original keeps a vault with each saved game:
+    array 7
+      uint32
+    list
+      uint64
+      array 63
+        uint8
+      string
+      uint8
+      array 3
+        uint8
+      int32
+      int32
+      uint8
+      uint8
+      uint8
+      uint16
+      uint16
+      uint8
+      array 3
+        uint8
+      array 16
+        uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      int32
+      uint8
+      uint8
+      int32
+      uint8
+      uint8
+      uint8
+      optional
+        int32
+      optional
+        int32
+      optional
+        int32
+      optional
+        int32
+      int32
+      string
+      string
+      if tag B (linked scrolls):
+        one scroll per native bundle count
+          array 63
+            uint8
+          string
+          uint8
+          array 3
+            uint8
+          int32
+          int32
+          uint8
+          uint8
+          uint8
+          uint16
+          uint16
+          uint8
+          array 3
+            uint8
+          array 16
+            uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          int32
+          uint8
+          uint8
+          int32
+          uint8
+          uint8
+          uint8
+          string
+          string
+  uint32
+  map
+    uint32
+    string
+  bool
+  uint32
+  uint32
+  uint32
+  uint32
+  map
+    string
+    uint32
+  list
+    uint32
+  list
+    uint64
+  list
+    list
+      uint32
+    string
+    bool
+    array 7
+      uint32
+    uint32
+    list
+      uint64
+      array 63
+        uint8
+      string
+      uint8
+      array 3
+        uint8
+      int32
+      int32
+      uint8
+      uint8
+      uint8
+      uint16
+      uint16
+      uint8
+      array 3
+        uint8
+      array 16
+        uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      int32
+      uint8
+      uint8
+      int32
+      uint8
+      uint8
+      uint8
+      optional
+        int32
+      optional
+        int32
+      optional
+        int32
+      optional
+        int32
+      int32
+      string
+      string
+      if tag B (linked scrolls):
+        one scroll per native bundle count
+          array 63
+            uint8
+          string
+          uint8
+          array 3
+            uint8
+          int32
+          int32
+          uint8
+          uint8
+          uint8
+          uint16
+          uint16
+          uint8
+          array 3
+            uint8
+          array 16
+            uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          int32
+          uint8
+          uint8
+          int32
+          uint8
+          uint8
+          uint8
+          string
+          string
+  map
+    uint16
+    uint16
+  list
+    uint8
+  map
+    uint32
+    uint32
+  array 6
+    bool
+  uint64
+  uint64
+  string
+  if Matrix Cubed:
+    bool
+    if Matrix Cubed won:
+      uint32
+  string
+  uint32
+  uint32
+  uint32
+  uint32
+  string
+  map
+    uint32
+    string
+  if tag C (a camp its script goes on from):
+    uint32
+  if tag T (post-combat loot):
+    uint64
+    uint32
+    optional
+      uint32
+    bool
+    bool
+    list
+      uint64
+      array 63
+        uint8
+      string
+      uint8
+      array 3
+        uint8
+      int32
+      int32
+      uint8
+      uint8
+      uint8
+      uint16
+      uint16
+      uint8
+      array 3
+        uint8
+      array 16
+        uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      uint8
+      int32
+      uint8
+      uint8
+      int32
+      uint8
+      uint8
+      uint8
+      optional
+        int32
+      optional
+        int32
+      optional
+        int32
+      optional
+        int32
+      int32
+      string
+      string
+      if tag B (linked scrolls):
+        one scroll per native bundle count
+          array 63
+            uint8
+          string
+          uint8
+          array 3
+            uint8
+          int32
+          int32
+          uint8
+          uint8
+          uint8
+          uint16
+          uint16
+          uint8
+          array 3
+            uint8
+          array 16
+            uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          uint8
+          int32
+          uint8
+          uint8
+          int32
+          uint8
+          uint8
+          uint8
+          string
+          string
+    uint64
+    optional
+      array 6
+        bool
+    uint32
+    list
+      array 2
+        uint16
+    uint32
+    uint32
+    list
+      uint32
+    uint32
+    list
+      uint16
+    map
+      uint16
+      uint16
+if Unlimited Adventures design:
+  string
+uint64
+optional
+  uint64
+  uint64
+  uint64
+  uint32
+  list
+    uint32
+  uint64
+  uint64
+optional
+  uint64
+  uint64
+  uint64
+  uint32
+  list
+    uint32
+  uint64
+  uint64
+optional
+  uint64
+  uint64
+  uint64
+  uint32
+  list
+    uint32
+  uint64
+  uint64
+bool
+bool
+if tag P (planned spell preparations):
+  map
+    uint32
+    list
+      string
+if dialogue is present:
+  uint32 history UTF-8 byte length, followed by one Zstandard frame
+  uint32 passage UTF-8 byte length, followed by one Zstandard frame
+records kept as text, by their tags:
+  SRD13
+  FX9
+  combatant14
+  combatant15
+  combatant16
+  combatant17
+  rested2
+  OGBUCKROGERS 3
+  UA-STATE 5

@@ -4292,7 +4292,7 @@ its win for `opengold_winner_bank_matrix_from_countdown`.
 ### Save versions and migration
 
 A campaign save (`.ogs`) starts with its format version, followed by the
-checksum of the campaign state. The current writer uses version 70. Versions 59 through 70 load for every game.
+checksum of the campaign state. The current writer uses version 74. Versions 59 through 74 load for every game.
 All readable versions remove obsolete launcher ammunition on load. The
 launcher keeps its inventory ID and equipped state, including in Original
 Dark Queen saves written before the version 62 ammunition migration.
@@ -4344,6 +4344,8 @@ Version 72 stores the **Exit Only Save** choice made during new-game setup.
 In that mode, exiting to the desktop writes the Exit save. Loading and Quick
 Load remain available. Earlier campaign saves open with ordinary saving enabled.
 The former application-wide preference does not affect any loaded campaign.
+Version 74 stores, with each character, whether a testing build's Admin Panel
+enabled all its spells permanently. Earlier saves load with that off.
 
 A later save writes the current format. Unknown versions are refused before
 reading their payload. New migrations must verify the checksum of the input

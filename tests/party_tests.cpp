@@ -17,6 +17,7 @@
 #include "installed_games.h"
 #include "test_support.h"
 #include "temporary_directory.h"
+#include <string>
 #include <algorithm>
 #include <array>
 #include <fstream>
@@ -1952,6 +1953,160 @@ void campaign_encounters()
     check(fight.has_combat() && party->in_combat(),
           "Valid encounter can start after rejected attempts");
 }
+
+#ifndef PRODUCTION_BUILD
+// Plays on until it is the member's turn, everyone ending theirs.
+void wait_for_turn(CombatDemo &fight, MemberId member)
+{
+    for (unsigned n = 0; n < 200 && fight.combat().snapshot().actor != member; ++n)
+    {
+        const auto commands = fight.combat().legal_commands();
+        const auto keeps_order = std::ranges::find(commands, "initiative_keep", &Command::verb);
+        const auto ends = std::ranges::find(commands, "end", &Command::verb);
+        const auto next = keeps_order != commands.end() ? keeps_order
+                          : ends != commands.end()      ? ends
+                                                        : commands.begin();
+        check(next != commands.end() && fight.submit(*next), "Wait for the member's turn");
+    }
+
+    check(fight.combat().snapshot().actor == member, "The member's turn comes");
+}
+
+std::optional<Command> offered(const CombatDemo &fight, std::string_view verb)
+{
+    const auto commands = fight.combat().legal_commands();
+    const auto found = std::ranges::find(commands, verb, &Command::verb);
+    return found == commands.end() ? std::nullopt : std::optional{*found};
+}
+
+// The Admin Panel's tools during a fight: what they change reaches the member
+// where it fights, its turn goes on, and the party keeps the change.
+void a_fight_takes_a_member_the_testing_tools_changed()
+{
+    auto party = std::make_shared<CampaignParty>(module(), GoldBoxGame::pool_of_radiance);
+    const auto wizard = party->add_pc(character("wizard", "Mage"));
+    const auto fighter = party->add_pc(character("fighter", "Guard"));
+    CombatDemo fight(module());
+    fight.campaign_party(party);
+    fight.encounter(encounter_fixture(), 1234);
+
+    wait_for_turn(fight, fighter);
+    const auto before = fight.combat().snapshot();
+    check(!before.physical_inventory, "This fight begins without any Light or thrown weapon");
+
+    const auto view_of = [&](MemberId member)
+    {
+        const auto state = fight.combat().snapshot();
+        return *std::ranges::find(state.combatants, member, &CombatantView::id);
+    };
+
+    const auto hurt = view_of(fighter);
+    check(!offered(fight, "action_surge"), "A level 1 Fighter has no Action Surge");
+
+    fight.change_member_for_testing(fighter,
+                                    [&]
+                                    {
+                                        party->award_experience(300, "test:level", fighter);
+                                        party->advance(fighter,
+                                                       party->default_advancement(fighter));
+                                    });
+
+    const auto raised = view_of(fighter);
+    check(party->member(fighter).character.sheet().level == 2 &&
+              raised.max_hit_points == party->hit_point_maximum(fighter) &&
+              raised.hit_points - hurt.hit_points == raised.max_hit_points - hurt.max_hit_points &&
+              raised.max_hit_points > hurt.max_hit_points && offered(fight, "action_surge"),
+          "A level taken in the fight gives its Hit Points and its feature at once");
+
+    fight.change_member_for_testing(fighter,
+                                    [&]
+                                    {
+                                        party->take_item(fighter, item(8));
+                                    });
+
+    const auto given = party->member(fighter).character.inventory().items().back().id;
+    const auto live_items = fight.combat().snapshot().held_items;
+
+    check(std::ranges::any_of(live_items,
+                              [&](const HeldItemView &held)
+                              {
+                                  return held.holder == fighter && held.inventory_id == given;
+                              }),
+          "An item given in the fight is in the recipient's combat inventory on the same turn");
+
+    const auto after = fight.combat().snapshot();
+    check(after.actor == before.actor && after.round == before.round &&
+              std::ranges::equal(after.combatants, before.combatants, {}, &CombatantView::id,
+                                 &CombatantView::id) &&
+              view_of(fighter).initiative == hurt.initiative &&
+              view_of(fighter).movement_feet == hurt.movement_feet,
+          "The turn, its order and its movement go on as they were");
+
+    const auto fighter_state = party->member(fighter).vitals;
+
+    fight.change_member_for_testing(wizard,
+                                    [&]
+                                    {
+                                        auto state = party->checkpoint();
+                                        auto &member = state.roster.front();
+                                        check(srd5::enable_all_test_spells(party->rule_module(),
+                                                                           member.character.sheet(),
+                                                                           member.vitals) > 0,
+                                              "The wizard has a class spell list");
+                                        member.vitals.spells_always_ready = true;
+                                        party->restore(std::move(state));
+                                    });
+
+    check(party->member(fighter).vitals == fighter_state,
+          "A grant to one member leaves the others as they were");
+
+    fight.change_member_for_testing(wizard,
+                                    [&]
+                                    {
+                                        party->award_experience(300, "test:wizard-level", wizard);
+                                        party->advance(wizard, party->default_advancement(wizard));
+                                    });
+
+    check(party->member(wizard).character.sheet().level == 2 &&
+              party->member(wizard).vitals.spells_always_ready,
+          "Leveling up in combat preserves the Wizard's existing permanent grant");
+
+    // Mirror Image cannot be cast while its previous effect is active.
+    for (const auto spell : {"mirror_image", "see_invisibility"})
+    {
+        wait_for_turn(fight, wizard);
+        const auto cast = offered(fight, spell);
+        check(cast && fight.submit(*cast),
+              std::string("The Wizard casts from the retained grant: ") + spell);
+        check(party->member(wizard).vitals.spells_always_ready,
+              "The party keeps the lasting grant as the fight goes on");
+        const auto end = offered(fight, "end");
+        check(end && fight.submit(*end), "End the Wizard's turn after casting");
+    }
+
+    const auto kept = party->checkpoint();
+
+    rejects(
+        [&]
+        {
+            fight.change_member_for_testing(wizard,
+                                            [&]
+                                            {
+                                                party->add_coins(Coin::gold, 5);
+                                                throw std::runtime_error("refused");
+                                            });
+        });
+
+    check(party->in_combat() && party->state().wealth == kept.wealth,
+          "A change that is refused leaves the party as it was, in its fight");
+
+    rejects(
+        [&]
+        {
+            party->take_item(fighter, item(8));
+        });
+}
+#endif
 
 // A camp interruption hands the whole party over resting; each conscious
 // member wakes up Prone, and no enemy is affected.
@@ -4287,6 +4442,9 @@ int main()
         combat_handoff();
         combat_start_facing();
         campaign_encounters();
+#ifndef PRODUCTION_BUILD
+        a_fight_takes_a_member_the_testing_tools_changed();
+#endif
         camp_ambush_encounter();
         crowded_band_leaves_monsters_out();
         enclosed_square_does_not_stop_a_fight();

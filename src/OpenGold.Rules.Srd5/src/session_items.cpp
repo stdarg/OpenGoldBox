@@ -1,4 +1,8 @@
 #include "session.h"
+#include <vector>
+#include <utility>
+#include <cstddef>
+#include <algorithm>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -374,16 +378,31 @@ void Session::validate_light() const
     }
 }
 
-void Session::initialize_items()
+namespace
 {
-    if (items_active_)
-    {
-        return;
-    }
+// A weapon in a character's pack, as the fight lists what can be drawn.
+HeldItemView pack_weapon(unsigned id, const Actor &a, const CarriedEquipment &source)
+{
+    return {id,
+            a.source.id,
+            a.source.id,
+            0,
+            source.definition,
+            {weapon_label(source.definition), {}},
+            source.inventory_id,
+            source.quantity,
+            true};
+}
+
+// Build the complete ledger when physical inventory first becomes active.
+std::vector<HeldItemView> initial_held_items(std::span<const Actor> actors,
+                                             const Actor *replacement = nullptr)
+{
+    std::vector<HeldItemView> items;
     std::vector<const Actor *> ordered;
-    for (const auto &a : actors_)
+    for (const auto &a : actors)
     {
-        ordered.push_back(&a);
+        ordered.push_back(replacement && a.source.id == replacement->source.id ? replacement : &a);
     }
     std::sort(ordered.begin(), ordered.end(),
               [](auto a, auto b)
@@ -407,49 +426,171 @@ void Session::initialize_items()
             {
                 continue;
             }
-            HeldItemView item{static_cast<unsigned>(items_.size() + 1),
+            HeldItemView item{static_cast<unsigned>(items.size() + 1),
                               a->source.id,
                               a->source.id,
                               i,
                               key,
                               {weapon_label(key), {}}};
-            if (physical_inventory_)
-            {
-                for (const auto &source : a->source.inventory)
-                {
-                    if (source.equipment_index == static_cast<int>(i))
-                    {
-                        if (source.definition != key || item.inventory_id)
-                        {
-                            throw std::runtime_error("Carried item disagrees with equipped source");
-                        }
-                        item.inventory_id = source.inventory_id;
-                        item.quantity = source.quantity;
-                    }
-                }
-            }
-            items_.push_back(std::move(item));
-        }
-        if (physical_inventory_)
-        {
             for (const auto &source : a->source.inventory)
             {
-                if (source.equipment_index < 0 && detail::weapon(source.definition))
+                if (source.equipment_index == static_cast<int>(i))
                 {
-                    items_.push_back({static_cast<unsigned>(items_.size() + 1),
-                                      a->source.id,
-                                      a->source.id,
-                                      0,
-                                      source.definition,
-                                      {weapon_label(source.definition), {}},
-                                      source.inventory_id,
-                                      source.quantity,
-                                      true});
+                    if (source.definition != key || item.inventory_id)
+                    {
+                        throw std::runtime_error("Carried item disagrees with equipped source");
+                    }
+
+                    item.inventory_id = source.inventory_id;
+                    item.quantity = source.quantity;
                 }
+            }
+            items.push_back(std::move(item));
+        }
+        for (const auto &source : a->source.inventory)
+        {
+            if (source.equipment_index < 0 && detail::weapon(source.definition))
+            {
+                items.push_back(pack_weapon(static_cast<unsigned>(items.size() + 1), *a, source));
             }
         }
     }
-    items_active_ = true;
+
+    return items;
+}
+} // namespace
+
+void Session::count_carried_items(Actor &a)
+{
+    for (const auto &item : a.source.inventory)
+    {
+        if (const auto *gear = detail::thrown_gear(item.definition))
+        {
+            a.thrown_gear_left[static_cast<std::size_t>(gear->effect)] += item.quantity;
+        }
+
+        if (detail::magic_item(item.definition) || item.definition == basic_poison)
+        {
+            a.item_uses.emplace_back(item.inventory_id, item.quantity);
+        }
+
+        // A scroll's uses are a bit for each spell still on it
+        // (MAGIC-6).
+        else if (const auto scroll = rules::parse_scroll_key(item.definition))
+        {
+            a.item_uses.emplace_back(item.inventory_id, (1U << scroll->spells.size()) - 1);
+        }
+    }
+}
+
+#ifndef PRODUCTION_BUILD
+bool Session::take_changed_member(const Participant &changed)
+{
+    const auto found = std::find_if(actors_.begin(), actors_.end(),
+                                    [&changed](const Actor &a)
+                                    {
+                                        return a.source.id == changed.id;
+                                    });
+
+    if (outcome_ != Outcome::ongoing || found == actors_.end() ||
+        found->source.character_profile.empty() || changed.character_profile.empty() ||
+        !changed.state)
+    {
+        return false;
+    }
+
+    // Worked out on copies, so a character the rules refuse leaves the fight
+    // as it was.
+    Actor taken = *found;
+    taken.source.character_profile = changed.character_profile;
+    taken.source.character_record = changed.character_record;
+    taken.source.inventory = changed.inventory;
+    taken.source.state = changed.state;
+
+    const bool starts_physical_inventory =
+        !items_active_ && std::ranges::any_of(taken.source.inventory,
+                                              [](const auto &item)
+                                              {
+                                                  return uses_physical_inventory(item.definition);
+                                              });
+
+    auto items = starts_physical_inventory ? initial_held_items(actors_, &taken) : items_;
+
+    if (items_active_ && physical_inventory_)
+    {
+        for (const auto &source : taken.source.inventory)
+        {
+            const bool listed = std::any_of(items.begin(), items.end(),
+                                            [&](const HeldItemView &item)
+                                            {
+                                                return item.origin == taken.source.id &&
+                                                       item.inventory_id == source.inventory_id;
+                                            });
+
+            if (source.equipment_index < 0 && detail::weapon(source.definition) && !listed)
+            {
+                items.push_back(
+                    pack_weapon(static_cast<unsigned>(items.size() + 1), taken, source));
+            }
+        }
+    }
+
+    const auto &profile = taken.source.character_profile;
+
+    if (items_active_ || starts_physical_inventory)
+    {
+        taken.definition = equipped_definition(taken, items);
+    }
+    else if (taken.shield_off)
+    {
+        taken.definition = without_shield(profile, character_definition(profile));
+    }
+    else
+    {
+        taken.definition = character_definition(profile);
+    }
+
+    // Its Hit Points and resources are the campaign's, which the fight has
+    // kept in step; what the fight has laid on it stays.
+    const auto effects = taken.effects;
+    restore_vitals(taken, *changed.state);
+    taken.effects = effects;
+    refresh_form(taken);
+
+    // The campaign's pack is in step with the fight too, so what is left of
+    // its gear is what it now carries.
+    taken.thrown_gear_left = {};
+    taken.item_uses.clear();
+    count_carried_items(taken);
+
+    *found = std::move(taken);
+    items_ = std::move(items);
+    items_active_ = items_active_ || starts_physical_inventory;
+    physical_inventory_ = physical_inventory_ || starts_physical_inventory;
+
+    if (++revision_ == 0)
+    {
+        revision_ = 1;
+    }
+
+    forget_snapshot();
+    return true;
+}
+#endif
+
+bool Session::uses_physical_inventory(std::string_view definition)
+{
+    const auto *weapon = detail::weapon(definition);
+    return weapon && (weapon->thrown || weapon->light);
+}
+
+void Session::initialize_items()
+{
+    if (!items_active_)
+    {
+        items_ = initial_held_items(actors_);
+        items_active_ = true;
+    }
 }
 
 Definition Session::equipped_definition(const Actor &a, const std::vector<HeldItemView> &items,

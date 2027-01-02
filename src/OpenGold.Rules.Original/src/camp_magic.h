@@ -102,6 +102,14 @@ constexpr int friends_spell = 14, find_traps_spell = 22, spiritual_hammer_spell 
 // GetCasterLevel, for an item in use).
 constexpr int scroll_caster_level = 6;
 
+#ifndef PRODUCTION_BUILD
+// Every spell the game's tables give the classes these levels are in (a
+// ranger's and a paladin's to the spell levels they reach): what a testing
+// grant makes ready, and keeps ready when it lasts
+// (rules::VitalState::spells_always_ready).
+[[nodiscard]] std::vector<int> class_list_spells(const ClassLevels &class_levels, GoldBoxGame game);
+#endif
+
 [[nodiscard]] std::vector<int> disease_codes(GoldBoxGame game);
 [[nodiscard]] std::vector<int> heal_cures(GoldBoxGame game);
 [[nodiscard]] std::vector<int> spells_left(const rules::CharacterSheet &sheet,

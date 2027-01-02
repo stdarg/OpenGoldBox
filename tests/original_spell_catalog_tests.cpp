@@ -2421,6 +2421,49 @@ void test_spell_grants_follow_both_casting_classes()
               ready.hit_points == 7,
           "The grant keeps the character's original level, classes, and hit points");
 }
+
+// Cast in camp, a spell of an ordinary grant is gone and one of a lasting grant
+// is not.
+void test_a_lasting_spell_grant_outlives_a_cast_in_camp()
+{
+    constexpr auto game = GoldBoxGame::pool_of_radiance;
+    const auto module = original::rules_module({{}, {}, game});
+    auto fighter = camper_of_a_fighter(game);
+    check(original::enable_all_test_spells(fighter.sheet, fighter.state) == 0 &&
+              module->camp_actions(fighter.sheet, fighter.state).empty(),
+          "A class without a spell list gets no spells");
+
+    for (const bool lasting : {false, true})
+    {
+        auto cleric_mage = camper_of_a_fighter(game);
+        cleric_mage.sheet.original->class_levels = {};
+        original::level_in(cleric_mage.sheet.original->class_levels, ClassSlot::cleric) = 1;
+        original::level_in(cleric_mage.sheet.original->class_levels, ClassSlot::magic_user) = 1;
+        check(original::enable_all_test_spells(cleric_mage.sheet, cleric_mage.state) > 0,
+              "A cleric/magic-user has two spell lists");
+        cleric_mage.state.spells_always_ready = lasting;
+
+        const auto before = module->camp_actions(cleric_mage.sheet, cleric_mage.state);
+
+        const auto cast =
+            std::ranges::find_if(before,
+                                 [](const rules::CampAction &action)
+                                 {
+                                     return action.id.starts_with("cast:") && !action.whole_party;
+                                 });
+
+        check(cast != before.end(), "The granted spells can be cast in camp");
+        RandomState random{29};
+        module->use_camp_action(cleric_mage.sheet, cleric_mage.state, fighter.sheet, fighter.state,
+                                cast->id, random);
+
+        const auto after = module->camp_actions(cleric_mage.sheet, cleric_mage.state);
+        check((std::ranges::find(after, cast->id, &rules::CampAction::id) != after.end()) ==
+                  lasting,
+              "Only a lasting grant still offers the spell after it is cast");
+        check(cleric_mage.state.spells_always_ready == lasting, "The cast keeps the grant's kind");
+    }
+}
 #endif
 
 } // namespace
@@ -2431,6 +2474,7 @@ int main()
     Counts counts;
 #ifndef PRODUCTION_BUILD
     runner.attempt(test_spell_grants_follow_both_casting_classes);
+    runner.attempt(test_a_lasting_spell_grant_outlives_a_cast_in_camp);
 #endif
     for (const auto game : gold_box_games)
     {

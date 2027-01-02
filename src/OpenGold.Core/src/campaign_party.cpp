@@ -3939,6 +3939,23 @@ std::uint32_t CampaignParty::take_banked_steel()
 void CampaignParty::add_coins(Coin coin, std::uint32_t count, MemberId owner)
 {
     editable();
+    add_coins_to_purse(coin, count, owner);
+}
+
+#ifndef PRODUCTION_BUILD
+void CampaignParty::add_gold_for_testing(std::uint32_t gold)
+{
+    if (!combat_)
+    {
+        editable();
+    }
+
+    add_coins_to_purse(Coin::gold, gold, {});
+}
+#endif
+
+void CampaignParty::add_coins_to_purse(Coin coin, std::uint32_t count, MemberId owner)
+{
     auto &held = coins(state_.wealth, coin);
     if (count > purse_limit - held)
     {
@@ -7103,6 +7120,49 @@ bool CampaignParty::change_combat_pack(rules::CombatSession &combat, MemberId id
 
     return true;
 }
+
+#ifndef PRODUCTION_BUILD
+void CampaignParty::change_fighting_member_for_testing(rules::CombatSession &combat, MemberId id,
+                                                       const std::function<void()> &change)
+{
+    const auto before = state_;
+    try
+    {
+        // Made as it is outside a fight, where every change to a member has
+        // its rules.
+        combat_ = false;
+        change();
+        combat_ = true;
+
+        const auto fielded = participants();
+        const auto changed = std::ranges::find(fielded, id, &rules::Participant::id);
+
+        if (changed == fielded.end() || !combat.take_changed_member(*changed))
+        {
+            throw std::runtime_error("This fight cannot take a change to this character");
+        }
+    }
+    catch (...)
+    {
+        combat_ = true;
+        state_ = before;
+        throw;
+    }
+
+    // The fight's reports no longer describe the member, which is checked anew.
+    std::erase_if(combat_items_,
+                  [id](const auto &entry)
+                  {
+                      return entry.first == id;
+                  });
+
+    std::erase_if(combat_checked_,
+                  [id](const auto &entry)
+                  {
+                      return entry.first == id;
+                  });
+}
+#endif
 
 std::vector<rules::Participant> CampaignParty::participants() const
 {

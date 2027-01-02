@@ -38,6 +38,12 @@ std::optional<unsigned> readable_version(std::string_view header)
     {
         return save_version;
     }
+
+    if (header == "73")
+    {
+        return 73;
+    }
+
     if (header == "72")
     {
         return 72;
@@ -761,6 +767,24 @@ template <bool Reading> struct SaveCodec
     {
         fields(v.hit_points, v.dead, v.resources, v.description);
         migrate_rules_record(v.resources);
+
+        if constexpr (reading)
+        {
+            stream >> std::ws;
+            v.spells_always_ready = source_version >= 74 && stream.peek() == 'A';
+        }
+
+        if (part("tag A (permanent Admin spell grant)", v.spells_always_ready))
+        {
+            if constexpr (reading)
+            {
+                stream.get();
+            }
+            else if (!describing)
+            {
+                stream << "A ";
+            }
+        }
     }
 
     void member(Visited<PartyMember> v)

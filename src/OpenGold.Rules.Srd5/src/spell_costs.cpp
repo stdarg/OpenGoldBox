@@ -430,7 +430,11 @@ void pay_for_spell(Actor &a, std::string_view verb, const detail::SpellDef &spel
 #ifndef PRODUCTION_BUILD
     if (spell.level && slot_level_of(verb, spell) == spell.level && test_spell_ready(a, spell.id))
     {
-        a.test_spells.erase(a.test_spells.find(spell.id));
+        if (!a.keeps_test_spells)
+        {
+            a.test_spells.erase(a.test_spells.find(spell.id));
+        }
+
         a.spent_slot = true;
         return;
     }

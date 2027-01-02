@@ -415,6 +415,11 @@ struct VitalState
     bool dead{};
     std::string resources;
     std::string description;
+    // A testing tool's lasting grant (the Admin Panel): every spell of the
+    // character's classes stays ready to cast, and casting one uses none up.
+    // Production builds neither set it nor act on it.
+    bool spells_always_ready{};
+
     bool operator==(const VitalState &) const = default;
 };
 
@@ -1678,6 +1683,15 @@ class CombatSession
     // Install a validated edit of the acting character's pack without spending
     // an attack. Rules that expose no pack edits leave the battle untouched.
     virtual bool replace_party_inventory(EntityId, std::span<const CarriedEquipment>)
+    {
+        return false;
+    }
+
+    // A testing tool changed a party member during the fight (its levels, its
+    // pack, its spells): take the member as the campaign fields it now, at its
+    // place in the fight and with what the fight has done to it. Rules that
+    // cannot, or a fighter they cannot take again, leave the battle untouched.
+    virtual bool take_changed_member(const Participant &)
     {
         return false;
     }

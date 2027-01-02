@@ -1211,6 +1211,20 @@ bool CombatDemo::change_pack(rules::EntityId member, std::uint64_t item, PackAct
     return true;
 }
 
+#ifndef PRODUCTION_BUILD
+void CombatDemo::change_member_for_testing(rules::EntityId member,
+                                           const std::function<void()> &change)
+{
+    if (!impl_->combat_ || !impl_->campaign_combat_)
+    {
+        throw std::logic_error("No campaign fight is going on");
+    }
+
+    impl_->campaign_->change_fighting_member_for_testing(*impl_->combat_, member, change);
+    synchronize_party();
+}
+#endif
+
 bool CombatDemo::submit(const Command &command)
 {
     if (!impl_->combat_)

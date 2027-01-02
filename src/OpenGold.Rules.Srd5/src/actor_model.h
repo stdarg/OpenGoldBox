@@ -65,6 +65,9 @@ struct Actor
     SpellSlots slots{};
 #ifndef PRODUCTION_BUILD
     std::set<std::string, std::less<>> test_spells;
+    // The grant is a lasting one (VitalState::spells_always_ready): casting
+    // one of them leaves it ready.
+    bool keeps_test_spells{};
 #endif
     int hit_dice{}, rushes{}, dashes{};
     // Class resources, each class's its own (MULTI-1): Action Surge and Focus;

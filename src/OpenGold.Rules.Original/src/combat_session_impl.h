@@ -533,6 +533,9 @@ struct Fighter
     // and the picks it has left.
     bool cast_allowed{true};
     int pending_spell{}, aiming{}, picks_left{};
+    // A testing tool's lasting grant (rules::VitalState::spells_always_ready):
+    // casting or losing a spell leaves it memorized.
+    bool keeps_spells{};
     // The rounds a Delayed Blast Fireball it is aiming waits before it goes
     // off, -1 before the caster has chosen (Secret's SpellDelayedBlastFireball).
     int blast_delay{-1};
@@ -961,6 +964,9 @@ class Session final : public rules::CombatSession
     [[nodiscard]] bool can_change_pack(EntityId member) const override;
     bool replace_party_inventory(EntityId member,
                                  std::span<const rules::CarriedEquipment> pack) override;
+#ifndef PRODUCTION_BUILD
+    [[nodiscard]] bool take_changed_member(const rules::Participant &changed) override;
+#endif
     [[nodiscard]] std::vector<Cell> movement_reach(EntityId actor) const override;
     [[nodiscard]] std::vector<rules::MovePreview> move_previews() const override;
     [[nodiscard]] std::vector<Cell> movement_path(EntityId id, Cell destination) const override;
@@ -1401,6 +1407,9 @@ class Session final : public rules::CombatSession
                                          std::vector<int> &order) const;
     void rework_gear(Fighter &f, const std::vector<Held> &before_held,
                      std::vector<Held> after_held) const;
+    // The member carries the campaign's `pack` from here on, with what the
+    // fight itself made for it.
+    void take_pack(Fighter &member, std::vector<Held> pack) const;
 
     // What readying one of the creature's items changes: the readied items it
     // puts away to make room, by their places in `held`, or why it cannot.

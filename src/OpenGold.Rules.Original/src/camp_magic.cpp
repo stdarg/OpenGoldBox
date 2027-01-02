@@ -99,10 +99,46 @@ std::vector<int> heal_cures(GoldBoxGame game)
     return {};
 }
 
+#ifndef PRODUCTION_BUILD
+std::vector<int> class_list_spells(const ClassLevels &class_levels, GoldBoxGame game)
+{
+    const auto level = [&](ClassSlot slot)
+    {
+        return level_in(class_levels, slot);
+    };
+
+    std::vector<int> spells;
+
+    for (const int number : castable_spells(game))
+    {
+        const auto &entry = *spell(number, game);
+        const bool available =
+            (entry.caster_class == SpellClass::cleric &&
+             (level(ClassSlot::cleric) || (level(ClassSlot::paladin) && entry.level <= 4))) ||
+            (entry.caster_class == SpellClass::magic_user &&
+             (level(ClassSlot::magic_user) || (level(ClassSlot::ranger) && entry.level <= 2))) ||
+            (entry.caster_class == SpellClass::druid && level(ClassSlot::ranger));
+
+        if (available)
+        {
+            spells.push_back(number);
+        }
+    }
+
+    return spells;
+}
+#endif
+
 // The spells a member has memorized and not cast: its last fight's, or after
 // a day's rest its sheet's.
 std::vector<int> spells_left(const CharacterSheet &sheet, const VitalState &state)
 {
+#ifndef PRODUCTION_BUILD
+    if (state.spells_always_ready)
+    {
+        return class_list_spells(original_numbers(sheet).class_levels, game_of(sheet.identity));
+    }
+#endif
     if (const auto last = Combatant::decode(state.resources, game_of(sheet.identity)))
     {
         return last->spells;
@@ -124,32 +160,16 @@ unsigned enable_all_test_spells(const CharacterSheet &sheet, VitalState &state)
     const auto game = game_of(sheet.identity);
     auto carried = carried_state(state.resources, game);
     auto caster = carried.last_fight.value_or(character_combatant(sheet));
-    const auto &levels = original_numbers(sheet).class_levels;
-    const auto level = [&](ClassSlot slot)
+    const auto granted = class_list_spells(original_numbers(sheet).class_levels, game);
+
+    for (const int number : granted)
     {
-        return level_in(levels, slot);
-    };
-    const auto catalog = castable_spells(game);
-    unsigned count = 0;
-    for (const int number : catalog)
-    {
-        const auto &entry = *spell(number, game);
-        const bool available =
-            (entry.caster_class == SpellClass::cleric &&
-             (level(ClassSlot::cleric) || (level(ClassSlot::paladin) && entry.level <= 4))) ||
-            (entry.caster_class == SpellClass::magic_user &&
-             (level(ClassSlot::magic_user) || (level(ClassSlot::ranger) && entry.level <= 2))) ||
-            (entry.caster_class == SpellClass::druid && level(ClassSlot::ranger));
-        if (available)
+        if (std::ranges::find(caster.spells, number) == caster.spells.end())
         {
-            if (std::ranges::find(caster.spells, number) == caster.spells.end())
-            {
-                caster.spells.push_back(number);
-            }
-            ++count;
+            caster.spells.push_back(number);
         }
     }
-    if (count)
+    if (!granted.empty())
     {
         if (!carried.last_fight)
         {
@@ -159,7 +179,7 @@ unsigned enable_all_test_spells(const CharacterSheet &sheet, VitalState &state)
         caster.hit_points = state.hit_points;
         state.resources = caster.encode();
     }
-    return count;
+    return static_cast<unsigned>(granted.size());
 }
 #endif
 
@@ -563,7 +583,7 @@ void dispel_in_camp(int caster_level, const CharacterSheet &target, VitalState &
         end_pool_animation(target_numbers);
         target_numbers.spells.clear();
         target_numbers.hit_points = 0;
-        state = {0, true, target_numbers.encode(), {}};
+        state = {0, true, target_numbers.encode(), {}, state.spells_always_ready};
     }
 }
 
@@ -623,6 +643,12 @@ int cures_left(const CharacterSheet &sheet, const VitalState &state)
 // state: the spell's memorized copy, or the day's or week's use.
 void spend_spell(const CharacterSheet &user, VitalState &state, int number)
 {
+#ifndef PRODUCTION_BUILD
+    if (state.spells_always_ready)
+    {
+        return;
+    }
+#endif
     auto left = spells_left(user, state);
     left.erase(std::ranges::find(left, number));
     auto carried = carried_state(state.resources, game_of(user.identity));

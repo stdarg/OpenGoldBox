@@ -190,15 +190,14 @@ class Session final : public CombatSession
             {
                 for (const auto &key : a.definition.equipment_keys)
                 {
-                    if (const auto *w = detail::weapon(key); w && (w->thrown || w->light))
+                    if (uses_physical_inventory(key))
                     {
                         physical_inventory_ = true;
                     }
                 }
                 for (const auto &item : a.source.inventory)
                 {
-                    if (const auto *w = detail::weapon(item.definition);
-                        w && (w->thrown || w->light))
+                    if (uses_physical_inventory(item.definition))
                     {
                         physical_inventory_ = true;
                     }
@@ -207,24 +206,7 @@ class Session final : public CombatSession
             // Thrown gear is counted once, from what each character carries in.
             for (auto &a : actors_)
             {
-                for (const auto &item : a.source.inventory)
-                {
-                    if (const auto *gear = detail::thrown_gear(item.definition))
-                    {
-                        a.thrown_gear_left[static_cast<std::size_t>(gear->effect)] += item.quantity;
-                    }
-                    if (detail::magic_item(item.definition) || item.definition == basic_poison)
-                    {
-                        a.item_uses.emplace_back(item.inventory_id, item.quantity);
-                    }
-                    // A scroll's uses are a bit for each spell still on it
-                    // (MAGIC-6).
-                    else if (const auto scroll = rules::parse_scroll_key(item.definition))
-                    {
-                        a.item_uses.emplace_back(item.inventory_id,
-                                                 (1U << scroll->spells.size()) - 1);
-                    }
-                }
+                count_carried_items(a);
             }
             for (const auto &a : actors_)
             {
@@ -289,6 +271,9 @@ class Session final : public CombatSession
     [[nodiscard]] std::optional<std::vector<Cell>> preview_area(const Command &command,
                                                                 Cell center) const override;
     bool submit(const Command &command) override;
+#ifndef PRODUCTION_BUILD
+    [[nodiscard]] bool take_changed_member(const Participant &changed) override;
+#endif
     void turn_against_party(const std::vector<EntityId> &turning) override;
     // Records the enemy a command on the actor's own turn aims at.
     void remember_target(const Command &command);
@@ -753,7 +738,11 @@ class Session final : public CombatSession
     [[nodiscard]] int squares_to_edge(const Actor &) const;
     void throw_gear(Actor &, Actor &, const detail::ThrownGear &);
     std::vector<HeldItemView> items_;
+    [[nodiscard]] static bool uses_physical_inventory(std::string_view definition);
     void initialize_items();
+    // The thrown gear and the uses of magic items, poison and scrolls in what
+    // the actor carries, added to its counts.
+    static void count_carried_items(Actor &a);
     // The actor's statistics with what it holds, `selected` its weapon in
     // hand (its own selection when 0).
     [[nodiscard]] Definition equipped_definition(const Actor &a,

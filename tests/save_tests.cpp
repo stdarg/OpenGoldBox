@@ -10,6 +10,8 @@
 #include "opengold/ua_session.h"
 #include "test_support.h"
 #include "temporary_directory.h"
+#include <utility>
+#include <filesystem>
 #include <iostream>
 #include <chrono>
 #include <fstream>
@@ -503,6 +505,36 @@ void legacy_appraisal_quotes_roundtrip()
               coins(party.state().wealth, Coin::gems) == 1 &&
               party.state().pooled_appraisal_quotes[0] == 0,
           "Taking or selling the recorded gem consumes just its stored quote");
+}
+
+void lasting_spell_grant_roundtrip()
+{
+    const auto path = std::filesystem::path(OPENGOLD_SOURCE_DIR) / "tests/fixtures/v73-town.ogs";
+    auto town = prototype();
+    const auto rules = module();
+    auto loaded = decode_campaign(read_campaign_file(path), *srd5::character_rules(), *rules,
+                                  "fixture-v1", &town);
+    check(!loaded.party.roster.front().vitals.spells_always_ready,
+          "A version 73 save's characters have no lasting spell grant");
+
+    CampaignParty party(module(), GoldBoxGame::pool_of_radiance);
+    const auto granted = party.add_pc(character("fighter")),
+               other = party.add_pc(character("fighter"));
+    auto state = party.checkpoint();
+    state.roster.front().vitals.spells_always_ready = true;
+    party.restore(std::move(state));
+    const auto resumed = decode_campaign(encode_campaign(party, nullptr, "fixture-v1"),
+                                         *srd5::character_rules(), *rules, "fixture-v1", nullptr);
+
+    for (const auto &member : resumed.party.roster)
+    {
+        check(member.vitals == party.member(member.id).vitals &&
+                  member.vitals.spells_always_ready == (member.id == granted),
+              "A lasting spell grant is saved with its own character");
+    }
+
+    check(resumed.party.roster.size() == 2 && resumed.party.roster.back().id == other,
+          "Both characters load");
 }
 
 void exit_only_save_roundtrip()
@@ -1254,7 +1286,9 @@ int main()
         read_old_town("69");
         read_old_town("70");
         read_old_town("71");
+        read_old_town("73");
         exit_only_save_roundtrip();
+        lasting_spell_grant_roundtrip();
         legacy_appraisal_quotes_roundtrip();
         dialogue_roundtrip();
         planned_spell_preparation_roundtrips();

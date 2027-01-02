@@ -518,7 +518,7 @@ func open_map_admin_panel() -> void:
 
 func open_secret_door_checkbox() -> CheckBox:
     await open_map_admin_panel()
-    var checkbox := current_scene.get_node_or_null("AdminPanel/Body/Rows/Map/ShowAllSecretDoors") as CheckBox
+    var checkbox := current_scene.get_node_or_null("AdminPanel/Body/Rows/MapTools/Row/ShowAllSecretDoors") as CheckBox
     require(checkbox != null and checkbox.is_visible_in_tree(),
         "The exploration Admin Panel offers Show All Secret Doors")
     return checkbox
@@ -542,7 +542,7 @@ func check_kuto_map_reveal() -> void:
         require(before["cells"][square] == -1, "The sealed catacomb square starts under fog")
 
     await open_map_admin_panel()
-    var reveal := current_scene.get_node_or_null("AdminPanel/Body/Rows/Map/RevealMap") as Button
+    var reveal := current_scene.get_node_or_null("AdminPanel/Body/Rows/MapTools/Row/RevealMap") as Button
     require(reveal != null and reveal.is_visible_in_tree() and not reveal.disabled,
         "The exploration Admin Panel offers a Reveal Entire Map button")
     if reveal == null:
@@ -569,7 +569,7 @@ func check_kuto_map_reveal() -> void:
         "The revealed map survives saving and reloading")
     await open_map_admin_panel()
     var panel: Window = current_scene.get_node("AdminPanel")
-    var hide := panel.get_node_or_null("Body/Rows/Map/HideMap") as Button
+    var hide := panel.get_node_or_null("Body/Rows/MapTools/Row/HideMap") as Button
     require(hide != null and hide.is_visible_in_tree() and not hide.disabled,
         "The exploration Admin Panel offers Hide Entire Map")
     if hide == null:
@@ -685,8 +685,8 @@ func check_kuto_secret_door_preview() -> void:
         and (map_edges(outside, 2) & (1 << 7)) != 0 and (map_edges(inside, 0) & (1 << 5)) != 0,
         "A save made during preview retains the real discovery but not the checkbox state")
     await open_map_admin_panel()
-    await press("AdminPanel/Body/Rows/Map/HideMap")
-    await press("AdminPanel/Body/Rows/Map/RevealMap")
+    await press("AdminPanel/Body/Rows/MapTools/Row/HideMap")
+    await press("AdminPanel/Body/Rows/MapTools/Row/RevealMap")
     await press("AdminPanel/Body/Rows/Actions/Close")
     require(not town().tour_visuals().has("secret_door_preview")
         and (map_edges(outside, 2) & (1 << 7)) != 0 and (map_edges(inside, 0) & (1 << 5)) != 0,

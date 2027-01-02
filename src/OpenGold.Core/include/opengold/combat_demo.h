@@ -7,6 +7,7 @@
 #include "opengold/ecl_address.h"
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -63,6 +64,11 @@ class CombatDemo
     [[nodiscard]] const rules::CombatSession &combat() const;
     bool change_pack(rules::EntityId member, std::uint64_t item, PackAction action,
                      std::optional<unsigned> retained = std::nullopt);
+#ifndef PRODUCTION_BUILD
+    // CampaignParty::change_fighting_member_for_testing() in the campaign's
+    // fight that goes on here.
+    void change_member_for_testing(rules::EntityId member, const std::function<void()> &change);
+#endif
     bool submit(const rules::Command &command);
     void load_equipment_set(unsigned slot);
     // The original's "Attack Ally", once the player says yes: the attacker's
