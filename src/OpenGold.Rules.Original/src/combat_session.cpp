@@ -30,6 +30,7 @@
 //   effects        age_effects, expire, combat_start, round_end_effects
 //   defenses       weapon_damage_defenses, saving_throw
 //   morale, flight check_morale, attempt_flee, settle_outcome
+//   movement       occupants_for, movement_inputs, grid_for
 //   the interface  snapshot, legal_commands, the previews, submit
 //   making a fight create_session, restore_session
 namespace opengold::original::detail
@@ -9346,9 +9347,13 @@ std::vector<rules::Occupant> occupants_for(std::span<const Fighter> fighters, co
 
 MovementInputs Session::movement_inputs(const Fighter &mover) const
 {
-    return {board_, mover.cell, mover.footprint,
-            occupants_for(fighters_, mover, game_, downed_monsters_block()),
-            original_movement() ? rules::StepRules::original : rules::StepRules::standard};
+    auto occupants = occupants_for(fighters_, mover, game_, downed_monsters_block());
+    const auto step_rules =
+        original_movement() ? rules::StepRules::original : rules::StepRules::standard;
+
+    // Named first: GCC 16 misreports vectors built inside a temporary aggregate.
+    MovementInputs inputs{board_, mover.cell, mover.footprint, std::move(occupants), step_rules};
+    return inputs;
 }
 
 namespace

@@ -74,17 +74,29 @@ void downed_monsters_depend_on_the_game_and_the_option()
     const auto pool = GoldBoxGame::pool_of_radiance;
     const auto curse = GoldBoxGame::curse_of_the_azure_bonds;
 
+    const std::vector<Occupant> passable{{{2, 1}, true, true, true, {}}};
+    const std::vector<Occupant> standing{{{2, 1}, true, false, false, {}}};
+
     check(seen_by_the_first(fighters, pool).empty(), "Pool of Radiance clears its square");
-    check(seen_by_the_first(fighters, curse) ==
-              std::vector<Occupant>{{{2, 1}, true, true, true, {}}},
+    check(seen_by_the_first(fighters, curse) == passable,
           "A later game keeps it, as a creature that can be stopped on");
 
     for (const auto game : {pool, curse})
     {
-        check(seen_by_the_first(fighters, game, true) ==
-                  std::vector<Occupant>{{{2, 1}, true, false, false, {}}},
+        check(seen_by_the_first(fighters, game, true) == standing,
               "Blocking makes it a standing enemy in either game");
     }
+}
+
+void a_large_creature_keeps_its_size()
+{
+    std::vector<Fighter> fighters{fighter(1, Side::party), fighter(2, Side::opposition)};
+    fighters.back().footprint = {2, 2};
+
+    const std::vector<Occupant> expected{{{2, 1}, true, false, false, {2, 2}}};
+
+    check(seen_by_the_first(fighters, GoldBoxGame::pool_of_radiance) == expected,
+          "It is in the way of every square it fills");
 }
 
 } // namespace
@@ -96,6 +108,7 @@ int main()
         the_mover_and_those_out_of_the_fight_are_left_off();
         the_mover_s_side_says_who_is_hostile();
         downed_monsters_depend_on_the_game_and_the_option();
+        a_large_creature_keeps_its_size();
         std::cout << "Movement occupant checks passed.\n";
     }
     catch (const std::exception &error)
