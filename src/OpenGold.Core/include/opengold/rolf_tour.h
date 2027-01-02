@@ -42,6 +42,7 @@
 #include "opengold/buck_rogers_host.h"
 #include "opengold/door_host.h"
 #include <string_view>
+#include <cstddef>
 #include <algorithm>
 #include <bitset>
 #include <cstdint>
@@ -239,6 +240,13 @@ class RolfTourSession final : private TourHost
         }
         return temple_service_.leave_choice();
     }
+
+    // At a training hall: the choice that cancels its list or goes back to it.
+    [[nodiscard]] std::optional<std::size_t> hall_exit_choice() const noexcept
+    {
+        return hall_service_.exit_choice();
+    }
+
     // At a treasure: the selected member takes the pile's `item`. False, with
     // the reason in the diagnostic, when the member can carry no more.
     bool take_treasure(std::uint64_t ticket, std::size_t item);
@@ -546,6 +554,10 @@ class RolfTourSession final : private TourHost
     [[nodiscard]] std::optional<rules::Romance> treasures_romance() const override;
     // The town services, each the session's to forward to.
     HallService hall_service_;
+    // The script's question of two answers the party has just answered, while
+    // the script has said and asked nothing since: a hall it opens then asks
+    // it again on Cancel.
+    std::optional<HallQuestion> answered_question_;
     TempleService temple_service_;
     AppraisalService appraisal_service_;
     VaultService vault_service_;

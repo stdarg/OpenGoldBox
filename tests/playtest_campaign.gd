@@ -408,6 +408,11 @@ func answer_choice(items: Array, at: int) -> int:
     if list.is_visible_in_tree() and selection < list.item_count:
         list.select(selection)
     await note_screen()
+    # A service's exit, its last choice, is the button below its list.
+    var service_exit: Button = town().get_node("%LeaveTemple")
+    if service_exit.is_visible_in_tree() and selection == list.item_count:
+        await press("CampaignTown/%LeaveTemple")
+        return at
     await press("CampaignTown/%Continue")
     return at
 

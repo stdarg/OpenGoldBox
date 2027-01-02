@@ -98,7 +98,8 @@ func check_hall() -> void:
             "Under --sting the hall trains a new fighter: " + dialogue())
         await choose("Train")
         require(dialogue().contains("has trained"), "Under --sting the fighter trains: " + dialogue())
-    await choose("Leave")
+    await press("CampaignTown/%LeaveTemple")
+    await choose("NO")
 
 func check_combat() -> void:
     change_scene_to_file("res://scenes/combat_demo.tscn"); await settle()

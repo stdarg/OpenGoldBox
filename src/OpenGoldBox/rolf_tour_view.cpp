@@ -1363,6 +1363,12 @@ void RolfTourView::leave_temple()
     if (auto *town = dax())
     {
         auto leave = town->appraisal_close_choice();
+
+        if (!leave)
+        {
+            leave = town->hall_exit_choice();
+        }
+
         if (!leave)
         {
             leave = town->temple_leave_choice();
@@ -4210,11 +4216,14 @@ void RolfTourView::refresh()
     const bool in_shop = loaded && s.phase == TourPhase::shopping;
     const bool answer = loaded && s.phase == TourPhase::awaiting_input;
     const auto appraisal_close = dax() ? dax()->appraisal_close_choice() : std::nullopt;
+    const auto hall_exit = dax() ? dax()->hall_exit_choice() : std::nullopt;
     const auto service_exit = appraisal_close ? appraisal_close
+                              : hall_exit     ? hall_exit
                               : dax()         ? dax()->temple_leave_choice()
                                               : std::nullopt;
     required_node<Button>(*this, "%LeaveTemple")
-        .set_text(i18n::text(appraisal_close ? N_("Close") : N_("Leave")));
+        .set_text(hall_exit ? i18n::render(s.host_choices.at(*hall_exit))
+                            : i18n::text(appraisal_close ? N_("Close") : N_("Leave")));
     const bool multiple = waiting && s.choices.size() > 1;
     const bool reading = waiting || answer || fight_waits_on_picture_;
     const String district = place_name(application_settings(*this).chosen_game(), session_.get());

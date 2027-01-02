@@ -92,7 +92,7 @@ specializations when their buttons have focus.
 | Enter | Activate the current passage or service command, such as **Continue**, **Choose**, **Submit**, **Buy** or **Leave temple**. |
 | Top-row 1–8 | Select the character whose card stands at that place in the party list, counted from the top. |
 | Tab in a shop or treasure screen | Cycle the buyer or recipient. |
-| Esc | Close Inventory or Cast; in a shop, close the topmost dialog or leave when none is open. In Buck Rogers, cancel a credit amount or take the gear menu's **Back**, **No** or **Exit** choice. |
+| Esc | Close Inventory or Cast; in a shop, close the topmost dialog or leave when none is open. Leave a temple, or cancel a training hall's list. In Buck Rogers, cancel a credit amount or take the gear menu's **Back**, **No** or **Exit** choice. |
 | Esc in camp | In a spell or training choice, keep the current selection. In the main Camp dialog, finish resting and close it. |
 | Any ordinary key | Dismiss the monster close-up and start the fight, or end a closing film on screens that allow it. |
 

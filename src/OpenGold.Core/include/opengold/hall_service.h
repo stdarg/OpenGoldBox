@@ -16,6 +16,16 @@ namespace opengold::por
 {
 class TownServiceHost;
 
+// The question a script asked just before it opened its hall, such as "DO YOU
+// WANT TO TRAIN?", and the answer that opened it.
+struct HallQuestion
+{
+    std::string dialogue;
+    std::vector<std::pair<std::size_t, std::string>> authored_dialogue;
+    std::vector<std::string> choices;
+    std::size_t accepted{};
+};
+
 // A training hall's PROGRAM 0 (host_halls.cpp): the script waits on the
 // visit's request while the party buys sessions of experience and skill
 // lessons from the list, or under rules that train at halls (the original's)
@@ -24,8 +34,10 @@ class HallService
 {
   public:
     // The hall the script names opens; the script's `request` is answered
-    // when the party leaves.
-    void open_hall(TownServiceHost &host, std::uint64_t request);
+    // when the party leaves. Cancel asks the script's `question` again, when
+    // it asked one, and leaves the hall otherwise.
+    void open_hall(TownServiceHost &host, std::uint64_t request,
+                   std::optional<HallQuestion> question);
     // Curse's win (eclvm.pas, EclProgram 8, with TRAIN_MASK FFh): the hall
     // trains every class, a human's change of class included, at its usual
     // fee. Leaving it answers no script; finished_win_training() then names
@@ -58,6 +70,10 @@ class HallService
     {
         return hall_visit_.has_value();
     }
+
+    // The menu's last choice where it goes back or leaves, which the view
+    // shows below the list; none while a spell to learn must be chosen.
+    [[nodiscard]] std::optional<std::size_t> exit_choice() const noexcept;
 
     // Forgets the visit, as a new run of the tour or a loaded save does.
     void close() noexcept
@@ -105,10 +121,16 @@ class HallService
         bool after_win{};
         // J was pressed under STING (use_sting).
         bool sting{};
+        // The question Cancel asks again, and whether it is asked now.
+        std::optional<HallQuestion> question;
+        bool asking{};
     };
 
     std::optional<HallVisit> hall_visit_;
     std::optional<std::uint64_t> win_trained_;
+    void ask_again(TownServiceHost &host);
+    // The party leaves the hall, and its script goes on.
+    void leave_hall(TownServiceHost &host);
     void show_hall(TownServiceHost &host, std::vector<opengold::rules::Message> notice);
     // What the original's hall would do for a member now. Its list of members
     // and its training both ask this, so the list names no one it turns away.

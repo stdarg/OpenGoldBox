@@ -97,6 +97,12 @@ struct TourAccess
         town.machine_.bind_string(address, value);
     }
 
+    // Whether a training hall asks its script's question again, after Cancel.
+    static bool hall_asks_again(const por::RolfTourSession &town)
+    {
+        return town.hall_service_.visiting() && town.snapshot_.host_choices.empty();
+    }
+
     // A script's PLAY SOUND in the 256-color games (eclvm.pas, EclPlaySound),
     // for a sound no script near a test's party plays.
     static void play_sound(por::RolfTourSession &town, unsigned sound)
@@ -141,6 +147,11 @@ struct TourAccess
     }
 
     // A copy of the script machine, to try dice on without touching the session.
+    static bool visiting_hall(const por::RolfTourSession &town)
+    {
+        return town.hall_service_.visiting();
+    }
+
     static por::EclMachine machine(const por::RolfTourSession &town)
     {
         return town.machine_;

@@ -842,8 +842,8 @@ void hall_event_tests()
             }
             const auto &choices = town.snapshot().choices;
             check(!choices.empty() && choices.front().starts_with("Arden: session of experience") &&
-                      choices.back() == "Leave",
-                  "The hall lists Arden's session first and Leave last");
+                      choices.back() == "Cancel",
+                  "The hall lists Arden's session first and Cancel last");
             if (buying)
             {
                 check(route_choose(town, town.snapshot().continue_ticket, 0) &&
@@ -2181,6 +2181,14 @@ void fight(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &par
     throw std::runtime_error("The party wins its fight");
 }
 
+// The prompt's NO.
+std::size_t decline(const por::TourSnapshot &s)
+{
+    const auto no = std::ranges::find(s.choices, "NO");
+    check(no != s.choices.end(), "The question takes NO for an answer: " + s.dialogue);
+    return static_cast<std::size_t>(no - s.choices.begin());
+}
+
 // Plays the current event until exploration resumes or a shop opens.
 void settle(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &party,
             const Answer &answer = peaceful, std::string_view typed = "0")
@@ -2225,7 +2233,11 @@ void settle(por::RolfTourSession &town, const std::shared_ptr<CampaignParty> &pa
                 }
                 std::cerr << "]\n";
             }
-            check(route_choose(town, s.continue_ticket, answer(s)),
+
+            // A hall asks its question again once a route cancels its list,
+            // done training.
+            check(route_choose(town, s.continue_ticket,
+                               test::TourAccess::hall_asks_again(town) ? decline(s) : answer(s)),
                   "The script accepts the answer");
             break;
         case por::TourPhase::awaiting_input:
@@ -3290,8 +3302,8 @@ void original_hall_tests()
         }
         const bool fighters = std::string_view(hall) == "FIGHTERS ";
         check(town.snapshot().choices ==
-                  std::vector<std::string>{fighters ? "Arden" : "Mira", "Leave"},
-              "The original's hall lists the member it trains and Leave");
+                  std::vector<std::string>{fighters ? "Arden" : "Mira", "Cancel"},
+              "The original's hall lists the member it trains and Cancel");
         const std::size_t trainee = fighters ? 0 : 1;
         check(route_choose(town, town.snapshot().continue_ticket, 0) &&
                   town.snapshot().dialogue.find("will become:") != std::string::npos &&
@@ -3444,7 +3456,7 @@ void original_hall_lists_who_it_trains()
     constexpr std::size_t fighter_slot = 2, paladin_slot = 3, magic_user_slot = 5;
     {
         auto town = visit("MAGIC USERS ");
-        check(town.snapshot().choices == Names{"Mira", "Tanis", "Leave"} &&
+        check(town.snapshot().choices == Names{"Mira", "Tanis", "Cancel"} &&
                   says(town, "Training costs 1000 gp. Who will train?"),
               "The Magic-Users' hall lists the magic-user and the fighter/magic-user with the "
               "experience, and neither the novice nor the fighter");
@@ -3457,11 +3469,11 @@ void original_hall_lists_who_it_trains()
                   class_level(fighter_mage, fighter_slot) == 1 &&
                   gold_value(party->state().wealth) == 19'000,
               "It trains as a magic-user, though its fighter class has the experience too");
-        check(town.snapshot().choices == Names{"Mira", "Leave"},
+        check(town.snapshot().choices == Names{"Mira", "Cancel"},
               "A trained member leaves the list until it has the experience again");
     }
 
-    check(visit("FIGHTERS ").snapshot().choices == Names{"Tanis", "Arden", "Rowan", "Leave"},
+    check(visit("FIGHTERS ").snapshot().choices == Names{"Tanis", "Arden", "Rowan", "Cancel"},
           "The Fighters' hall lists its fighters and the Paladin");
     check(por::HallService::greeting_classes(*party, "CLERICS ") == "CLERICS AND PALADINS " &&
               por::HallService::greeting_classes(*party, "FIGHTERS ") == "FIGHTERS AND PALADINS " &&
@@ -3470,7 +3482,7 @@ void original_hall_lists_who_it_trains()
           "A hall's greeting names the Paladins it trains beside its script's class");
     {
         auto town = visit("CLERICS ");
-        check(town.snapshot().choices == Names{"Mara", "Rowan", "Leave"},
+        check(town.snapshot().choices == Names{"Mara", "Rowan", "Cancel"},
               "With Paladins enabled the Clerics' hall lists the cleric and the Paladin");
         check(pick(town, "Rowan") && says(town, "a level 2 Paladin") && pick(town, "Train") &&
                   says(town, "Rowan has trained") && class_level(paladin, paladin_slot) == 2 &&
@@ -3481,15 +3493,15 @@ void original_hall_lists_who_it_trains()
     with_experience({2600, 10'000, 0, 2600, 2600, 5600});
     paladins_enabled = false;
     check(por::HallService::greeting_classes(*party, "CLERICS ") == "CLERICS " &&
-              visit("CLERICS ").snapshot().choices == Names{"Mara", "Leave"},
+              visit("CLERICS ").snapshot().choices == Names{"Mara", "Cancel"},
           "With Paladins off the Clerics' hall greets and lists clerics alone");
     paladins_enabled = true;
     {
         auto town = visit("THIEVES ");
-        check(town.snapshot().choices == Names{"Leave"} &&
+        check(town.snapshot().choices == Names{"Cancel"} &&
                   town.snapshot().dialogue == "No one in the party can train here now.",
               "A hall that can train no one says so and offers only to leave");
-        check(pick(town, "Leave") && town.snapshot().phase != por::TourPhase::awaiting_continue,
+        check(pick(town, "Cancel") && town.snapshot().phase != por::TourPhase::awaiting_continue,
               "The party leaves the hall that trains no one");
     }
 
@@ -3509,13 +3521,13 @@ void original_hall_lists_who_it_trains()
     }
 
     check(class_level(mage, magic_user_slot) == 6 &&
-              visit("MAGIC USERS ").snapshot().choices == Names{"Leave"},
+              visit("MAGIC USERS ").snapshot().choices == Names{"Cancel"},
           "A magic-user at the game's level limit is not listed, whatever its experience");
     with_experience({0, 0, 0, 2600, 0, 0});
     party->set_wealth({0, 0, 0, 999, 0, 0, 0});
     {
         const auto town = visit("FIGHTERS ");
-        check(town.snapshot().choices == Names{"Leave"} &&
+        check(town.snapshot().choices == Names{"Cancel"} &&
                   town.snapshot().dialogue ==
                       "Training costs 1000 gp.\nNo one in the party can train here now.",
               "A party that cannot pay is told the price and that no one can train");
@@ -3581,12 +3593,13 @@ void new_phlan_halls_greet_and_list(const std::filesystem::path &directory)
                {
                    if (s.dialogue.find("DO YOU WANT TO TRAIN?") != std::string::npos)
                    {
+                       const auto answer = seen.listed.empty() ? "YES" : "NO";
                        seen.greeting = s.dialogue;
-                       return static_cast<std::size_t>(std::ranges::find(s.choices, "YES") -
+                       return static_cast<std::size_t>(std::ranges::find(s.choices, answer) -
                                                        s.choices.begin());
                    }
 
-                   if (!s.choices.empty() && s.choices.back() == "Leave")
+                   if (!s.choices.empty() && s.choices.back() == "Cancel")
                    {
                        seen.answer = s.dialogue;
                        seen.listed = s.choices;
@@ -3607,26 +3620,122 @@ void new_phlan_halls_greet_and_list(const std::filesystem::path &directory)
 
     const auto clerics = visit(clerics_hall);
     check(greets(clerics, "CLERICS AND PALADINS") &&
-              clerics.listed == Names{"Mara", "Rowan", "Leave"},
+              clerics.listed == Names{"Mara", "Rowan", "Cancel"},
           "With Paladins enabled the Clerics' Hall greets and lists clerics and Paladins: " +
               clerics.greeting);
     const auto mages = visit(magic_users_hall);
-    check(greets(mages, "MAGIC USERS") && mages.listed == Names{"Mira", "Tanis", "Leave"} &&
+    check(greets(mages, "MAGIC USERS") && mages.listed == Names{"Mira", "Tanis", "Cancel"} &&
               mages.answer == "Training costs 1000 gp. Who will train?",
           "The Magic-Users' Hall lists its two members with the experience: " + mages.greeting);
     const auto fighters = visit(fighters_hall);
     check(greets(fighters, "FIGHTERS AND PALADINS") &&
-              fighters.listed == Names{"Tanis", "Arden", "Rowan", "Leave"},
+              fighters.listed == Names{"Tanis", "Arden", "Rowan", "Cancel"},
           "The Fighters' Hall greets and lists fighters and Paladins: " + fighters.greeting);
     const auto thieves = visit(thieves_hall);
-    check(greets(thieves, "THIEVES") && thieves.listed == Names{"Leave"} &&
+    check(greets(thieves, "THIEVES") && thieves.listed == Names{"Cancel"} &&
               thieves.answer == "No one in the party can train here now.",
           "The Thieves' Hall says it can train no one of this party: " + thieves.greeting);
     paladins_enabled = false;
     const auto clerics_alone = visit(clerics_hall);
-    check(greets(clerics_alone, "CLERICS") && clerics_alone.listed == Names{"Mara", "Leave"},
+    check(greets(clerics_alone, "CLERICS") && clerics_alone.listed == Names{"Mara", "Cancel"},
           "With Paladins off the Clerics' Hall greets and lists clerics alone: " +
               clerics_alone.greeting);
+}
+
+// Cancel at a hall's list asks the hall's question again (#1463), with the
+// party, its gold and its square as they were: YES lists the members again and
+// NO lets the script go on. The list keeps its exit last, which the view shows
+// below it, when it lists no one too.
+void hall_cancel_returns_to_the_question(const std::filesystem::path &directory)
+{
+    const auto party = hall_trainees(
+        []
+        {
+            return true;
+        });
+
+    for (const auto &hall : {magic_users_hall, clerics_hall, thieves_hall})
+    {
+        auto town = at_hall_door(directory, party, hall);
+
+        const auto pick = [&town](std::string_view label)
+        {
+            const auto &choices = town.snapshot().choices;
+            const auto found = std::ranges::find(choices, label);
+            return found != choices.end() &&
+                   route_choose(town, town.snapshot().continue_ticket,
+                                static_cast<std::size_t>(found - choices.begin()));
+        };
+
+        const auto run = [&town]
+        {
+            for (unsigned n = 0; n < 400 && town.snapshot().phase == por::TourPhase::running; ++n)
+            {
+                town.advance(.5);
+            }
+        };
+
+        const auto exit_row = [&town]
+        {
+            const auto exit = town.hall_exit_choice();
+            return exit && *exit == town.snapshot().choices.size() - 1
+                       ? town.snapshot().choices.back()
+                       : std::string{};
+        };
+
+        check(route_explore(town, por::ExplorationCommand::forward), "The party enters the hall");
+        run();
+        const auto question = town.snapshot();
+        check(question.choices == std::vector<std::string>{"YES", "NO"} && exit_row().empty(),
+              "The hall asks whether to train: " + question.dialogue);
+
+        const auto levels = [&party]
+        {
+            std::vector<std::array<int, 8>> held;
+
+            for (const auto &member : party->state().roster)
+            {
+                held.push_back(member.character.sheet().original->class_levels);
+            }
+
+            return held;
+        };
+
+        const auto levels_before = levels();
+        const auto wealth_before = party->state().wealth;
+
+        const auto asked_again = [&]
+        {
+            const auto &now = town.snapshot();
+            return now.phase == por::TourPhase::awaiting_continue &&
+                   now.dialogue == question.dialogue &&
+                   now.authored_dialogue == question.authored_dialogue &&
+                   now.choices == question.choices && now.host_dialogue.empty() &&
+                   now.host_choices.empty() && exit_row().empty() && now.pose == question.pose &&
+                   levels() == levels_before && party->state().wealth == wealth_before;
+        };
+
+        check(pick("YES"), "The party asks to train");
+        run();
+        const auto listed = town.snapshot().choices;
+        check(exit_row() == "Cancel", "The list ends with Cancel");
+        check(pick("Cancel") && asked_again(),
+              "Cancel asks the hall's question again and changes nothing");
+        check(pick("YES") && town.snapshot().choices == listed, "YES lists the members again");
+
+        if (listed.size() > 1)
+        {
+            check(pick(listed.front()) && exit_row() == "Back" && pick("Back") &&
+                      town.snapshot().choices == listed,
+                  "Back returns from a member's training to the list");
+        }
+
+        check(pick("Cancel") && asked_again() && pick("NO"), "The party declines the second time");
+        settle(town, party);
+        check(town.can_leave() && town.snapshot().pose == question.pose &&
+                  levels() == levels_before && party->state().wealth == wealth_before,
+              "The hall's script goes on, and the party stands in the hall");
+    }
 }
 
 // Pool of Radiance's STING (chargen.pas, MainMenu and TrainingMenu): J at a
@@ -3674,7 +3783,7 @@ void original_hall_sting_tests()
     // A party that cannot pay is told the price and offered no one to train.
     const auto refused_for_gold = [](const por::RolfTourSession &town)
     {
-        return town.snapshot().choices == std::vector<std::string>{"Leave"} &&
+        return town.snapshot().choices == std::vector<std::string>{"Cancel"} &&
                town.snapshot().dialogue.find("Training costs 1000 gp.") != std::string::npos;
     };
     const auto fighter = party->state().slots[0];
@@ -7645,7 +7754,7 @@ void arena_duel(const std::filesystem::path &directory)
     const Answer dueling = [&](const por::TourSnapshot &s)
     {
         heard += s.dialogue + "\n";
-        return prefer({"YES", "Exit", "Leave"})(s);
+        return prefer({"YES", "Exit", "Cancel"})(s);
     };
     walk_to(town, party, hall->first, hall->second, dueling);
     check(town.snapshot().script_id == 11, "The party is in the training hall");
@@ -10348,7 +10457,7 @@ void train_earned_party(Expedition &trip, std::optional<MemberId> only = {})
             // Reach the correct guild, declining other halls and the arena.
             if (s.pose.x != x || s.pose.y != 0)
             {
-                return prefer({"NO", "Leave", "Back"})(s);
+                return prefer({"NO", "Cancel", "Back"})(s);
             }
             if (s.dialogue.find("Choose a spell") != std::string::npos)
             {
@@ -10378,7 +10487,7 @@ void train_earned_party(Expedition &trip, std::optional<MemberId> only = {})
                     return static_cast<std::size_t>(member - s.choices.begin());
                 }
             }
-            return prefer({"Leave", "Exit", "Back", "YES"})(s);
+            return prefer({"Cancel", "Exit", "Back", "YES"})(s);
         };
         walk_to(town, party, x, 1, answer);
         walk_to(town, party, x, 0, answer);
@@ -10489,7 +10598,7 @@ void practice_earned_party(Expedition &trip, const std::filesystem::path &direct
                 {
                     return prefer({"NO"})(s);
                 }
-                return prefer({"YES", "Exit", "Leave"})(s);
+                return prefer({"YES", "Exit", "Cancel"})(s);
             };
             try
             {
@@ -12788,6 +12897,7 @@ int main(int argc, char **argv)
             original_hall_tests();
             original_hall_lists_who_it_trains();
             new_phlan_halls_greet_and_list(directory);
+            hall_cancel_returns_to_the_question(directory);
             original_hall_sting_tests();
             staged_monster_records(directory);
             original_rules_orcs(directory);

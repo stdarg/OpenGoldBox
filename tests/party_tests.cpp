@@ -3513,7 +3513,7 @@ void training_hall_service()
     };
     check(hall.snapshot().phase == por::TourPhase::awaiting_continue &&
               choices() == std::vector<std::string>{"Ada: session of experience, 150 XP (1,000 gp)",
-                                                    "Ada: skill lesson", "Leave"} &&
+                                                    "Ada: skill lesson", "Cancel"} &&
               hall.snapshot().dialogue ==
                   "The Fighters' hall trains Fighters, Barbarians, Paladins and Rangers.",
           "The Fighters' hall lists the Fighter's services, not the Wizard's");
@@ -3547,7 +3547,7 @@ void training_hall_service()
               party->state().wealth[3] == 50 &&
               choices()[1] == "Ada: skill lesson (learned at this level)",
           "A Ranger's Stealth is taught at the Fighters' hall for 250 gp");
-    check(pick("Leave"), "The party leaves");
+    check(pick("Cancel"), "The party leaves");
     settle(hall);
     check(hall.can_leave() && hall.script_variable(por::EclAddress{0x9811}) == 1,
           "Leaving lets the hall's script go on");

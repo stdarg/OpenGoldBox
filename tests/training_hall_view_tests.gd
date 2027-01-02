@@ -5,7 +5,8 @@ extends "save_fixture.gd"
 # Fighters' training hall door, (8,1) of the training area (OPENGOLD_HALL_FIXTURE
 # from opengold_expedition_tests). Answering YES lists the hall's services in
 # the dialogue, as the temple does; a refused session changes nothing, a session
-# and a lesson are bought, then the party leaves. --shots=DIR also saves screenshots of each step.
+# and a lesson are bought, then Cancel asks the question again and the party
+# leaves. --shots=DIR also saves screenshots of each step.
 const SLOT = "Training hall fixture"
 var fixture := ""
 var shots := ""
@@ -74,6 +75,18 @@ func choose(text: String) -> void:
     for frame in range(20):
         await process_frame
 
+# The button below the hall's list that cancels it or goes back to it.
+func exit_button() -> Button:
+    return town().get_node("%LeaveTemple")
+
+# Cancels the hall's list, which asks the hall's question again.
+func cancel(label: String) -> void:
+    require(exit_button().is_visible_in_tree() and exit_button().text == label and choice_index(label) < 0,
+        "%s stands below the list, not in it: %s" % [label, exit_button().text])
+    await press("CampaignTown/%LeaveTemple")
+    require(choice_index("YES") == 0 and choice_index("NO") == 1 and not exit_button().is_visible_in_tree(),
+        label + " returns to the hall's question: " + dialogue())
+
 # Step through the door and wait for the hall's YES/NO question.
 func ask_to_train(yes: String) -> void:
     await press("CampaignTown/%Forward")
@@ -125,13 +138,17 @@ func run_checks() -> void:
         await capture("hall-%s-3-session-bought" % locale)
         await choose("Darin: skill lesson" if en else "Darin: lección de habilidad")
         require(choice_index("Stealth (250 gp)" if en else "Sigilo (250 po)") >= 0, "A Ranger's Stealth is taught here")
+        var back := "Back" if en else "Atrás"
+        require(exit_button().is_visible_in_tree() and exit_button().text == back and choice_index(back) < 0,
+            "Back stands below the lessons: " + exit_button().text)
         await capture("hall-%s-4-lessons" % locale)
         await choose("Stealth (250 gp)" if en else "Sigilo (250 po)")
         require(dialogue().contains("Darin learns Stealth." if en else "Darin aprende Sigilo."), "The lesson is learned")
         await capture("hall-%s-5-lesson-learned" % locale)
-        await choose("Leave" if en else "Salir")
+        await cancel("Cancel" if en else "Cancelar")
+        await choose("NO")
         for frame in range(60): await process_frame
-        require(not choices().visible or choice_index("Leave" if en else "Salir") < 0, "The party leaves the hall")
+        require(not choices().is_visible_in_tree(), "The party leaves the hall")
         await capture("hall-%s-6-left" % locale)
     await check_recruit_portraits()
     restore_files()

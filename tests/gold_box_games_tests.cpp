@@ -952,7 +952,7 @@ void curse_win_restores_the_party()
             check(session.continue_dialogue(session.snapshot().continue_ticket),
                   "The closing story is read");
             const auto choices = session.snapshot().choices;
-            const auto leave = std::ranges::find(choices, "Leave");
+            const auto leave = std::ranges::find(choices, "Cancel");
             check(!session.snapshot().game_won && leave != choices.end() &&
                       std::ranges::count_if(choices,
                                             [](const std::string &choice)
@@ -1119,20 +1119,29 @@ std::vector<std::string> train_everyone()
             "cleric 4", "cleric 5",  "magic_user 6", "Leave"};
 }
 
-// A training hall lists only the members it can train now. Drops the answers
-// before the first one offered there that name other members of the party, so
-// train_everyone() passes over whom a hall leaves out.
-void skip_members_not_listed(const opengold::por::RolfTourSession &session,
-                             const opengold::CampaignParty &party,
-                             std::vector<std::string> &answers)
+// The hall can only train the exact character rows it offers. Skip unavailable
+// names in train_everyone() and return the safe default for the picker.
+std::optional<std::size_t> prepare_training_choices(const opengold::por::RolfTourSession &session,
+                                                    const opengold::CampaignParty &party,
+                                                    std::vector<std::string> &answers)
 {
     const auto &screen = session.snapshot();
-    const bool at_hall_list = !screen.host_choices.empty() && !screen.choices.empty() &&
-                              screen.choices.back() == "Leave" && !session.temple_leave_choice();
+    const auto exit = session.hall_exit_choice();
 
-    if (!at_hall_list)
+    if (!exit || screen.choices.at(*exit) != "Cancel")
     {
-        return;
+        return std::nullopt;
+    }
+
+    const auto cancel = std::ranges::find_if(answers,
+                                             [](const std::string &answer)
+                                             {
+                                                 return answer == "Cancel" || answer == "Leave";
+                                             });
+
+    if (cancel != answers.end())
+    {
+        *cancel = "Cancel";
     }
 
     const auto listed = [&](const std::string &answer)
@@ -1152,6 +1161,7 @@ void skip_members_not_listed(const opengold::por::RolfTourSession &session,
 
     const auto first_offered = std::ranges::find_if(answers, listed);
     answers.erase(std::remove_if(answers.begin(), first_offered, names_member), first_offered);
+    return exit;
 }
 
 // Curse's story, beat by beat, as its cluebook tells it (the route test, plan
@@ -21306,6 +21316,18 @@ bool CensusWalk::run(GoldBoxGame game) const
                 continue;
             case TourPhase::awaiting_continue:
             {
+                // The party canceled a hall's list, done training, and the
+                // hall asks its question again.
+                if (opengold::test::TourAccess::hall_asks_again(session))
+                {
+                    const auto no = std::ranges::find(s.choices, "NO");
+                    check(no != s.choices.end() &&
+                              session.choose(s.continue_ticket,
+                                             static_cast<std::size_t>(no - s.choices.begin())),
+                          "The party declines more training: " + s.dialogue);
+                    continue;
+                }
+
                 game_won_shown = game_won_shown || s.game_won;
                 if (earned_dark_queen && s.game_won && !native_winning_party)
                 {
@@ -21883,24 +21905,33 @@ bool CensusWalk::run(GoldBoxGame game) const
                     }
                 }
 
-                skip_members_not_listed(session, *party, answers);
+                const auto hall_cancel = prepare_training_choices(session, *party, answers);
+                if (hall_cancel)
+                {
+                    pick = *hall_cancel;
+                }
+
                 // In order; a passing beat's answers are each for whatever asks
                 // it on the way, so the first one offered is taken.
                 for (auto answer = answers.begin(); answer != answers.end(); ++answer)
                 {
-                    const auto found =
-                        std::ranges::find_if(s.choices,
-                                             [&](const std::string &choice)
-                                             {
-                                                 return choice.find(*answer) != std::string::npos;
-                                             });
+                    const auto found = std::ranges::find_if(s.choices,
+                                                            [&](const std::string &choice)
+                                                            {
+                                                                // A plain name cannot choose a
+                                                                // petition or class change.
+                                                                return hall_cancel
+                                                                           ? choice == *answer
+                                                                           : choice.find(*answer) !=
+                                                                                 std::string::npos;
+                                                            });
                     if (found != s.choices.end())
                     {
                         pick = static_cast<std::size_t>(found - s.choices.begin());
                         answers.erase(answer);
                         break;
                     }
-                    if (!passing)
+                    if (!passing && !hall_cancel)
                     {
                         break;
                     }

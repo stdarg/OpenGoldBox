@@ -173,7 +173,8 @@ Failed services restore the event checkpoint, including any payment.
 The training halls' **PROGRAM 0** request (`ECL3:11` at `0xA049`) opens the
 hall's services ([training halls](RECOVERY-GUIDE.md#docs-training-hall)). Under the SRD rules
 these are sessions of experience and skill lessons paid from the party's gold,
-and a hall never raises a level; members advance from the roster. Leaving continues the hall's script, and a
+and a hall never raises a level; members advance from the roster. **Cancel** asks the hall's question
+again, and **NO** then continues the hall's script; a
 fault after a purchase restores the event checkpoint, purchase included.
 **PROGRAM 8** appears once, after Tyranthraxus falls in Valjevo Castle's inner
 tower (`ECL5:7` at `0xA82A`), where the original shows its victory and lets the
@@ -1600,8 +1601,11 @@ temple lists its healing:
   "(highest level)".
 - One skill lesson per member, "(learned at this level)" once taken. Choosing
   it lists the skills and Expertise the hall teaches that member with their
-  fees, and **Back**.
-- **Leave**, which lets the script go on.
+  fees.
+
+Below the list, and never in it, **Cancel** (or Escape) asks the hall's question
+again, and **NO** then lets the script go on. Below a member's lessons the same
+button is **Back**.
 
 Members of another hall's classes are not listed, and a hall with no one to
 train says so. Choosing a service buys it at once from the party's gold and returns to the list with one line saying what

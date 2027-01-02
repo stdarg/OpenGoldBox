@@ -505,10 +505,18 @@ inline std::optional<RunEnd> Player::answer_menu()
     {
         return refuse("A menu without choices");
     }
-    // A service's own menu (a temple, a bank) is left by its last choice.
-    const bool script_asks = session.snapshot().host_choices.empty();
+    // A service's menu is left by its last choice. A training picker can
+    // repeat the hall question before it resumes the pending host command.
+    const bool host_menu = !session.snapshot().host_choices.empty();
+    const bool repeated_hall_question = !host_menu && TourAccess::visiting_hall(session);
+    const bool script_asks = !host_menu && !repeated_hall_question;
     const auto answer = script_asks ? choose(options) : options - 1;
-    ++answers_;
+
+    if (!repeated_hall_question)
+    {
+        ++answers_;
+    }
+
     if (!session.choose(session.snapshot().continue_ticket, answer))
     {
         return refuse("The menu refuses its choice " + std::to_string(answer));

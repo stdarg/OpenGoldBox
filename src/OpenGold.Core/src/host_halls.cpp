@@ -3,6 +3,8 @@
 #include "host_services.h"
 #include "opengold/original_rules.h"
 
+#include <cstdint>
+#include <cstddef>
 #include <utility>
 #include <string>
 #include <optional>
@@ -83,7 +85,8 @@ opengold::CampaignParty::HallTraining HallService::training_offer(TownServiceHos
                               : host.campaign()->hall_training(id, hall_visit_->class_mask);
 }
 
-void HallService::open_hall(TownServiceHost &host, std::uint64_t request)
+void HallService::open_hall(TownServiceHost &host, std::uint64_t request,
+                            std::optional<HallQuestion> question)
 {
     // Pool of Radiance's halls name their classes; the later games' set a
     // class mask (TRAIN_MASK), every class (127) in each of Curse's halls.
@@ -103,6 +106,8 @@ void HallService::open_hall(TownServiceHost &host, std::uint64_t request)
             host.script_machine().variable(host.game_cell(ecl_training_class_mask)) & 0x7FU;
         hall_visit_ = HallVisit{request, opengold::TrainingHall::every_class, 0, {}, mask};
     }
+
+    hall_visit_->question = std::move(question);
     show_hall(host, {});
 }
 
@@ -111,6 +116,54 @@ void HallService::open_hall_after_win(TownServiceHost &host, std::uint64_t reque
     constexpr unsigned every_class = 0x7F;
     hall_visit_ = HallVisit{request, opengold::TrainingHall::every_class, 0, {}, every_class, true};
     show_hall(host, {});
+}
+
+std::optional<std::size_t> HallService::exit_choice() const noexcept
+{
+    if (!hall_visit_ || hall_visit_->choices.empty())
+    {
+        return std::nullopt;
+    }
+
+    const auto last = hall_visit_->choices.back().kind;
+    return last == HallChoice::Kind::leave || last == HallChoice::Kind::back
+               ? std::optional{hall_visit_->choices.size() - 1}
+               : std::nullopt;
+}
+
+void HallService::ask_again(TownServiceHost &host)
+{
+    hall_visit_->asking = true;
+    hall_visit_->choices.clear();
+    const auto &question = *hall_visit_->question;
+    auto &screen = host.screen();
+    screen.host_dialogue.clear();
+    screen.host_choices.clear();
+    screen.dialogue = question.dialogue;
+    screen.authored_dialogue = question.authored_dialogue;
+    screen.choices = question.choices;
+    screen.continue_ticket = host.new_ticket();
+    ++screen.revision;
+}
+
+void HallService::leave_hall(TownServiceHost &host)
+{
+    if (hall_visit_->after_win)
+    {
+        win_trained_ = hall_visit_->request;
+    }
+    else if (!host.script_machine().resume_host(hall_visit_->request,
+                                                host.character_reply(host.selected_character())))
+    {
+        throw EclError("Training hall reply rejected");
+    }
+
+    hall_visit_.reset();
+    host.screen().host_dialogue.clear();
+    host.screen().host_choices.clear();
+    host.screen().dialogue.clear();
+    host.screen().phase = TourPhase::running;
+    ++host.screen().revision;
 }
 
 void HallService::show_hall(TownServiceHost &host, std::vector<Message> notice)
@@ -208,7 +261,7 @@ void HallService::show_hall(TownServiceHost &host, std::vector<Message> notice)
             dialogue.push_back({"No one in the party can train here now.", {}});
         }
 
-        add({"Leave", {}}, {HallChoice::Kind::leave});
+        add({"Cancel", {}}, {HallChoice::Kind::leave});
     }
     host.show_host_menu(std::move(dialogue), std::move(choices));
 }
@@ -217,6 +270,21 @@ bool HallService::choose_at_hall(TownServiceHost &host, std::size_t choice)
 {
     using opengold::TrainingDenial;
     auto &visit = *hall_visit_;
+
+    if (std::exchange(visit.asking, false))
+    {
+        if (choice == visit.question->accepted)
+        {
+            show_hall(host, {});
+        }
+        else
+        {
+            leave_hall(host);
+        }
+
+        return true;
+    }
+
     const auto picked = visit.choices.at(choice);
     const auto name = picked.member ? host.campaign()->member(picked.member).character.sheet().name
                                     : std::string{};
@@ -230,24 +298,16 @@ bool HallService::choose_at_hall(TownServiceHost &host, std::size_t choice)
     case HallChoice::Kind::new_class:
         return choose_class_change(host, picked);
     case HallChoice::Kind::leave:
-    {
-        if (visit.after_win)
+        if (visit.question)
         {
-            win_trained_ = visit.request;
+            ask_again(host);
         }
-        else if (!host.script_machine().resume_host(
-                     visit.request, host.character_reply(host.selected_character())))
+        else
         {
-            throw EclError("Training hall reply rejected");
+            leave_hall(host);
         }
-        hall_visit_.reset();
-        host.screen().host_dialogue.clear();
-        host.screen().host_choices.clear();
-        host.screen().dialogue.clear();
-        host.screen().phase = TourPhase::running;
-        ++host.screen().revision;
+
         return true;
-    }
     case HallChoice::Kind::back:
         visit.member = 0;
         show_hall(host, {});
@@ -454,14 +514,14 @@ void HallService::show_original_hall(TownServiceHost &host, std::vector<Message>
             }
         }
 
-        add({"Leave", {}}, {HallChoice::Kind::leave});
+        add({"Cancel", {}}, {HallChoice::Kind::leave});
     }
     host.show_host_menu(std::move(dialogue), std::move(choices));
 }
 
 bool HallService::use_sting(TownServiceHost &host)
 {
-    if (!hall_visit_ || host.game() != GoldBoxGame::pool_of_radiance ||
+    if (!hall_visit_ || hall_visit_->asking || host.game() != GoldBoxGame::pool_of_radiance ||
         !host.campaign()->rule_module().trains_at_halls())
     {
         return false;

@@ -1011,6 +1011,7 @@ void RolfTourSession::reset_run()
     service_exit_.reset();
     appraisal_service_.close();
     hall_service_.close();
+    answered_question_.reset();
     pending_movement_.reset();
     teleport_arrival_.reset();
     transition_ = message_only_ = false;
@@ -1163,6 +1164,7 @@ void RolfTourSession::roll_back_event()
     service_exit_.reset();
     appraisal_service_.close();
     hall_service_.close();
+    answered_question_.reset();
     selected_character_ = saved.selected_character;
     member_search_failed_ = saved.member_search_failed;
     pending_movement_.reset();
@@ -1649,6 +1651,15 @@ void RolfTourSession::advance(double seconds)
                 fail(std::move(result.diagnostic));
                 return;
             }
+
+            if (result.state == EclState::completed ||
+                (result.request && (result.request->kind == EclRequestKind::menu ||
+                                    result.request->kind == EclRequestKind::input_number ||
+                                    result.request->kind == EclRequestKind::input_string)))
+            {
+                answered_question_.reset();
+            }
+
             if (result.state == EclState::completed)
             {
                 if (town_ && snapshot_.tour_finished)

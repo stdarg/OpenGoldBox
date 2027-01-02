@@ -1118,6 +1118,7 @@
   "{name}: skill lesson (learned at this level)",
   "{name}: skill lesson",
   "Leave",
+  "Cancel",
   "{name} has the experience for the next level: advance from the party roster first.",
   "{name} has already trained in this at this level.",
   "{name} is at the highest level.",

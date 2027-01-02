@@ -261,6 +261,8 @@ func _fit_modal() -> void:
         _modal.popup()
         var focus: Control = _choices if has_choices else _leave_temple
         focus.grab_focus()
+    elif not has_choices and not _leave_temple.has_focus():
+        _leave_temple.grab_focus()
 
 
 func _modal_input(event: InputEvent) -> void:

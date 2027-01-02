@@ -143,7 +143,12 @@ func run_checks() -> void:
 	await choose("Cleric")
 	require(dialogue().contains("Gareth is now a 1st level Cleric."), "It is a cleric now: " + dialogue())
 	require(not choices().has("Gareth: change class"), "It is never offered the change again: " + str(choices()))
-	await choose("Leave")
+	var cancel: Button = town().get_node("%LeaveTemple")
+	require(cancel.is_visible_in_tree() and cancel.text == "Cancel", "Curse's hall offers Cancel below its list: " + cancel.text)
+	await press("CampaignTown/%LeaveTemple")
+	require(dialogue().contains("DO YOU WANT TO TRAIN?") and choices() == ["YES", "NO"],
+		"Cancel returns to the hall's question: " + dialogue())
+	await choose("NO")
 	for wait in range(40):
 		if exploring(): break
 		var go_on: Button = town().get_node("%Continue")

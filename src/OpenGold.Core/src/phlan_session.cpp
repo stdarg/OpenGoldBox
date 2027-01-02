@@ -20,6 +20,7 @@
 #include "opengold/authored_items.h"
 #include "opengold/companions.h"
 #include "opengold/game_traits.h"
+#include <utility>
 #include <algorithm>
 #include <charconv>
 #include <cstdint>
@@ -3214,10 +3215,21 @@ bool RolfTourSession::choose(std::uint64_t ticket, std::size_t choice)
                                 pending->instruction &&
                                 (pending->instruction->address == watch_after_brawl ||
                                  pending->instruction->address == watch_after_pickpocket);
+        std::optional<HallQuestion> answered;
+
+        if (reply && snapshot_.choices.size() == 2)
+        {
+            answered = HallQuestion{snapshot_.dialogue, snapshot_.authored_dialogue,
+                                    snapshot_.choices, choice};
+        }
+
         if (!machine_.resume(menu_request_, reply))
         {
             return false;
         }
+
+        answered_question_ = std::move(answered);
+
         if (fled_watch)
         {
             EncounterHost::clear_distance_sprite(*this);
@@ -4793,7 +4805,8 @@ bool RolfTourSession::handle_town_host(const EclRequest &request)
         if (arg(0) == 0 && campaign_)
         {
             read_character();
-            hall_service_.open_hall(*this, request.id);
+            hall_service_.open_hall(*this, request.id,
+                                    std::exchange(answered_question_, std::nullopt));
             return true;
         }
         if (arg(0) == 3 && game() == GoldBoxGame::dark_queen_of_krynn && campaign_)
