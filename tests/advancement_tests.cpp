@@ -110,16 +110,16 @@ void copies_share_a_history()
     auto copy = first;
     check(&copy.entries() == &first.entries(), "A copy shares the entries");
 
-    copy.own().push_back(3);
+    copy.detach_for_change().push_back(3);
     check(first.entries().size() == 2 && copy.entries().size() == 3,
           "A change to a copy leaves the other as it was");
 
     auto third = first;
-    const auto &unshared = third.own();
+    const auto &unshared = third.detach_for_change();
     check(unshared.capacity() > unshared.size(), "A copy leaves room for one more entry");
 
     const auto *held = &copy.entries();
-    copy.own().push_back(4);
+    copy.detach_for_change().push_back(4);
     check(&copy.entries() == held, "A history nobody shares is changed where it is");
 }
 

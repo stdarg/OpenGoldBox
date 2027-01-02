@@ -38,6 +38,9 @@ struct HallTraining
 
 // A character's history of one kind. Copies share it until one of them changes
 // it, because a long game copies the party, histories and all, at every rest.
+// What is saved is the copying of characters that do not change: a Character
+// changes a history through a second handle, so that a change that throws
+// leaves the old one, and each change copies the whole of it.
 template <class Entry> class SharedHistory
 {
   public:
@@ -48,6 +51,8 @@ template <class Entry> class SharedHistory
     {
     }
 
+    // Valid until this history is next changed or assigned. Do not keep it
+    // across either.
     [[nodiscard]] const std::vector<Entry> &entries() const noexcept
     {
         static const std::vector<Entry> none;
@@ -57,7 +62,7 @@ template <class Entry> class SharedHistory
 
     // The entries to change, copied first when another copy shares them. The
     // copy leaves room for one more, as most changes add one.
-    [[nodiscard]] std::vector<Entry> &own()
+    [[nodiscard]] std::vector<Entry> &detach_for_change()
     {
         if (!entries_ || entries_.use_count() > 1)
         {
