@@ -186,7 +186,7 @@ std::optional<int> MovementGrid::square_step_cost(Cell from, Cell to) const
     return base * factor + (crawling_ ? costs_.crawling_extra : 0);
 }
 
-ReachableCells MovementGrid::reachable(int budget) const
+ReachableCells MovementGrid::reachable(int budget, Walk walk) const
 {
     if (budget < 0)
     {
@@ -244,7 +244,8 @@ ReachableCells MovementGrid::reachable(int budget) const
 
                 const auto step = step_price(current, next);
 
-                if (!step || step->need > budget - spent)
+                if (!step || step->need > budget - spent ||
+                    (walk == Walk::stopping && !can_stop_at(next)))
                 {
                     continue;
                 }

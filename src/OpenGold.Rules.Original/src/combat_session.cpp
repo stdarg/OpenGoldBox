@@ -4748,7 +4748,9 @@ void Session::equip_best(Fighter &f)
 
 // Compare the first legal shot or swing with each gear setup the player
 // could ready this turn. Keep the original enemy and companion AI intact.
-std::optional<Cell> Session::equip_for_quick(Fighter &f)
+// A swing counts from a square the computer can walk the character to
+// (ai_reach): the player's own Move passes allies, and the computer's does not.
+std::optional<Cell> Session::equip_for_quick(Fighter &f, bool may_walk)
 {
     if (!f.record || f.side != Side::party || f.numbers.morale >= non_player || f.fleeing)
     {
@@ -4783,8 +4785,8 @@ std::optional<Cell> Session::equip_for_quick(Fighter &f)
     {
         return std::nullopt;
     }
-    const bool may_move = f.half_moves >= 2 && !f.ai_holds_position();
-    const auto reach = grid_for(f).reachable(may_move ? f.half_moves : 0);
+    const bool may_move = may_walk && f.half_moves >= 2 && !f.ai_holds_position();
+    const auto reach = ai_reach(f);
     std::optional<std::size_t> preferred;
     EntityId best_target{};
     Cell best_approach = f.cell;

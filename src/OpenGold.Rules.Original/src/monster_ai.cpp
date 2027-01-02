@@ -1,6 +1,8 @@
 #include "combat_session_impl.h"
 #include "kit_spell_ai.h"
 
+#include <optional>
+#include <algorithm>
 #include <ranges>
 
 // The Session's computer play (combat_session_impl.h; combatai.pas): the
@@ -91,7 +93,7 @@ void Session::ai_turn(Fighter &f, bool magic, bool accurate_weapons)
         {
             return;
         }
-        if (ai_move_attack(f, accurate_weapons, attack_from))
+        if (ai_move_attack(f, accurate_weapons, party_quick && magic, attack_from))
         {
             return;
         }
@@ -307,9 +309,13 @@ void Session::finish_round(Fighter &f)
 
 // Moving and attacking (combatai.pas, AiMoveAttack): up to 20 passes, each a
 // step or an attack on an enemy within its weapon's reach. A fleeing creature
-// spends its movement running first. True when its turn is done; false when
-// it downed its target with attacks left, and locks onto another.
-bool Session::ai_move_attack(Fighter &f, bool accurate_weapons, std::optional<Cell> attack_from)
+// spends its movement running first. A party member on Quick (accurate_weapons)
+// walks to attack_from for its swing, and weighs its choices again where a
+// step takes it, its spells among them with Quick magic on. True when its turn
+// is done; false when it downed its target with attacks left, and locks onto
+// another.
+bool Session::ai_move_attack(Fighter &f, bool accurate_weapons, bool quick_magic,
+                             std::optional<Cell> attack_from)
 {
     if (f.ground)
     {
@@ -321,6 +327,15 @@ bool Session::ai_move_attack(Fighter &f, bool accurate_weapons, std::optional<Ce
         return true;
     }
     int last_direction = 8, stuck = 0;
+    bool may_walk = true;
+    Cell weighed_at = f.cell;
+
+    const auto choose_weapon_again = [&]
+    {
+        attack_from = accurate_weapons ? equip_for_quick(f, may_walk) : std::nullopt;
+        return attack_from.has_value();
+    };
+
     for (int pass = 1; pass <= 20; ++pass)
     {
         if (f.fleeing)
@@ -339,16 +354,24 @@ bool Session::ai_move_attack(Fighter &f, bool accurate_weapons, std::optional<Ce
         }
         if (attack_from && f.cell != *attack_from && !f.fleeing)
         {
-            const auto locked = f.lock;
-            if (!ai_step(f, last_direction, stuck, true, attack_from))
+            if (const auto direction = quick_approach_step(f, *attack_from))
             {
-                return true;
+                if (!take_ai_step(f, *direction, last_direction))
+                {
+                    return true;
+                }
+
+                continue;
             }
-            if (f.lock != locked)
+
+            // A cloud it will not enter lies on the way. It makes do with what
+            // it can attack from here, and else with the original's approach.
+            may_walk = false;
+
+            if (choose_weapon_again())
             {
-                attack_from.reset();
+                continue;
             }
-            continue;
         }
         const int reach = missile_in_hand(f) ? f.numbers.missile->range : 1;
         // The lock, when it is an enemy within reach and in sight. The
@@ -371,6 +394,21 @@ bool Session::ai_move_attack(Fighter &f, bool accurate_weapons, std::optional<Ce
                           });
             if (in_reach.empty())
             {
+                if (accurate_weapons && f.cell != weighed_at)
+                {
+                    weighed_at = f.cell;
+
+                    if (quick_magic && !f.fought && quick_cast(f))
+                    {
+                        return true;
+                    }
+
+                    if (choose_weapon_again())
+                    {
+                        continue;
+                    }
+                }
+
                 if (!acquire_target(f, 255, TargetChoice::strict, TargetLock::keep))
                 {
                     finish_round(f);
@@ -388,8 +426,7 @@ bool Session::ai_move_attack(Fighter &f, bool accurate_weapons, std::optional<Ce
             // weapon, and its turn ends (AiMoveAttack).
             if (missile_in_hand(f) && !f.numbers.missile->throwable && enemy_next_to(f))
             {
-                if (accurate_weapons && equip_for_quick(f) &&
-                    attack_verb(f, *find(f.lock)) == "melee")
+                if (choose_weapon_again())
                 {
                     continue;
                 }
@@ -408,6 +445,11 @@ bool Session::ai_move_attack(Fighter &f, bool accurate_weapons, std::optional<Ce
         const auto verb = attack_verb(f, *target);
         if (!verb)
         {
+            if (choose_weapon_again())
+            {
+                continue;
+            }
+
             finish_round(f);
             return true;
         }
@@ -470,14 +512,10 @@ bool Session::can_step(const Fighter &f, int direction, bool &edge) const
         }
     }
     // Each step is a stop: it may not end on another creature's square.
-    // Moving as the original does, it must leave some movement, except in Pool
-    // of Radiance, whose computer spends its last half-moves.
     const auto grid = grid_for(f);
     const auto price = grid.step_price(f.cell, moved.cell);
-    const bool keeps_some = original_movement() && game_ != GoldBoxGame::pool_of_radiance;
-    const bool affordable =
-        price && (keeps_some ? price->need < f.half_moves : price->need <= f.half_moves);
-    if (!affordable || !grid.can_stop_at(moved.cell))
+
+    if (!price || price->need > ai_step_budget(f) || !grid.can_stop_at(moved.cell))
     {
         return false;
     }
@@ -493,6 +531,45 @@ bool Session::can_step(const Fighter &f, int direction, bool &edge) const
     const bool breathes_freely = f.has(effect::animated) || f.has(effect::coughing) || f.has(111) ||
                                  f.has(125) || breathes_clouds_freely(f);
     return breathes_freely || !in_cloud(moved, CloudKind::stinking);
+}
+
+// The half-moves the computer's steps may spend. Moving as the original does,
+// it must leave some movement, except in Pool of Radiance, whose computer
+// spends its last half-moves.
+int Session::ai_step_budget(const Fighter &f) const
+{
+    const bool keeps_some = original_movement() && game_ != GoldBoxGame::pool_of_radiance;
+    return keeps_some ? std::max(f.half_moves - 1, 0) : f.half_moves;
+}
+
+// The squares the computer's steps can take it to this turn. It stops on
+// each, so a creature standing in the way closes it (can_step); the clouds it
+// balks at are left to the step itself.
+rules::ReachableCells Session::ai_reach(const Fighter &f) const
+{
+    return grid_for(f).reachable(ai_step_budget(f), rules::Walk::stopping);
+}
+
+// The next step of the way to the square Quick's weapon choice scored its
+// swing from (equip_for_quick), when the computer can take it.
+std::optional<int> Session::quick_approach_step(const Fighter &f, Cell attack_from) const
+{
+    const auto path = ai_reach(f).path_to(attack_from);
+
+    if (path.empty())
+    {
+        return std::nullopt;
+    }
+
+    const int direction = direction_toward(f.cell, path.front());
+    bool edge = false;
+
+    if (!can_step(f, direction, edge))
+    {
+        return std::nullopt;
+    }
+
+    return direction;
 }
 
 // Secret's AI balks at a step into a cloud (combatai.pas, AiCanStep): into a
@@ -542,7 +619,7 @@ bool Session::darkness_balks(const Fighter &f, const Fighter &moved) const
 // departure from the original, whose AI a wall could leave with no way to
 // fight or get away for good, so a fight no side could end went on forever
 // (docs/PROJECT-REFERENCE.md).
-std::optional<Session::Route> Session::route_to_enemy(const Fighter &f, bool quick) const
+std::optional<Session::Route> Session::route_to_enemy(const Fighter &f) const
 {
     constexpr int unlimited = 1'000'000;
     const auto reach = grid_for(f).reachable(unlimited);
@@ -564,7 +641,6 @@ std::optional<Session::Route> Session::route_to_enemy(const Fighter &f, bool qui
             for (const auto &o : fighters_)
             {
                 if (o.side != f.side && o.able() && can_target(f, o) && distance(moved, o) <= 1 &&
-                    (!quick || can_be_hurt(o)) &&
                     (!require_clear_attack || sees(board_.get(), moved, o)))
                 {
                     best_cost = cost;
@@ -599,39 +675,14 @@ std::optional<Session::Route> Session::route_to_enemy(const Fighter &f, bool qui
 // changes pattern, then drops its lock, then stops; a creature the computer
 // plays that has not fought this turn takes the shortest way to an enemy
 // instead of stopping (route_to_enemy). False when it cannot go on.
-bool Session::ai_step(Fighter &f, int &last_direction, int &stuck, bool quick_approach,
-                      std::optional<Cell> attack_from)
+bool Session::ai_step(Fighter &f, int &last_direction, int &stuck)
 {
     if (f.half_moves / 2 <= 0 || f.initiative <= 0 || !npc_dares_step(f) || f.ai_holds_position())
     {
         finish_round(f);
         return false;
     }
-    if (quick_approach)
-    {
-        // Weapon choice scored a swing from a reachable square. Take the
-        // route to that square before falling back to the closest enemy.
-        if (attack_from && f.cell != *attack_from)
-        {
-            const auto path = grid_for(f).reachable(f.half_moves).path_to(*attack_from);
-            if (!path.empty())
-            {
-                const int direction = direction_toward(f.cell, path.front());
-                bool edge = false;
-                if (can_step(f, direction, edge))
-                {
-                    return take_ai_step(f, direction, last_direction);
-                }
-            }
-        }
-        if (const auto route = route_to_enemy(f, true))
-        {
-            f.lock = route->target;
-            return take_ai_step(f, route->direction, last_direction);
-        }
-        finish_round(f);
-        return false;
-    }
+
     if (f.routing)
     {
         if (const auto route = route_to_enemy(f))

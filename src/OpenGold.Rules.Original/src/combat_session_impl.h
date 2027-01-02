@@ -1416,7 +1416,10 @@ class Session final : public rules::CombatSession
     void toggle_readied(Fighter &f, std::size_t index);
     void conjure_hammer(Fighter &caster);
     void settle_hammers();
-    [[nodiscard]] std::optional<Cell> equip_for_quick(Fighter &f);
+    // Quick's weapon and target for the attack most likely to hit, and the
+    // square to make it from: the creature's own, or when it may walk, one
+    // the computer can walk it to this turn for a swing.
+    [[nodiscard]] std::optional<Cell> equip_for_quick(Fighter &f, bool may_walk = true);
     [[nodiscard]] int attack_armor(const Fighter &attacker, const Fighter &defender,
                                    bool from_behind, bool backstab) const;
     [[nodiscard]] bool can_backstab(const Fighter &attacker, const Fighter &defender) const;
@@ -1846,11 +1849,16 @@ class Session final : public rules::CombatSession
     bool acquire_target(Fighter &f, int range, TargetChoice choice, TargetLock held);
     [[nodiscard]] std::vector<EntityId> enemies_within(const Fighter &f, int range,
                                                        bool sight) const;
-    bool ai_move_attack(Fighter &f, bool accurate_weapons, std::optional<Cell> attack_from);
-    bool ai_step(Fighter &f, int &last_direction, int &stuck, bool quick_approach = false,
-                 std::optional<Cell> attack_from = std::nullopt);
+    bool ai_move_attack(Fighter &f, bool accurate_weapons, bool quick_magic,
+                        std::optional<Cell> attack_from);
+    [[nodiscard]] bool ai_step(Fighter &f, int &last_direction, int &stuck);
     bool take_ai_step(Fighter &f, int direction, int &last_direction);
     bool can_step(const Fighter &f, int direction, bool &edge) const;
+    // The computer's walk, a step at a time: the half-moves its steps may
+    // spend, and the squares they can take it to this turn.
+    [[nodiscard]] int ai_step_budget(const Fighter &f) const;
+    [[nodiscard]] rules::ReachableCells ai_reach(const Fighter &f) const;
+    [[nodiscard]] std::optional<int> quick_approach_step(const Fighter &f, Cell attack_from) const;
     [[nodiscard]] bool darkness_balks(const Fighter &f, const Fighter &moved) const;
     // Whether Secret's AI balks at a step into a cloud: not at all, unless it
     // saves against paralysis, or always.
@@ -1868,7 +1876,7 @@ class Session final : public rules::CombatSession
         EntityId target{};
     };
 
-    [[nodiscard]] std::optional<Route> route_to_enemy(const Fighter &f, bool quick = false) const;
+    [[nodiscard]] std::optional<Route> route_to_enemy(const Fighter &f) const;
     void finish_round(Fighter &f);
     [[nodiscard]] bool missile_in_hand(const Fighter &f) const;
     void put_out_of_play(Fighter &f, Condition condition);

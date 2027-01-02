@@ -152,6 +152,35 @@ func check_quick_dart(dart: PackedByteArray) -> void:
         "Quick readies the packed darts and throws at the orc")
     combat.set_process(false)
 
+# Allies side by side keep the fighter's sword from the orc (#1452).
+func check_quick_bow() -> void:
+    await open_throw("quick_second_rank")
+    for code in [KEY_SPACE, KEY_Q]:
+        for down in [true, false]:
+            var event := InputEventKey.new()
+            event.keycode = code
+            event.pressed = down
+            root.push_input(event)
+        await settle(2)
+    combat.set_process(true)
+    for frame in range(180):
+        if not combat.missiles_in_flight().is_empty():
+            break
+        await process_frame
+    var shot := missile("arrow")
+    require(shot["target"] == Vector2(ORC) + Vector2.ONE * 0.5,
+        "Quick readies the packed bow and shoots over its front rank at the orc")
+    var resolved := RegEx.create_from_string(r"Fighter (hits|misses) Orc")
+    for frame in range(600):
+        if resolved.search(log_text()):
+            break
+        await process_frame
+    combat.set_process(false)
+    require(resolved.search(log_text()) != null and
+        not log_text().contains("Fighter takes a defensive stance."),
+        "Quick's shot is resolved and the turn is not passed: " + log_text())
+    print("Quick behind the front rank: " + resolved.search(log_text()).get_string() + " with an arrow")
+
 func run_checks() -> void:
     require(not original_fixtures.is_empty() and not thrown_fixtures.is_empty(), "Both fixtures are required")
     var settings_path := OS.get_environment("OPENGOLD_SETTINGS_FILE")
@@ -171,6 +200,7 @@ func run_checks() -> void:
     await check_dart_miss()
     await check_tumbling_axe(dart)
     await check_quick_dart(dart)
+    await check_quick_bow()
     restore_files()
     print("Dart flight checks passed")
     quit(0)

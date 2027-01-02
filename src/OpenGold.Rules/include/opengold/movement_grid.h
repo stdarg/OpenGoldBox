@@ -2,6 +2,7 @@
 #define OPENGOLD_MOVEMENT_GRID_H
 
 #include "opengold/rules.h"
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <stdexcept>
@@ -82,6 +83,15 @@ struct StepPrice
     friend bool operator==(const StepPrice &, const StepPrice &) = default;
 };
 
+// How a mover takes the way it is given. A creature the player moves passes
+// squares it may not stop on, an ally's among them; the original games'
+// computer takes a step at a time and stops on each (combatai.pas, AiCanStep).
+enum class Walk : std::uint8_t
+{
+    passing,
+    stopping
+};
+
 struct Occupant
 {
     rules::Cell cell;
@@ -127,7 +137,7 @@ class MovementGrid
     // What the step charges.
     [[nodiscard]] std::optional<int> step_cost(rules::Cell from, rules::Cell to) const;
     [[nodiscard]] std::optional<StepPrice> step_price(rules::Cell from, rules::Cell to) const;
-    [[nodiscard]] ReachableCells reachable(int budget) const;
+    [[nodiscard]] ReachableCells reachable(int budget, Walk walk = Walk::passing) const;
 
   private:
     enum class Occupancy

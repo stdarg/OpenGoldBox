@@ -3560,7 +3560,12 @@ spells in tactical priority order, favoring a shorter cast at equal priority
 and checking targets again when a delayed spell completes. When Quick Magic
 is off or no spell would help, Quick can ready a ranged weapon for a clear shot
 or move into melee reach. If both sorts of attack are possible, it compares
-their hit chances after weapon, range, and target modifiers.
+their hit chances after weapon, range, and target modifiers. The computer stops
+on every square it walks over, so under the Original rules Quick counts only the
+swings it can walk to without crossing an ally's square. Where a step takes it,
+Quick chooses again among its spells, shots and swings, and it also chooses again
+when a cloud closes its way. A blocked melee approach no longer hides a legal
+shot or a useful spell.
 
 **What the caster may know.** Its own side's Hit Points, saves, magic
 resistance, immunities and spell effects, as they are. An enemy's Hit Points

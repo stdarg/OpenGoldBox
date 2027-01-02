@@ -14,6 +14,9 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <utility>
+#include <cstdint>
+#include <cstddef>
 
 using namespace opengold;
 using namespace opengold::rules;
@@ -300,6 +303,128 @@ void quick_chooses_the_more_accurate_attack()
     }
 }
 
+// A level-one Fighter, Strength its best score.
+Character fighter()
+{
+    CharacterDraft d;
+    d.race = "human";
+    d.gender = "male";
+    d.character_class = "fighter";
+    d.background = "soldier";
+    d.alignment = "neutral_good";
+    d.name = "Fighter";
+    d.rolled = true;
+
+    for (auto &r : d.rolls)
+    {
+        r = {{6, 5, 4, 1}, 3};
+    }
+
+    d.rolls[0] = {{6, 6, 6, 1}, 3};
+    return Character(*srd5::character_rules(), d, {});
+}
+
+// Ends the others' turns until the member acts.
+void reach_turn_of(CombatSession &fight, EntityId member)
+{
+    for (unsigned n = 0; n < 8 && fight.snapshot().actor != member; ++n)
+    {
+        for (const auto &command : fight.legal_commands())
+        {
+            if (command.verb == "end" || command.verb == "initiative_keep")
+            {
+                check(fight.submit(command), "Reach the member's turn");
+                break;
+            }
+        }
+    }
+
+    check(fight.snapshot().actor == member, "The member acts");
+}
+
+// A Quick member's whole turn: the verbs it chose in order, each submitted.
+std::string quick_turn(CombatSession &fight, EntityId member, bool magic)
+{
+    std::string verbs;
+
+    for (unsigned n = 0;
+         n < 12 && fight.snapshot().actor == member && fight.snapshot().outcome == Outcome::ongoing;
+         ++n)
+    {
+        const auto command = choose_quick_command(fight, magic);
+        verbs += (verbs.empty() ? "" : ", ") + command.verb;
+        check(fight.submit(command), "Quick's command is legal: " + command.verb);
+    }
+
+    return verbs;
+}
+
+// A Fighter in a corridor one square wide, Longsword in hand and a Longbow in
+// the pack (#1452). It walks up to the bandit and swings the more accurate
+// sword; with an ally on the only square beside the bandit it takes up the bow
+// and shoots; and with a wall before the bandit too, it can only end its turn.
+void quick_shoots_when_the_way_to_melee_is_closed()
+{
+    const auto rules = module();
+    const std::vector<std::string> worn{"longsword", "chain_mail"};
+    const auto profile = rules->character_profile(fighter().sheet(), worn).data;
+    const auto ally_profile = rules->character_profile(druid().sheet(), {}).data;
+    constexpr int width = 12, height = 5, row = 2;
+    constexpr EntityId fighter_id = 1, ally_id = 2, bandit_id = 98;
+
+    enum class Way : std::uint8_t
+    {
+        open,
+        closed_by_an_ally,
+        closed_and_walled
+    };
+
+    for (const auto &[way, expected] :
+         {std::pair{Way::open, "move, melee, end"}, std::pair{Way::closed_by_an_ally, "shoot, end"},
+          std::pair{Way::closed_and_walled, "end"}})
+    {
+        std::vector<Terrain> terrain(width * height, Terrain::obstacle);
+
+        for (int x = 0; x < width; ++x)
+        {
+            terrain[static_cast<std::size_t>(row * width + x)] = Terrain::open;
+        }
+
+        if (way == Way::closed_and_walled)
+        {
+            terrain[row * width + 4] = Terrain::obstacle;
+        }
+
+        Encounter encounter{
+            {width, height, terrain},
+            {{fighter_id, "campaign-character", "Fighter", Side::party, {1, row}, profile},
+             {bandit_id, "bandit", "Bandit", Side::opposition, {6, row}}}};
+        encounter.participants.front().inventory = {{12, "longbow", 1, -1}};
+
+        if (way != Way::open)
+        {
+            encounter.participants.push_back(
+                {ally_id, "campaign-character", "Ally", Side::party, {5, row}, ally_profile});
+        }
+
+        auto fight = rules->create(std::move(encounter), 5);
+        reach_turn_of(*fight, fighter_id);
+        const auto verbs = quick_turn(*fight, fighter_id, false);
+        check(verbs == expected, "Quick takes its best action: " + verbs);
+        const auto log = fight->snapshot().log();
+
+        const auto attacks =
+            std::ranges::count_if(log,
+                                  [](const std::string &line)
+                                  {
+                                      return line.starts_with("Fighter -> Bandit: d20");
+                                  });
+
+        check(attacks == (way == Way::closed_and_walled ? 0 : 1),
+              "The attack on the bandit is resolved: " + verbs);
+    }
+}
+
 // The difficulty setting makes the party's enemies harder, not its own Quick
 // members worse: their spell, item and defensive choices use the highest level.
 void quick_plays_at_the_highest_level()
@@ -349,6 +474,7 @@ int main()
         magic_off_casts_nothing();
         quick_plays_at_the_highest_level();
         quick_chooses_the_more_accurate_attack();
+        quick_shoots_when_the_way_to_melee_is_closed();
         std::cout << "Quick combat tests passed\n";
     }
     catch (const std::exception &e)

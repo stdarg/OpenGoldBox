@@ -29,6 +29,9 @@
 #include <string>
 #include <tuple>
 #include <vector>
+#include <string_view>
+#include <cstdint>
+#include <array>
 
 // Map of this file, top to bottom; a test's name says the rule it checks:
 //   turns, blows    encoding a combatant, moves, delays, backstabs, sweeps
@@ -13995,7 +13998,7 @@ void quick_magic_user_readies_darts_when_melee_is_unreachable()
     record.race = 6;
     record.character_class = static_cast<std::uint8_t>(original::Profession::magic_user);
     record.levels = {};
-    record.levels.mage = 1;
+    record.levels.mage = 2; // The first level whose Magic Missile does damage in Pool.
     record.item_limit = 0x01;
     record.base_attacks[0].damage = {3, 8, 0};
     record.base_thac0 = 10;
@@ -14029,7 +14032,11 @@ void quick_magic_user_readies_darts_when_melee_is_unreachable()
     ally.movement = 0;
     const std::vector<rules::Cell> pocket{{1, 1}, {1, 2}, {1, 3}, {2, 1}, {2, 3}, {3, 1}, {3, 3}};
     mage.initiative_bonus = 20;
-    for (const bool walled : {false, true})
+    constexpr int magic_missile = 15;
+    mage.spells = {magic_missile};
+
+    for (const auto &[walled, magic] :
+         {std::array{false, false}, std::array{true, false}, std::array{false, true}})
     {
         auto walls = pocket;
         if (walled)
@@ -14053,7 +14060,7 @@ void quick_magic_user_readies_darts_when_melee_is_unreachable()
         check(view_of(fight.session->snapshot(), "Magic-User").weapon_in_hand ==
                   por::original_item_key(blade),
               "The magic-user has a melee weapon readied before starting Quick");
-        if (!walled)
+        if (!walled && !magic)
         {
             const auto folder =
                 std::filesystem::path(OPENGOLD_BINARY_DIR) / "original-combat-fixtures";
@@ -14063,13 +14070,22 @@ void quick_magic_user_readies_darts_when_melee_is_unreachable()
             check(bool(fixture), "Write the Quick magic-user combat fixture");
         }
         const auto orc = view_of(fight.session->snapshot(), "Orc").id;
-        check(fight.session->submit(choose_quick_command(*fight.session, false)),
+        check(fight.session->submit(choose_quick_command(*fight.session, magic)),
               "Quick directs the magic-user's turn");
         const auto launches = fight.session->projectile_cues();
         const auto &user = view_of(fight.session->snapshot(), "Magic-User");
         check(user.cell == rules::Cell{2, 2},
               "The magic-user takes the turn from the original square");
-        if (walled)
+        check(logged(*fight.session, "{name} casts {spell}.") == (magic ? 1 : 0),
+              "The magic-user casts only with Quick Magic on");
+
+        if (magic)
+        {
+            check(launches.empty() && view_of(fight.session->snapshot(), "Orc").hit_points < 100 &&
+                      view_of(fight.session->snapshot(), "Ally").hit_points == 100,
+                  "With Quick Magic on, Magic Missile strikes the orc and not the ally before it");
+        }
+        else if (walled)
         {
             check(launches.empty() && user.remaining_item_uses(7).value_or(4) == 4,
                   "Quick cannot throw through the intervening wall");
@@ -14172,6 +14188,342 @@ void quick_dwarf_reaches_the_kobold_after_switching_weapons()
                       "Quick readies the more accurate sword, closes the open distance and swings" +
                           diagnostic);
             }
+        }
+    }
+}
+
+// A fighter with a magic sword in hand, the more accurate of its weapons, and
+// a bow in the pack.
+struct SwordAndBow
+{
+    por::CharacterRecord record;
+    std::vector<por::ItemTemplate> types;
+    por::ItemRecord sword, bow;
+    original::Combatant numbers;
+};
+
+SwordAndBow sword_and_bow(std::uint8_t movement)
+{
+    namespace bit = por::item_property;
+    constexpr int sword_type = 36, bow_type = 43;
+    SwordAndBow kit;
+    auto &record = kit.record;
+    record = kobold_record();
+    record.name = "Fighter";
+    record.race = 6;
+    record.character_class = static_cast<std::uint8_t>(original::Profession::fighter);
+    record.levels.fighter = 1;
+    record.item_limit = 255;
+    record.base_movement = movement;
+    record.base_thac0 = 19;
+    record.current.hit_points_raw = record.max_hit_points = 100;
+
+    kit.types.resize(bow_type + 1);
+    auto &blade = kit.types[sword_type];
+    blade.hands = 1;
+    blade.class_restrictions = 255;
+    blade.small_medium_damage = blade.large_damage = {1, 8, 0};
+    auto &launcher = kit.types[bow_type];
+    launcher.hands = 2;
+    launcher.class_restrictions = 255;
+    launcher.range = 8;
+    launcher.rate_of_fire = 2;
+    launcher.properties = bit::fires_arrows | bit::fires_ammunition | bit::dexterity_missile;
+    launcher.small_medium_damage = launcher.large_damage = {1, 6, 0};
+    kit.sword.type = sword_type;
+    kit.sword.magic_bonus = 3;
+    kit.sword.readied_raw = 1;
+    kit.bow.type = bow_type;
+    kit.sword.stack_size = kit.bow.stack_size = 1;
+    kit.sword.write_item_fields();
+    kit.bow.write_item_fields();
+    const std::array<original::CarriedItem, 2> gear{{{kit.sword, blade}, {kit.bow, launcher}}};
+    kit.numbers = original::combatant_from_record(record, gear);
+    kit.numbers.initiative_bonus = 20;
+    return kit;
+}
+
+// A fight on the turn of that fighter, the first placed.
+Fight fight_with_sword_and_bow(const SwordAndBow &kit, rules::Cell at, std::vector<Placed> others,
+                               std::uint64_t seed, const std::vector<rules::Cell> &walls)
+{
+    others.insert(others.begin(), {"Fighter", rules::Side::party, at, kit.numbers});
+
+    auto fight = arrange(
+        others, seed, walls, 100, GoldBoxGame::pool_of_radiance, false, false,
+        [&](rules::Encounter &encounter)
+        {
+            auto &member = encounter.participants.front();
+            member.character_record = original::encode_fight_record(kit.record);
+            member.inventory = {{7, por::original_item_key(kit.sword), 1, 0, "Long Sword"},
+                                {8, por::original_item_key(kit.bow), 1, -1, "Long Bow"}};
+        },
+        kit.types);
+    until_turn_of(*fight.session, "Fighter");
+    check(view_of(fight.session->snapshot(), "Fighter").weapon_in_hand ==
+              por::original_item_key(kit.sword),
+          "The fighter starts its Quick turn with the sword in hand");
+    return fight;
+}
+
+// What the fighter did with a whole turn on Quick.
+struct QuickTurn
+{
+    rules::Cell ended_at;
+    bool with_bow{};
+    bool guards{};
+    std::size_t shots{};
+    int attacks_resolved{};
+    std::string told;
+
+    // It took up the bow and every arrow went to an enemy.
+    [[nodiscard]] bool shot() const
+    {
+        return with_bow && !guards && shots > 0 && attacks_resolved == static_cast<int>(shots);
+    }
+
+    [[nodiscard]] bool swung() const
+    {
+        return !with_bow && shots == 0 && attacks_resolved > 0;
+    }
+};
+
+QuickTurn take_quick_turn(const SwordAndBow &kit, rules::CombatSession &session,
+                          std::string_view target)
+{
+    const auto enemy = view_of(session.snapshot(), target).id;
+    check(session.submit(choose_quick_command(session, false)), "Quick directs the fighter's turn");
+    const auto &after = view_of(session.snapshot(), "Fighter");
+    const auto arrows = session.projectile_cues();
+
+    check(std::ranges::all_of(arrows,
+                              [enemy](const auto &arrow)
+                              {
+                                  return arrow.target == enemy &&
+                                         arrow.missile == rules::Missile::arrow;
+                              }),
+          "Quick shoots arrows at the enemy alone");
+    QuickTurn turn;
+    turn.ended_at = after.cell;
+    turn.with_bow = after.weapon_in_hand == por::original_item_key(kit.bow);
+    turn.guards = logged(session, "{name} takes a defensive stance.") > 0;
+    turn.shots = arrows.size();
+    turn.attacks_resolved = logged(session, "{attacker} hits {name} for {damage}.", "Fighter") +
+                            logged(session, "{attacker} misses {name}.", "Fighter");
+    turn.told = std::string(turn.with_bow ? "bow" : "sword") + " in hand at (" +
+                std::to_string(after.cell.x) + ", " + std::to_string(after.cell.y) + "), " +
+                std::to_string(turn.shots) + " shots, " + std::to_string(turn.attacks_resolved) +
+                " attacks resolved, " + (turn.guards ? "guarding" : "not guarding");
+    check(actor_name(session) != "Fighter", "The Quick turn is complete: " + turn.told);
+    return turn;
+}
+
+int squares_between(rules::Cell a, rules::Cell b)
+{
+    return std::max(std::abs(a.x - b.x), std::abs(a.y - b.y));
+}
+
+// Two rows of a corridor, y of 2 and 3, between walls.
+std::vector<rules::Cell> corridor_two_wide()
+{
+    std::vector<rules::Cell> walls;
+
+    for (int x = 0; x < 8; ++x)
+    {
+        walls.push_back({x, 1});
+        walls.push_back({x, 4});
+    }
+
+    return walls;
+}
+
+// A nook at (1, 1) whose only ways out are north, past the end of a wall that
+// hides the rest of row 1.
+std::vector<rules::Cell> around_a_corner()
+{
+    std::vector<rules::Cell> walls{{0, 0}, {0, 1}, {0, 2}, {1, 2}};
+
+    for (int y = 1; y < 8; ++y)
+    {
+        walls.push_back({2, y});
+    }
+
+    return walls;
+}
+
+// Quick behind the front rank (#1452). The computer stops on every square it
+// walks over, so an ally's square is no way through for it, as it is for a
+// player's own Move. With a way round the ally the fighter walks it and swings
+// the more accurate sword; with the corridor closed by allies the bow in the
+// pack is its best action; and with a wall before the orc too, nothing is
+// left but to pass.
+void quick_takes_its_best_action_behind_the_front_rank()
+{
+    constexpr rules::Cell behind{1, 2}, orc_cell{5, 2};
+    const auto kit = sword_and_bow(6);
+    auto standing = creature(100);
+    standing.movement = 0;
+
+    enum class Way : std::uint8_t
+    {
+        round_an_ally,
+        closed_by_allies,
+        closed_and_walled
+    };
+
+    for (const auto way : {Way::round_an_ally, Way::closed_by_allies, Way::closed_and_walled})
+    {
+        std::vector<Placed> others{{"Front", rules::Side::party, {2, 2}, standing},
+                                   {"Orc", rules::Side::opposition, orc_cell, standing}};
+        auto walls = corridor_two_wide();
+
+        if (way != Way::round_an_ally)
+        {
+            others.push_back({"Flank", rules::Side::party, {2, 3}, standing});
+        }
+
+        if (way == Way::closed_and_walled)
+        {
+            walls.push_back({4, 2});
+            walls.push_back({4, 3});
+        }
+
+        for (std::uint64_t seed = 1; seed <= 8; ++seed)
+        {
+            auto fight = fight_with_sword_and_bow(kit, behind, others, seed, walls);
+            auto &session = *fight.session;
+
+            if (seed == 1 && way == Way::closed_by_allies)
+            {
+                const auto folder =
+                    std::filesystem::path(OPENGOLD_BINARY_DIR) / "original-combat-fixtures";
+                std::filesystem::create_directories(folder);
+                std::ofstream fixture(folder / "quick_second_rank.save", std::ios::binary);
+                fixture << session.save();
+                check(bool(fixture), "Write the second-rank Quick fixture");
+            }
+
+            const auto turn = take_quick_turn(kit, session, "Orc");
+
+            switch (way)
+            {
+            case Way::round_an_ally:
+                check(turn.swung() && squares_between(turn.ended_at, orc_cell) == 1,
+                      "With a way round its front rank, Quick walks to the orc and swings: " +
+                          turn.told);
+                break;
+            case Way::closed_by_allies:
+                check(turn.shot() && turn.ended_at == behind,
+                      "Kept from the orc by its own front rank, Quick readies the bow and "
+                      "shoots: " +
+                          turn.told);
+                break;
+            case Way::closed_and_walled:
+                check(turn.shots == 0 && turn.attacks_resolved == 0,
+                      "With no enemy to shoot or reach, Quick passes the turn: " + turn.told);
+                break;
+            }
+        }
+    }
+}
+
+// Quick chooses again as its turn goes on (#1452). A step round a corner shows
+// it an orc too far off to walk up to, and a stinking cloud closes the walk to
+// one it meant to strike: the sword in hand has no swing left, and it shoots.
+void quick_chooses_again_where_its_walk_takes_it()
+{
+    auto standing = creature(100);
+    standing.movement = 0;
+    constexpr rules::Cell behind_the_corner{1, 1}, in_the_open{6, 1};
+    const auto slow = sword_and_bow(3);
+
+    for (std::uint64_t seed = 1; seed <= 8; ++seed)
+    {
+        auto fight = fight_with_sword_and_bow(
+            slow, behind_the_corner, {{"Orc", rules::Side::opposition, in_the_open, standing}},
+            seed, around_a_corner());
+        check(!offered(*fight.session, "ranged", "Orc"), "The wall hides the orc at first");
+        const auto turn = take_quick_turn(slow, *fight.session, "Orc");
+        check(turn.shot() && turn.ended_at != behind_the_corner,
+              "Once round the corner Quick readies the bow and shoots: " + turn.told);
+    }
+
+    constexpr int stinking_cloud = 34;
+    constexpr rules::Cell aim{3, 2}, beyond_the_cloud{6, 2};
+    const auto kit = sword_and_bow(6);
+    auto fight = fight_with_sword_and_bow(
+        kit, {1, 2},
+        {{"Mage", rules::Side::party, {0, 3}, caster(ClassSlot::magic_user, 5, {stinking_cloud})},
+         {"Orc", rules::Side::opposition, beyond_the_cloud, standing}},
+        4, corridor_two_wide());
+    auto &session = *fight.session;
+
+    cast_now(session, "Mage", stinking_cloud,
+             [&]
+             {
+                 return aim_at_cell(session, aim);
+             });
+
+    until_turn_of(session, "Fighter");
+    const auto fumes = session.snapshot().obscured;
+    check(std::ranges::find(fumes, aim) != fumes.end() &&
+              std::ranges::find(fumes, rules::Cell{aim.x, 3}) != fumes.end() &&
+              std::ranges::find(fumes, rules::Cell{1, 2}) == fumes.end(),
+          "The cloud closes the corridor ahead of the fighter");
+    const auto turn = take_quick_turn(kit, session, "Orc");
+    check(turn.shot() && turn.ended_at.x < aim.x,
+          "Stopped by the cloud on its way to a swing, Quick readies the bow and shoots: " +
+              turn.told);
+}
+
+// With Quick Magic on a caster weighs its spells again where a step takes it:
+// no enemy was in sight of the cleric for its Curse until it came round the
+// corner. With it off the cleric keeps its spell.
+void quick_magic_finds_its_target_round_a_corner()
+{
+    constexpr int curse = 2;
+    auto cleric = caster(ClassSlot::cleric, 5, {curse});
+    cleric.initiative_bonus = 20;
+    cleric.movement = 3;
+    auto orc = creature(100);
+    orc.movement = 0;
+
+    for (const bool magic : {true, false})
+    {
+        for (std::uint64_t seed = 1; seed <= 8; ++seed)
+        {
+            auto fight = arrange({{"Cleric", rules::Side::party, {1, 1}, cleric},
+                                  {"Orc", rules::Side::opposition, {6, 1}, orc}},
+                                 seed, around_a_corner());
+            auto &session = *fight.session;
+            until_turn_of(session, "Cleric");
+            check(session.submit(choose_quick_command(session, magic)),
+                  "Quick directs the cleric's turn");
+            check(logged(session, "{name} begins casting {spell}.") == (magic ? 1 : 0),
+                  magic ? "Once it sees the orc, the cleric begins Curse"
+                        : "With Quick Magic off the cleric casts nothing");
+
+            play_until(
+                session,
+                [&](const std::string &actor)
+                {
+                    return actor == "Cleric" ? choose_quick_command(session, magic)
+                                             : order(session, "end");
+                },
+                [&]
+                {
+                    return session.snapshot().round > 1;
+                });
+
+            const auto &effects = view_of(session.snapshot(), "Orc").status_effects;
+
+            const bool cursed = std::ranges::any_of(effects,
+                                                    [](const auto &effect)
+                                                    {
+                                                        return effect.name.source == "Curse";
+                                                    });
+
+            check(cursed == magic, "The Curse falls on the orc only with Quick Magic on");
         }
     }
 }
@@ -16303,6 +16655,9 @@ int main()
         quick_magic_user_readies_darts_when_melee_is_unreachable();
         quick_ranks_original_weapons_by_accuracy();
         quick_dwarf_reaches_the_kobold_after_switching_weapons();
+        quick_takes_its_best_action_behind_the_front_rank();
+        quick_chooses_again_where_its_walk_takes_it();
+        quick_magic_finds_its_target_round_a_corner();
         sleep_takes_the_weak();
         sleep_follows_the_native_budget_and_target_order();
         charm_person_turns_a_foe();

@@ -236,6 +236,15 @@ void allied_transit()
           "Only a fully affordable route to a free stopping point is offered");
     check(!grid.reachable(30).cost_to({1, 0}) && !grid.reachable(30).cost_to({2, 0}),
           "Allies remain transit cells, never destinations");
+    check(!grid.reachable(60, Walk::stopping).cost_to({3, 0}),
+          "A walker that stops on every square cannot cross an ally");
+    const std::vector<Occupant> downed_ally{{{1, 0}, false, true, true}};
+    grid = MovementGrid(on_board(corridor), {0, 0}, downed_ally);
+    check(grid.reachable(15, Walk::stopping).path_to({3, 0}) ==
+                  std::vector<Cell>{{1, 0}, {2, 0}, {3, 0}} &&
+              !grid.reachable(14, Walk::stopping).cost_to({3, 0}),
+          "It crosses a downed ally, whose square it may stop on, within the same budget");
+    grid = MovementGrid(on_board(corridor), {0, 0}, allies);
     corridor.terrain[1] = Terrain::difficult;
     grid = MovementGrid(on_board(corridor), {0, 0}, allies);
     check(grid.reachable(20).cost_to({3, 0}) == 20 && !grid.reachable(19).cost_to({3, 0}),
