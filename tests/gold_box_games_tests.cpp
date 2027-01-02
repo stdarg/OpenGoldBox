@@ -9880,9 +9880,13 @@ void secret_opening_reaches_the_first_map()
         opengold::original::rules_module(opengold::load_original_content(folder, game)), creation);
     for (unsigned n = 0; n < 6; ++n)
     {
-        static_cast<void>(opengold::test::add_original_character(
-            *party, creation,
-            {40 + n, "human", "fighter", "Fighter " + std::to_string(n + 1), {}, learned_first}));
+        static_cast<void>(
+            opengold::test::add_original_character(*party, creation,
+                                                   {.seed = 40 + n,
+                                                    .race = "human",
+                                                    .character_class = "fighter",
+                                                    .name = "Fighter " + std::to_string(n + 1),
+                                                    .preferred = learned_first}));
     }
     session.campaign_party(party);
     const auto settle = [&session]
@@ -10103,8 +10107,12 @@ void secret_armoury_keeps_its_sling()
         opengold::original::rules_module(
             opengold::load_original_content(folder, GoldBoxGame::secret_of_the_silver_blades)),
         creation);
-    static_cast<void>(opengold::test::add_original_character(
-        *party, creation, {70, "human", "fighter", "Buyer", {}, learned_first}));
+    static_cast<void>(opengold::test::add_original_character(*party, creation,
+                                                             {.seed = 70,
+                                                              .race = "human",
+                                                              .character_class = "fighter",
+                                                              .name = "Buyer",
+                                                              .preferred = learned_first}));
     session.campaign_party(party);
     const auto play_on = [&session]
     {
@@ -10180,12 +10188,11 @@ void secret_camp_fixes_the_party()
     {
         members.push_back(opengold::test::add_original_character(
             *party, creation,
-            {60 + static_cast<unsigned>(members.size()),
-             "human",
-             klass,
-             std::string(klass) + " " + std::to_string(members.size() + 1),
-             {},
-             learned_first}));
+            {.seed = 60 + static_cast<unsigned>(members.size()),
+             .race = "human",
+             .character_class = klass,
+             .name = std::string(klass) + " " + std::to_string(members.size() + 1),
+             .preferred = learned_first}));
         opengold::test::modify_to_the_highest(*party, members.back());
     }
     const auto cleric = members[0], fallen = members[1], dead = members[2];
@@ -10502,12 +10509,11 @@ std::optional<SecretTown> party_in_game(GoldBoxGame game, const std::vector<std:
         const auto size = town.members.size();
         town.members.push_back(
             opengold::test::add_original_character(*town.party, creation,
-                                                   {80 + size,
-                                                    "human",
-                                                    klass,
-                                                    klass + " " + std::to_string(size + 1),
-                                                    {},
-                                                    learned_first}));
+                                                   {.seed = 80 + size,
+                                                    .race = "human",
+                                                    .character_class = klass,
+                                                    .name = klass + " " + std::to_string(size + 1),
+                                                    .preferred = learned_first}));
 
         if (maximize_at_creation)
         {

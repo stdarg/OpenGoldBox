@@ -31,6 +31,8 @@
 #include <iostream>
 #include <iterator>
 #include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 
 using namespace opengold;
@@ -6130,7 +6132,7 @@ void a_black_pudding_eats_armor()
 }
 
 // A member made under the party's original rules, as a player makes one.
-MemberId original_member(CampaignParty &party, std::string profession, std::string name,
+MemberId original_member(CampaignParty &party, std::string_view profession, std::string name,
                          std::uint64_t seed = 30)
 {
     return test::add_original_character(party, party.character_rules(),
