@@ -16,8 +16,10 @@
 #include <array>
 #include <charconv>
 #include <iterator>
+#include <memory>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -174,21 +176,44 @@ std::vector<int> numbers_of(const Combatant &c)
     return numbers;
 }
 
-} // namespace
-
-std::string Combatant::encode() const
+// The tag a combatant's encoding starts with. With its numbers, this is all that
+// the text is written from.
+[[nodiscard]] std::string_view format_of(const Combatant &c)
 {
-    const auto numbers = numbers_of(*this);
-    const bool imported = std::ranges::any_of(effects,
+    const bool imported = std::ranges::any_of(c.effects,
                                               [](const Effect &e)
                                               {
                                                   return e.saved_native_id != 0;
                                               });
 
-    return spaced_numbers(native_progression
-                              ? (imported ? imported_progression_format : native_profile_format)
-                              : (imported ? imported_profile_format : profile_format),
-                          numbers);
+    if (c.native_progression)
+    {
+        return imported ? imported_progression_format : native_profile_format;
+    }
+
+    return imported ? imported_profile_format : profile_format;
+}
+
+} // namespace
+
+std::string Combatant::encode() const
+{
+    return spaced_numbers(format_of(*this), numbers_of(*this));
+}
+
+const std::string &RememberedEncoding::of(const Combatant &wanted)
+{
+    const auto format = format_of(wanted);
+    auto numbers = numbers_of(wanted);
+
+    if (!written_ || written_->format != format || written_->numbers != numbers)
+    {
+        auto text = spaced_numbers(format, numbers);
+        Written written{format, std::move(numbers), std::move(text)};
+        written_ = std::make_shared<const Written>(std::move(written));
+    }
+
+    return written_->text;
 }
 
 std::optional<Combatant> Combatant::decode(std::string_view data, std::optional<GoldBoxGame> game)

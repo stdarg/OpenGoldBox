@@ -9,6 +9,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -328,6 +329,26 @@ struct Combatant
     [[nodiscard]] static std::optional<Combatant> decode(std::string_view data,
                                                          std::optional<GoldBoxGame> game = {});
     bool operator==(const Combatant &) const = default;
+};
+
+// A combatant's encoding, kept until what it is written from changes: a
+// snapshot of a fight writes every creature's, and few change between two.
+// Copies share what is kept, which is never altered.
+class RememberedEncoding
+{
+  public:
+    // The same text as wanted.encode(), valid until this is next asked.
+    [[nodiscard]] const std::string &of(const Combatant &wanted);
+
+  private:
+    struct Written
+    {
+        std::string_view format;
+        std::vector<int> numbers;
+        std::string text;
+    };
+
+    std::shared_ptr<const Written> written_;
 };
 
 // The kinds of foe the races know (chargen.pas and gdconsts.pas): bits of
