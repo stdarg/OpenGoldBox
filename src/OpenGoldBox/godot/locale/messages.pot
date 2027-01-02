@@ -747,7 +747,7 @@ msgstr ""
 msgid "A party holds 3 rangers at most."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10765
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10774
 msgid "A party member has no original-rules profile: "
 msgstr ""
 
@@ -1951,7 +1951,7 @@ msgstr ""
 msgid "Attack"
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10476 src/OpenGoldBox/ally_attack_controls.cpp:15
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10485 src/OpenGoldBox/ally_attack_controls.cpp:15
 msgid "Attack Ally"
 msgstr ""
 
@@ -5028,7 +5028,7 @@ msgstr ""
 msgid "Dark One's Own Luck: a failed save or ability check you could still pass gains 1d10, as many times as your Charisma modifier (at least once) per Long Rest."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10845
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10854
 msgid "Dark Queen effect "
 msgstr ""
 
@@ -9153,7 +9153,7 @@ msgstr ""
 msgid "Invalid recorded hall petition"
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10600
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10609
 msgid "Invalid scroll bundle"
 msgstr ""
 
@@ -11735,7 +11735,7 @@ msgstr ""
 msgid "No one in the party needs {spell}."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10836 src/OpenGold.Rules.Original/src/rules_module.cpp:1298
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10845 src/OpenGold.Rules.Original/src/rules_module.cpp:1298
 msgid "No original-rules record for "
 msgstr ""
 
@@ -17315,7 +17315,7 @@ msgstr ""
 msgid "The Forcecage holds {name}."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10507
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10516
 msgid "The Gods intervene!"
 msgstr ""
 
@@ -21476,7 +21476,7 @@ msgstr ""
 msgid "{item} is an item of {game}, which this game cannot take."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10138 src/OpenGold.Rules.Original/src/combat_session.cpp:4361
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10147 src/OpenGold.Rules.Original/src/combat_session.cpp:4361
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{item} is cursed and cannot be put away."
 msgstr ""
@@ -22136,12 +22136,12 @@ msgstr ""
 msgid "{name} deflects {damage} damage."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10302
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10311
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} detects evil in {target}."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10303
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10312
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} detects no evil in {target}."
 msgstr ""
@@ -22771,7 +22771,7 @@ msgstr ""
 msgid "{name} is bandaged and stable."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10446 src/OpenGold.Rules.Original/src/ground_combat.cpp:1124
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10455 src/OpenGold.Rules.Original/src/ground_combat.cpp:1124
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} is bandaged."
 msgstr ""
@@ -23616,7 +23616,7 @@ msgstr ""
 msgid "{name} must obey {caster}'s Command: {option}."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10324
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10333
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} oops!"
 msgstr ""
@@ -24111,7 +24111,7 @@ msgstr ""
 msgid "{name} surrenders."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10427 src/OpenGold.Rules.Original/src/ground_combat.cpp:1398 src/OpenGold.Rules.Original/src/monster_ai.cpp:305
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10436 src/OpenGold.Rules.Original/src/ground_combat.cpp:1398 src/OpenGold.Rules.Original/src/monster_ai.cpp:305
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} takes a defensive stance."
 msgstr ""
@@ -24721,7 +24721,7 @@ msgstr ""
 msgid "{name} uses Wholeness of Body."
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10320 src/OpenGold.Rules.Original/src/monster_ai.cpp:805
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10329 src/OpenGold.Rules.Original/src/monster_ai.cpp:805
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} uses an item."
 msgstr ""
