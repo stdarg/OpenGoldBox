@@ -8,7 +8,7 @@
 | Ctrl+X | Quit OpenGoldBox. |
 | F5 | Quick save immediately, replacing the previous quick save for this game. Available on the party screen and during exploration when saving is allowed. |
 | F9 | Ask to load this game's quick save. Available on the party screen and during exploration when loading is allowed. |
-| Esc | On the party screen, during exploration or in tactical combat, handle the current dialog or action first. Otherwise, open the in-game menu and pause. Press Esc in Options to return to that menu, or in the menu to resume. |
+| Esc | On the party screen, during exploration or in tactical combat, handle the current dialog or action first. In a shop, close the topmost dialog or leave the shop when none is open. Otherwise, open the in-game menu and pause. Press Esc in Options to return to that menu, or in the menu to resume. |
 | Tab / Shift+Tab | Focus the next / previous control. |
 | Arrow keys | Move the selection in a list. |
 | Enter or Space | Activate the focused button. This also works in the Character Pool, level-up, Save, Load and Defeat windows. |
@@ -36,7 +36,7 @@ recognized focused control can be activated with Enter or Space.
 | Character-creation attributes | **R** Roll or Roll again, **T** Store, **E** Restore. Original rules expose Store and Restore when applicable. |
 | Portrait and advancement dialogs | **P** Previous, **N** Next and **Esc** Close in the portrait picker. The level-up dialog uses **B** Back and **N** Confirm. Filters and grids remain accessible via Tab and arrows. |
 | Party roster | **C** Create character, **I** Inventory, **M** Modify character, **V** Level up, **A** Add from Pool of Radiance, **P** Character Pool, **S** Save, **L** Load and **B** Begin Adventuring, as available. |
-| Shops and loot | **A** Appraise, **D** Detect, **F** Shop filter, **L** Leave shop or Finish looting, **T** Take All, and **Enter** on the current service command. |
+| Shops and loot | **A** Appraise, **D** Detect, **F** Shop filter, **L** Leave shop or Finish looting, **Esc** Leave shop after closing any open dialog, **T** Take All, and **Enter** on the current service command. |
 | Exploration inventory | **E** Equip, **U** Unequip, **I** Identify, **C** Cast Identify, **A** Use, **S** Sell, **Z** Undo Last Sale, **D** Drop, **H** Halve, **J** Join, **T** Trade and **Esc** Close. Commands depend on the item and location. |
 | Character and combat inventory windows | **E** Equip or unequip the selected item and **U** Use it. **Esc** closes the window. |
 | Camp, inns and waiting | **R** Rest, **H** Wake time where offered, **W** Wait in Wait, and **Esc** Finish resting in Camp. |
@@ -91,7 +91,7 @@ specializations when their buttons have focus.
 | Enter | Activate the current passage or service command, such as **Continue**, **Choose**, **Submit**, **Buy** or **Leave temple**. |
 | Top-row 1–8 | Select the character whose card stands at that place in the party list, counted from the top. |
 | Tab in a shop or treasure screen | Cycle the buyer or recipient. |
-| Esc | Close Inventory or Cast. In Buck Rogers, cancel a credit amount or take the gear menu's **Back**, **No** or **Exit** choice. |
+| Esc | Close Inventory or Cast; in a shop, close the topmost dialog or leave when none is open. In Buck Rogers, cancel a credit amount or take the gear menu's **Back**, **No** or **Exit** choice. |
 | Esc in camp | In a spell or training choice, keep the current selection. In the main Camp dialog, finish resting and close it. |
 | Any ordinary key | Dismiss the monster close-up and start the fight, or end a closing film on screens that allow it. |
 

@@ -434,7 +434,10 @@ shopkeeper's name and the shop's type, "Bettrin Ashforge - Arms & Armor",
 from the shop's record in `data/shops`. The **Filter** beside Leave shop lists
 the shop's armor and shields, weapons, other goods, or All, the default; the
 next shop opens on All again. **Leave shop** puts the party back outside, on
-the square it came in from, facing away from the shop's door. Scripts that ask
+the square it came in from, facing away from the shop's door; L does the same,
+and so does Escape once nothing is open over the shop: with the inventory, a
+Character Record or another dialog open, Escape closes that and the shop stays
+open. Scripts that ask
 for particular coins make change; see [coin payments](CAMPAIGN-GUIDE.md#phlan-coin-payments).
 
 <a id="phlan-equipment-conversion-in-the-game"></a>
@@ -2061,7 +2064,7 @@ under the Original rules ([Modify Character](#docs-original-rules-legacy-modify-
 | Left / Right or Numpad 4 / 6 | Turn left / right. |
 | L | Look. |
 | S | Search mode on or off: each step searches as Look does and takes ten minutes more, as the original's Search command did. "Searching" shows beside the party's coordinates. |
-| Escape | First closes what is open on top: the inventory or the spell list while exploring, or, in a fight, the area or creatures being aimed at. With nothing open it brings up the in-game menu, on the party screen, while exploring and in a fight: Return to game, Save game, Load game, Quick save (F5), Quick load (F9), Options, Exit to main menu (the party screen) and Exit to desktop. The game waits while it is open. Escape again closes it; over Options, Escape goes back to the menu. The Menu button at the top of the exploring screen opens it too. |
+| Escape | First closes what is open on top: the inventory or the spell list while exploring, or, in a fight, the area or creatures being aimed at. In a shop with nothing open over it, Escape leaves the shop, as L and **Leave shop** do. With nothing open it brings up the in-game menu, on the party screen, while exploring and in a fight: Return to game, Save game, Load game, Quick save (F5), Quick load (F9), Options, Exit to main menu (the party screen) and Exit to desktop. The game waits while it is open. Escape again closes it; over Options, Escape goes back to the menu. The Menu button at the top of the exploring screen opens it too. |
 | F5 | Quick save: save the game to its quick save at once, replacing the last one. Also on the party screen; only where Save game is allowed; elsewhere, in a fight too, the screen says the game cannot be saved now. |
 | F9 | Quick load: load the game's quick save, after asking. Also on the party screen; only where Load game is allowed; elsewhere, in a fight too, the screen says the game cannot be loaded now. |
 | C | Camp: rest, and use Cast / Use. |

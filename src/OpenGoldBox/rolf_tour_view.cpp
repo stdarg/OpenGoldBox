@@ -3188,8 +3188,8 @@ void RolfTourView::respond_to_input(const Ref<InputEvent> &event)
         get_viewport()->set_input_as_handled();
         return;
     }
-    // Escape closes the inventory or the spell list first; with neither open
-    // it goes on to the host, which opens the in-game menu.
+    // Escape closes the inventory or the spell list first. In a shop it
+    // leaves through the same action as L; elsewhere the host opens the menu.
     if (key->get_keycode() == Key::KEY_ESCAPE && !fight_waits_on_picture_)
     {
         if (inventory_open)
@@ -3224,6 +3224,11 @@ void RolfTourView::respond_to_input(const Ref<InputEvent> &event)
                                  static_cast<std::size_t>(back - screen.host_choices.begin()));
                 refresh();
             }
+            get_viewport()->set_input_as_handled();
+        }
+        else if (dax() && session_->snapshot().phase == TourPhase::shopping)
+        {
+            leave_shop();
             get_viewport()->set_input_as_handled();
         }
         return;

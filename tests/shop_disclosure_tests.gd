@@ -188,6 +188,88 @@ func check_appraisal() -> void:
     require(not modal.visible and town().get_node("%LeaveShop").visible, "Close returns from results to the jeweler")
 
 
+func shopping() -> bool:
+    return town().get_node("%ShopFilter").is_visible_in_tree()
+
+
+func game_menu_open() -> bool:
+    return current_scene.get_node("GameMenu").visible
+
+
+func escape() -> void:
+    INPUT.tap(root, KEY_ESCAPE)
+    await settle()
+
+
+# With a dialog over the shop, Escape goes to that dialog alone: one press
+# never closes it and leaves the shop too.
+func check_escape_closes_only_the_dialog_on_top() -> void:
+    var inventory: Control = town().get_node("InventoryPanel")
+    var sheet: Window = current_scene.get_node("TownSheet")
+    var filter: OptionButton = town().get_node("%ShopFilter")
+    INPUT.tap(root, KEY_I)
+    await settle()
+    require(inventory.visible, "I opens the shopper's inventory over the shop")
+    await escape()
+    require(not inventory.visible and shopping() and not game_menu_open(),
+        "Escape closes the inventory and the shop stays open")
+    INPUT.tap(root, KEY_V)
+    await settle()
+    require(sheet.visible, "V opens the shopper's Character Record over the shop")
+    await escape()
+    require(not sheet.visible and shopping() and not game_menu_open(),
+        "Escape closes the Character Record and the shop stays open")
+    filter.show_popup()
+    await settle()
+    require(filter.get_popup().visible, "The shop's filter lists its choices")
+    await escape()
+    require(not filter.get_popup().visible and shopping() and not game_menu_open(),
+        "Escape closes the filter's list and the shop stays open")
+
+
+# Where the party stands once it has left the shop and heard the shopkeeper out.
+func left_shop() -> Dictionary:
+    var left := {"shop": shopping(), "menu": game_menu_open(), "farewell": town().get_node("%Dialogue").call("current_passage")}
+    for prompt in range(10):
+        if not town().get_node("%Forward").disabled: break
+        await press("CampaignTown/%Continue")
+    var view: Dictionary = town().tour_visuals()
+    left["exploring"] = not town().get_node("%Forward").disabled
+    left["pose"] = view["pose"]
+    left["facing"] = view["facing"]
+    return left
+
+
+# With only the shop open, Escape leaves it as L and Leave shop do.
+func check_escape_leaves_the_shop() -> void:
+    var outcomes := {}
+    for way in ["Leave shop", "L", "Escape"]:
+        require(shopping(), "The jeweler's shop is open before leaving by " + way)
+        if way == "Leave shop":
+            await press("CampaignTown/%LeaveShop")
+        else:
+            INPUT.tap(root, KEY_L if way == "L" else KEY_ESCAPE)
+            await settle()
+        outcomes[way] = await left_shop()
+        require(outcomes[way]["exploring"] and not outcomes[way]["shop"] and not outcomes[way]["menu"],
+            "%s leaves the shop for the street: %s" % [way, outcomes[way]])
+        require(outcomes[way] == outcomes["Leave shop"],
+            "%s leaves the shop as Leave shop does: %s instead of %s" % [way, outcomes[way], outcomes["Leave shop"]])
+        if way != "Escape":
+            change_scene_to_file("res://scenes/character_creation.tscn")
+            await settle()
+            await press("Party")
+            await press("PartyPanel/Load")
+            await open_slot(SLOT)
+            await press("PartyPanel/ActionRow2/Explore")
+            await open_shop()
+    await escape()
+    require(game_menu_open(), "On the street Escape opens the in-game menu")
+    await escape()
+    require(not game_menu_open() and not town().get_node("%Forward").disabled,
+        "Escape closes the in-game menu again")
+
+
 func run_checks() -> void:
     require(not fixture.is_empty(), "--shop-fixture required")
     var path := slot_path(SLOT)
@@ -221,6 +303,8 @@ func run_checks() -> void:
                 "Jewelry's tooltip ends with the translated buyer warning")
         if locale == "en":
             await check_appraisal()
+            await check_escape_closes_only_the_dialog_on_top()
+            await check_escape_leaves_the_shop()
     restore_files()
     print("Shop disclosure checks passed")
     quit(0)
