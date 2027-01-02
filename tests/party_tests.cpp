@@ -949,6 +949,75 @@ void party_order()
           "The next formation receives the reordered participants from front to back");
 }
 
+// A hireling moves in the party's order as a player character does (#1461).
+// Six fighters hire two, who join in the last two places of the rear rank.
+// One moves to a taken place in the front rank, and the character who stood
+// there and those behind each stand one place back; the other moves within
+// the rear rank. A save keeps the order, and a fight stands the party in it.
+void hirelings_in_party_order()
+{
+    CampaignParty party(module(), GoldBoxGame::pool_of_radiance);
+    std::vector<MemberId> ids;
+
+    for (const auto *name : {"Ada", "Bea", "Cy", "Dot", "Eve", "Fay"})
+    {
+        ids.push_back(party.add_pc(character("fighter", name)));
+    }
+
+    const auto first = party.recruit("check:first-hireling", character("fighter", "Gus"), 50);
+    const auto second = party.recruit("check:second-hireling", character("fighter", "Hal"), 50);
+    const auto &slots = party.state().slots;
+    using Order = std::array<MemberId, 8>;
+    check(slots == Order{ids[0], ids[1], ids[2], ids[3], ids[4], ids[5], first, second},
+          "Two hirelings join in the last two places of the rear rank");
+    party.select(PartySlot{6});
+
+    party.move_member(first, 1);
+    check(slots == Order{ids[0], first, ids[1], ids[2], ids[3], ids[4], ids[5], second},
+          "A hireling takes a place in the front rank, and the characters from there on "
+          "each stand one place back");
+    check(party.selected() == first, "The selected hireling stays selected");
+
+    party.move_member(second, 5);
+    check(slots == Order{ids[0], first, ids[1], ids[2], ids[3], second, ids[4], ids[5]},
+          "A hireling moves to another place in the rear rank");
+    party.move_member(second, 4);
+    party.move_member(first, 7);
+    check(slots == Order{ids[0], ids[1], ids[2], second, ids[3], ids[4], ids[5], first},
+          "Each hireling moves between the ranks, and a player character moves past one");
+    party.move_member(ids[5], 0);
+    party.move_member(first, 2);
+    const Order chosen{ids[5], ids[0], first, ids[1], ids[2], second, ids[3], ids[4]};
+    check(slots == chosen, "Player characters and hirelings share one order");
+
+    const auto saved = encode_campaign(party, nullptr, "hirelings");
+    CampaignParty loaded(module(), GoldBoxGame::pool_of_radiance);
+    loaded.restore(
+        decode_campaign(saved, *srd5::character_rules(), *module(), "hirelings", nullptr).party);
+    check(loaded.state().slots == chosen &&
+              loaded.member(first).npc_source == "check:first-hireling" &&
+              loaded.member(second).npc_source == "check:second-hireling",
+          "The save keeps each hireling in its chosen place, still a hireling");
+
+    rejects(
+        [&]
+        {
+            party.move_member(first, 8);
+        });
+
+    check(slots == chosen, "A place past the party moves no one");
+
+    std::vector<MemberId> standing;
+
+    for (const auto &participant : party.participants())
+    {
+        standing.push_back(participant.id);
+    }
+
+    check(std::ranges::equal(standing, chosen),
+          "A fight stands the party in that order, hirelings among the player characters");
+}
+
 void class_weapon_proficiency()
 {
     auto rules = module();
@@ -4204,6 +4273,7 @@ int main()
         eight_player_characters();
         party_leader();
         party_order();
+        hirelings_in_party_order();
         class_weapon_proficiency();
         stabilization_handoff();
         remaining_turn_handoff();

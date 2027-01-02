@@ -13,6 +13,8 @@ extends "town_screen_check.gd"
 # A visit's candidates are rolled and a loaded game rolls anew, so a visit that
 # names one candidate twice or runs out of them is played again from the save.
 # Run with --hall-fixture=<original-hall.ogs>.
+const SAVE_COMPLETION := preload("save_completion.gd")
+const FORMATION_SLOT := "Hireling formation"
 const SLOT := "Hiring hall fixture"
 const ATTEMPTS := 12
 const STREET := Vector2i(5, 1)
@@ -156,6 +158,100 @@ func check_full_party() -> void:
 		"A party of eight is offered no candidate: " + passages(prompts))
 	require(members() == party and exploring(), "The party of eight leaves the arena as it came: " + str(members()))
 
+# The names on the party screen's roster, in its order.
+func roster_names() -> Array:
+	var roster: ItemList = node("PartyPanel/Roster")
+	return range(roster.item_count).map(func(row: int) -> String: return roster.get_item_text(row).trim_prefix("★ "))
+
+func require_order(order: Array, expected: Array, what: String) -> void:
+	require(order == expected, "%s: %s instead of %s" % [what, order, expected])
+
+func mouse_button(at: Vector2, pressed: bool) -> void:
+	var button := InputEventMouseButton.new()
+	button.button_index = MOUSE_BUTTON_LEFT
+	button.position = at
+	button.global_position = at
+	button.pressed = pressed
+	root.push_input(button, true)
+
+# Picks `card` up by its portrait, as the mouse does, and returns what is
+# dragged: null where the card stays put.
+func pick_up(card: Button) -> Variant:
+	var from: Vector2 = card.get_global_transform_with_canvas() * card.portrait_rect().get_center()
+	mouse_button(from, true)
+	var motion := InputEventMouseMotion.new()
+	motion.position = from + Vector2(0, 30)
+	motion.global_position = motion.position
+	motion.relative = Vector2(0, 30)
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(motion, true)
+	return root.gui_get_drag_data()
+
+# Drags the member in slot `from` onto the card in slot `to`. Headless Godot
+# drops where its own pointer is, which pushed events do not move, so the drop
+# goes to the card itself.
+func drag_member(from: int, to: int) -> void:
+	var rows := town().get_node("%PartyList/Rows")
+	var card: Button = rows.get_node("Member%d" % from)
+	town().get_node("%PartyList").ensure_control_visible(card)
+	await settle()
+	var data: Variant = pick_up(card)
+	require(data != null, "The mouse picks up the member in slot %d: %s" % [from, members()])
+	var target: Button = rows.get_node("Member%d" % to)
+	require(target._can_drop_data(Vector2.ZERO, data), "The member in slot %d may drop on slot %d" % [from, to])
+	target._drop_data(Vector2.ZERO, data)
+	root.gui_cancel_drag()
+	mouse_button(Vector2.ZERO, false)
+	await settle()
+
+# Both hirelings move with the roster's own drag (#1461), from the last two
+# places of the rear rank: between the ranks, and within each. Of eight, slots
+# 0 to 3 are the front rank. Dropping on a taken place moves the member there
+# and those between one place along, as for any member. The order holds when
+# the menu opens over the roster, and through a save, which the party screen's
+# roster shows too; there the mouse picks a hireling up as well.
+func check_formation() -> void:
+	var fighters := members().slice(0, 6)
+	var first: String = members()[6]
+	var second: String = members()[7]
+	await drag_member(6, 1)
+	require_order(members(), [fighters[0], first] + fighters.slice(1) + [second],
+		"A hireling takes the second place in front, and the fighter who stood there the third")
+	await drag_member(7, 5)
+	require_order(members(), [fighters[0], first] + fighters.slice(1, 4) + [second] + fighters.slice(4),
+		"The other hireling moves within the rear rank")
+	await drag_member(5, 3)
+	await drag_member(1, 2)
+	var chosen: Array = fighters.slice(0, 2) + [first, second] + fighters.slice(2)
+	require_order(members(), chosen, "The other moves to the front rank, and the first within it")
+	require(await press("CampaignTown/%Menu") and await press("GameMenu/Menu/Resume"), "The menu opens and closes")
+	require_order(members(), chosen, "The roster keeps the order under the menu")
+	require(await press("CampaignTown/%Menu") and await press("GameMenu/Menu/Save"), "Save game opens")
+	node("SaveSlots/Name").text = FORMATION_SLOT
+	require(await press("SaveSlots/Action"), "The game saves")
+	require(await SAVE_COMPLETION.wait_for_write(self, slot_path(FORMATION_SLOT)), "The save completes")
+	require(await open_load_dialog(), "Load game opens")
+	var slots: ItemList = node("SaveSlots/Slots")
+	var saved := -1
+	for row in range(slots.item_count):
+		if slots.get_item_text(row) == FORMATION_SLOT:
+			saved = row
+			break
+	require(saved >= 0, "The formation save is listed")
+	slots.select(saved)
+	slots.item_selected.emit(saved)
+	await press("SaveSlots/Action")
+	await press("SaveSlots/Action")
+	require_order(roster_names(), chosen, "The party screen lists the saved order")
+	var dragged: Variant = pick_up(node("PartyPanel/Roster").card_at(2))
+	require(dragged is Dictionary and dragged.get("opengold_party_place") == 2, "The party screen's roster lets a hireling be dragged: " + str(dragged))
+	root.gui_cancel_drag()
+	mouse_button(Vector2.ZERO, false)
+	require(await press("PartyPanel/ActionRow2/Explore"), "The saved party explores")
+	await settle(8)
+	require_order(members(), chosen, "Both hirelings stand in their chosen places after the load")
+
+
 func run() -> void:
 	require(not fixture.is_empty(), "--hall-fixture required")
 	root.gui_embed_subwindows = true
@@ -176,5 +272,6 @@ func run() -> void:
 			break
 	require(hired_two, "Some visit to the hall hires two candidates")
 	await check_full_party()
+	await check_formation()
 	print("Hiring hall checks passed")
 	quit(0)

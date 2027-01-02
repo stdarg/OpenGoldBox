@@ -553,10 +553,10 @@ class CampaignParty
     // The name a script writes into the member's record, which it keeps
     // (Curse's rakshasa joins as Tirsheya, ECL6:66 0x8A1F).
     void rename(MemberId id, std::string name);
-    // Moves a player character to `place` (from 0) among the party's player
-    // characters, the others keeping their order. A fight stands the party
-    // in this order, the first half in the front rank (PLACE-1). The
-    // characters swap positions; no position is emptied or filled.
+    // Moves a member of the party, a player character or an NPC, to `place`
+    // (from 0) among its members, the others keeping their order. A fight
+    // stands the party in this order, the first half in the front rank
+    // (PLACE-1). The members change positions; none is emptied or filled.
     void move_member(MemberId id, std::size_t place);
     [[nodiscard]] std::vector<rules::EquipmentChoice> equipment_choices(MemberId id,
                                                                         std::uint64_t item) const;

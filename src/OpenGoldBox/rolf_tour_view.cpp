@@ -2874,15 +2874,17 @@ void RolfTourView::reorder_party_member(std::int64_t source, std::int64_t destin
         return;
     }
     const auto &slots = campaign_->state().slots;
-    const auto movable = [&](opengold::MemberId id)
+
+    // A player character or an NPC: any member moves to any member's place.
+    const auto occupied = [](opengold::MemberId id)
     {
-        return id && campaign_->member(id).npc_source.empty();
+        return id != opengold::MemberId{};
     };
-    if (!movable(slots[source]) || !movable(slots[destination]))
+    if (!occupied(slots[source]) || !occupied(slots[destination]))
     {
         return;
     }
-    const auto place = std::count_if(slots.begin(), slots.begin() + destination, movable);
+    const auto place = std::count_if(slots.begin(), slots.begin() + destination, occupied);
     campaign_->move_member(slots[source], static_cast<std::size_t>(place));
     session_->party_selection_changed();
     refresh();
@@ -4778,9 +4780,8 @@ void RolfTourView::show_party_rows()
         }
         const auto &m = campaign_->member(id);
         const bool may_act = embedded_party_ && session_ && session_->can_leave();
-        button->call("set_reorder_slot", may_act && !campaign_->in_combat() && m.npc_source.empty()
-                                             ? static_cast<int>(slot)
-                                             : -1);
+        button->call("set_reorder_slot",
+                     may_act && !campaign_->in_combat() ? static_cast<int>(slot) : -1);
         auto *arrow = &required_node<Button>(*button, "Advance");
         arrow->set_visible(may_act && campaign_->can_advance(id));
         arrow->set_tooltip_text(i18n::format(

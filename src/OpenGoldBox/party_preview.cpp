@@ -582,12 +582,12 @@ std::vector<std::size_t> CharacterCreationView::roster_rows() const
     return rows;
 }
 
-// Only a player character in the party moves; an NPC keeps its position.
+// A member in the party, a player character or an NPC, moves in its order;
+// one in reserve does not.
 static bool in_party_order(const CampaignParty &campaign, const PartyMember &member)
 {
     const auto &slots = campaign.state().slots;
-    return member.npc_source.empty() &&
-           std::find(slots.begin(), slots.end(), member.id) != slots.end();
+    return std::find(slots.begin(), slots.end(), member.id) != slots.end();
 }
 
 std::optional<std::size_t> CharacterCreationView::drop_place(Vector2 position) const

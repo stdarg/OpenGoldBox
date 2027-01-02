@@ -1730,7 +1730,7 @@ void CampaignParty::move_member(MemberId id, std::size_t place)
     std::vector<MemberId> order;
     for (unsigned i = 0; i < 8; ++i)
     {
-        if (state_.slots[i] && member(state_.slots[i]).npc_source.empty())
+        if (state_.slots[i])
         {
             positions.push_back(i);
             order.push_back(state_.slots[i]);
@@ -1739,7 +1739,7 @@ void CampaignParty::move_member(MemberId id, std::size_t place)
     const auto moved = std::find(order.begin(), order.end(), id);
     if (!id || moved == order.end())
     {
-        throw std::runtime_error("Only a player character in the party can be moved");
+        throw std::runtime_error("Only a member of the party can be moved");
     }
     if (place >= order.size())
     {
