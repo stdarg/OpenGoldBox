@@ -30,6 +30,7 @@
 #include <set>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 namespace opengold
 {
@@ -638,6 +639,18 @@ bool is_saved_game(const GameFile &file)
     return file.name.starts_with("SAVGAM") && extension(file.name) == "DAT";
 }
 
+// Whether a folder, named with its slash, holds the player's saved games and not
+// the game's data. Every game saves in SAVE. Death Knights also takes Champions
+// of Krynn's from SAVE_CH, the folder its DKK.CFG names as shipped.
+[[nodiscard]] bool is_save_folder(std::string_view directory, GoldBoxGame game)
+{
+    static constexpr std::array<std::pair<GoldBoxGame, std::string_view>, 1> also_saves{
+        {{GoldBoxGame::death_knights_of_krynn, "SAVE_CH/"}}};
+
+    return directory == "SAVE/" ||
+           std::ranges::find(also_saves, std::pair{game, directory}) != also_saves.end();
+}
+
 using RecordDecoder = std::function<void(const GameFile &, const DaxRecord &)>;
 
 struct FamilyDecoder
@@ -1139,12 +1152,7 @@ GameCensus take_census(const std::filesystem::path &folder, GoldBoxGame game)
     }
     for (auto &directory : directories)
     {
-        // These hold the player's saved games, not the game's data. Death
-        // Knights takes Champions of Krynn's from SAVE_CH (DKK.CFG).
-        const bool saves = directory == "SAVE/" ||
-                           (game == GoldBoxGame::death_knights_of_krynn && directory == "SAVE_CH/");
-
-        if (saves)
+        if (is_save_folder(directory, game))
         {
             census.program_files.push_back(std::move(directory));
         }

@@ -41,6 +41,9 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace
 {
@@ -215,10 +218,20 @@ void save_folders_are_not_unread_data()
     std::filesystem::create_directory(folder.path() / "SAVE");
     std::filesystem::create_directory(folder.path() / "SAVE_CH");
 
-    check(opengold::take_census(folder.path(), game).unread_files.empty(),
-          "Neither folder of saves is game data left unread");
-    check(!opengold::take_census(folder.path(), opengold::GoldBoxGame::champions_of_krynn)
-               .unread_files.empty(),
+    const auto holds = [](const std::vector<std::string> &names, std::string_view name)
+    {
+        return std::ranges::find(names, name) != names.end();
+    };
+
+    const auto death_knights = opengold::take_census(folder.path(), game);
+    const auto champions =
+        opengold::take_census(folder.path(), opengold::GoldBoxGame::champions_of_krynn);
+
+    check(death_knights.unread_files.empty() && holds(death_knights.program_files, "SAVE/") &&
+              holds(death_knights.program_files, "SAVE_CH/"),
+          "Death Knights counts both folders as the player's saves");
+    check(holds(champions.program_files, "SAVE/") && holds(champions.unread_files, "SAVE_CH/") &&
+              !holds(champions.unread_files, "SAVE/"),
           "The second folder is Death Knights' alone");
 }
 
