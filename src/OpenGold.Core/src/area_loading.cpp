@@ -22,11 +22,12 @@ void classify_phlan_passages(WallArtSet &walls, std::span<const std::string> key
 {
     // GEO can give an open gateway the same barrier flag as a physical door.
     // The original appearance keys stay the same when replacement art is used.
-    static constexpr std::array<std::string_view, 5> openings{
+    static constexpr std::array<std::string_view, 6> openings{
         "WALLDEF3.DAX:0:1",  // New Phlan's open gate
         "WALLDEF2.DAX:1:1",  // Slums' east gate
         "WALLDEF2.DAX:1:3",  // Slums' rectangular archway
         "WALLDEF8.DAX:1:3",  // Kuto's Well plaza opening
+        "WALLDEF8.DAX:3:3",  // Kuto's Well stone archway
         "WALLDEF8.DAX:17:3", // Kuto's Well catacombs stalagmites
     };
     for (std::size_t i = 0; i < keys.size(); ++i)

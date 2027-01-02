@@ -11677,6 +11677,7 @@ void write_slums_treasure_fixture(const std::filesystem::path &directory,
                                 encode_campaign(*party, &town, assets));
         };
         save_kuto_edge(29, {1, 5, por::MapDirection::east}, "kuto-plaza-portal.ogs");
+        save_kuto_edge(29, {0, 12, por::MapDirection::south}, "kuto-archway-portal.ogs");
         save_kuto_edge(29, {6, 0, por::MapDirection::east}, "kuto-rubble.ogs");
         save_kuto_edge(32, {10, 4, por::MapDirection::north}, "kuto-catacomb-portal.ogs");
         save_kuto_edge(32, {5, 7, por::MapDirection::south}, "kuto-secret-door.ogs");

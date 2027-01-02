@@ -278,7 +278,8 @@ func check_gate_portals() -> void:
 func check_kuto_portals() -> void:
     var folder := fixture.get_base_dir()
     for edge in [["kuto-plaza-portal.ogs", Vector2i(1, 5), 1, Vector2i.RIGHT],
-            ["kuto-catacomb-portal.ogs", Vector2i(10, 4), 0, Vector2i.UP]]:
+            ["kuto-catacomb-portal.ogs", Vector2i(10, 4), 0, Vector2i.UP],
+            ["kuto-archway-portal.ogs", Vector2i(0, 12), 2, Vector2i.DOWN]]:
         await open_fixture(folder.path_join(edge[0]), str(edge[0]))
         var position: Vector2i = edge[1]
         var facing: int = edge[2]
@@ -298,6 +299,31 @@ func check_kuto_portals() -> void:
         require(matches_marker(pixels[0], blue) and matches_marker(pixels[2], blue)
             and not matches_marker(pixels[1], blue) and not matches_marker(pixels[1], gold),
             "The Kuto's Well portal at %s has blue ends and a clear center: %s" % [position, pixels])
+    await check_door_beside_kuto_archway()
+
+
+# The upper level's stone archway south of (0, 12) is open, and the same square
+# has a wooden door to its north: the door keeps the door marker, the legend
+# names both, and the party still walks through the archway.
+func check_door_beside_kuto_archway() -> void:
+    var square := Vector2i(0, 12)
+    require(town().tour_visuals()["pose"] == square, "The party stands beside the archway")
+    require((map_edges(square, 0) & ((1 << 5) | (1 << 9))) == 1 << 5,
+        "The wooden door north of the archway keeps its door marker")
+    var legend: Control = town().get_node("%MinimapLegend")
+    for entry: String in ["Door", "Portal"]:
+        require(legend.get_children().any(func(row: Control) -> bool: return row.get_child(1).text == entry),
+            "The legend beside the archway has its %s entry" % entry)
+    # Facing south again, the party's marker leaves the door's edge clear.
+    INPUT.tap(root, KEY_DOWN)
+    await settle()
+    var door := edge_pixels(square, Vector2.UP)
+    require(matches_marker(door[1], town().get_theme_color("gold", "OpenGoldPalette")),
+        "The wooden door has a solid gold center: %s" % [door])
+    INPUT.tap(root, KEY_UP)
+    await settle(60)
+    require(town().tour_visuals()["pose"] == square + Vector2i.DOWN,
+        "The party walks south through the archway")
 
 
 func check_kuto_rubble() -> void:
