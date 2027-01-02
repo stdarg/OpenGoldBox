@@ -1139,8 +1139,12 @@ GameCensus take_census(const std::filesystem::path &folder, GoldBoxGame game)
     }
     for (auto &directory : directories)
     {
-        // The SAVE folder holds the player's saved games, not the game's data.
-        if (directory == "SAVE/")
+        // These hold the player's saved games, not the game's data. Death
+        // Knights takes Champions of Krynn's from SAVE_CH (DKK.CFG).
+        const bool saves = directory == "SAVE/" ||
+                           (game == GoldBoxGame::death_knights_of_krynn && directory == "SAVE_CH/");
+
+        if (saves)
         {
             census.program_files.push_back(std::move(directory));
         }
