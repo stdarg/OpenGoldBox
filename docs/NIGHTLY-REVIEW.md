@@ -1,8 +1,8 @@
-# Hourly pull request review
+# Automated pull request review
 
 [Documentation index](../README.md#documentation)
 
-Every hour a Linux machine reviews each open pull request on
+Every 30 minutes a Linux machine reviews each open pull request on
 `stdarg/OpenGoldBox` that is new or has new commits since its last review, posts
 the review on the pull request, and pushes a one-line summary to a phone through
 [ntfy](https://ntfy.sh). The tool is in `tools/nightly_review/`; it and its timer
@@ -41,7 +41,7 @@ listed as `review failed` and the others go on; it is tried again a day later,
 or at the next run once it has a new commit. A run that fails before reaching
 the pull requests sends "pull request review failed" with the error.
 
-Runs never overlap: one that takes longer than an hour is left to finish, and a
+Runs never overlap: one that takes longer than 30 minutes is left to finish, and a
 single run right after it picks up what changed meanwhile.
 
 ## Why it is safe to build strangers' code
@@ -78,7 +78,7 @@ podman build -t opengold-nightly-build tools/nightly_review
 tools/nightly_review/install_timer.sh
 ```
 
-The second command installs a systemd user timer that runs every hour and, after
+The second command installs a systemd user timer that runs every 30 minutes and, after
 the machine was off or suspended, once when it is back. It also makes a private
 ntfy topic in `~/.config/opengold-nightly-review/ntfy_topic` and prints it:
 subscribe to that topic in the ntfy app on the phone. The topic is the only

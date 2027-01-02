@@ -5,7 +5,7 @@ request, with a one-line summary pushed to a phone (docs/NIGHTLY-REVIEW.md).
 
 Usage: tools/nightly_review/nightly_review.py [--pr N] [--dry-run] [--force]
 
-A timer runs it every hour. A pull request is reviewed once per head commit: a
+A timer runs it every 30 minutes. A pull request is reviewed once per head commit: a
 review already posted for its current commit is not repeated unless --force is
 given, and one that failed is tried again a day later. --dry-run prints the
 comment and the notification instead of posting them.
@@ -50,8 +50,8 @@ CONTAINER_JOBS = 12
 CONTAINER_MEMORY = "20g"
 BUILD_TIMEOUT_SECONDS = 4 * 60 * 60
 CLAUDE_TIMEOUT_SECONDS = 30 * 60
-# The timer runs hourly: without a wait, a pull request that cannot be reviewed
-# would be built again, and reported to the phone, every hour.
+# The timer runs every 30 minutes: without a wait, a pull request that cannot be
+# reviewed would be built again, and reported to the phone, at every run.
 FAILED_REVIEW_RETRY_SECONDS = 24 * 60 * 60
 # Enough for any ordinary pull request; a larger diff is reviewed in part.
 DIFF_LIMIT_CHARACTERS = 300_000

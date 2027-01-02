@@ -50,7 +50,7 @@ folder. See [first-run configuration](docs/CAMPAIGN-GUIDE.md#docs-configuration)
 - [Feats and characters](docs/FEATS-GUIDE.md): classes, advancement, equipment and combat features.
 - [Project reference](docs/PROJECT-REFERENCE.md): architecture, building, tools and contributor workflow.
 - [Cross-platform guide](docs/CROSS-PLATFORM-GUIDE.md): what breaks Windows when code is written on macOS or Linux, and how to avoid it.
-- [Hourly pull request review](docs/NIGHTLY-REVIEW.md): the automated security review, container build and tests, and code review of open pull requests.
+- [Automated pull request review](docs/NIGHTLY-REVIEW.md): every 30 minutes, the security review, container build and tests, and code review of open pull requests.
 - [Asset packs](docs/ASSET-PACKS.md): how the game downloads, checks, installs and loads optional replacement art.
 - [Create your own asset pack](docs/CREATE-ASSET-PACKS.md) walks players through installing and sharing their own art.
 - [Sound packs plan](docs/SOUND-PACKS-PLAN.md): a plan, not yet built, to extend packs to sound effects.

@@ -137,7 +137,7 @@ GCC 14.2, the one that builds the packages, also rejects a `const` loop variable
 that copies a `std::pair` or `std::tuple`, with a structured binding or without
 one (`-Wrange-loop-construct`):
 `for (const auto [number, name] : {std::tuple{9, "a"}, std::tuple{38, "b"}})`
-stopped the hourly review's build of every pull request (1dac40f69). Bind by
+stopped the automated review's build of every pull request (1dac40f69). Bind by
 reference: `const auto &[number, name]`. GCC 15 and 16 accept the copy, so a
 Linux contributor's build doesn't show it, and the pull request job on GitHub
 Actions builds only two test targets with GCC 14. A copied aggregate or
@@ -315,7 +315,7 @@ machines run it more slowly than the Macs that wrote most checks.
   key, at eight times speed, and failed wherever a frame took over 47 ms.
   Turn the render loop off (`RenderingServer.render_loop_enabled = false`)
   unless the check reads every frame, and draw the one it reads
-  (`tests/render_once.gd`). The hourly review's container draws in software,
+  (`tests/render_once.gd`). The automated review's container draws in software,
   with a thread for every core in each window, inside a share of twelve
   processors: two checks that drew every frame took 92 and 115 s there
   against a limit of 120, and 11 and 18 s once they stopped (e174a96b6).

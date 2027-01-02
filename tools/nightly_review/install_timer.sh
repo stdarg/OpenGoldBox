@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the systemd user timer that runs nightly_review.py every hour
+# Installs the systemd user timer that runs nightly_review.py every 30 minutes
 # (docs/NIGHTLY-REVIEW.md), from the checkout this script is in, and makes the
 # private ntfy topic the phone subscribes to if there is none yet.
 #
@@ -29,11 +29,11 @@ EOF
 
 cat > "$units/opengold-nightly-review.timer" <<EOF
 [Unit]
-Description=Review OpenGoldBox's pull requests every hour
+Description=Review OpenGoldBox's pull requests every 30 minutes
 
 [Timer]
-OnCalendar=hourly
-# Hours the machine was off or asleep are made up by one run when it is back.
+OnCalendar=*:0/30
+# Runs missed while the machine was off or asleep are made up by one run when it is back.
 Persistent=true
 
 [Install]

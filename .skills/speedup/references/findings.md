@@ -56,7 +56,7 @@ Also check theme changes: each one re-themes every control, so build a theme and
   instructions.
 - A check's own instruction count varies: 102 to 109 G for the events of one area on one build,
   and by half for the Slums events, whose fights follow the dice. Run both builds more than once.
-- The hourly review's container draws windows in software, with a thread for every core in each
+- The automated review's container draws windows in software, with a thread for every core in each
   window, inside a share of twelve processors. A check that draws every frame there slows every
   check beside it. Time a windowed check in that container too.
 
