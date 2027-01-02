@@ -16,6 +16,12 @@ namespace
 using opengold::test::check;
 using opengold::test::rejects;
 
+// A board of this one's own, checked, as a grid takes it.
+[[nodiscard]] opengold::rules::SharedBattlefield on_board(const opengold::rules::Battlefield &board)
+{
+    return opengold::rules::SharedBattlefield{board};
+}
+
 // Independent, deliberately slow graph oracle: inspect every pair of cells,
 // then relax all edges repeatedly (Bellman-Ford), without a priority queue.
 int reference_step(const Battlefield &board, const std::vector<int> &occupants, Cell from, Cell to)
@@ -78,7 +84,7 @@ void compare_routes(const Battlefield &board, const std::vector<int> &occupants,
                 {{i % board.width, i / board.width}, occupants[i] >= 2, occupants[i] == 3});
         }
     }
-    const MovementGrid grid(board, origin, actors);
+    const MovementGrid grid(on_board(board), origin, actors);
     const auto expected = reference_costs(board, occupants, origin);
     for (const int budget : {0, 5, 9, 10, 15, 20, 30, std::numeric_limits<int>::max()})
     {
@@ -223,7 +229,7 @@ void allied_transit()
         corridor.terrain[x] = Terrain::open;
     }
     const std::vector<Occupant> allies{{{1, 0}, false}, {{2, 0}, false}};
-    MovementGrid grid(corridor, {0, 0}, allies);
+    MovementGrid grid(on_board(corridor), {0, 0}, allies);
     check(grid.reachable(15).path_to({3, 0}) == std::vector<Cell>{{1, 0}, {2, 0}, {3, 0}},
           "A corridor route crosses successive allies at normal movement cost");
     check(grid.reachable(15).cost_to({3, 0}) == 15 && !grid.reachable(10).cost_to({3, 0}),
@@ -231,29 +237,29 @@ void allied_transit()
     check(!grid.reachable(30).cost_to({1, 0}) && !grid.reachable(30).cost_to({2, 0}),
           "Allies remain transit cells, never destinations");
     corridor.terrain[1] = Terrain::difficult;
-    grid = MovementGrid(corridor, {0, 0}, allies);
+    grid = MovementGrid(on_board(corridor), {0, 0}, allies);
     check(grid.reachable(20).cost_to({3, 0}) == 20 && !grid.reachable(19).cost_to({3, 0}),
           "Difficult ground under an ally adds its normal five-foot surcharge once");
     auto hostile = allies;
     hostile[1].hostile = true;
-    grid = MovementGrid(corridor, {0, 0}, hostile);
+    grid = MovementGrid(on_board(corridor), {0, 0}, hostile);
     check(!grid.reachable(60).cost_to({3, 0}), "A hostile creature still blocks the corridor");
     hostile[1].incapacitated = true;
-    grid = MovementGrid(corridor, {0, 0}, hostile);
+    grid = MovementGrid(on_board(corridor), {0, 0}, hostile);
     check(grid.reachable(25).cost_to({3, 0}) == 25 && !grid.reachable(24).cost_to({3, 0}),
           "Unconscious hostile square adds difficult terrain to the route");
     corridor.terrain[2] = Terrain::difficult;
-    grid = MovementGrid(corridor, {0, 0}, hostile);
+    grid = MovementGrid(on_board(corridor), {0, 0}, hostile);
     check(grid.reachable(25).cost_to({3, 0}) == 25,
           "Enemy occupancy and difficult ground do not stack");
     check(!grid.can_stop_at({2, 0}), "Unconscious enemy still occupies its square");
     auto overlapping = hostile;
     overlapping.push_back({{2, 0}, true, false});
-    grid = MovementGrid(corridor, {0, 0}, overlapping);
+    grid = MovementGrid(on_board(corridor), {0, 0}, overlapping);
     check(!grid.reachable(60).cost_to({3, 0}),
           "Conscious enemy wins over overlapping incapacitated enemy");
     corridor.terrain[1] = Terrain::obstacle;
-    grid = MovementGrid(corridor, {0, 0}, allies);
+    grid = MovementGrid(on_board(corridor), {0, 0}, allies);
     check(!grid.reachable(60).cost_to({3, 0}), "Allied occupancy cannot bypass a wall");
 }
 
@@ -264,13 +270,25 @@ void shared_boards()
     const Battlefield board{3, 3, std::vector<Terrain>(9)};
     const SharedBattlefield shared{board};
     const auto copy = shared;
-    check(&*copy == &*shared && copy == shared, "A copy reads the same squares");
+    check(&copy.get() == &shared.get() && copy == shared, "A copy reads the same squares");
     check(shared != SharedBattlefield{board}, "An equal board made apart is another board");
     check(MovementGrid(shared, {0, 0}, {}) == MovementGrid(copy, {0, 0}, {}),
           "Grids on one board are equal");
-    check(MovementGrid(shared, {0, 0}, {}) != MovementGrid(board, {0, 0}, {}),
+    check(MovementGrid(shared, {0, 0}, {}) != MovementGrid(on_board(board), {0, 0}, {}),
           "Grids on boards made apart are not");
-    check(SharedBattlefield{}->terrain.empty(), "A board not yet read holds nothing");
+
+    rejects<std::logic_error>(
+        [&]
+        {
+            (void)SharedBattlefield{}.get();
+        });
+
+    rejects<std::logic_error>(
+        [&]
+        {
+            const SharedBattlefield unread;
+            (void)MovementGrid(unread, {0, 0}, {});
+        });
 
     auto invalid = board;
     invalid.terrain.pop_back();
@@ -289,7 +307,7 @@ void original_step_costs()
     Battlefield board{5, 5, std::vector<Terrain>(25, Terrain::open)};
     board.terrain[2 * 5 + 2] = Terrain::difficult;
     const StepCosts half_moves{2, 3, 2, 4, 0};
-    const MovementGrid grid(board, {0, 0}, {}, false, false, false, {}, half_moves);
+    const MovementGrid grid(on_board(board), {0, 0}, {}, false, false, false, {}, half_moves);
     const auto reach = grid.reachable(12);
     check(reach.cost_to({1, 0}) == 2 && reach.cost_to({1, 1}) == 3,
           "A straight step costs 2 and a diagonal 3");
@@ -300,8 +318,8 @@ void original_step_costs()
     rejects(
         [&]
         {
-            static_cast<void>(
-                MovementGrid(board, {0, 0}, {}, false, false, false, {}, {0, 3, 2, 4, 0}));
+            static_cast<void>(MovementGrid(on_board(board), {0, 0}, {}, false, false, false, {},
+                                           {0, 3, 2, 4, 0}));
         },
         "A step must cost something");
 }
@@ -320,7 +338,7 @@ void original_move_costs()
     }
     board.terrain[6 + 1] = Terrain::cover;
     const StepCosts half_moves{2, 3, 2, 4, 0};
-    const MovementGrid grid(board, {0, 1}, {}, false, false, false, {}, half_moves,
+    const MovementGrid grid(on_board(board), {0, 1}, {}, false, false, false, {}, half_moves,
                             StepRules::original);
     check(grid.step_cost({0, 1}, {1, 1}) == 2, "Cover costing 1 is a plain step");
     check(grid.step_cost({1, 1}, {2, 1}) == 4 && grid.step_cost({2, 1}, {3, 1}) == 6 &&
@@ -330,20 +348,20 @@ void original_move_costs()
           "and that many times a diagonal step's 3");
     check(grid.reachable(13).cost_to({5, 1}) == 2 + 3 + 2 + 2 + 3,
           "The cheapest way goes round the dear squares");
-    const MovementGrid srd(board, {0, 1}, {}, false, false, false, {}, half_moves);
+    const MovementGrid srd(on_board(board), {0, 1}, {}, false, false, false, {}, half_moves);
     check(srd.step_cost({3, 1}, {4, 1}) == 2, "The SRD rules ignore the costs");
     board.move_cost.pop_back();
     rejects(
         [&]
         {
-            static_cast<void>(MovementGrid(board, {0, 1}, {}));
+            static_cast<void>(MovementGrid(on_board(board), {0, 1}, {}));
         },
         "A cost for every square, or none");
     board.move_cost.push_back(0);
     rejects(
         [&]
         {
-            static_cast<void>(MovementGrid(board, {0, 1}, {}));
+            static_cast<void>(MovementGrid(on_board(board), {0, 1}, {}));
         },
         "No square costs nothing");
 }
@@ -357,10 +375,10 @@ void original_corners()
     board.terrain[1] = Terrain::obstacle;
     board.terrain[3] = Terrain::obstacle;
     const StepCosts half_moves{2, 3, 2, 4, 0};
-    const MovementGrid original(board, {0, 0}, {}, false, false, false, {}, half_moves,
+    const MovementGrid original(on_board(board), {0, 0}, {}, false, false, false, {}, half_moves,
                                 StepRules::original);
     check(original.step_cost({0, 0}, {1, 1}) == 3, "The original steps between two walls");
-    const MovementGrid srd(board, {0, 0}, {}, false, false, false, {}, half_moves);
+    const MovementGrid srd(on_board(board), {0, 0}, {}, false, false, false, {}, half_moves);
     check(!srd.step_cost({0, 0}, {1, 1}), "The SRD rules do not");
 }
 
@@ -374,13 +392,13 @@ void original_large_steps()
     board.move_cost[2 * 4 + 1] = 4;
     const StepCosts half_moves{2, 3, 2, 4, 0};
     const Footprint tall{1, 2};
-    const MovementGrid grid(board, {1, 0}, {}, false, false, false, tall, half_moves,
+    const MovementGrid grid(on_board(board), {1, 0}, {}, false, false, false, tall, half_moves,
                             StepRules::original);
     check(grid.step_price({1, 0}, {1, 1}) == StepPrice{8, 2},
           "Stepping its lower square onto ground costing 4 needs 8 half-moves and spends 2");
     check(!grid.reachable(7).cost_to({1, 1}) && grid.reachable(8).cost_to({1, 1}) == 2,
           "It goes only with the 8 half-moves left, and keeps 6 of them");
-    const MovementGrid srd(board, {1, 0}, {}, false, false, false, tall, half_moves);
+    const MovementGrid srd(on_board(board), {1, 0}, {}, false, false, false, tall, half_moves);
     check(srd.step_price({1, 0}, {1, 1}) == StepPrice{2, 2}, "The SRD rules ignore the costs");
 }
 
@@ -392,7 +410,7 @@ void impassable_ground()
     {
         Battlefield board{5, 3, std::vector<Terrain>(15, Terrain::open)};
         board.terrain[1 * 5 + 2] = ground;
-        const MovementGrid grid(board, {1, 1}, {});
+        const MovementGrid grid(on_board(board), {1, 1}, {});
         check(!grid.step_cost({1, 1}, {2, 1}) && !grid.can_stop_at({2, 1}),
               "No one steps onto impassable ground");
         check(!grid.step_cost({1, 1}, {2, 0}) && !grid.step_cost({2, 0}, {3, 1}),
@@ -408,28 +426,28 @@ void tall_footprint()
 {
     Battlefield board{5, 5, std::vector<Terrain>(25, Terrain::open)};
     const Footprint tall{1, 2};
-    MovementGrid grid(board, {0, 0}, {}, false, false, false, tall);
+    MovementGrid grid(on_board(board), {0, 0}, {}, false, false, false, tall);
     check(grid.step_cost({0, 0}, {1, 0}) == 5 && !grid.step_cost({0, 0}, {0, 4}),
           "Each step moves both squares one square");
     check(!grid.can_stop_at({0, 4}) && grid.can_stop_at({0, 3}),
           "The lower square cannot leave the field");
     board.terrain[2 * 5 + 1] = Terrain::difficult;
-    grid = MovementGrid(board, {0, 0}, {}, false, false, false, tall);
+    grid = MovementGrid(on_board(board), {0, 0}, {}, false, false, false, tall);
     check(grid.step_cost({0, 0}, {1, 1}) == 10 && grid.step_cost({0, 0}, {1, 0}) == 5,
           "Difficult ground under either square slows the step");
     board.terrain[2 * 5 + 1] = Terrain::obstacle;
-    grid = MovementGrid(board, {0, 0}, {}, false, false, false, tall);
+    grid = MovementGrid(on_board(board), {0, 0}, {}, false, false, false, tall);
     check(!grid.step_cost({0, 0}, {1, 1}) && !grid.can_stop_at({1, 1}),
           "An obstacle under the lower square shuts the step");
     check(!grid.step_cost({0, 1}, {1, 0}),
           "The lower square cannot cut the obstacle's corner on a diagonal");
     board.terrain[2 * 5 + 1] = Terrain::open;
     const std::vector<Occupant> enemy{{{2, 3}, true}};
-    grid = MovementGrid(board, {2, 0}, enemy, false, false, false, tall);
+    grid = MovementGrid(on_board(board), {2, 0}, enemy, false, false, false, tall);
     check(!grid.step_cost({2, 1}, {2, 2}) && grid.reachable(30).cost_to({2, 1}) == 5,
           "An enemy below stops the lower square");
     const std::vector<Occupant> ally{{{3, 1}, false, false, false, tall}};
-    grid = MovementGrid(board, {2, 0}, ally);
+    grid = MovementGrid(on_board(board), {2, 0}, ally);
     check(!grid.can_stop_at({3, 2}) && !grid.can_stop_at({3, 1}) && grid.can_stop_at({3, 3}) &&
               grid.step_cost({2, 1}, {3, 2}) == 5,
           "An occupant fills both of its squares, which an ally may cross");
@@ -439,7 +457,7 @@ void boundaries_and_ties()
 {
     Battlefield board{3, 3, std::vector<Terrain>(9)};
     board.terrain[4] = Terrain::obstacle;
-    MovementGrid grid(board, {0, 1}, {});
+    MovementGrid grid(on_board(board), {0, 1}, {});
     check(grid.reachable(20).path_to({2, 1}) == std::vector<Cell>{{0, 0}, {1, 0}, {2, 0}, {2, 1}},
           "Equal-cost detours must keep their row-major tie order");
     check(!grid.can_stop_at({-1, 0}) && !grid.can_stop_at({3, 0}),
@@ -457,53 +475,55 @@ void boundaries_and_ties()
     rejects<std::runtime_error>(
         [&]
         {
-            (void)MovementGrid(board, {1, 1}, {});
+            (void)MovementGrid(on_board(board), {1, 1}, {});
         });
     auto invalid = board;
     invalid.terrain.pop_back();
     rejects<std::runtime_error>(
         [&]
         {
-            (void)MovementGrid(invalid, {0, 0}, {});
+            (void)MovementGrid(on_board(invalid), {0, 0}, {});
         });
     invalid = board;
     invalid.width = std::numeric_limits<int>::max();
     rejects<std::runtime_error>(
         [&]
         {
-            (void)MovementGrid(invalid, {0, 0}, {});
+            (void)MovementGrid(on_board(invalid), {0, 0}, {});
         });
     invalid = board;
     invalid.terrain[0] = static_cast<Terrain>(7);
     rejects<std::runtime_error>(
         [&]
         {
-            (void)MovementGrid(invalid, {0, 0}, {});
+            (void)MovementGrid(on_board(invalid), {0, 0}, {});
         });
     invalid = board;
     invalid.plants.assign(2, true);
     rejects<std::runtime_error>(
         [&]
         {
-            (void)MovementGrid(invalid, {0, 0}, {});
+            (void)MovementGrid(on_board(invalid), {0, 0}, {});
         });
 
     // Plant Growth's Overgrowth: 4 feet of movement for each foot.
     auto overgrown = board;
     overgrown.terrain[4] = Terrain::overgrown;
-    check(MovementGrid(overgrown, {0, 1}, {}).step_cost({0, 1}, {1, 1}) == 20,
+    check(MovementGrid(on_board(overgrown), {0, 1}, {}).step_cost({0, 1}, {1, 1}) == 20,
           "An overgrown square costs 20 feet");
 
     board.terrain[4] = Terrain::difficult;
     const std::vector<Occupant> ally{{{1, 1}, false}};
-    grid = MovementGrid(board, {0, 1}, ally);
+    grid = MovementGrid(on_board(board), {0, 1}, ally);
     check(grid.step_cost({0, 1}, {1, 1}) == 10,
           "Allied space retains difficult terrain cost without an occupancy surcharge");
     check(!grid.can_stop_at({1, 1}), "Ally cannot be a destination");
     const std::vector<Occupant> surrounded{{{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false},
                                            {{0, 1}, false}, {{2, 1}, false}, {{0, 2}, false},
                                            {{1, 2}, false}, {{2, 2}, false}};
-    const MovementGrid trapped(Battlefield{3, 3, std::vector<Terrain>(9)}, {1, 1}, surrounded);
+    const Battlefield small{3, 3, std::vector<Terrain>(9)};
+    const MovementGrid trapped(on_board(small), {1, 1}, surrounded);
+
     for (int y = 0; y < 3; ++y)
     {
         for (int x = 0; x < 3; ++x)

@@ -219,7 +219,7 @@ void Session::darkness_gazes(Fighter &f)
     const auto in_sight = [&]
     {
         return f.able() && lock && lock->able() && lock->side != f.side && can_target(f, *lock) &&
-               sees(board_, f, *lock);
+               sees(board_.get(), f, *lock);
     };
     if (f.has(effect::darkness_paralyzing_gaze) && in_sight())
     {
@@ -308,7 +308,7 @@ void Session::monster_specials(Fighter &f)
     // (its EffPetrifyingGaze).
     const bool gaze_reaches =
         !gateway() || (lock && !lock->has(effect::invisible) && !lock->has(effect::dust) &&
-                       distance(f, *lock) <= 20 && sees(board_, f, *lock));
+                       distance(f, *lock) <= 20 && sees(board_.get(), f, *lock));
     if (f.has(83) && lock && lock->able() && gaze_reaches)
     {
         // The petrifying gaze, at any range; a mirror turns a gaze that can be
@@ -341,7 +341,7 @@ void Session::monster_specials(Fighter &f)
     // nothing.
     const bool charming = game_ == GoldBoxGame::pool_of_radiance || kit();
     if (f.has(84) && charming && lock && lock->able() && can_target(f, *lock) &&
-        sees(board_, f, *lock))
+        sees(board_.get(), f, *lock))
     {
         // The charming gaze: saved against at -2, and always by one that
         // meets gazes unharmed. The original's reach was an unset value; it
@@ -497,7 +497,7 @@ void Session::savage_frontier_specials(Fighter &f)
     // attacks still to come (EffThrowSpines).
     if (f.has(effect::manticore_spines) &&
         acquire_target(f, 10, TargetChoice::strict, TargetLock::renew) && (lock = find(f.lock)) &&
-        sees(board_, f, *lock))
+        sees(board_.get(), f, *lock))
     {
         log({"{name} fires its spines.", {{"name", f.name}}});
         auto &blow = f.numbers.attacks[0];
@@ -1163,7 +1163,7 @@ void Session::curse_specials(Fighter &f)
     // A paralyzing gaze: saved against as petrification, or held for an hour
     // (cast_gaze_paralyze).
     if (f.has(326) && acquire_target(f, 12, TargetChoice::strict, TargetLock::keep) &&
-        (lock = find(f.lock)) && sees(board_, f, *lock))
+        (lock = find(f.lock)) && sees(board_.get(), f, *lock))
     {
         log({"{name} gazes.", {{"name", f.name}}});
         if (!saving_throw(*lock, Save::petrification_polymorph, 0, &f))

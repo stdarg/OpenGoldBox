@@ -4,6 +4,7 @@
 #include "opengold/rules.h"
 #include <memory>
 #include <span>
+#include <stdexcept>
 
 // Movement on a battlefield, shared by every set of rules: which squares a
 // creature can reach and by which path, for its rules' step costs.
@@ -15,30 +16,31 @@ void validate_battlefield(const rules::Battlefield &board);
 // A battlefield that cannot change, shared by all who read it. It is checked
 // once, when it is made, and copying it copies no squares. A change means
 // making another, so two that share one board are known to hold the same.
+// A reference into the board lasts only as long as a handle on that board:
+// keep a copy of the handle where the board is kept across a change.
 class SharedBattlefield
 {
   public:
     // No board yet: a session being restored has none until it reads one.
+    // Reading it is an error.
     SharedBattlefield() = default;
 
-    // Implicit, so that a board can be given wherever one to share is wanted.
-    SharedBattlefield(rules::Battlefield board);
+    // Checks the board, and throws on one that is no battlefield.
+    explicit SharedBattlefield(rules::Battlefield board);
 
-    [[nodiscard]] const rules::Battlefield &operator*() const noexcept
+    [[nodiscard]] const rules::Battlefield &get() const
     {
-        static const rules::Battlefield none{};
+        if (!board_)
+        {
+            throw std::logic_error("No battlefield has been read");
+        }
 
-        return board_ ? *board_ : none;
+        return *board_;
     }
 
-    [[nodiscard]] const rules::Battlefield *operator->() const noexcept
+    [[nodiscard]] const rules::Battlefield *operator->() const
     {
-        return &**this;
-    }
-
-    [[nodiscard]] operator const rules::Battlefield &() const noexcept
-    {
-        return **this;
+        return &get();
     }
 
     // The same board, not merely equal ones.
