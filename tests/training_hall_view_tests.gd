@@ -9,10 +9,14 @@ extends "save_fixture.gd"
 const SLOT = "Training hall fixture"
 var fixture := ""
 var shots := ""
+var recruit_fixtures := ""
+const RECRUIT_PROFILE := preload("asset_pack_test_support.gd")
+const RECRUIT_SAVE := preload("save_completion.gd")
 
 func _initialize() -> void:
     for arg in OS.get_cmdline_user_args():
         if arg.begins_with("--hall-fixture="): fixture = arg.trim_prefix("--hall-fixture=")
+        if arg.begins_with("--recruit-fixtures="): recruit_fixtures = arg.trim_prefix("--recruit-fixtures=")
         if arg.begins_with("--shots="): shots = arg.trim_prefix("--shots=")
     call_deferred("run_checks")
 
@@ -88,6 +92,7 @@ func run_checks() -> void:
     for suffix in ["", ".bak"]:
         originals[path + suffix] = FileAccess.get_file_as_bytes(path + suffix) if FileAccess.file_exists(path + suffix) else null
     root.gui_embed_subwindows = true
+    root.size = Vector2i(1920, 1080)
     for locale in ["en", "es"]:
         var f := FileAccess.open(path, FileAccess.WRITE); f.store_buffer(FileAccess.get_file_as_bytes(fixture)); f.close()
         TranslationServer.set_locale(locale)
@@ -128,6 +133,206 @@ func run_checks() -> void:
         for frame in range(60): await process_frame
         require(not choices().visible or choice_index("Leave" if en else "Salir") < 0, "The party leaves the hall")
         await capture("hall-%s-6-left" % locale)
+    await check_recruit_portraits()
     restore_files()
     print("Training hall view checks passed")
     quit(0)
+
+
+# These checks enter the arena and accept the actual hiring offer with keyboard input,
+# inspect the roster and record, and save through the game's normal shortcut.
+func recruit_key(key: Key, viewport: Viewport = null) -> void:
+    if viewport == null:
+        viewport = root
+    for pressed in [true, false]:
+        var event := InputEventKey.new()
+        event.keycode = key
+        event.physical_keycode = key
+        event.pressed = pressed
+        viewport.push_input(event, true)
+    await settle()
+
+
+func recruit_press(path: String) -> void:
+    var button: Button = current_scene.get_node(path)
+    require(button.is_visible_in_tree() and not button.disabled, "Reachable recruit control: " + path)
+    button.grab_focus()
+    await recruit_key(KEY_ENTER, button.get_viewport())
+
+
+func recruit_pack(matching: bool) -> String:
+    var folder := OS.get_environment("OPENGOLD_SETTINGS_FILE").get_base_dir().path_join(
+        "recruit-matches" if matching else "recruit-mismatch")
+    var art := folder.path_join("portraits")
+    require(DirAccess.make_dir_recursive_absolute(art) == OK, "Create recruit portrait pack")
+    var index := {}
+    var entries := []
+    if matching:
+        for race in ["Dragonborn", "Dwarf", "Elf", "Gnome", "Goliath", "Halfling", "Human", "Orc", "Tiefling"]:
+            entries.append([race, "Male", "Cleric"])
+        entries.append(["Human", "Male", "Fighter"])
+        entries.append(["Human", "Female", "Wizard"])
+        entries.append(["Human", "Male", "Rogue"])
+    else:
+        entries.append(["Human", "Male", "Fighter"])
+    for entry in entries:
+        for variant in range(3 if matching else 1):
+            var filename: String = ("%s-%s-%s-%s%d.png" % [entry[0], entry[1], entry[2], "" if matching else "other", variant]).to_lower()
+            var picture := Image.create_empty(64, 64, false, Image.FORMAT_RGB8)
+            picture.fill([Color.DARK_CYAN, Color.DARK_GOLDENROD, Color.DARK_SLATE_BLUE][variant])
+            require(picture.save_png(art.path_join(filename)) == OK, "Write recruit portrait")
+            index[filename] = {"Race": entry[0], "Gender": entry[1], "Class": entry[2]}
+    var manifest := {"format": "opengold-asset-pack-v1", "name": "Recruit test portraits",
+        "id": folder.get_file(), "games": ["POOLRAD"]}
+    require(FileAccess.open(folder.path_join("asset-pack.json"), FileAccess.WRITE)
+        .store_string(JSON.stringify(manifest)), "Write recruit pack manifest")
+    require(FileAccess.open(art.path_join("portraits.json"), FileAccess.WRITE)
+        .store_string(JSON.stringify(index)), "Write recruit portrait index")
+    return folder
+
+
+func load_recruit(slot: String, source := "") -> void:
+    var path := slot_path(slot)
+    if not source.is_empty():
+        for suffix in ["", ".bak"]:
+            if not originals.has(path + suffix):
+                originals[path + suffix] = FileAccess.get_file_as_bytes(path + suffix) if FileAccess.file_exists(path + suffix) else null
+        require(FileAccess.open(path, FileAccess.WRITE).store_buffer(FileAccess.get_file_as_bytes(source)),
+            "Copy arena-door fixture")
+    change_scene_to_file("res://scenes/character_creation.tscn")
+    await settle()
+    await recruit_press("Party")
+    await recruit_press("PartyPanel/Load")
+    await open_slot(slot)
+    await recruit_press("PartyPanel/ActionRow2/Explore")
+    await settle()
+
+
+func recruit_card(name: String) -> Button:
+    for slot in range(8):
+        var card: Button = town().get_node("%PartyList/Rows/Member" + str(slot))
+        if card.visible and card.get("_card").get("name", "") == name:
+            return card
+    require(false, "The accepted recruit appears in the roster: " + name)
+    return null
+
+
+func accept_recruit(title: String) -> void:
+    await recruit_key(KEY_UP)
+    var accepted := false
+    var heard := ""
+    for step in range(180):
+        var next: Button = town().get_node("%Continue")
+        var passage := dialogue()
+        if not heard.ends_with(passage + "\n"):
+            heard += passage + "\n"
+        if not next.is_visible_in_tree() or next.disabled:
+            if accepted:
+                break
+            await settle()
+            continue
+        if choices().visible and choices().item_count > 0:
+            var answer := "NO"
+            var said := dialogue()
+            if said.contains("SEEK A PARTNER"):
+                answer = "YES"
+            elif said.contains("IS THIS ACCEPTABLE"):
+                if not accepted and said.contains("FINE " + title + " WHO"):
+                    answer = "YES"
+                    accepted = true
+            elif said.contains("CONSIDER SOMEONE ELSE") and not accepted:
+                answer = "YES"
+            choices().select(maxi(0, choice_index(answer)))
+        await recruit_press("CampaignTown/%Continue")
+    require(accepted, "The real hall offered and recruited " + title + ": " + heard + " / " + town().get_node("%Coordinates").text)
+    require(not town().get_node("%Continue").is_visible_in_tree() or town().get_node("%Continue").disabled,
+        "The hiring conversation finishes")
+
+
+func inspect_recruit(name: String, expected: String, gender: String) -> void:
+    var card := recruit_card(name)
+    var portrait: Texture2D = card.get("_card")["portrait"]
+    require(portrait.resource_name == expected, "The roster shows the matching recruit portrait: " + name)
+    for pressed in [true, false]:
+        var event := InputEventMouseButton.new()
+        event.button_index = MOUSE_BUTTON_LEFT
+        event.pressed = pressed
+        event.position = card.get_global_rect().get_center()
+        event.global_position = event.position
+        root.push_input(event, true)
+    await settle()
+    var record: Window = current_scene.get_node("TownSheet")
+    require(record.visible, "Clicking the recruit opens the Character Record")
+    var shown: Texture2D
+    var text := ""
+    if record.get_node("Sheet").visible:
+        var page := record.get_node("Sheet")
+        shown = page.find_child("Identity", true, false).find_child("Portrait", true, false).texture_normal
+        text = page.sheet_text()
+    else:
+        var sections: Array = record.get_node("Text").get("portrait_sections")
+        shown = sections[0]
+        text = str(sections[1]) + str(sections[2])
+    require(shown.resource_name == expected and text.contains(gender),
+        "The Character Record uses the same saved portrait and recorded gender")
+    await recruit_press("TownSheet/Close")
+
+
+func check_recruit_portraits() -> void:
+    require(not recruit_fixtures.is_empty(), "--recruit-fixtures required")
+    TranslationServer.set_locale("en")
+    # Easy keeps the fixture's dice; other difficulties deliberately reseed on load.
+    var preferences := ConfigFile.new()
+    var settings_path := OS.get_environment("OPENGOLD_SETTINGS_FILE")
+    if FileAccess.file_exists(settings_path):
+        require(preferences.load(settings_path) == OK, "Read isolated recruit preferences")
+    preferences.set_value("game", "difficulty", "easy")
+    require(preferences.save(settings_path) == OK, "Preserve the fixture's hiring offers")
+    OS.set_environment("OPENGOLD_NEW_ART_DIR", "")
+    var matching := recruit_pack(true)
+    var mismatch := recruit_pack(false)
+    require(RECRUIT_PROFILE.set_enabled(matching, true), "Enable matching recruit portraits")
+    for entry in [["ACOLYTE", "Acolyte", "Male", "Cleric"], ["WARRIOR", "Warrior", "Male", "Fighter"],
+            ["THEURGIST", "Theurgist", "Female", "Wizard"], ["ROBBER", "Robber", "Male", "Rogue"]]:
+        await load_recruit("Recruit " + entry[0], recruit_fixtures.path_join(entry[0] + ".ogs"))
+        await accept_recruit(entry[0])
+        var identity: String = recruit_card(entry[1]).get("_card")["identity"]
+        var race := identity.split("   ")[0]
+        if entry[0] != "ACOLYTE":
+            require(race == "Human", "The recruit retains the predefined race")
+        var prefix: String = ("%s-%s-%s-" % [race, entry[2], entry[3]]).to_lower()
+        var expected: String = recruit_card(entry[1]).get("_card")["portrait"].resource_name
+        require(expected in [prefix + "0.png", prefix + "1.png", prefix + "2.png"],
+            "The chosen portrait matches the resulting race, recorded gender and class: " + identity + " / " + expected + " / " + prefix)
+        await inspect_recruit(entry[1], expected, entry[2])
+        var quick := slot_path("Quick save")
+        for suffix in ["", ".bak"]:
+            if not originals.has(quick + suffix):
+                originals[quick + suffix] = FileAccess.get_file_as_bytes(quick + suffix) if FileAccess.file_exists(quick + suffix) else null
+        var previous := FileAccess.get_file_as_bytes(quick) if FileAccess.file_exists(quick) else PackedByteArray()
+        await recruit_key(KEY_F5)
+        require(await RECRUIT_SAVE.wait_for_write(self, quick, previous), "Save the recruited character")
+        await load_recruit("Quick save")
+        await inspect_recruit(entry[1], expected, entry[2])
+        if entry[0] == "WARRIOR":
+            require(RECRUIT_PROFILE.set_enabled(matching, false) and RECRUIT_PROFILE.set_enabled(mismatch, true),
+                "A different matching portrait is available in another pack")
+            current_scene.asset_pack_enabled("POOLRAD")
+            await settle()
+            await inspect_recruit("Warrior", "choose-portrait", "Male")
+            require(RECRUIT_PROFILE.set_enabled(mismatch, false) and RECRUIT_PROFILE.set_enabled(matching, true),
+                "Restore the saved portrait's pack")
+            current_scene.asset_pack_enabled("POOLRAD")
+            await settle()
+            await inspect_recruit("Warrior", expected, "Male")
+    require(RECRUIT_PROFILE.set_enabled(matching, false) and RECRUIT_PROFILE.set_enabled(mismatch, true),
+        "Enable a pack with no exact recruit match")
+    await load_recruit("Unmatched recruit", recruit_fixtures.path_join("THEURGIST.ogs"))
+    await accept_recruit("THEURGIST")
+    await inspect_recruit("Theurgist", "choose-portrait", "Female")
+    require(RECRUIT_PROFILE.set_enabled(mismatch, false), "Disable recruit packs")
+    await load_recruit("Unpacked recruit", recruit_fixtures.path_join("WARRIOR.ogs"))
+    await accept_recruit("WARRIOR")
+    var original: String = recruit_card("Warrior").get("_card")["portrait"].resource_name
+    require(original.begins_with("original-head-"), "With no pack the recruit uses original portrait fallback")
+    await inspect_recruit("Warrior", original, "Male")

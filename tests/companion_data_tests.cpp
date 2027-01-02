@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -57,6 +58,16 @@ void shipped_companions()
     const auto rules = srd5::load(root / "data/rules/srd-5.2.1/combat.rules");
     const auto creation = srd5::character_rules();
     const auto companions = load_companions(root / "data/companions");
+    const auto races = creation->choices(rules::CreationField::race);
+    const auto human = std::ranges::find(races, "human", &rules::CreationChoice::id);
+    check(human != races.end(), "The SRD offers the snapshot's Human identity");
+
+    const auto choose_human = [&](unsigned count)
+    {
+        check(count == races.size(), "The open identity offers every compatible race");
+        return static_cast<unsigned>(human - races.begin());
+    };
+
     const std::vector<std::tuple<unsigned, unsigned, std::string>> expected{
         {4, 27,
          "Skullcrusher Human Male Fighter Neutral Soldier L4 HP44 scores 18 16 18 10 8 12 grants "
@@ -120,7 +131,8 @@ void shipped_companions()
 
     for (const auto &[bank, record, sheet] : expected)
     {
-        const auto companion = original_companion(bank, record, companions, *creation, *rules);
+        const auto companion =
+            original_companion(bank, record, companions, *creation, *rules, choose_human);
         check(companion && sheet_of(*companion) == sheet,
               "MON" + std::to_string(bank) + "CHA " + std::to_string(record) +
                   " is built as before: " + (companion ? sheet_of(*companion) : "none"));
@@ -233,6 +245,61 @@ void first_level_spells()
     rejected(level, "\"level\": 1, \"spells\": \"sleep\"", "The spells are a list");
 }
 
+// Missing values are selected once from legal campaign choices; explicit
+// identities never invoke randomness. Every species/gender combination builds.
+void generated_identity()
+{
+    auto text = one_companion;
+    const std::string race_field = "\"race\": \"human\", ";
+    const std::string gender_field = "\"gender\": \"male\",";
+    text.erase(text.find(race_field), race_field.size());
+    text.erase(text.find(gender_field), gender_field.size());
+    const auto definitions = load(text);
+    check(definitions[0].race.empty() && definitions[0].gender.empty(),
+          "A companion may leave both identity fields unspecified");
+    const auto creation = srd5::character_rules();
+    const auto rules = srd5::load(root / "data/rules/srd-5.2.1/combat.rules");
+    const auto races = creation->choices(rules::CreationField::race);
+    const auto genders = creation->choices(rules::CreationField::gender);
+
+    for (unsigned race = 0; race < races.size(); ++race)
+    {
+        for (unsigned gender = 0; gender < genders.size(); ++gender)
+        {
+            unsigned calls = 0;
+
+            const auto pick = [&](unsigned count)
+            {
+                check(count == (calls == 0 ? races.size() : genders.size()),
+                      "Only compatible identity candidates are passed to the picker");
+                return calls++ == 0 ? race : gender;
+            };
+
+            const auto companion = build_companion(definitions[0], *creation, *rules, pick);
+            const auto &draft = companion.creation_data();
+            check(calls == 2 && draft.race == races[race].id &&
+                      draft.gender == genders[gender].id && draft.character_class == "wizard" &&
+                      companion.sheet().level == 8,
+                  "Every chosen identity builds the requested class and level");
+        }
+    }
+
+    const auto preview = build_companion(definitions[0], *creation, *rules);
+    check(preview.creation_data().race == races.front().id &&
+              preview.creation_data().gender == genders.front().id,
+          "Tools preview the first compatible identity without a random source");
+
+    const auto preset =
+        build_companion(load(one_companion)[0], *creation, *rules,
+                        [](unsigned) -> unsigned
+                        {
+                            throw std::runtime_error("Preset identity was rerolled");
+                        });
+
+    check(preset.creation_data().race == "human" && preset.creation_data().gender == "male",
+          "A recorded identity is never randomized");
+}
+
 void broken_companions()
 {
     rejected("companions-v1", "companions-v2", "An unknown format is refused");
@@ -271,6 +338,7 @@ int main()
         shipped_companions();
         edited_companion();
         first_level_spells();
+        generated_identity();
         broken_companions();
     }
     catch (const std::exception &error)

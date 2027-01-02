@@ -748,6 +748,9 @@ Format `opengold-companions-v1`; one entry per companion:
   the rules' first other options. Each later level chooses its own, so a
   caster who joins at level 1 needs the list to have any (New Phlan's
   Acolyte).
+- `race` and `gender` may be omitted for a generated companion. The campaign
+  chooses from the creation rules' candidates compatible with its class. Supplied
+  values are retained; editor previews use the first compatible candidate.
 - `note`: where the values come from.
 
 The game builds a companion when a script adds the NPC. A companion who has
@@ -2177,15 +2180,19 @@ in #1465:
 
 **The game** (`load_companions`, `build_companion`,
 `src/OpenGold.Core/src/companions.cpp`) reads the file as it starts. The
-loader refuses, naming the companion: an unknown format, an empty name, race,
-class, background, alignment or gender, a level outside 1-15, a roll outside
+loader refuses, naming the companion: an unknown format, an empty name, class,
+background or alignment, an explicitly empty race or gender, a level outside 1-15, a roll outside
 3-18 or not six of them, an unknown ability or the same one twice in
 `background_increase`, an item without a key or name, a spell that is not a
 key, and a `bank` and `record` given twice. The rules check the keys when the companion is built: an
 unknown race, class, background or alignment, or a level the class cannot
 reach, stops the game when a script adds that NPC. A companion who has already
 joined keeps the character in the save; a change applies to the next time
-someone joins.
+someone joins. Omitted race and gender values are chosen from the campaign's
+class-compatible creation choices. The tools preview the first candidate. NPCs
+with no saved portrait receive an exact race/gender/class match from the enabled
+portrait packs; no match retains the usual fallback. The chosen identity and
+portrait are saved with the character (#1457).
 
 **Tests:** `opengold_companion_data_tests` builds each shipped companion and
 compares its level, Hit Points, scores, features, spells and items with what

@@ -22,6 +22,7 @@ if(SLUMS_ONLY)
 endif()
 
 set(ENV{OPENGOLD_SHOP_FIXTURE} "${FIXTURES}/shop.ogs")
+set(ENV{OPENGOLD_RECRUIT_FIXTURES} "${FIXTURES}/recruits")
 set(ENV{OPENGOLD_HALL_FIXTURE} "${FIXTURES}/hall.ogs")
 set(ENV{OPENGOLD_ORIGINAL_HALL_FIXTURE} "${FIXTURES}/original-hall.ogs")
 set(ENV{OPENGOLD_HALL_PICKER_FIXTURES} "${FIXTURES}/hall-picker")
@@ -35,6 +36,7 @@ set(ENV{OPENGOLD_SLUMS_FIXTURES} "${FIXTURES}/slums")
 set(ENV{OPENGOLD_TOWN_SERVICE_FIXTURES} "${FIXTURES}/town")
 execute_process(COMMAND "${EXPEDITION}" RESULT_VARIABLE result)
 foreach(fixture shop.ogs hall.ogs original-hall.ogs
+        recruits/ACOLYTE.ogs recruits/WARRIOR.ogs recruits/THEURGIST.ogs recruits/ROBBER.ogs
         hall-picker/clerics.ogs hall-picker/magic-users.ogs hall-picker/fighters.ogs hall-picker/thieves.ogs
         west-gate.ogs fortune-teller.ogs ohlo-accepted.ogs ohlo-door.ogs rope-guild-door.ogs slums-treasure.ogs slums/hobgoblins.ogs slums/hobgoblins-conditions.ogs slums/orcs.ogs slums/trolls.ogs
         town/shop-9-13.ogs town/temple-11-3-sick.ogs town/inn-4-12-wounded.ogs)

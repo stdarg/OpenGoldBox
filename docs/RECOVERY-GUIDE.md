@@ -1070,6 +1070,33 @@ bleeding versus stable unconscious allies. The `opengold_godot_quick` and
 `opengold_godot_original_due_spells` checks use Quick's keyboard controls and verify
 actual Hit Point gains. See the [campaign guide](CAMPAIGN-GUIDE.md) for the policy.
 
+### Persistent recruit portraits and generated identity (#1457)
+
+A companion definition may omit race or gender. The campaign chooses each absent
+value from its creation rules' valid class-compatible candidates; supplied
+identity is retained. New Phlan's Acolyte uses this path for his unspecified race
+under SRD. Original Rules retains its native-record identity.
+
+The exploration presenter assigns an exact race/gender/class portrait to NPCs
+without a saved choice, including the Original Magic-User/Wizard and Thief/Rogue
+class equivalents. Missing matches and unavailable packs keep the normal
+portrait fallback. Existing portraits, player choices and simulacra are retained.
+Identity and portrait use existing saved character fields; no schema change.
+
+`opengold_companion_data_tests` exercises every SRD race/gender combination and
+preset identity. `opengold_godot_training_hall` walks from idle arena-door saves,
+accepts real hiring offers, checks roster and Character Record portraits, reloads
+saved choices, and covers both Original class equivalents and missing-match/no-pack
+fallbacks. It also verifies a saved choice survives a switch to another matching
+pack. The isolated test profile uses Easy to retain the fixture's dice on load.
+
+Verified on 2027-01-02 (UTC), Linux/GCC 16: eleven focused native, fixture and
+Godot checks passed on the #1457 changes based on `9673aab40`, including both
+campaign routes and the existing creation-portrait fallback check. The Godot
+project was prepared separately before that run. No failures or skips remained;
+the wider integrated suite is tracked by the delivery run. MSVC and Clang were
+not run.
+
 <a id="docs-srd-coverage-final-reconciliation-185"></a>
 ### Final reconciliation (#185)
 

@@ -45,6 +45,7 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <numeric>
 #include <queue>
 #include <random>
@@ -74,16 +75,16 @@ namespace
 {
 // A Godot check runs this binary only for the save fixtures its environment
 // names; once each is written, the rest of the expedition need not run.
-constexpr std::array<const char *, 17> fixture_variables{
-    "OPENGOLD_SHOP_FIXTURE",           "OPENGOLD_HALL_FIXTURE",
-    "OPENGOLD_HALL_PICKER_FIXTURES",   "OPENGOLD_ORIGINAL_HALL_FIXTURE",
-    "OPENGOLD_REST_CHOICE_FIXTURE",    "OPENGOLD_OHLO_FIXTURE",
-    "OPENGOLD_OHLO_ACCEPTED_FIXTURE",  "OPENGOLD_SLUMS_FIXTURES",
-    "OPENGOLD_KUTO_WELL_FIXTURE",      "OPENGOLD_KUTO_NORRIS_FIXTURE",
-    "OPENGOLD_GATE_FIXTURE",           "OPENGOLD_WHOLE_MAP_FIXTURE",
-    "OPENGOLD_TOWN_SERVICE_FIXTURES",  "OPENGOLD_SLUMS_EVENT_FIXTURES",
-    "OPENGOLD_SLUMS_TREASURE_FIXTURE", "OPENGOLD_ROPE_GUILD_FIXTURE",
-    "OPENGOLD_FORTUNE_FIXTURE"};
+constexpr std::array<const char *, 18> fixture_variables{
+    "OPENGOLD_RECRUIT_FIXTURES",      "OPENGOLD_SHOP_FIXTURE",
+    "OPENGOLD_HALL_FIXTURE",          "OPENGOLD_HALL_PICKER_FIXTURES",
+    "OPENGOLD_ORIGINAL_HALL_FIXTURE", "OPENGOLD_REST_CHOICE_FIXTURE",
+    "OPENGOLD_OHLO_FIXTURE",          "OPENGOLD_OHLO_ACCEPTED_FIXTURE",
+    "OPENGOLD_SLUMS_FIXTURES",        "OPENGOLD_KUTO_WELL_FIXTURE",
+    "OPENGOLD_KUTO_NORRIS_FIXTURE",   "OPENGOLD_GATE_FIXTURE",
+    "OPENGOLD_WHOLE_MAP_FIXTURE",     "OPENGOLD_TOWN_SERVICE_FIXTURES",
+    "OPENGOLD_SLUMS_EVENT_FIXTURES",  "OPENGOLD_SLUMS_TREASURE_FIXTURE",
+    "OPENGOLD_ROPE_GUILD_FIXTURE",    "OPENGOLD_FORTUNE_FIXTURE"};
 std::set<std::string, std::less<>> written_fixtures;
 
 bool requested_fixtures_written()
@@ -4534,7 +4535,7 @@ Expedition load_expedition(const std::filesystem::path &save,
         {
             restored = append_campaign_dialogue(std::move(restored), *loaded.dialogue);
         }
-        check(restored == bytes, "The reloaded campaign is the saved campaign");
+        check(restored == bytes, "The reloaded campaign differs from " + save.string());
     }
     return trip;
 }
@@ -7670,7 +7671,8 @@ void arena_duel(const std::filesystem::path &directory)
 // `takes` accepts and declines the rest, asking for another until it has one
 // or he has no more to name. Then it walks back out to where it started, so
 // the next call is a new visit. Returns what was said.
-std::string seek_partner(Expedition &trip, const std::function<bool(const std::string &)> &takes)
+std::string seek_partner(Expedition &trip, const std::function<bool(const std::string &)> &takes,
+                         const std::function<void()> &before_arena = {})
 {
     auto &[party, town] = trip;
     std::string heard;
@@ -7712,6 +7714,33 @@ std::string seek_partner(Expedition &trip, const std::function<bool(const std::s
     check(town.snapshot().script_id == 11, "The party is in the training hall");
     const auto arena = nearest_event(town, arena_event);
     check(arena.has_value(), "The training hall has an arena");
+
+    if (before_arena)
+    {
+        unsigned facing = 0;
+
+        const auto at_door = [&]
+        {
+            const auto pose = town.snapshot().pose;
+            const auto dx = int(arena->first) - int(pose.x);
+            const auto dy = int(arena->second) - int(pose.y);
+
+            if (std::abs(dx) + std::abs(dy) != 1)
+            {
+                return false;
+            }
+
+            facing = dx > 0 ? 1 : dx < 0 ? 3 : dy > 0 ? 2 : 0;
+            const auto &cell = town.map().at(pose.x, pose.y);
+            return cell.doors[facing] <= 1 && (!cell.walls[facing] || cell.doors[facing]);
+        };
+
+        walk_to(town, party, arena->first, arena->second, hiring, false, false, "0", at_door);
+        check(at_door(), "The portrait fixture stops before the arena");
+        face(town, party, facing);
+        before_arena();
+    }
+
     walk_to(town, party, arena->first, arena->second, hiring);
     walk_to(town, party, outside.x, outside.y, hiring);
     check(town.snapshot().script_id == 0, "The party is back in the town");
@@ -7886,7 +7915,19 @@ void hire_everyone(Expedition &trip, std::string Hireling::*joins)
     for (const auto &hireling : hirelings())
     {
         const auto *member = hired(*party, hireling);
-        check(member && hired_as(*member) == hireling.*joins,
+        check(member != nullptr, "The accepted hireling is present: " + hireling.title);
+        auto expected = hireling.*joins;
+
+        if (joins == &Hireling::srd && hireling.record == 108)
+        {
+            const auto &draft = member->character.creation_data();
+            const auto races = srd5::character_rules()->choices(rules::CreationField::race);
+            check(std::ranges::find(races, draft.race, &rules::CreationChoice::id) != races.end(),
+                  "The Acolyte's unspecified race is a campaign choice");
+            expected.replace(expected.find("Human"), 5, member->character.sheet().race);
+        }
+
+        check(hired_as(*member) == expected,
               "The accepted hireling has its identity, equipment and spells: " + hireling.title);
         check(member->character.sheet().original.has_value() == (joins == &Hireling::original),
               "Only the Original Rules hireling keeps its native record: " + hireling.title);
@@ -7909,7 +7950,7 @@ void hiring_hall(const std::filesystem::path &directory)
     for (const auto &hireling : hirelings())
     {
         const auto *member = hired(*loaded.party, hireling);
-        check(member && hired_as(*member) == hireling.srd,
+        check(member && hired_as(*member) == hired_as(*hired(*trip.party, hireling)),
               "A saved hireling is the same when loaded: " + hireling.title);
     }
 
@@ -12384,6 +12425,64 @@ void installed_first_expedition(const std::filesystem::path &executable,
         write_campaign_file(fixture, encode_campaign(*shopper.party, &shopper.town, assets));
         written_fixtures.insert("OPENGOLD_SHOP_FIXTURE");
     }
+
+    // The portrait check walks into the real arena master's next visit. The
+    // Acolyte has no preset SRD race; the others retain the records' identities.
+
+    if (const auto *fixtures = std::getenv("OPENGOLD_RECRUIT_FIXTURES"))
+    {
+        const auto recruits_folder = std::filesystem::path(fixtures);
+        std::filesystem::create_directories(recruits_folder);
+
+        for (const auto &[title, native] : {std::pair{"ACOLYTE", false},
+                                            {"WARRIOR", false},
+                                            {"THEURGIST", true},
+                                            {"ROBBER", true}})
+        {
+            auto recruit_party =
+                native ? original_fighters(directory) : create_party(directory).party;
+            Expedition recruitment{recruit_party,
+                                   por::RolfTourSession::load(directory, repository_encounters(),
+                                                              {}, game_monsters())};
+            use_shop_data(recruitment.town);
+            const std::shared_ptr<const rules::CharacterRules> recruit_rules =
+                native ? recruit_party->character_rules()
+                       : std::shared_ptr<const rules::CharacterRules>{srd5::character_rules()};
+            recruitment.town.companion_rules(recruit_rules, repository_companions());
+            recruitment.town.campaign_party(recruit_party);
+            settle(recruitment.town, recruit_party);
+            bool written = false;
+            std::string before_visit;
+
+            for (unsigned visit = 0; !written && visit < 80; ++visit)
+            {
+                (void)seek_partner(
+                    recruitment,
+                    [&](const std::string &offer)
+                    {
+                        if (!written &&
+                            offer.find(std::string("FINE ") + title + " WHO") != std::string::npos)
+                        {
+                            write_campaign_file(recruits_folder / (std::string(title) + ".ogs"),
+                                                before_visit);
+                            written = true;
+                        }
+
+                        return false;
+                    },
+
+                    [&]
+                    {
+                        before_visit = encode_campaign(*recruit_party, &recruitment.town, assets);
+                    });
+            }
+
+            check(written, "The arena master offers the portrait fixture's candidate");
+        }
+
+        written_fixtures.insert("OPENGOLD_RECRUIT_FIXTURES");
+    }
+
     // tests/training_hall_view_tests.gd steps north into the Fighters' hall at
     // (8,0) of the training area, with a party in three states: Arden can buy
     // a session, Bryn must advance first and Cora bought this level's session.

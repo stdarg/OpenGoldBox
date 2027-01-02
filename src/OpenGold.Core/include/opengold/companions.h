@@ -3,6 +3,7 @@
 #include "opengold/character.h"
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -18,6 +19,7 @@ namespace opengold
 struct CompanionDefinition
 {
     unsigned bank{}, record{}; // the MONnCHA record ADD NPC names
+    // An omitted race or gender is chosen from the rules' valid candidates.
     std::string name, race, gender, character_class, alignment, background;
     // The scores rolled, Strength first, before the background's increase of
     // +2 to one ability and +1 to another.
@@ -37,15 +39,18 @@ struct CompanionDefinition
 [[nodiscard]] std::vector<CompanionDefinition> load_companions(const std::filesystem::path &folder);
 
 // The companion `definition` describes. Throws when the rules refuse it, such
-// as an unknown class or a level the class cannot reach.
+// as an unknown class or a level the class cannot reach. An omitted race or
+// gender uses pick(candidate_count); without a picker, tools preview the first.
 [[nodiscard]] Character build_companion(const CompanionDefinition &definition,
                                         const rules::CharacterRules &creation,
-                                        const rules::RulesModule &rules);
+                                        const rules::RulesModule &rules,
+                                        const std::function<unsigned(unsigned)> &pick = {});
 
 // The companion of the monster record `record` of MONnCHA archive `bank`;
 // none when `companions` has no definition for it.
 [[nodiscard]] std::optional<Character>
 original_companion(unsigned bank, unsigned record, std::span<const CompanionDefinition> companions,
-                   const rules::CharacterRules &creation, const rules::RulesModule &rules);
+                   const rules::CharacterRules &creation, const rules::RulesModule &rules,
+                   const std::function<unsigned(unsigned)> &pick = {});
 } // namespace opengold
 #endif

@@ -24,8 +24,8 @@ set(ENV{OPENGOLD_LANG} en)
 execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DGODOT=${GODOT}" "-DPROJECT=${PROJECT}"
     "-DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/training_hall_view_tests.gd"
-    "-DEXPECTED=Training hall view checks passed" -DTEST_TIMEOUT=120
-    "-DARGS=--hall-fixture=${fixture}"
+    "-DEXPECTED=Training hall view checks passed" -DTEST_TIMEOUT=240
+    "-DARGS=--hall-fixture=${fixture};--recruit-fixtures=${FIXTURES}/recruits"
     -P "${CMAKE_CURRENT_LIST_DIR}/run_godot_test.cmake"
     RESULT_VARIABLE result)
 if(NOT result STREQUAL "0")

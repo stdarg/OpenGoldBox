@@ -205,6 +205,34 @@ std::string PortraitCatalog::of_race_and_gender(const opengold::rules::Character
     return matches[pick % matches.size()]->filename;
 }
 
+std::string PortraitCatalog::matching(const opengold::rules::CharacterDraft &draft,
+                                      std::uint32_t pick) const
+{
+    auto character_class = draft.character_class;
+
+    if (same(character_class, "magic_user"))
+    {
+        character_class = "wizard";
+    }
+    else if (same(character_class, "thief"))
+    {
+        character_class = "rogue";
+    }
+
+    std::vector<const Portrait *> matches;
+
+    for (const auto &portrait : portraits_)
+    {
+        if (same(portrait.race, draft.race) && same(portrait.gender, draft.gender) &&
+            same(portrait.klass, character_class))
+        {
+            matches.push_back(&portrait);
+        }
+    }
+
+    return matches.empty() ? std::string{} : matches[pick % matches.size()]->filename;
+}
+
 std::string PortraitCatalog::shown_file(const opengold::por::CharacterAppearance &appearance,
                                         const opengold::rules::CharacterDraft &draft) const
 {

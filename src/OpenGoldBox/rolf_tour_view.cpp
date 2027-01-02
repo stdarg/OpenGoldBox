@@ -4761,6 +4761,20 @@ void RolfTourView::show_party_rows()
             portraits_ = PortraitCatalog::load(application_settings(*this));
         }
         const auto &m = campaign_->member(id);
+
+        if (!m.npc_source.empty() && !campaign_->is_simulacrum(id) &&
+            m.character.appearance().portrait.empty())
+        {
+            auto appearance = m.character.appearance();
+            appearance.portrait = portraits_->matching(
+                m.character.creation_data(), static_cast<std::uint32_t>(UtilityFunctions::randi()));
+
+            if (!appearance.portrait.empty())
+            {
+                campaign_->set_appearance(id, std::move(appearance));
+            }
+        }
+
         const bool may_act = embedded_party_ && session_ && session_->can_leave();
         button->call("set_reorder_slot",
                      may_act && !campaign_->in_combat() ? static_cast<int>(slot) : -1);

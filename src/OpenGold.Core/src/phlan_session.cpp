@@ -3926,7 +3926,11 @@ bool RolfTourSession::handle_town_host(const EclRequest &request)
         else if (companion_rules_)
         {
             companion = original_companion(bank, arg(0), *companions_, *companion_rules_,
-                                           campaign_->rule_module());
+                                           campaign_->rule_module(),
+                                           [&](unsigned count)
+                                           {
+                                               return machine_.host_random(request.id, count);
+                                           });
         }
         if (!companion)
         {

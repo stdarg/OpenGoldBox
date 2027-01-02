@@ -89,6 +89,41 @@ void choose_spells(const rules::CharacterRules &creation, rules::CharacterDraft 
     }
 }
 
+// Fill an unspecified identity from the campaign's creation rules. Supplied
+// values are preserved and receive the normal character validation later.
+void choose_identity(rules::CharacterDraft &draft, const rules::CharacterRules &creation,
+                     rules::CreationField field, std::string rules::CharacterDraft::*member,
+                     const std::function<unsigned(unsigned)> &pick)
+{
+    if (!(draft.*member).empty())
+    {
+        return;
+    }
+
+    std::vector<std::string> candidates;
+
+    for (const auto &choice : creation.choices(field))
+    {
+        auto candidate = draft;
+        candidate.*member = choice.id;
+
+        if (creation.allows(candidate, field, choice.id) &&
+            creation.allows(candidate, rules::CreationField::character_class,
+                            candidate.character_class))
+        {
+            candidates.push_back(choice.id);
+        }
+    }
+
+    if (candidates.empty())
+    {
+        throw std::runtime_error("No compatible identity for companion " + draft.name);
+    }
+
+    const auto selected = pick ? pick(static_cast<unsigned>(candidates.size())) : 0U;
+    draft.*member = candidates.at(selected);
+}
+
 // The background's adjustment of +2 to `raised` and +1 to `lifted`, by its index.
 unsigned adjustment(const rules::CharacterRules &creation, const std::string &background,
                     rules::Ability raised, rules::Ability lifted)
@@ -172,8 +207,17 @@ CompanionDefinition read_companion(const Json &entry, std::size_t index)
     where += " (" + companion.name + ")";
     companion.bank = checks().count_member(entry, "bank", where, 1, 255);
     companion.record = checks().count_member(entry, "record", where, 0, 255);
-    companion.race = checks().text(entry, "race", where);
-    companion.gender = checks().text(entry, "gender", where);
+
+    if (entry.find("race"))
+    {
+        companion.race = checks().text(entry, "race", where);
+    }
+
+    if (entry.find("gender"))
+    {
+        companion.gender = checks().text(entry, "gender", where);
+    }
+
     companion.character_class = checks().text(entry, "class", where);
     companion.alignment = checks().text(entry, "alignment", where);
     companion.background = checks().text(entry, "background", where);
@@ -248,7 +292,8 @@ std::vector<CompanionDefinition> load_companions(const std::filesystem::path &fo
 }
 
 Character build_companion(const CompanionDefinition &definition,
-                          const rules::CharacterRules &creation, const rules::RulesModule &rules)
+                          const rules::CharacterRules &creation, const rules::RulesModule &rules,
+                          const std::function<unsigned(unsigned)> &pick)
 {
     rules::CharacterDraft draft;
     draft.name = definition.name;
@@ -257,6 +302,10 @@ Character build_companion(const CompanionDefinition &definition,
     draft.character_class = definition.character_class;
     draft.alignment = definition.alignment;
     draft.background = definition.background;
+    choose_identity(draft, creation, rules::CreationField::race, &rules::CharacterDraft::race,
+                    pick);
+    choose_identity(draft, creation, rules::CreationField::gender, &rules::CharacterDraft::gender,
+                    pick);
     draft.rolled = true;
     for (unsigned ability = 0; ability < definition.rolled.size(); ++ability)
     {
@@ -280,7 +329,8 @@ Character build_companion(const CompanionDefinition &definition,
 std::optional<Character> original_companion(unsigned bank, unsigned record,
                                             std::span<const CompanionDefinition> companions,
                                             const rules::CharacterRules &creation,
-                                            const rules::RulesModule &rules)
+                                            const rules::RulesModule &rules,
+                                            const std::function<unsigned(unsigned)> &pick)
 {
     const auto found = std::find_if(companions.begin(), companions.end(),
                                     [&](const CompanionDefinition &companion)
@@ -291,6 +341,6 @@ std::optional<Character> original_companion(unsigned bank, unsigned record,
     {
         return std::nullopt;
     }
-    return build_companion(*found, creation, rules);
+    return build_companion(*found, creation, rules, pick);
 }
 } // namespace opengold

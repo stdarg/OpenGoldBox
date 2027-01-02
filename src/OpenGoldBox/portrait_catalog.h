@@ -64,6 +64,10 @@ class PortraitCatalog
     // how many there are; the recommended portrait when there are none.
     [[nodiscard]] std::string of_race_and_gender(const opengold::rules::CharacterDraft &draft,
                                                  std::uint32_t pick) const;
+    // One exact race/gender/class match, or empty to retain the existing
+    // fallback. Original Rules' Magic-User and Thief map to Wizard and Rogue.
+    [[nodiscard]] std::string matching(const opengold::rules::CharacterDraft &draft,
+                                       std::uint32_t pick) const;
     // Whether the character shows its new portrait (the appearance's, or the
     // recommended one when the catalog lacks it). Otherwise it shows its
     // original head-and-body portrait.
