@@ -1854,7 +1854,7 @@ msgstr ""
 msgid "Armor training"
 msgstr ""
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:276
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:279
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Armor: {armor}"
 msgstr ""
@@ -2040,7 +2040,7 @@ msgstr ""
 msgid "Attributes"
 msgstr ""
 
-#: src/OpenGoldBox/godot/scenes/options_layout.gd:69
+#: src/OpenGoldBox/godot/scenes/options_layout.gd:75
 msgid "Audio"
 msgstr ""
 
@@ -5390,7 +5390,7 @@ msgstr ""
 msgid "Disable"
 msgstr ""
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:281
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:284
 msgid "Disable Quick mode"
 msgstr ""
 
@@ -5515,7 +5515,7 @@ msgstr ""
 msgid "Displacement"
 msgstr ""
 
-#: src/OpenGoldBox/godot/scenes/options_layout.gd:71
+#: src/OpenGoldBox/godot/scenes/options_layout.gd:77
 msgid "Display"
 msgstr ""
 
@@ -9755,7 +9755,7 @@ msgstr ""
 msgid "Leave the animal shape"
 msgstr ""
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:126
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:128
 msgid "Left-click to open Character Record"
 msgstr ""
 
@@ -14673,7 +14673,7 @@ msgstr ""
 msgid "Right-click the item to equip or unequip it."
 msgstr ""
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:128
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:130
 msgid "Right-click to open Inventory"
 msgstr ""
 
@@ -19634,7 +19634,7 @@ msgstr ""
 msgid "Weapon training"
 msgstr ""
 
-#: src/OpenGoldBox/combat_view.cpp:4660 src/OpenGoldBox/godot/scenes/party_member_row.gd:273
+#: src/OpenGoldBox/combat_view.cpp:4660 src/OpenGoldBox/godot/scenes/party_member_row.gd:276
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Weapon: {weapon}"
 msgstr ""

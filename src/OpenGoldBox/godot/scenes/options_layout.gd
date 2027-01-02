@@ -45,15 +45,21 @@ func _configure_exploration_dialogue_options() -> void:
         var button := choices.get_node(controls[kind]) as ColorPickerButton
         button.edit_alpha = false
         button.color = GameLifecycle.exploration_text_color(kind)
-        var picker := button.get_picker()
-        picker.color_mode = ColorPicker.MODE_RGB
-        for hex in ["ffffff", "ffe45c", "59adff", "8fe3a4", "ffc2a6", "e4bcff"]:
-            picker.add_preset(Color.html(hex))
+        # A picker is built when it is first opened. Asking for it here would build
+        # three of them for every screen that has these options.
+        button.picker_created.connect(_prepare_picker.bind(button))
         button.color_changed.connect(func(color: Color) -> void:
             if GameLifecycle.save_exploration_text_color(kind, color):
                 get_tree().call_group("exploration_dialogue", "refresh_display_settings")
             else:
                 button.color = GameLifecycle.exploration_text_color(kind))
+
+
+func _prepare_picker(button: ColorPickerButton) -> void:
+    var picker := button.get_picker()
+    picker.color_mode = ColorPicker.MODE_RGB
+    for hex in ["ffffff", "ffe45c", "59adff", "8fe3a4", "ffc2a6", "e4bcff"]:
+        picker.add_preset(Color.html(hex))
 
 
 func configure_game_tabs(games: Dictionary) -> void:

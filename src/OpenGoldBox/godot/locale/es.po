@@ -1854,7 +1854,7 @@ msgstr "La armadura solo impide los conjuros de mago de un humano: esta raza los
 msgid "Armor training"
 msgstr "Entrenamiento con armaduras"
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:276
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:279
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Armor: {armor}"
 msgstr "Armadura: {armor}"
@@ -2040,7 +2040,7 @@ msgstr "Total de atributos"
 msgid "Attributes"
 msgstr "Características"
 
-#: src/OpenGoldBox/godot/scenes/options_layout.gd:69
+#: src/OpenGoldBox/godot/scenes/options_layout.gd:75
 msgid "Audio"
 msgstr "Audio"
 
@@ -5390,7 +5390,7 @@ msgstr "Puerta dimensional"
 msgid "Disable"
 msgstr "Desactivar"
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:281
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:284
 msgid "Disable Quick mode"
 msgstr "Desactivar modo rápido"
 
@@ -5515,7 +5515,7 @@ msgstr "Disipar magia pone fin al área de un conjuro."
 msgid "Displacement"
 msgstr "Desplazamiento"
 
-#: src/OpenGoldBox/godot/scenes/options_layout.gd:71
+#: src/OpenGoldBox/godot/scenes/options_layout.gd:77
 msgid "Display"
 msgstr "Pantalla"
 
@@ -9755,7 +9755,7 @@ msgstr "Salir de la tienda"
 msgid "Leave the animal shape"
 msgstr "Dejar la forma animal"
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:126
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:128
 msgid "Left-click to open Character Record"
 msgstr "Clic izquierdo para abrir la ficha del personaje"
 
@@ -14673,7 +14673,7 @@ msgstr "Revivir necesita un miembro muerto hace menos de un minuto"
 msgid "Right-click the item to equip or unequip it."
 msgstr "Haz clic derecho en el objeto para equiparlo o desequiparlo."
 
-#: src/OpenGoldBox/godot/scenes/party_member_row.gd:128
+#: src/OpenGoldBox/godot/scenes/party_member_row.gd:130
 msgid "Right-click to open Inventory"
 msgstr "Clic derecho para abrir el inventario"
 
@@ -19634,7 +19634,7 @@ msgstr "Especializaciones en armas"
 msgid "Weapon training"
 msgstr "Entrenamiento con armas"
 
-#: src/OpenGoldBox/combat_view.cpp:4660 src/OpenGoldBox/godot/scenes/party_member_row.gd:273
+#: src/OpenGoldBox/combat_view.cpp:4660 src/OpenGoldBox/godot/scenes/party_member_row.gd:276
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "Weapon: {weapon}"
 msgstr "Arma: {weapon}"

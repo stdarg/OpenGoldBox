@@ -39,6 +39,8 @@ var _weapon: Label
 var _armor: Label
 var _status: Label
 var _visible_status_count := 0
+# The labels share it; it tells them itself when its font or spacing changes.
+var _card_font := FontVariation.new()
 
 
 func _ready() -> void:
@@ -144,11 +146,12 @@ func format_card() -> void:
     if not is_instance_valid(_text) or _card.is_empty():
         return
     var font_size := get_theme_font_size("font_size")
-    var font := FontVariation.new()
-    font.base_font = get_theme_font("font")
-    font.spacing_bottom = roundi(line_height() - font.base_font.get_height(font_size))
+    _card_font.base_font = get_theme_font("font")
+    _card_font.spacing_bottom = roundi(line_height() - _card_font.base_font.get_height(font_size))
     for label: Label in [_name_label, _armor_class, _text, _weapon, _armor]:
-        label.add_theme_font_override("font", font)
+        # Adding an override again notifies the label even when nothing changed.
+        if not label.has_theme_font_override("font"):
+            label.add_theme_font_override("font", _card_font)
         label.add_theme_font_size_override("font_size", font_size)
         label.add_theme_constant_override("line_spacing", 0)
     _name_label.add_theme_color_override("font_color", _name_color())
