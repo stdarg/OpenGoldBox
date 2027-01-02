@@ -9093,7 +9093,7 @@ msgstr "Intimidación"
 msgid "Invalid Buck Rogers battlefield terrain"
 msgstr "Terreno del campo de batalla de Buck Rogers no válido"
 
-#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:780 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:787 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:798
+#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:782 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:789 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:800
 msgid "Invalid Buck Rogers combat terrain"
 msgstr "Terreno de combate de Buck Rogers no válido"
 
@@ -9161,7 +9161,7 @@ msgstr "Lote de pergaminos no válido"
 msgid "Invalid summoning checkpoint title"
 msgstr "El juego de la partida de invocación no es válido"
 
-#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:826
+#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:830
 msgid "Invalid summoning terrain in combat checkpoint"
 msgstr "El terreno de invocación de la partida de combate no es válido"
 
@@ -21721,7 +21721,7 @@ msgstr "Salvación de Sabiduría de {name}: d20 {roll} + {bonus} (Aura de protec
 msgid "{name} Wisdom save: d20 {roll} + {bonus} = {total} vs DC {dc} ({result})."
 msgstr "Salvación de Sabiduría de {name}: d20 {roll} + {bonus} = {total} contra CD {dc} ({result})."
 
-#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1361 src/OpenGold.Rules.Original/src/combat_session.cpp:2842 src/OpenGold.Rules.Original/src/monster_ai.cpp:1033 src/OpenGold.Rules.Original/src/monster_ai.cpp:1555 src/OpenGold.Rules.Original/src/monster_ai.cpp:1798
+#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1364 src/OpenGold.Rules.Original/src/combat_session.cpp:2842 src/OpenGold.Rules.Original/src/monster_ai.cpp:1034 src/OpenGold.Rules.Original/src/monster_ai.cpp:1558 src/OpenGold.Rules.Original/src/monster_ai.cpp:1801
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} aborts the spell."
 msgstr "{name} abandona el conjuro."
@@ -24721,7 +24721,7 @@ msgstr "{name} usa Metabolismo asombroso."
 msgid "{name} uses Wholeness of Body."
 msgstr "{name} usa Integridad corporal."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10319 src/OpenGold.Rules.Original/src/monster_ai.cpp:804
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10319 src/OpenGold.Rules.Original/src/monster_ai.cpp:805
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} uses an item."
 msgstr "{name} usa un objeto."

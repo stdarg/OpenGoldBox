@@ -432,7 +432,7 @@ bool Session::ground_reaches(const Fighter &attacker, const Fighter &target) con
     const auto &items = g.gear.items;
     const auto &types = g.gear.types;
     if (distance(attacker, target) > readied_weapon_range(items, types) ||
-        !sees(board_, attacker, target))
+        !sees(board_.get(), attacker, target))
     {
         return false;
     }
@@ -646,14 +646,14 @@ void Session::ground_blast_terrain(Cell cell)
         return;
     }
 
-    rules::Battlefield blasted = *board_;
+    rules::Battlefield blasted = board_.get();
 
-    const auto set = [&](Cell at, std::uint8_t ground)
+    const auto set = [&](Cell at, std::uint8_t terrain_id)
     {
         const auto where = index(at);
-        blasted.buck_terrain[where] = ground;
-        blasted.terrain[where] = combat_ground(ground);
-        blasted.move_cost[where] = combat_terrain(ground).cost;
+        blasted.buck_terrain[where] = terrain_id;
+        blasted.terrain[where] = combat_ground(terrain_id);
+        blasted.move_cost[where] = combat_terrain(terrain_id).cost;
     };
 
     if (kind >= 250)
@@ -675,7 +675,7 @@ void Session::ground_blast_terrain(Cell cell)
         }
     }
     set(cell, kind);
-    board_ = std::move(blasted);
+    board_ = rules::SharedBattlefield{std::move(blasted)};
 }
 
 void Session::ground_scan_blast(Cell aim, int radius)
@@ -1039,7 +1039,7 @@ void Session::ground_intimidate(Fighter &f)
     for (auto &enemy : fighters_)
     {
         if (!enemy.ground || enemy.side == f.side || !enemy.able() || enemy.helpless() ||
-            distance(f, enemy) > 1 || !sees(board_, f, enemy))
+            distance(f, enemy) > 1 || !sees(board_.get(), f, enemy))
         {
             continue;
         }

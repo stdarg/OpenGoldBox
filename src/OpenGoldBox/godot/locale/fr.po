@@ -9093,7 +9093,7 @@ msgstr "Intimidation"
 msgid "Invalid Buck Rogers battlefield terrain"
 msgstr "Terrain du champ de bataille de Buck Rogers non valide"
 
-#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:780 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:787 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:798
+#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:782 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:789 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:800
 msgid "Invalid Buck Rogers combat terrain"
 msgstr "Terrain de combat de Buck Rogers non valide"
 
@@ -9161,7 +9161,7 @@ msgstr "Lot de parchemins invalide"
 msgid "Invalid summoning checkpoint title"
 msgstr "Le jeu associé à la sauvegarde d’invocation est incorrect"
 
-#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:826
+#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:830
 msgid "Invalid summoning terrain in combat checkpoint"
 msgstr "Le terrain d’invocation dans la sauvegarde du combat est incorrect"
 
@@ -21721,7 +21721,7 @@ msgstr "Jet de sauvegarde de Sagesse de {name} : d20 {roll} + {bonus} (Aura de p
 msgid "{name} Wisdom save: d20 {roll} + {bonus} = {total} vs DC {dc} ({result})."
 msgstr "Jet de sauvegarde de Sagesse de {name} : d20 {roll} + {bonus} = {total} contre DD {dc} ({result})."
 
-#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1361 src/OpenGold.Rules.Original/src/combat_session.cpp:2842 src/OpenGold.Rules.Original/src/monster_ai.cpp:1033 src/OpenGold.Rules.Original/src/monster_ai.cpp:1555 src/OpenGold.Rules.Original/src/monster_ai.cpp:1798
+#: src/OpenGold.Rules.Original/src/area_forecast.cpp:1364 src/OpenGold.Rules.Original/src/combat_session.cpp:2842 src/OpenGold.Rules.Original/src/monster_ai.cpp:1034 src/OpenGold.Rules.Original/src/monster_ai.cpp:1558 src/OpenGold.Rules.Original/src/monster_ai.cpp:1801
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} aborts the spell."
 msgstr "{name} annule le sort."
@@ -24721,7 +24721,7 @@ msgstr "{name} utilise Métabolisme prodigieux."
 msgid "{name} uses Wholeness of Body."
 msgstr "{name} utilise la plénitude physique."
 
-#: src/OpenGold.Rules.Original/src/combat_session.cpp:10319 src/OpenGold.Rules.Original/src/monster_ai.cpp:804
+#: src/OpenGold.Rules.Original/src/combat_session.cpp:10319 src/OpenGold.Rules.Original/src/monster_ai.cpp:805
 #. Preserve {named} placeholders and any [BBCode] tags; values may be reordered.
 msgid "{name} uses an item."
 msgstr "{name} utilise un objet."

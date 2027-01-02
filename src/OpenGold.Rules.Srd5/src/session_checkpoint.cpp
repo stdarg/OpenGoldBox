@@ -960,7 +960,7 @@ void Session::validate_pending_movement() const
                                  other.life.hp == 0, footprint(other)});
         }
     }
-    const detail::MovementGrid grid{board_,
+    const detail::MovementGrid grid{rules::SharedBattlefield{board_},
                                     moving.source.cell,
                                     occupants,
                                     moving.effects.prone,

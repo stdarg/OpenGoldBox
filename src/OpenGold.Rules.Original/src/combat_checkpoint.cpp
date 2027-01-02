@@ -549,7 +549,9 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
         }
         board.move_cost.push_back(static_cast<std::uint8_t>(cost));
     }
-    session->board_ = board;
+
+    // Checks the board as it is made.
+    session->board_ = rules::SharedBattlefield{std::move(board)};
     session->random_.value = in.as<std::uint64_t>();
     session->round_ = in.as<unsigned>();
     session->revision_ = in.as<std::uint64_t>();
@@ -779,7 +781,7 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
         {
             throw std::runtime_error("Invalid Buck Rogers combat terrain");
         }
-        auto field = *session->board_;
+        auto field = session->board_.get();
         const auto first = in.as<unsigned>();
         const auto size = in.as<std::size_t>();
         if (first > 1 || size != field.terrain.size() || size != field.move_cost.size())
@@ -800,7 +802,8 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
             field.buck_terrain.push_back(static_cast<std::uint8_t>(kind));
         }
 
-        session->board_ = std::move(field);
+        // Makes a new board with the terrain IDs, checked again as a battlefield.
+        session->board_ = rules::SharedBattlefield{std::move(field)};
     }
     if (moving)
     {
@@ -809,9 +812,10 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
         if (!actor || !actor->able() || actor->helpless() || session->buck_rogers() ||
             session->outcome_ != rules::Outcome::ongoing ||
             dark_queen != (session->game_ == GoldBoxGame::dark_queen_of_krynn) ||
-            !board.contains(origin.cell) || origin.cell.x > board.width - actor->footprint.width ||
-            origin.cell.y > board.height - actor->footprint.height || origin.half_moves <= 0 ||
-            origin.direction < 0 || origin.direction > 7)
+            !session->board_->contains(origin.cell) ||
+            origin.cell.x > session->board_->width - actor->footprint.width ||
+            origin.cell.y > session->board_->height - actor->footprint.height ||
+            origin.half_moves <= 0 || origin.direction < 0 || origin.direction > 7)
         {
             invalid_checkpoint();
         }
@@ -820,7 +824,7 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
     if (summoning)
     {
         const auto mask = in.text();
-        if (mask.size() != board.terrain.size() ||
+        if (mask.size() != session->board_->terrain.size() ||
             mask.find_first_not_of("01") != std::string::npos)
         {
             throw std::runtime_error("Invalid summoning terrain in combat checkpoint");
