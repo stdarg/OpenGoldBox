@@ -752,6 +752,15 @@ void training_waits_for_its_choices(const std::filesystem::path &folder)
     auto &party = *campaign.party;
     const auto runner = ready_runner_for_level_four(party);
     const auto before = *og::buck_rogers_record_of(party.game_record(runner));
+
+    const auto levels_due = std::ranges::count_if(party.state().roster,
+                                                  [&party](const auto &member)
+                                                  {
+                                                      return party.level_due(member);
+                                                  });
+
+    check(levels_due == 1 && party.level_due(party.member(runner)),
+          "Only Runner has the experience for a level");
     open_salvation_training(session);
     const auto &menu = session.snapshot();
     const auto train = std::ranges::find(menu.choices, "Train Runner");
@@ -794,6 +803,7 @@ void training_waits_for_its_choices(const std::filesystem::path &folder)
                   og::specialization_level(before.creature, weapon) + 1 &&
               kept.creature.hit_point_maximum > before.creature.hit_point_maximum,
           "The record keeps the level, the specialization and the skill points");
+    check(!party.level_due(party.member(runner)), "Runner has no other level to gain");
     const auto &after = session.snapshot();
     check(!session.buck_rogers_training() &&
               after.phase == opengold::por::TourPhase::awaiting_continue &&

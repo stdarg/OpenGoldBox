@@ -114,8 +114,10 @@ travel, automatic combat, original tactical geometry and persistent rewards.
    its right, the members' cards stand two to a row when they fit, the same
    while exploring and in a shop: the roster's portrait, a hit point bar beside
    it, the name with the Armor Class in the corner (`AC 3`), then race and
-   class, weapon and armor. A fight's sidebar shows the same cards. Mousing over
-   the portrait or the bar tells current and maximum HP and any conditions;
+   class, weapon and armor. A fight's sidebar shows the same cards. A yellow
+   plus in the corner of a portrait, on the cards, the character sheet and in the
+   Character Pool, marks a character with the experience for another level.
+   Mousing over the portrait or the bar tells current and maximum HP and any conditions;
    over the rest of the card, the weapons in hand and the armor and shield worn
    in full. The list sizes its cards so four
    rows fit, room for six characters and two NPCs, and scrolls only when the

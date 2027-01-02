@@ -2113,7 +2113,7 @@ void simulacrum_checks()
     const auto minutes = party.state().time_minutes;
     const auto first = party.create_simulacrum(id, id, "simulacrum", "Wizard's simulacrum");
     check(party.state().slots[6] == first && party.is_simulacrum(first) &&
-              !party.can_advance(first) &&
+              !party.can_advance(first) && !party.level_due(party.member(first)) &&
               party.member(first).character.sheet().name == "Wizard's simulacrum" &&
               party.state().time_minutes == minutes + 720,
           "The simulacrum joins after twelve hours");

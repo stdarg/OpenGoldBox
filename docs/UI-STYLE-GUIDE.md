@@ -186,6 +186,7 @@ When play switches to reading, prioritize the passage and responses. Reclaim roo
 ### 7.2 Party and combat
 
 - Use the [portrait row](../src/OpenGoldBox/godot/scenes/party_member_row.gd) to group identity, health and relevant conditions. Keep portraits visible while managing the party. It is the only party card: exploration, services, combat and the party screen's roster all show it. The red health bar beside the portrait supports scanning, and the [member tooltip](../src/OpenGoldBox/godot/scenes/member_tooltip.gd), gives exact HP. On the exploration roster, it also gives status names hidden by the ellipsis and extra details such as effect duration or source. AC stands in the upper right corner. The last line is for status: **Downed** or **Dead** first, then the names of the effects at work, whole, with an ellipsis for those that do not fit. It stays blank when there is nothing to tell. The character record lists the same effects under **Status effects**, below the summary, each with its source and the time left, and in a fight both tell the fight's state. Leave out class levels and gender, which the character sheet shows.
+- Mark every portrait of a player character with a level to gain with the [level-up badge](../src/OpenGoldBox/godot/scenes/level_up_badge.gd): a yellow plus on a dark plate inside the picture's upper left corner, one size on every portrait (`level_up_badge_size`, `level_up_badge_inset` and `level_up_badge_stroke` in `OpenGoldMetrics`). It is drawn on the picture, which keeps its size, its clicks and its keyboard focus. The badge stays through fights and rests, and goes when no class has the experience for another level or the character dies.
 - Distinguish the leader, selected member, active combatant and recipient. An outline that moves with keyboard focus cannot carry all four meanings. Match the acting member to the battlefield marker.
 - Walk through a turn with two adjacent enemies. In a move-to-attack mode, the chosen direction or square identifies the target. An undirected **Attack** leaves the choice unresolved. Make legal spell choices, targets and cancellation discoverable in the appropriate casting mode. Show the outcome in the log.
 - Keep map zoom independent of text scale and roster length. Follow the [combat layout](../src/OpenGoldBox/godot/scenes/combat_layout.gd) and [display baseline](PROJECT-REFERENCE.md#docs-tech-display-baseline) when evaluating available space.
@@ -227,7 +228,7 @@ in the key. Walls, doors and the party marker keep their existing colors.
 
 | Color | Theme name | Used for |
 |---|---|---|
-| `#121A20` | `OpenGoldPalette/background`, `DialogSurface`, `StartupDialogSurface`, `ScenePrompt` | Screen and dialog background; the plate under a line shown on the 3D view. |
+| `#121A20` | `OpenGoldPalette/background`, `DialogSurface`, `StartupDialogSurface`, `ScenePrompt` | Screen and dialog background; the plate under a line shown on the 3D view and under the level-up badge. |
 | `#1C272E` | `OpenGoldPalette/panel` | Panel that contains a group. |
 | `#1C262E`, border `#D7B479` 1 px | `PanelInventory` | Inventory, spell casting, game menu and ship combat panels. |
 | `#202D34`, border `#405058` | `CreationChoices` | Character creation choice lists. |
@@ -385,6 +386,7 @@ The 16 `OpenGoldPalette/character_palette_0` to `_15` entries are the EGA palett
 
 | Color | Theme name | Used for |
 |---|---|---|
+| `#FFDA00` | `OpenGoldPalette/level_up_badge` | The plus on the portrait of a character with a level to gain, on a `background` plate. |
 | `#FFFFFF@0.80` | `OpenGoldPalette/drag_preview` | Tint of a dragged portrait. |
 | `#FFFFFF` | `OpenGoldPalette/startup_fade_tint` | Startup fade. |
 

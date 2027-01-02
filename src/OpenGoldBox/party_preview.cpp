@@ -797,6 +797,7 @@ void CharacterCreationView::refresh_party()
         portrait.set_texture(
             portraits_->texture(m.character.appearance(), m.character.creation_data()));
         portrait.set("vitals", presentation::member_vitals(*campaign_, m.id));
+        portrait.set("level_up_badge", presentation::level_up_badge(*campaign_, m.id));
         portrait.set("portrait_hint", PortraitCatalog::is_outline(portrait.get_texture())
                                           ? PortraitCatalog::guidance()
                                           : String());
@@ -806,6 +807,7 @@ void CharacterCreationView::refresh_party()
         auto &portrait = required_node<TextureRect>(*this, "PartyPanel/Portrait");
         portrait.set_texture({});
         portrait.set("vitals", String());
+        portrait.set("level_up_badge", false);
         portrait.set("portrait_hint", String());
     }
     show_party_sheet(character_sheet, gs(sheet));
@@ -899,6 +901,7 @@ void CharacterCreationView::show_party_sheet(bool character_sheet, const String 
         presentation::character_sheet::member_sheet(*campaign_, m), portrait,
         presentation::image_texture(frames.ready), presentation::image_texture(frames.action));
     data["vitals"] = presentation::member_vitals(*campaign_, m.id);
+    data["level_up_badge"] = presentation::level_up_badge(*campaign_, m.id);
     if (PortraitCatalog::is_outline(portrait))
     {
         data["portrait_hint"] = PortraitCatalog::guidance();

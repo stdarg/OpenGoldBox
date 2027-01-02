@@ -34,6 +34,7 @@
 
 [ext_resource type="Script" path="res://scenes/portrait_preview.gd" id="93_portrait_preview"]
 [ext_resource type="PackedScene" path="res://scenes/original_portrait_parts.tscn" id="95_original_parts"]
+[ext_resource type="Script" path="res://scenes/member_portrait.gd" id="96_member_portrait"]
 [ext_resource type="PackedScene" path="res://scenes/game_folder_questions.tscn" id="92_folder_questions"]
 
 [ext_resource type="Script" path="res://scenes/large_text_form.gd" id="large_text"]
@@ -1760,6 +1761,7 @@ metadata/layout_reference = Rect2(300, 64, 188, 188)
 expand_mode = 1
 stretch_mode = 5
 texture_filter = 1
+script = ExtResource("96_member_portrait")
 
 [node name="Ready" type="TextureRect" parent="PoolModal"]
 offset_left = 300

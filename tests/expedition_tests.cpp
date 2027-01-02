@@ -12398,6 +12398,7 @@ void installed_first_expedition(const std::filesystem::path &executable,
             settle(trainees.town, trainees.party);
         }
         auto state = trainees.party->checkpoint();
+        state.roster.at(0).experience = 150;
         state.roster.at(1).experience = 300;
         state.roster.at(2).hall_experience_level = 1;
         trainees.party->restore(std::move(state));

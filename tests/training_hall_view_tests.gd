@@ -46,6 +46,14 @@ func town() -> Control:
 func dialogue() -> String:
     return str(town().get_node("%Dialogue").call("current_passage"))
 
+# Whether the exploration card of the member called `name` has the level-up badge.
+func has_badge(name: String) -> bool:
+    for child: Node in town().get_node("%PartyList/Rows").get_children():
+        if child is Button and child.visible and child.get("_card")["name"] == name:
+            return child.get("_card")["level_up_badge"]
+    require(false, "The party list shows " + name)
+    return false
+
 func choices() -> ItemList:
     return town().get_node("%Choices")
 
@@ -103,10 +111,12 @@ func run_checks() -> void:
         require(dialogue().contains("advance from the party roster first" if en else "primero sube de nivel desde la lista del grupo"),
                 "Choosing Bryn's session explains the refusal")
         require(choice_index(session) >= 0, "The refusal changes nothing: Arden's session is still offered")
+        require(has_badge("Bryn") and not has_badge("Arden"), "Before the session only Bryn has a level to gain")
         await choose(session)
         require(dialogue().contains("Arden gains 150 experience." if en else "Arden gana 150 de experiencia."), "The session is bought")
-        require(choice_index("Arden: session of experience (bought at this level)" if en else "Arden: sesión de experiencia (ya comprada en este nivel)") >= 0,
-                "Arden's session now shows as bought at this level")
+        require(choice_index("Arden: session of experience (advance a level first)" if en else "Arden: sesión de experiencia (primero sube de nivel)") >= 0,
+                "Arden's session now requires advancement")
+        require(has_badge("Arden"), "The experience puts the badge on Arden's portrait")
         await capture("hall-%s-3-session-bought" % locale)
         await choose("Darin: skill lesson" if en else "Darin: lección de habilidad")
         require(choice_index("Stealth (250 gp)" if en else "Sigilo (250 po)") >= 0, "A Ranger's Stealth is taught here")

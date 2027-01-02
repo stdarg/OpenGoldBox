@@ -3,6 +3,8 @@ extends "save_fixture.gd"
 # The effects at work on a member (#1258), on the exploration screen as a
 # player sees them: opengold_character_sheet_tests writes a party of four, one
 # under six effects, one downed and blinded, one dead and one with nothing.
+# The last has a level to gain, which a badge on its portraits says; so does
+# the dead one, who cannot.
 const SLOT := "Effects fixture"
 const MIRA := ["Bless", "Protection from Evil", "Resist Fire", "Invisible", "Mirror Image", "Blinded"]
 var fixture := ""
@@ -170,6 +172,43 @@ func check_readiness() -> void:
     await close_sheet()
 
 
+func record_portrait() -> Control:
+    return sheet().find_child("Portrait", true, false)
+
+
+# The badge is drawn on the portrait and is no control of its own: a click on
+# its corner, and Enter on the portrait, open the portraits as before.
+func check_level_up_badge() -> void:
+    for slot in range(4):
+        require(member(slot).get("_card")["level_up_badge"] == (slot == 3), "Only the living member with the experience has the badge: %d" % slot)
+        await open_sheet(slot)
+        require(record_portrait().level_up_badge == (slot == 3), "The record agrees with the card: %d" % slot)
+        await close_sheet()
+    await open_sheet(3)
+    var picker: Control = current_scene.get_node("PortraitPreview")
+    var corner := record_portrait().get_global_rect().position + Vector2(sheet().get_window().position) + Vector2(18, 18)
+    for pressed in [true, false]:
+        var click := InputEventMouseButton.new()
+        click.button_index = MOUSE_BUTTON_LEFT
+        click.position = corner
+        click.pressed = pressed
+        root.push_input(click, true)
+    await settle()
+    require(picker.visible, "A click on the badge opens the portraits")
+    await press("Back")
+    record_portrait().grab_focus()
+    for pressed in [true, false]:
+        var enter := InputEventKey.new()
+        enter.keycode = KEY_ENTER
+        enter.physical_keycode = KEY_ENTER
+        enter.pressed = pressed
+        root.push_input(enter, true)
+    await settle()
+    require(picker.visible, "Enter on the portrait with the badge opens the portraits")
+    await press("Back")
+    await close_sheet()
+
+
 func roster() -> ItemList:
     return current_scene.get_node("PartyPanel/Roster")
 
@@ -185,7 +224,7 @@ func check_roster(context: String) -> void:
     for slot in range(4):
         var card: Button = roster().call("card_at", slot)
         require(card.get_script() == member(slot).get_script(), context + ": one card on both screens")
-        for fact in ["name", "identity", "armor_class", "weapon", "armor", "hp", "maximum", "status", "vitals", "leader"]:
+        for fact in ["name", "identity", "armor_class", "weapon", "armor", "hp", "maximum", "status", "vitals", "leader", "level_up_badge"]:
             require(card.get("_card")[fact] == member(slot).get("_card")[fact], "%s: member %d has the same %s" % [context, slot, fact])
         require(picture(card) == picture(member(slot)), "%s: member %d has the same portrait" % [context, slot])
         var row := roster().get_item_rect(slot)
@@ -228,6 +267,7 @@ func run_checks() -> void:
     await shoot("cards_100")
     await check_effects("100")
     await check_readiness()
+    await check_level_up_badge()
     await resize(1920, 1080, 200)
     check_cards("200")
     await shoot("cards_200")

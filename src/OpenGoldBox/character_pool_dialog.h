@@ -88,6 +88,7 @@ class CharacterPoolDialog : public godot::Window
     // Draws the chosen character: a D&D character under the original rules
     // on the character sheet of character_sheet.tscn, which carries its
     // portrait; the SRD's and Buck Rogers's as text beside their portrait.
-    void show_character(const opengold::Character &character);
+    // `level_due` puts the level-up badge on it.
+    void show_character(const opengold::Character &character, bool level_due);
 };
 #endif

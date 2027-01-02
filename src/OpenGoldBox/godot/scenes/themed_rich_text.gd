@@ -5,10 +5,12 @@ signal portrait_activated
 # The portrait, beside and below text of the last render_with_portrait(), laid
 # out again when the label's width changes; empty after a plain render().
 const MemberTooltip := preload("res://scenes/member_tooltip.gd")
+const LevelUpBadge := preload("res://scenes/level_up_badge.gd")
 var portrait_sections: Array = []
 # What hovering the portrait tells: the member's hit points and conditions.
 var _vitals := ""
 var _portrait_action := false
+var _level_up_badge := false
 var _plain_source := ""
 
 
@@ -29,9 +31,10 @@ func render(source: String) -> void:
 # The portrait at the top right with `beside` in a column to its left and
 # `below` under both, scrolling together like the rest of the text.
 func render_with_portrait(portrait: Texture2D, beside: String, below: String, vitals: String,
-        portrait_action := false) -> void:
+        portrait_action := false, level_up_badge := false) -> void:
     _vitals = vitals
     _portrait_action = portrait_action
+    _level_up_badge = level_up_badge
     portrait_sections = [portrait, beside, below]
     lay_out_portrait()
 
@@ -58,7 +61,8 @@ func lay_out_portrait() -> void:
     set_cell_padding(Rect2(gap, 0, 0, 0))
     if _portrait_action:
         push_meta("choose-portrait", META_UNDERLINE_NEVER)
-    add_image(portrait, side, side, Color.WHITE, INLINE_ALIGNMENT_CENTER, Rect2(), null, false, _vitals)
+    var shown := LevelUpBadge.new(portrait, self) if _level_up_badge else portrait
+    add_image(shown, side, side, Color.WHITE, INLINE_ALIGNMENT_CENTER, Rect2(), null, false, _vitals)
     if _portrait_action:
         pop()
     pop()

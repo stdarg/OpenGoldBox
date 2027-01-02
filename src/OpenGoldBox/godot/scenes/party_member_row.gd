@@ -11,6 +11,7 @@ signal inventory_requested
 signal member_reordered(source: int, destination: int)
 
 const MemberTooltip := preload("res://scenes/member_tooltip.gd")
+const LevelUpBadge := preload("res://scenes/level_up_badge.gd")
 const PORTRAIT_SIDE := 120.0
 const PORTRAIT_GAP := 10.0
 const HEALTH_GAP := 4.0
@@ -369,7 +370,10 @@ func _draw() -> void:
         var frame := portrait_rect()
         var source := picture.get_size()
         var painted := source * (frame.size.x / maxf(source.x, source.y))
-        draw_texture_rect(picture, Rect2(frame.position + (frame.size - painted) / 2, painted), false)
+        var shown := Rect2(frame.position + (frame.size - painted) / 2, painted)
+        draw_texture_rect(picture, shown, false)
+        if _card.get("level_up_badge", false):
+            LevelUpBadge.paint(get_canvas_item(), shown, self)
     draw_rect(health_rect(), get_theme_color("combat_hp_track", "OpenGoldPalette"))
     draw_rect(health_fill_rect(), get_theme_color("combat_hp_fill", "OpenGoldPalette"))
     if _keyboard_focus:

@@ -3,6 +3,7 @@
 #include "opengold/srd5.h"
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -229,7 +230,9 @@ void progression()
                 party.advance(id, {});
             });
         check(saved(party) == level1, "Insufficient XP is atomic");
+        check(!party.level_due(party.member(id)), "No level is due without its experience");
         party.award_experience(2700, "fourth-level");
+        check(party.level_due(party.member(id)), "Experience makes a level due");
         check(party.member(id).character.sheet().level == 1, "XP does not auto-advance");
         auto wounded = party.checkpoint();
         wounded.roster[0].vitals.hit_points -= 3;
@@ -242,6 +245,7 @@ void progression()
         party.restore(std::move(wounded));
         party.begin_combat();
         check(!party.can_advance(id), "Advancement unavailable during combat");
+        check(party.level_due(party.member(id)), "The level stays due during combat");
         rejects(
             [&]
             {
@@ -290,6 +294,11 @@ void progression()
                   "Each confirmed choice is retained");
             check(old.character.advancements().size() == level - 2,
                   "A copy taken before the level keeps its own history");
+            check(party.level_due(now) == (level < 4),
+                  "A level stays due until the last one earned is gained");
+            auto fallen = old;
+            fallen.vitals.dead = true;
+            check(party.level_due(old) && !party.level_due(fallen), "No level is due to the dead");
 
             if (level == 4)
             {
@@ -367,6 +376,32 @@ void progression()
             capped.advance(cap, invalid);
         });
     check(saved(capped) == unchanged, "Ability cap rejects without partially applying level or HP");
+}
+
+// The save the level-up screens' check loads (level_up_buttons_tests.gd): a
+// level-3 Fighter with the experience for levels 4 and 5, and a new Wizard
+// with none.
+void write_level_up_fixture()
+{
+    const auto folder = opengold::test::installed_game_folder(GoldBoxGame::pool_of_radiance);
+
+    if (folder.empty())
+    {
+        return;
+    }
+
+    CampaignParty party(module(), GoldBoxGame::pool_of_radiance);
+    const auto fighter = party.add_pc(character("fighter"));
+    party.award_experience(6500, "fifth-level");
+
+    for (unsigned level = 2; level <= 3; ++level)
+    {
+        party.advance(fighter, party.default_advancement(fighter));
+    }
+
+    party.add_pc(character("wizard"));
+    write_campaign_file(std::filesystem::path(OPENGOLD_BINARY_DIR) / "level-up-ui.ogs",
+                        encode_campaign(party, nullptr, campaign_asset_identity(folder)));
 }
 
 void hp_history()
@@ -1147,6 +1182,7 @@ int main(int argc, char **argv)
         spells();
         improvements_to_fifteen();
         sheet_details_named();
+        write_level_up_fixture();
         std::cout << "Manual advancement tests passed\n";
         return 0;
     }

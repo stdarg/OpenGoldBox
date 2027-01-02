@@ -748,6 +748,7 @@ void TownSheetDialog::show_sheet(const presentation::ItemNotice &notice)
         auto data =
             presentation::character_sheet_data(contents, portrait, ready, action, can_edit_icon);
         data["vitals"] = presentation::member_vitals(campaign, m.id, combatant);
+        data["level_up_badge"] = presentation::level_up_badge(campaign, m.id, combatant);
         if (!read_only_)
         {
             data["portrait_action"] =
@@ -782,7 +783,8 @@ void TownSheetDialog::show_sheet(const presentation::ItemNotice &notice)
             vitals += "\n" + PortraitCatalog::guidance();
         }
         text.call("render_with_portrait", portrait, sections.beside_portrait,
-                  sections.below_portrait, vitals, !read_only_ && !native);
+                  sections.below_portrait, vitals, !read_only_ && !native,
+                  presentation::level_up_badge(campaign, m.id, combatant));
     }
     auto &make_leader = required_node<Button>(*this, "MakeLeader");
     make_leader.set_disabled(read_only_ || m.id == campaign.leader());

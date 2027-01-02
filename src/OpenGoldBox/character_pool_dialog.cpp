@@ -269,7 +269,9 @@ void CharacterPoolDialog::select(std::int64_t index)
     required_node<Button>(*this, "Spells")
         .set_visible(
             presentation::has_spell_preparation(campaign_().rule_module(), character.sheet()));
-    show_character(character);
+    // The ready-made characters are new; a saved one may have a level waiting.
+    show_character(character, saved && campaign_().level_due(
+                                           saved_[pool_index_ - pool_.size()].record.member));
     const bool added =
         std::find(pool_added_.begin(), pool_added_.end(), pool_index_) != pool_added_.end();
     const bool full = !campaign_().has_room_for_player_character();
@@ -335,7 +337,7 @@ void CharacterPoolDialog::preview_spells()
     }
 }
 
-void CharacterPoolDialog::show_character(const Character &character)
+void CharacterPoolDialog::show_character(const Character &character, bool level_due)
 {
     const auto &rules = campaign_().rule_module();
     const bool character_sheet = presentation::has_character_sheet(
@@ -364,17 +366,19 @@ void CharacterPoolDialog::show_character(const Character &character)
     }
     if (character_sheet)
     {
-        sheet.call("present",
-                   presentation::character_sheet_data(
-                       presentation::character_sheet::character_sheet(rules, character), portrait,
-                       required_node<TextureRect>(*this, "Ready").get_texture(),
-                       required_node<TextureRect>(*this, "Action").get_texture()));
+        auto data = presentation::character_sheet_data(
+            presentation::character_sheet::character_sheet(rules, character), portrait,
+            required_node<TextureRect>(*this, "Ready").get_texture(),
+            required_node<TextureRect>(*this, "Action").get_texture());
+        data["level_up_badge"] = level_due;
+        sheet.call("present", data);
     }
     else
     {
         text.call("render",
                   presentation::sheet_text(application_settings(*this), rules, character));
         portrait_beside_text.set_texture(portrait);
+        portrait_beside_text.set("level_up_badge", level_due);
     }
     required_node<Node>(*this, "SheetLayout").call("arrange", character_sheet);
 }

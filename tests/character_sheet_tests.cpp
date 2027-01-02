@@ -1535,7 +1535,8 @@ void write_portrait_fixture(const std::filesystem::path &folder)
 
 // A save for the status line's and the sheet's checks: Mira under six
 // effects, a downed member who is also blinded, a dead one, and one with
-// nothing on him.
+// nothing on him. The last two have a level's experience, which only the
+// living can use.
 void write_effects_fixture(const std::filesystem::path &folder)
 {
     constexpr int bless = 1, protection_from_evil = 8, resist_fire = 20, invisible = 25,
@@ -1560,6 +1561,7 @@ void write_effects_fixture(const std::filesystem::path &folder)
     state.roster.at(1).vitals = with_conditions({{blinded, 0, 0, false}});
     state.roster.at(1).vitals.hit_points = 0;
     state.roster.at(2).vitals = {.hit_points = 0, .dead = true, .resources = {}, .description = {}};
+    state.roster.at(2).experience = state.roster.at(3).experience = 8'001;
     party->restore(std::move(state));
     write_campaign_file(
         folder / "effects.ogs",

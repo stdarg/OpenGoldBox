@@ -709,6 +709,7 @@ func _art(top: Control) -> void:
             art.set_script(MemberPortrait)
             art.vitals = _data.vitals
             art.portrait_hint = _data.get("portrait_hint", "")
+            art.level_up_badge = _data.get("level_up_badge", false)
             art.mouse_filter = MOUSE_FILTER_PASS if action.is_empty() else MOUSE_FILTER_STOP
         if not portrait and _data.get("combat_icon_editable", false):
             art.gui_input.connect(_combat_icon_input.bind(art))

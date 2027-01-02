@@ -46,7 +46,7 @@ func party_rows(count: int, portrait: Texture2D) -> Array:
             rows[slot] = {"name": member[0], "identity": member[1], "hp": member[2], "maximum": member[3],
                 "armor_class": "AC %d" % (slot - 2), "weapon": WEAPON, "armor": ARMOR,
                 "vitals": vitals_of(member), "status": status_of(member),
-                "portrait": portrait, "rank_order": slot}
+                "portrait": portrait, "rank_order": slot, "level_up_badge": slot == 1}
     return rows
 
 

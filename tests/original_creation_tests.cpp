@@ -531,10 +531,15 @@ void a_fighter_trains_and_keeps_the_level()
     party.award_experience(1000, "test:first");
     check(party.member(id).experience == (strong ? 1100U : 1000U),
           "A fighter's share of experience follows its Strength");
-    check(!party.ready_to_advance(id), "A fighter is not ready below 2001 experience");
+    check(!party.ready_to_advance(id) && !party.level_due(party.member(id)),
+          "A fighter is not ready below 2001 experience");
     party.award_experience(1001, "test:second");
     check(party.ready_to_advance(id) && !party.can_advance(id),
           "A fighter is ready at 2001 experience, and trains only at a hall");
+    party.begin_combat();
+    check(!party.ready_to_advance(id) && party.level_due(party.member(id)),
+          "A fight keeps the fighter's level waiting");
+    party.end_combat();
     party.add_coins(Coin::gold, 3000);
     check(party.hall_training(id, TrainingHall::clerics).denial == TrainingDenial::other_hall,
           "The clerics' hall does not train a fighter");
@@ -578,6 +583,7 @@ void a_fighter_trains_and_keeps_the_level()
     check(party.member(id).character.sheet().original->class_levels[2] == 3 &&
               party.member(id).experience == 8000,
           "Training takes one level and keeps just short of the next but one");
+    check(!party.level_due(party.member(id)), "No level is due once the hall has trained it");
 }
 
 // A design may start its party above the last Hit Die. The save keeps its

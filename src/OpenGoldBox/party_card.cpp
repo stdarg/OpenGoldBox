@@ -142,6 +142,11 @@ String member_vitals(int current, int maximum)
     return vitals_text({current, maximum, 0, {}, {}, {}});
 }
 
+bool level_up_badge(const CampaignParty &party, MemberId id, const rules::CombatantView *combatant)
+{
+    return !(combatant && combatant->dead) && party.level_due(party.member(id));
+}
+
 Dictionary party_card(const CampaignParty &party, MemberId id, const Ref<Texture2D> &portrait,
                       const rules::CombatantView *combatant)
 {
@@ -165,6 +170,7 @@ Dictionary party_card(const CampaignParty &party, MemberId id, const Ref<Texture
     card["armor"] = gear.armor;
     card["status"] = status_names(vitals, combatant ? combatant->dead : member.vitals.dead);
     card["vitals"] = vitals_text(vitals);
+    card["level_up_badge"] = level_up_badge(party, id, combatant);
     return card;
 }
 } // namespace presentation

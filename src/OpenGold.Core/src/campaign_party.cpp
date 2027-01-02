@@ -939,15 +939,29 @@ PartyMember &CampaignParty::member_in(PartyState &state, MemberId id)
     return find_member(state, id);
 }
 
-std::string CampaignParty::game_record(MemberId id) const
+namespace
 {
-    const auto &m = member(id);
+// A copy that gains no levels (create_simulacrum).
+bool made_by_simulacrum(const PartyMember &m)
+{
+    return m.npc_source.starts_with("simulacrum:");
+}
+
+// game_record() of a character that may be in no party.
+std::string record_of(const PartyMember &m)
+{
     if (original::holds_buck_rogers_record(m.vitals.resources))
     {
         return m.vitals.resources;
     }
     const auto &original = m.character.sheet().original;
     return original ? original->game_record : std::string{};
+}
+} // namespace
+
+std::string CampaignParty::game_record(MemberId id) const
+{
+    return record_of(member(id));
 }
 
 namespace
@@ -1564,7 +1578,7 @@ MemberId CampaignParty::create_simulacrum(MemberId caster, MemberId original,
 
 bool CampaignParty::is_simulacrum(MemberId id) const
 {
-    return member(id).npc_source.starts_with("simulacrum:");
+    return made_by_simulacrum(member(id));
 }
 
 std::string CampaignParty::reincarnation_species() const
@@ -4597,11 +4611,26 @@ bool CampaignParty::ready_to_advance(MemberId id) const
     {
         return false;
     }
-    const auto &m = member(id);
-    const auto level = next_level(m);
-    // A simulacrum gains no levels.
-    return !m.vitals.dead && level && !is_simulacrum(id) &&
-           rules_->ready_to_advance(m.character.sheet(), m.experience);
+
+    return level_due(member(id));
+}
+
+bool CampaignParty::level_due(const PartyMember &character) const
+{
+    if (character.vitals.dead || made_by_simulacrum(character))
+    {
+        return false;
+    }
+
+    // A Buck Rogers character's career and level are in its record.
+    if (const auto crew = original::buck_rogers_record_of(record_of(character)))
+    {
+        return original::training_refusal(crew->creature, original::game_of(rules_->identity())) ==
+               original::TrainingRefusal::none;
+    }
+
+    return next_level(character) &&
+           rules_->ready_to_advance(character.character.sheet(), character.experience);
 }
 
 unsigned CampaignParty::next_level(const PartyMember &m) const

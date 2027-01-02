@@ -875,8 +875,8 @@ if(OPENGOLD_BUILD_TESTS)
     # The Level up buttons in the roster, the exploration party list and the
     # member's sheet, and Escape in the level-up window.
     opengold_original_check(creation_level_up_buttons "Level up buttons passed"
-        -DSCRIPT=level_up_buttons_tests
-        "-DARGS=--level-up-fixture=${PROJECT_BINARY_DIR}/asi-fighter-ui.ogs")
+        -DSCRIPT=level_up_buttons_tests -DGRAPHICAL=ON "-DGODOT_ARGS=--fixed-fps\;60"
+        "-DARGS=--level-up-fixture=${PROJECT_BINARY_DIR}/level-up-ui.ogs")
     set_tests_properties(opengold_godot_creation_level_up_buttons PROPERTIES
         FIXTURES_REQUIRED "godot_project;asi_fixtures")
     foreach(klass fighter wizard)
@@ -1043,6 +1043,7 @@ if(OPENGOLD_BUILD_TESTS)
     find_program(OPENGOLD_CAGE cage)
     if(NOT OPENGOLD_CAGE)
         set_tests_properties(opengold_godot_spell_effects opengold_godot_creation_goliath
+            opengold_godot_creation_level_up_buttons
             opengold_godot_portal_markers opengold_godot_slums_approach
             opengold_godot_goblin_bow opengold_godot_player_weapon_pose
             opengold_godot_fight_record

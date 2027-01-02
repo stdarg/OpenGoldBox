@@ -811,6 +811,10 @@ class CampaignParty
     // Whether the member has the experience and the state to gain a level,
     // wherever the rules let it.
     [[nodiscard]] bool ready_to_advance(MemberId id) const;
+    // Whether a living character, of this party or saved to the Character
+    // Pool for it, has the experience for a level it has not gained. A fight
+    // or a rest keeps the level waiting, and ready_to_advance() false.
+    [[nodiscard]] bool level_due(const PartyMember &character) const;
     // Atomic: throws, changing nothing, unless experience_offer() allows it.
     void buy_experience(MemberId id, TrainingHall hall);
     // Why the hall cannot teach the member a skill now; none when it can. The

@@ -42,6 +42,12 @@ func offered() -> Array:
 	for i in range(choices.item_count): texts.append(choices.get_item_text(i))
 	return texts
 
+# The members whose exploration cards have the level-up badge.
+func with_badge() -> Array:
+	return town().get_node("%PartyList/Rows").get_children().filter(
+		func(card: Node) -> bool: return card is Button and card.visible and card.get("_card")["level_up_badge"]).map(
+		func(card: Node) -> String: return card.get("_card")["name"])
+
 func pick(index: int) -> void:
 	var choices: ItemList = town().get_node("%Choices")
 	if choices.visible and choices.item_count > index:
@@ -68,6 +74,8 @@ func run_checks() -> void:
 		if town() and town().visible: break
 	require(town() != null and town().visible, "The save loads onto the exploration screen")
 	await settle()
+
+	require(with_badge() == ["Runner"], "Only Runner's portrait has the level-up badge: " + str(with_badge()))
 
 	# Out of Earth's orbit and back: Earth's menu offers Salvation.
 	await press(town().get_node("%PadEast"))
@@ -129,5 +137,6 @@ func run_checks() -> void:
 	var said: String = str(town().get_node("%Dialogue").call("current_passage"))
 	require(said.contains("Runner") and said.contains("4") and not offered().has("Train Runner"),
 		"The team menu says Runner trained: " + said + " " + str(offered()))
+	require(with_badge().is_empty(), "The training takes the badge off Runner's portrait: " + str(with_badge()))
 	print("Buck Rogers training passed: Train, the specialization page, the skill screen and the team menu again.")
 	quit(0)
