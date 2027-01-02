@@ -204,6 +204,43 @@ std::vector<std::string> play(rules::CombatSession &session, unsigned steps = 10
     return session.snapshot().log();
 }
 
+// The kept text is the text encode() writes, through every kind of change.
+void a_remembered_encoding_is_a_fresh_one()
+{
+    auto kobold = original::combatant_from_record(kobold_record());
+    original::RememberedEncoding remembered;
+
+    const auto matches = [&](const std::string &when)
+    {
+        check(remembered.of(kobold) == kobold.encode(), when + ": the kept text is a fresh one");
+    };
+
+    matches("At first");
+    const auto *kept = &remembered.of(kobold);
+    check(&remembered.of(kobold) == kept, "Nothing changed, so nothing is written again");
+
+    auto copy = remembered;
+    check(&copy.of(kobold) == kept, "A copy shares what is kept");
+
+    kobold.hit_points -= 1;
+    matches("A number changes");
+    check(copy.of(kobold) == kobold.encode() && &copy.of(kobold) != &remembered.of(kobold),
+          "A copy writes its own");
+
+    kobold.spells.push_back(1);
+    matches("A list grows");
+
+    kobold.native_progression = original::NativeProgression{};
+    matches("The format changes");
+    kobold.native_progression.reset();
+    matches("And changes back");
+
+    original::Effect imported;
+    imported.saved_native_id = 1;
+    kobold.effects.push_back(imported);
+    matches("An imported effect");
+}
+
 void a_combatant_survives_its_encoding()
 {
     const auto kobold = original::combatant_from_record(kobold_record());
@@ -16138,6 +16175,7 @@ int main()
     {
         dark_queen_yell_leaves_quick_a_choice_of_two_targets();
         dark_queen_stone_to_flesh_checks_the_targets_live_equipment();
+        a_remembered_encoding_is_a_fresh_one();
         a_combatant_survives_its_encoding();
         a_melee_fight_resolves();
         a_saved_fight_goes_on_unchanged();

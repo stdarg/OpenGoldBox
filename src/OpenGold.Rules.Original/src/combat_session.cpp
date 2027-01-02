@@ -9,6 +9,7 @@
 
 #include <ranges>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -9496,14 +9497,14 @@ rules::Snapshot Session::build_snapshot() const
         view.player_controls_ally =
             (f->side == Side::party && f->has(dq_effect::led_by_leader)) || led_companion;
         view.computer_plays = forced_quick(*f) || (f->ground && f->ground->computer_plays);
-        view.persistent = {keeps ? f->hit_points : 0, view.dead, f->numbers.encode(),
-                           f->condition == Condition::stoned ? std::string(stoned_description)
-                           : keeps && game_ == GoldBoxGame::pool_of_radiance &&
-                                   f->has(pool_animation)
-                               ? std::string(animated_description)
-                           : f->condition == Condition::gone && party_repair_game(game_)
-                               ? std::string(gone_description)
-                               : std::string()};
+        view.persistent = {
+            keeps ? f->hit_points : 0, view.dead, remembered_encodings_[f->id].of(f->numbers),
+            f->condition == Condition::stoned ? std::string(stoned_description)
+            : keeps && game_ == GoldBoxGame::pool_of_radiance && f->has(pool_animation)
+                ? std::string(animated_description)
+            : f->condition == Condition::gone && party_repair_game(game_)
+                ? std::string(gone_description)
+                : std::string()};
         // A Buck Rogers creature shows its ascending Armor Class and its
         // record's status, and leaves its record and items as the fight left
         // them: Hit Points, injury, rounds and readied gear
