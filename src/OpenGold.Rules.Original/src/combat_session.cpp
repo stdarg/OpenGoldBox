@@ -9647,15 +9647,24 @@ std::vector<rules::Command> Session::legal_commands() const
         commands.push_back(quick);
         return commands;
     }
-    for (const auto &cell : movement_reach(actor_))
+
+    const auto reach = movement_reach(actor_);
+
+    // Room for a move to each square and for the other commands, so that none
+    // has to be moved again as the list grows.
+    constexpr std::size_t other_commands = 32;
+    commands.reserve(reach.size() + other_commands);
+
+    for (const auto &cell : reach)
     {
         rules::Command move;
         move.revision = revision_;
         move.actor = actor_;
         move.verb = "move";
         move.destination = cell;
-        commands.push_back(move);
+        commands.push_back(std::move(move));
     }
+
     if (actor->attacks() > 0)
     {
         for (const auto &f : fighters_)
