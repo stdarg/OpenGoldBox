@@ -37,18 +37,19 @@ namespace opengold::test
 }
 
 // The legal command of this verb, at this target or destination when given.
+// A target given must be in the fight, so that a misspelt name cannot pass a
+// check that nothing is offered at it.
 [[nodiscard]] inline std::optional<rules::Command>
 offered(const rules::CombatSession &session, std::string_view verb, std::string_view target = {},
         std::optional<rules::Cell> destination = {})
 {
-    const auto state = session.snapshot();
+    const auto target_id =
+        target.empty() ? rules::EntityId{} : view_of(session.snapshot(), target).id;
 
     for (const auto &command : session.legal_commands())
     {
-        // The target is looked up only for the verb asked about, so asking for a
-        // command nobody is offered needs no such creature in the fight.
-        if (command.verb == verb && (!destination || command.destination == *destination) &&
-            (target.empty() || command.target == view_of(state, target).id))
+        if (command.verb == verb && (target.empty() || command.target == target_id) &&
+            (!destination || command.destination == *destination))
         {
             return command;
         }

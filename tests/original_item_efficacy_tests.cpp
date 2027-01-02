@@ -2099,7 +2099,7 @@ struct Adventurer
     MemberId id{};
 };
 
-MemberId add_member(CampaignParty &party, std::string profession, std::string name)
+MemberId add_member(CampaignParty &party, std::string_view profession, std::string name)
 {
     const bool krynn = krynn_game(original::game_of(party.character_rules()->identity()));
     const auto id = test::add_original_character(
