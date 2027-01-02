@@ -991,6 +991,10 @@ class Session final : public rules::CombatSession
     // it holds no more than one search for each.
     mutable std::map<EntityId, std::shared_ptr<const RememberedReach>> remembered_reaches_;
 
+    // Each creature's numbers as a snapshot last wrote them, which
+    // build_snapshot() writes although it is const, as movement_reach() does.
+    mutable std::map<EntityId, RememberedEncoding> remembered_encodings_;
+
     RandomState random_;
     unsigned round_{};
     std::uint64_t revision_{1};
