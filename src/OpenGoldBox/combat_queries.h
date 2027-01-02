@@ -84,6 +84,10 @@ first_square_cell(const opengold::rules::Snapshot &state,
                                                      opengold::rules::Cell from,
                                                      opengold::rules::Cell direction);
 
+// The first offered command of `verb`, or none.
+[[nodiscard]] const opengold::rules::Command *
+offered_command(std::span<const opengold::rules::Command> offered, std::string_view verb);
+
 // What a left click on a square of the field asks for.
 struct SquareClick
 {

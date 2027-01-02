@@ -2902,11 +2902,7 @@ void CombatView::immediate(const String &verb)
     const auto &legal = demo_.legal_commands();
     for (const auto reaction : prompted_reactions)
     {
-        if (wanted == "opportunity" && std::any_of(legal.begin(), legal.end(),
-                                                   [&](const auto &c)
-                                                   {
-                                                       return c.verb == reaction;
-                                                   }))
+        if (wanted == "opportunity" && presentation::offered_command(legal, reaction))
         {
             wanted = reaction;
         }
@@ -4214,11 +4210,7 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
             return;
         }
         if (key->get_keycode() == Key::KEY_ESCAPE && mode_ == "move" &&
-            std::ranges::any_of(demo_.legal_commands(),
-                                [](const auto &command)
-                                {
-                                    return command.verb == "undo_move";
-                                }))
+            presentation::offered_command(demo_.legal_commands(), "undo_move"))
         {
             immediate("undo_move");
             get_viewport()->set_input_as_handled();
@@ -4286,13 +4278,10 @@ void CombatView::respond_to_input(const Ref<InputEvent> &event)
                                           actions.size()];
                 if ((mode_.starts_with("light_") || mode_.starts_with("nick_")))
                 {
-                    for (const auto &c : demo_.legal_commands())
+                    if (const auto *chosen =
+                            presentation::offered_command(demo_.legal_commands(), mode_))
                     {
-                        if (c.verb == mode_)
-                        {
-                            light_item_ = c.item;
-                            break;
-                        }
+                        light_item_ = chosen->item;
                     }
                 }
                 refresh();
@@ -5002,14 +4991,10 @@ void CombatView::refresh()
     {
         mode_ = "move";
     }
+
     // A flyer can only land: its squares are shown at once, the chosen one
     // by it.
-    if (player && mode_ != "land" &&
-        std::ranges::any_of(offered,
-                            [](const auto &c)
-                            {
-                                return c.verb == "land";
-                            }))
+    if (player && mode_ != "land" && presentation::offered_command(offered, "land"))
     {
         mode_ = "land";
         start_square_cell(square_cells());
@@ -5417,20 +5402,11 @@ void CombatView::refresh()
         }
     }
     if (error_.empty() && player && !s.reaction_pending && selected_ == s.actor &&
-        mode_ == "move" &&
-        std::none_of(offered.begin(), offered.end(),
-                     [](const auto &c)
-                     {
-                         return c.verb == "move";
-                     }))
+        mode_ == "move" && !presentation::offered_command(offered, "move"))
     {
         required_node<Label>(*this, "Prompt")
             .set_text(i18n::text(
-                std::any_of(offered.begin(), offered.end(),
-                            [](const auto &c)
-                            {
-                                return c.verb == "melee";
-                            })
+                presentation::offered_command(offered, "melee")
                     ? "No movement squares available. Attack an adjacent enemy or end the turn."
                     : "No move or melee attack available. End the turn or use another action."));
     }
