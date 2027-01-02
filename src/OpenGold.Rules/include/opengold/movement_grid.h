@@ -89,6 +89,8 @@ struct Occupant
     // At 0 Hit Points. As in the original game, its square can be stopped on.
     bool downed{};
     rules::Footprint footprint;
+
+    [[nodiscard]] bool operator==(const Occupant &) const = default;
 };
 
 class ReachableCells
@@ -126,10 +128,6 @@ class MovementGrid
     [[nodiscard]] std::optional<int> step_cost(rules::Cell from, rules::Cell to) const;
     [[nodiscard]] std::optional<StepPrice> step_price(rules::Cell from, rules::Cell to) const;
     [[nodiscard]] ReachableCells reachable(int budget) const;
-
-    // Equal grids find equal squares for an equal budget. The board must be the
-    // same one, and every other member is held by value.
-    [[nodiscard]] bool operator==(const MovementGrid &) const = default;
 
   private:
     enum class Occupancy
