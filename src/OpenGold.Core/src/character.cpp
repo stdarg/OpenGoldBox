@@ -119,7 +119,7 @@ void Character::replay(const rules::RulesModule &rules,
         {
             throw std::runtime_error("Unsupported saved advancement choice");
         }
-        advancements_.own().push_back(choice);
+        advancements_.detach_for_change().push_back(choice);
         if (remaining_petitions > 0 && is_petition(choice))
         {
             --remaining_petitions;
@@ -153,7 +153,7 @@ bool Character::advance(const rules::AdvancementRules &rules, rules::VitalState 
     {
         return false;
     }
-    history.own().push_back(choice);
+    history.detach_for_change().push_back(choice);
     sheet_ = std::move(sheet);
     state = std::move(vitals);
     advancements_ = std::move(history);
@@ -179,7 +179,7 @@ void Character::choose_spells(const rules::AdvancementRules &rules,
     }
     auto candidate = sheet_;
     auto history = spell_edits_;
-    auto &entries = history.own();
+    auto &entries = history.detach_for_change();
     rules.apply_spell_choices(candidate, choices, context, completeness);
     // The same spells chosen again at the same level change nothing on
     // replay: the last choice only moves to this rest, so a long game's
@@ -219,7 +219,7 @@ void Character::replace_rest_training(const rules::RulesModule &rules,
     auto candidate = sheet_;
     auto history = training_edits_;
     (void)resources->replace_rest_training(candidate, selections);
-    history.own().push_back(
+    history.detach_for_change().push_back(
         {static_cast<unsigned>(sheet_.level), session, {selections.begin(), selections.end()}});
     (void)rules.character_profile(candidate, {});
     sheet_ = std::move(candidate);
@@ -231,7 +231,7 @@ void Character::train_at_hall(const rules::AdvancementRules &rules, std::string 
     auto candidate = sheet_;
     auto history = hall_training_;
     rules.train_at_hall(candidate, grant);
-    history.own().push_back({static_cast<unsigned>(sheet_.level), std::move(grant)});
+    history.detach_for_change().push_back({static_cast<unsigned>(sheet_.level), std::move(grant)});
     sheet_ = std::move(candidate);
     hall_training_ = std::move(history);
 }
