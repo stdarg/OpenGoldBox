@@ -571,7 +571,7 @@ class Session::Forecast
             }
             return aims;
         }
-        const auto &board = session_.board_;
+        const rules::Battlefield &board = session_.board_;
         const int range = spell_range(spell_, level_);
         for (int y = 0; y < board.height; ++y)
         {

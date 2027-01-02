@@ -463,7 +463,7 @@ bool Session::can_step(const Fighter &f, int direction, bool &edge) const
     moved.cell = {f.cell.x + dx, f.cell.y + dy};
     for (const auto square : squares_of(moved))
     {
-        if (!board_.contains(square))
+        if (!board_->contains(square))
         {
             edge = true;
             return false;
@@ -551,9 +551,9 @@ std::optional<Session::Route> Session::route_to_enemy(const Fighter &f, bool qui
     rules::Cell best{};
     EntityId target{};
     auto moved = f;
-    for (int y = 0; y < board_.height; ++y)
+    for (int y = 0; y < board_->height; ++y)
     {
-        for (int x = 0; x < board_.width; ++x)
+        for (int x = 0; x < board_->width; ++x)
         {
             moved.cell = {x, y};
             const auto cost = reach.cost_to(moved.cell);
@@ -1296,7 +1296,7 @@ std::optional<Cell> Session::treasures_area_aim(const Fighter &f, int number)
                             {
                                 return doubled_distance(at, cell) <= 2 * radius + 4;
                             });
-            if (!near_one || !board_.contains(cell) || rules::blocks_movement(board_.at(cell)) ||
+            if (!near_one || !board_->contains(cell) || rules::blocks_movement(board_->at(cell)) ||
                 doubled_distance(f.cell, cell) / 2 > range || !clear_line(board_, f.cell, cell))
             {
                 continue;
@@ -1525,7 +1525,7 @@ std::optional<Cell> Session::native_area_aim(const Fighter &f, int number)
             }
             const bool better =
                 score > best_score || (score == best_score && score > 0 && roll(100) <= 25);
-            if (better && board_.contains(cell) && doubled_distance(f.cell, cell) / 2 <= range &&
+            if (better && board_->contains(cell) && doubled_distance(f.cell, cell) / 2 <= range &&
                 clear_line(board_, f.cell, cell))
             {
                 best = cell;

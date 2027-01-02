@@ -79,7 +79,7 @@ Session::GroundAim Session::ground_ai_aim(const Fighter &f, std::size_t index)
             }
             const Cell aim{origin.x + x, origin.y + y};
             // Native accepts the last column and excludes the last row.
-            if (!board_.contains(aim) || aim.y == board_.height - 1)
+            if (!board_->contains(aim) || aim.y == board_->height - 1)
             {
                 continue;
             }

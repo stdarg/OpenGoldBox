@@ -2,6 +2,8 @@
 #define OPENGOLD_MOVEMENT_GRID_H
 
 #include "opengold/rules.h"
+#include <memory>
+#include <span>
 
 // Movement on a battlefield, shared by every set of rules: which squares a
 // creature can reach and by which path, for its rules' step costs.
@@ -9,6 +11,42 @@ namespace opengold::rules
 {
 
 void validate_battlefield(const rules::Battlefield &board);
+
+// A battlefield that cannot change, shared by all who read it. It is checked
+// once, when it is made, and copying it copies no squares. A change means
+// making another, so two that share one board are known to hold the same.
+class SharedBattlefield
+{
+  public:
+    // No board yet: a session being restored has none until it reads one.
+    SharedBattlefield() = default;
+
+    // Implicit, so that a board can be given wherever one to share is wanted.
+    SharedBattlefield(rules::Battlefield board);
+
+    [[nodiscard]] const rules::Battlefield &operator*() const noexcept
+    {
+        static const rules::Battlefield none{};
+
+        return board_ ? *board_ : none;
+    }
+
+    [[nodiscard]] const rules::Battlefield *operator->() const noexcept
+    {
+        return &**this;
+    }
+
+    [[nodiscard]] operator const rules::Battlefield &() const noexcept
+    {
+        return **this;
+    }
+
+    // The same board, not merely equal ones.
+    [[nodiscard]] bool operator==(const SharedBattlefield &) const = default;
+
+  private:
+    std::shared_ptr<const rules::Battlefield> board_;
+};
 
 // What a step costs. A step costs its base (straight or diagonal) times the
 // ground's factor, plus the crawling extra while crawling. The defaults are
@@ -77,7 +115,7 @@ class MovementGrid
     // A flier crosses Difficult Terrain underfoot at no extra cost; an
     // incorporeal mover passes creatures and obstacles as Difficult Terrain,
     // never stopping in them.
-    MovementGrid(rules::Battlefield board, rules::Cell origin, std::span<const Occupant> occupants,
+    MovementGrid(SharedBattlefield board, rules::Cell origin, std::span<const Occupant> occupants,
                  bool crawling = false, bool flying = false, bool incorporeal = false,
                  rules::Footprint footprint = {}, StepCosts costs = {},
                  StepRules step_rules = StepRules::standard);
@@ -87,8 +125,8 @@ class MovementGrid
     [[nodiscard]] std::optional<StepPrice> step_price(rules::Cell from, rules::Cell to) const;
     [[nodiscard]] ReachableCells reachable(int budget) const;
 
-    // Equal grids find equal squares for an equal budget. Every member is held
-    // by value, so equal means the same contents.
+    // Equal grids find equal squares for an equal budget. The board must be the
+    // same one, and every other member is held by value.
     [[nodiscard]] bool operator==(const MovementGrid &) const = default;
 
   private:
@@ -99,7 +137,7 @@ class MovementGrid
         incapacitated_enemy,
         enemy
     };
-    rules::Battlefield board_;
+    SharedBattlefield board_;
     rules::Cell origin_;
     bool crawling_{}, flying_{}, incorporeal_{};
     rules::Footprint footprint_;

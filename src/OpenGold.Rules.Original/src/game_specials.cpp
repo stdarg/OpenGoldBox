@@ -1599,8 +1599,8 @@ void Session::champions_turn_start(Fighter &f)
                         std::ranges::all_of(squares,
                                             [&](Cell cell)
                                             {
-                                                return board_.contains(cell) &&
-                                                       board_.at(cell) == rules::Terrain::open;
+                                                return board_->contains(cell) &&
+                                                       board_->at(cell) == rules::Terrain::open;
                                             }))
                     {
                         reserve.condition = Condition::okay;

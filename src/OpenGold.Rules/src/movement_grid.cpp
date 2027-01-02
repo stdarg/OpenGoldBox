@@ -2,7 +2,9 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <queue>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -33,14 +35,20 @@ void validate_battlefield(const Battlefield &board)
     }
 }
 
-MovementGrid::MovementGrid(Battlefield board, Cell origin, std::span<const Occupant> occupants,
-                           bool crawling, bool flying, bool incorporeal, Footprint footprint,
-                           StepCosts costs, StepRules step_rules)
+SharedBattlefield::SharedBattlefield(Battlefield board)
+{
+    validate_battlefield(board);
+    board_ = std::make_shared<const Battlefield>(std::move(board));
+}
+
+MovementGrid::MovementGrid(SharedBattlefield board, Cell origin,
+                           std::span<const Occupant> occupants, bool crawling, bool flying,
+                           bool incorporeal, Footprint footprint, StepCosts costs,
+                           StepRules step_rules)
     : board_(std::move(board)), origin_(origin), crawling_(crawling), flying_(flying),
       incorporeal_(incorporeal), footprint_(footprint), costs_(costs), step_rules_(step_rules)
 {
-    validate_battlefield(board_);
-    if (footprint_.width < 1 || footprint_.height < 1 || blocks_movement(board_.at(origin_)))
+    if (footprint_.width < 1 || footprint_.height < 1 || blocks_movement(board_->at(origin_)))
     {
         throw std::runtime_error("Invalid movement origin");
     }
@@ -49,8 +57,8 @@ MovementGrid::MovementGrid(Battlefield board, Cell origin, std::span<const Occup
     {
         throw std::runtime_error("Invalid step costs");
     }
-    occupancy_.resize(board_.terrain.size(), Occupancy::empty);
-    held_.resize(board_.terrain.size());
+    occupancy_.resize(board_->terrain.size(), Occupancy::empty);
+    held_.resize(board_->terrain.size());
     for (const auto &occupant : occupants)
     {
         for (int dy = 0; dy < occupant.footprint.height; ++dy)
@@ -58,7 +66,7 @@ MovementGrid::MovementGrid(Battlefield board, Cell origin, std::span<const Occup
             for (int dx = 0; dx < occupant.footprint.width; ++dx)
             {
                 const Cell square{occupant.cell.x + dx, occupant.cell.y + dy};
-                if (!board_.contains(square))
+                if (!board_->contains(square))
                 {
                     throw std::runtime_error("Invalid occupant cell");
                 }
@@ -81,7 +89,7 @@ MovementGrid::MovementGrid(Battlefield board, Cell origin, std::span<const Occup
 
 int MovementGrid::index(Cell cell) const
 {
-    return cell.y * board_.width + cell.x;
+    return cell.y * board_->width + cell.x;
 }
 
 bool MovementGrid::can_stop_at(Cell destination) const
@@ -95,7 +103,7 @@ bool MovementGrid::can_stop_at(Cell destination) const
         for (int dx = 0; dx < footprint_.width; ++dx)
         {
             const Cell square{destination.x + dx, destination.y + dy};
-            if (blocks_movement(board_.at(square)) || held_[index(square)])
+            if (blocks_movement(board_->at(square)) || held_[index(square)])
             {
                 return false;
             }
@@ -139,11 +147,11 @@ std::optional<StepPrice> MovementGrid::step_price(Cell from, Cell to) const
 
 std::optional<int> MovementGrid::square_step_cost(Cell from, Cell to) const
 {
-    if (!board_.contains(from) || !board_.contains(to))
+    if (!board_->contains(from) || !board_->contains(to))
     {
         return std::nullopt;
     }
-    if (!incorporeal_ && (blocks_movement(board_.at(from)) || blocks_movement(board_.at(to))))
+    if (!incorporeal_ && (blocks_movement(board_->at(from)) || blocks_movement(board_->at(to))))
     {
         return std::nullopt;
     }
@@ -153,7 +161,8 @@ std::optional<int> MovementGrid::square_step_cost(Cell from, Cell to) const
         return std::nullopt;
     }
     if (dx && dy && !incorporeal_ && step_rules_ == StepRules::standard &&
-        (blocks_movement(board_.at({from.x, to.y})) || blocks_movement(board_.at({to.x, from.y}))))
+        (blocks_movement(board_->at({from.x, to.y})) ||
+         blocks_movement(board_->at({to.x, from.y}))))
     {
         return std::nullopt;
     }
@@ -162,17 +171,17 @@ std::optional<int> MovementGrid::square_step_cost(Cell from, Cell to) const
     {
         return std::nullopt;
     }
-    const auto ground = board_.at(to);
+    const auto ground = board_->at(to);
     const bool difficult = (!flying_ && ground == Terrain::difficult) ||
                            occupant == Occupancy::incapacitated_enemy || blocks_movement(ground);
     const int base = dx && dy ? costs_.diagonal : costs_.straight;
     int factor = !flying_ && ground == Terrain::overgrown ? costs_.overgrown_factor
                  : difficult                              ? costs_.difficult_factor
                                                           : 1;
-    if (step_rules_ == StepRules::original && !flying_ && !board_.move_cost.empty() &&
+    if (step_rules_ == StepRules::original && !flying_ && !board_->move_cost.empty() &&
         !blocks_movement(ground))
     {
-        factor = std::max(factor, static_cast<int>(board_.move_cost[index(to)]));
+        factor = std::max(factor, static_cast<int>(board_->move_cost[index(to)]));
     }
     return base * factor + (crawling_ ? costs_.crawling_extra : 0);
 }
@@ -185,11 +194,11 @@ ReachableCells MovementGrid::reachable(int budget) const
     }
 
     ReachableCells result;
-    result.width_ = board_.width;
-    result.height_ = board_.height;
+    result.width_ = board_->width;
+    result.height_ = board_->height;
     result.origin_ = index(origin_);
-    result.costs_.assign(board_.terrain.size(), unreachable);
-    result.previous_.assign(board_.terrain.size(), -1);
+    result.costs_.assign(board_->terrain.size(), unreachable);
+    result.previous_.assign(board_->terrain.size(), -1);
 
     // Dijkstra: the cheapest queued cell is final when removed. Every edge
     // costs more than 0, so a route through a more expensive cell cannot improve it.
@@ -210,7 +219,7 @@ ReachableCells MovementGrid::reachable(int budget) const
             continue; // Superseded route.
         }
 
-        const Cell current{current_index % board_.width, current_index / board_.width};
+        const Cell current{current_index % board_->width, current_index / board_->width};
 
         for (int dy = -1; dy <= 1; ++dy)
         {
@@ -218,7 +227,7 @@ ReachableCells MovementGrid::reachable(int budget) const
             {
                 const Cell next{current.x + dx, current.y + dy};
 
-                if (!board_.contains(next))
+                if (!board_->contains(next))
                 {
                     continue;
                 }
@@ -255,14 +264,14 @@ ReachableCells MovementGrid::reachable(int budget) const
     }
 
     // Only a reached cell is ever asked whether a move may end there.
-    result.destinations_.assign(board_.terrain.size(), false);
+    result.destinations_.assign(board_->terrain.size(), false);
 
     for (std::size_t cell = 0; cell < result.costs_.size(); ++cell)
     {
         if (result.costs_[cell] != unreachable)
         {
             const int at = static_cast<int>(cell);
-            result.destinations_[cell] = can_stop_at({at % board_.width, at / board_.width});
+            result.destinations_[cell] = can_stop_at({at % board_->width, at / board_->width});
         }
     }
 

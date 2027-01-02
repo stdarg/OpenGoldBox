@@ -6,6 +6,7 @@
 #include <limits>
 #include <set>
 #include <stdexcept>
+#include <vector>
 
 using namespace opengold::rules;
 using namespace opengold::srd5::detail;
@@ -254,6 +255,31 @@ void allied_transit()
     corridor.terrain[1] = Terrain::obstacle;
     grid = MovementGrid(corridor, {0, 0}, allies);
     check(!grid.reachable(60).cost_to({3, 0}), "Allied occupancy cannot bypass a wall");
+}
+
+// A grid is the same as another only when they share one board, so that an
+// answer kept for one stands for the other.
+void shared_boards()
+{
+    const Battlefield board{3, 3, std::vector<Terrain>(9)};
+    const SharedBattlefield shared{board};
+    const auto copy = shared;
+    check(&*copy == &*shared && copy == shared, "A copy reads the same squares");
+    check(shared != SharedBattlefield{board}, "An equal board made apart is another board");
+    check(MovementGrid(shared, {0, 0}, {}) == MovementGrid(copy, {0, 0}, {}),
+          "Grids on one board are equal");
+    check(MovementGrid(shared, {0, 0}, {}) != MovementGrid(board, {0, 0}, {}),
+          "Grids on boards made apart are not");
+    check(SharedBattlefield{}->terrain.empty(), "A board not yet read holds nothing");
+
+    auto invalid = board;
+    invalid.terrain.pop_back();
+
+    rejects<std::runtime_error>(
+        [&]
+        {
+            (void)SharedBattlefield{invalid};
+        });
 }
 
 // The original rules count half-moves: 2 a straight step and 3 a diagonal
@@ -517,6 +543,7 @@ int main()
 {
     try
     {
+        shared_boards();
         allied_transit();
         tall_footprint();
         impassable_ground();
