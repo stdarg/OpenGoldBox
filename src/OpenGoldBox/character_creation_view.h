@@ -40,6 +40,13 @@ struct BuckRogersTraining;
 class RolfTourView;
 class TownSheetDialog;
 
+#ifndef PRODUCTION_BUILD
+namespace godot
+{
+class LineEdit;
+} // namespace godot
+#endif
+
 namespace presentation
 {
 enum class CampaignSaveKind;
@@ -299,7 +306,9 @@ class CharacterCreationView : public godot::Control
     void open_admin_shop();
     void admin_window_input(const godot::Ref<godot::InputEvent> &event, godot::Window *window);
     void admin_item_selected(std::int64_t index);
+    void admin_amount_edited(const godot::String &text, godot::LineEdit *field);
     void admin_add_gold();
+    void admin_give_experience();
     void admin_enable_spells(bool permanently);
     void admin_level_up();
     void admin_preview_secret_doors(bool enabled);

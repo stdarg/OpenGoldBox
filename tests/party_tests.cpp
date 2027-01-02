@@ -2441,6 +2441,31 @@ void combat_ownership()
     party->select(PartySlot{0});
 }
 
+#ifndef PRODUCTION_BUILD
+void admin_experience_grants()
+{
+    CampaignParty party(module(), GoldBoxGame::pool_of_radiance);
+    const auto first = party.add_pc(character("fighter", "First"));
+    const auto second = party.add_pc(character("fighter", "Second"));
+    party.give_experience_for_testing(second, 299);
+    check(party.member(first).experience == 0 && party.member(second).experience == 299 &&
+              !party.can_advance(second),
+          "An exact Admin XP grant below the threshold affects only its recipient");
+    party.give_experience_for_testing(second, 1);
+    check(party.member(second).experience == 300 && party.can_advance(second) &&
+              party.member(second).character.sheet().level == 1,
+          "Admin XP follows normal advancement without automatically changing the level");
+
+    rejects(
+        [&]
+        {
+            party.give_experience_for_testing(second, std::numeric_limits<unsigned>::max());
+        });
+
+    check(party.member(second).experience == 300, "A rejected Admin XP grant leaves XP intact");
+}
+#endif
+
 void progression_and_services()
 {
     CampaignParty party(module(), GoldBoxGame::pool_of_radiance);
@@ -4452,6 +4477,9 @@ int main()
         allied_campaign_movement();
         standalone_checkpoints();
         combat_ownership();
+#ifndef PRODUCTION_BUILD
+        admin_experience_grants();
+#endif
         progression_and_services();
         caster_advancement();
         temple_party_purse();

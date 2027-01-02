@@ -447,6 +447,104 @@ func quick_save_and_load() -> void:
     require(not town().visible, "A load leaves the party on the party screen")
 
 
+func experience_total(record: String) -> int:
+    var pattern := r"(?m)^([0-9,]+) XP$" if rules == "original" else r"\bXP\s+([0-9,]+)\b"
+    var hit := RegEx.create_from_string(pattern).search(record)
+    require(hit != null, "The character record includes its experience: " + record)
+    return int(hit.get_string(1).replace(",", ""))
+
+
+func paste_admin_amount(value: String) -> void:
+    var previous := DisplayServer.clipboard_get()
+    DisplayServer.clipboard_set(value)
+    for down in [true, false]:
+        var event := InputEventKey.new()
+        event.keycode = KEY_V
+        event.ctrl_pressed = true
+        event.pressed = down
+        root.push_input(event, true)
+    await settle()
+    DisplayServer.clipboard_set(previous)
+
+
+func check_amount_input(field: LineEdit, submit: String) -> void:
+    require(field.text.is_empty(), "The amount field starts empty")
+    field.grab_focus()
+    await admin_key(KEY_1, 49)
+    require(field.text == "1", "Typing a digit updates the amount")
+    for pair in [[KEY_A, 97], [KEY_SPACE, 32], [KEY_MINUS, 45], [KEY_PERIOD, 46]]:
+        await admin_key(pair[0], pair[1])
+        require(field.text == "1", "Typing an invalid character leaves the previous amount")
+    if DisplayServer.get_name() != "headless":
+        for invalid: String in ["12a", " 12", "-12", "1.2"]:
+            await paste_admin_amount(invalid)
+            require(field.text == "1", "Pasting an invalid amount leaves the previous amount")
+    field.text = "42949672960"
+    await press(submit)
+    require("too large" in current_scene.get_node(STATUS).text, "An overflowing amount is refused")
+    field.text = "0"
+    await press(submit)
+    require("positive whole number" in current_scene.get_node(STATUS).text, "Zero is refused")
+    field.text = ""
+    field.text_changed.emit("")
+
+
+func check_give_experience(panel: Window) -> void:
+    await press("AdminPanel/Body/Rows/Actions/Close")
+    var first := experience_total(await character_record(party_slot("Aveline Harrow")))
+    var second := experience_total(await character_record(party_slot("Hilde Varrow")))
+    await open_sequence()
+    var field: LineEdit = current_scene.get_node(CHARACTER_TOOLS + "Experience/Amount")
+    const GRANT := CHARACTER_TOOLS + "Experience/GiveExperience"
+    const ADD_GOLD := "AdminPanel/Body/Rows/Gold/AddGold"
+    var gold: LineEdit = panel.get_node("Body/Rows/Gold/Amount")
+    var balance_label: Label = panel.get_node("Body/Rows/PartyGold")
+    var balance := RegEx.create_from_string(r"([0-9,]+) GP")
+    var previous_gold := int(balance.search(balance_label.text).get_string(1).replace(",", ""))
+    await check_amount_input(gold, ADD_GOLD)
+    require(int(balance.search(balance_label.text).get_string(1).replace(",", "")) == previous_gold,
+        "Invalid amounts leave the gold balance unchanged")
+    gold.grab_focus()
+    await settle()
+    if DisplayServer.get_name() == "headless":
+        await admin_key(KEY_3, 51)
+        await admin_key(KEY_8, 56)
+    else:
+        await paste_admin_amount("38")
+    require(gold.text == "38", "Valid digits fill the amount field")
+    await press(ADD_GOLD)
+    require(int(balance.search(balance_label.text).get_string(1).replace(",", "")) == previous_gold + 38,
+        "A valid amount adds exactly that much gold")
+    await check_amount_input(field, GRANT)
+    var who: OptionButton = current_scene.get_node(WHO)
+    await select_option(who, "Aveline Harrow")
+    field.grab_focus()
+    await settle()
+    await admin_key(KEY_2, 50)
+    await admin_key(KEY_1, 49)
+    await admin_key(KEY_4, 52)
+    require(field.text == "214", "Typing multiple digits fills the XP amount")
+    await press(GRANT)
+    require("Aveline Harrow gains 214 XP" in current_scene.get_node(STATUS).text,
+        "The grant identifies its recipient and amount")
+    await press("AdminPanel/Body/Rows/Actions/Close")
+    require(experience_total(await character_record(party_slot("Aveline Harrow"))) == first + 214 and
+        experience_total(await character_record(party_slot("Hilde Varrow"))) == second, "Only the selected character receives XP")
+    await open_sequence()
+    await select_option(who, "Hilde Varrow")
+    field.text = "315"
+    await press(GRANT)
+    require("Hilde Varrow gains 315 XP" in current_scene.get_node(STATUS).text,
+        "Changing the selected recipient changes who receives the grant")
+    await press("AdminPanel/Body/Rows/Actions/Close")
+    await quick_save_and_load()
+    if not town().visible:
+        await press("PartyPanel/ActionRow2/Explore")
+    require(experience_total(await character_record(party_slot("Aveline Harrow"))) == first + 214 and
+        experience_total(await character_record(party_slot("Hilde Varrow"))) == second + 315, "Both grants survive a save and load")
+    await open_sequence()
+
+
 func check_spells(panel: Window) -> void:
     var who: OptionButton = current_scene.get_node(WHO)
     var status: Label = current_scene.get_node(STATUS)
@@ -576,6 +674,7 @@ func run_checks() -> void:
     await admin_level_up(panel)
     await open_sequence()
     require("5000 GP" in gold.text.replace(",", ""), "Level Up does not charge the party")
+    await check_give_experience(panel)
     await check_spells(panel)
     print("Admin panel checks passed")
     quit(0)

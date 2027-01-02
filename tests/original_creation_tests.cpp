@@ -516,6 +516,25 @@ Character made_fighter(std::shared_ptr<const rules::CharacterRules> rules)
     return creator.create_character();
 }
 
+#ifndef PRODUCTION_BUILD
+void admin_experience_enables_original_training()
+{
+    std::shared_ptr<const rules::CharacterRules> creation = original::character_rules();
+    CampaignParty party(original::rules_module(), creation);
+    const auto id = party.add_pc(made_fighter(creation));
+    party.add_coins(Coin::gold, 1000);
+    party.give_experience_for_testing(id, 2000);
+    check(!party.ready_to_advance(id) && party.member(id).experience == 2000,
+          "An exact Original XP grant stays below the fighter's training threshold");
+    party.give_experience_for_testing(id, 1);
+    const auto hall = party.hall_training(id, TrainingHall::fighters);
+    check(hall.denial == TrainingDenial::none &&
+              hall.classes == std::vector<std::string>{"fighter"} &&
+              party.member(id).character.sheet().level == 1,
+          "Admin XP unlocks the fighter's normal training without applying it");
+}
+#endif
+
 // Training under the original rules: the experience share, readiness by the
 // class's table, the level and its Hit Points rolled once and kept, and the
 // level made again the same from a save.
@@ -8197,6 +8216,9 @@ int main(int argc, char **argv)
         every_fighter_but_a_halfling_can_reach_18_00();
         a_stored_roll_is_restored_whole();
         the_original_pages_in_their_order();
+#ifndef PRODUCTION_BUILD
+        admin_experience_enables_original_training();
+#endif
         a_fighter_trains_and_keeps_the_level();
         ua_fixed_hit_points_survive_replay();
         fixed_levels_add_no_constitution_in_curse_and_gateway();

@@ -4192,6 +4192,29 @@ bool gain_experience_share(const rules::RulesModule &rules, PartyMember &member,
 }
 } // namespace
 
+#ifndef PRODUCTION_BUILD
+void CampaignParty::give_experience_for_testing(MemberId id, unsigned amount)
+{
+    editable();
+    auto &target = member_in(state_, id);
+
+    if (!rules_->receives_experience(target.character.sheet(), target.vitals))
+    {
+        throw std::runtime_error("This character gains no experience");
+    }
+
+    // The original rules read a member's experience as an int.
+    constexpr auto most = static_cast<unsigned>(std::numeric_limits<int>::max());
+
+    if (amount > most || target.experience > most - amount)
+    {
+        throw std::runtime_error("This character cannot hold that much experience");
+    }
+
+    gain_experience(target, amount);
+}
+#endif
+
 void CampaignParty::award_experience(unsigned amount, std::string reward_id, MemberId only)
 {
     award_experience(amount, std::move(reward_id),

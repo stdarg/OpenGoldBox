@@ -11,6 +11,8 @@
 #include "opengold/srd5.h"
 #include "rolf_tour_view.h"
 #include "shop_filter.h"
+#include <string>
+#include <cstdint>
 #include <godot_cpp/classes/button.hpp>
 #include <godot_cpp/classes/check_box.hpp>
 #include <godot_cpp/classes/font.hpp>
@@ -105,6 +107,8 @@ void por::RolfTourSession::clear_map_knowledge_for_testing()
 
 namespace
 {
+constexpr const char *gold_amount = "Body/Rows/Gold/Amount";
+constexpr const char *experience_amount = "Body/Rows/CharacterTools/Rows/Experience/Amount";
 constexpr const char *character_list = "Body/Rows/CharacterTools/Rows/Recipient/Character";
 constexpr const char *show_secret_doors = "Body/Rows/MapTools/Row/ShowAllSecretDoors";
 constexpr const char *reveal_map = "Body/Rows/MapTools/Row/RevealMap";
@@ -155,6 +159,40 @@ Button &button(Node &parent, const char *name, const char *title)
 void label(Node &parent, const char *name, const char *title)
 {
     child<Label>(parent, name).set_text(i18n::text(title));
+}
+
+// The digits an amount field goes back to when an edit brings in anything else.
+constexpr const char *kept_digits = "kept_digits";
+
+LineEdit &amount_field(Node &parent, const char *placeholder)
+{
+    auto &field = child<LineEdit>(parent, "Amount");
+    field.set_h_size_flags(Control::SIZE_EXPAND_FILL);
+    field.set_placeholder(i18n::text(placeholder));
+    field.set_meta(kept_digits, String());
+    return field;
+}
+
+void clear_amount(LineEdit &field)
+{
+    field.clear();
+    field.set_meta(kept_digits, String());
+}
+
+// The whole number in the field, 0 when there is none.
+std::uint32_t entered_amount(const LineEdit &field)
+{
+    const std::string digits = field.get_text().utf8().get_data();
+    const auto *end = digits.data() + digits.size();
+    std::uint32_t amount{};
+    const auto parsed = std::from_chars(digits.data(), end, amount);
+
+    if (parsed.ec == std::errc::result_out_of_range)
+    {
+        throw std::runtime_error(N_("That amount is too large."));
+    }
+
+    return parsed.ec == std::errc{} && parsed.ptr == end ? amount : 0;
 }
 
 // Controls that work on the same thing, inside the theme's thin neutral border.
@@ -302,9 +340,10 @@ void CharacterCreationView::open_admin_panel()
             presentation::guarded(this, &CharacterCreationView::admin_window_input).bind(&window));
         auto &rows = dialog_body(window);
         auto &coins = child<HBoxContainer>(rows, "Gold");
-        auto &amount = child<LineEdit>(coins, "Amount");
-        amount.set_h_size_flags(Control::SIZE_EXPAND_FILL);
-        amount.set_placeholder(i18n::text(N_("Gold pieces")));
+        auto &gold = amount_field(coins, N_("Gold pieces"));
+        gold.connect(
+            "text_changed",
+            presentation::guarded(this, &CharacterCreationView::admin_amount_edited).bind(&gold));
         button(coins, "AddGold", N_("Add Gold"))
             .connect("pressed",
                      presentation::guarded(this, &CharacterCreationView::admin_add_gold));
@@ -325,6 +364,14 @@ void CharacterCreationView::open_admin_panel()
         button(character_actions, "LevelUp", N_("Level Up"))
             .connect("pressed",
                      presentation::guarded(this, &CharacterCreationView::admin_level_up));
+        auto &experience_row = child<HBoxContainer>(character_tools, "Experience");
+        auto &experience = amount_field(experience_row, N_("Experience points"));
+        experience.connect("text_changed",
+                           presentation::guarded(this, &CharacterCreationView::admin_amount_edited)
+                               .bind(&experience));
+        button(experience_row, "GiveExperience", N_("Give Experience"))
+            .connect("pressed",
+                     presentation::guarded(this, &CharacterCreationView::admin_give_experience));
         auto &map_tools = child<HBoxContainer>(tool_group(rows, "MapTools"), "Row");
         auto &secret_doors = child<CheckBox>(map_tools, "ShowAllSecretDoors");
         secret_doors.set_text(i18n::text(N_("Show All Secret Doors")));
@@ -356,7 +403,7 @@ void CharacterCreationView::open_admin_panel()
                 Object::CONNECT_DEFERRED);
     }
     auto &window = required_node<Window>(*this, "AdminPanel");
-    auto &amount = required_node<LineEdit>(window, "Body/Rows/Gold/Amount");
+    auto &amount = required_node<LineEdit>(window, gold_amount);
     auto &characters = required_node<OptionButton>(window, character_list);
     fill_recipients(characters, *campaign_);
     const bool fighting = play_state().fighting;
@@ -427,25 +474,82 @@ void CharacterCreationView::admin_refresh_party()
     }
 }
 
+// Typed or pasted, an edit with anything but digits is undone whole: what its
+// digits alone spell ("1.5", "-5") is not the amount meant.
+void CharacterCreationView::admin_amount_edited(const String &text, LineEdit *field)
+{
+    bool only_digits = true;
+
+    for (std::int64_t at = 0; at < text.length(); ++at)
+    {
+        only_digits = only_digits && text[at] >= U'0' && text[at] <= U'9';
+    }
+
+    if (only_digits)
+    {
+        field->set_meta(kept_digits, text);
+        return;
+    }
+
+    const String kept = field->get_meta(kept_digits);
+    const auto caret = field->get_caret_column() - (text.length() - kept.length());
+    field->set_text(kept);
+    field->set_caret_column(static_cast<std::int32_t>(std::max<std::int64_t>(caret, 0)));
+}
+
 void CharacterCreationView::admin_add_gold()
 {
     auto &window = required_node<Window>(*this, "AdminPanel");
-    auto &amount = required_node<LineEdit>(window, "Body/Rows/Gold/Amount");
-    const std::string value = amount.get_text().strip_edges().utf8().get_data();
-    std::uint32_t gold{};
-    const auto parsed = std::from_chars(value.data(), value.data() + value.size(), gold);
-    if (!gold || parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size())
-    {
-        notice(window, i18n::text(N_("Enter a positive whole number of gold pieces.")));
-        return;
-    }
+    auto &amount = required_node<LineEdit>(window, gold_amount);
     try
     {
+        const auto gold = entered_amount(amount);
+
+        if (!gold)
+        {
+            notice(window, i18n::text(N_("Enter a positive whole number of gold pieces.")));
+            return;
+        }
+
         campaign_->add_gold_for_testing(gold);
-        amount.clear();
+        clear_amount(amount);
         admin_refresh_party();
         show_party_gold(window, *campaign_);
         notice(window, {});
+    }
+    catch (const std::exception &failure)
+    {
+        notice(window, i18n::text(failure.what()));
+    }
+}
+
+void CharacterCreationView::admin_give_experience()
+{
+    auto &window = required_node<Window>(*this, "AdminPanel");
+    auto &amount = required_node<LineEdit>(window, experience_amount);
+    auto &list = required_node<OptionButton>(window, character_list);
+    const auto id = recipient(list);
+    try
+    {
+        const auto experience = entered_amount(amount);
+
+        if (!experience)
+        {
+            notice(window, i18n::text(N_("Enter a positive whole number of experience points.")));
+            return;
+        }
+
+        admin_change_member(id,
+                            [&]
+                            {
+                                campaign_->give_experience_for_testing(id, experience);
+                            });
+
+        clear_amount(amount);
+        notice(window, i18n::format(N_("{name} gains {amount} XP."),
+                                    {{"name", list.get_item_text(list.get_selected())},
+                                     {"amount", experience}}));
+        admin_refresh_party();
     }
     catch (const std::exception &failure)
     {

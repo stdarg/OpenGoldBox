@@ -585,6 +585,10 @@ class CampaignParty
     [[nodiscard]] unsigned enable_all_test_spells(MemberId member, TestSpellGrant grant);
     void add_gold_for_testing(std::uint32_t gold);
     [[nodiscard]] unsigned level_up_for_testing(MemberId member);
+    // Adds exactly `amount` to the member's experience, without the share its
+    // rules would make of an award. Throws, adding none, for a member who gains
+    // no experience and past the most the rules can count.
+    void give_experience_for_testing(MemberId member, unsigned amount);
     // Makes `change` to the member while `combat`, this party's fight, goes
     // on, and has the fight take the member as it is then. Throws, leaving
     // the party as it was, when either refuses.
