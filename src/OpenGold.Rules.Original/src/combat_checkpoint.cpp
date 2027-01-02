@@ -498,62 +498,64 @@ std::unique_ptr<Session> Session::restored(rules::Identity identity, std::string
     session->identity_ = std::move(identity);
     session->game_ = game_of(session->identity_);
     session->item_types_ = content.item_types;
-    rules::Battlefield board;
-    board.width = in.as<int>();
-    board.height = in.as<int>();
-    if (native_calendar)
     {
-        session->starting_time_minutes_ = in.as<std::uint64_t>();
-    }
-    if (dark_queen)
-    {
-        session->underwater_ = in.as<bool>();
-    }
-    if (board.width < 2 || board.height < 2 || board.width > 64 || board.height > 64)
-    {
-        invalid_checkpoint();
-    }
-    board.terrain.resize(static_cast<std::size_t>(board.width * board.height));
-    for (auto &tile : board.terrain)
-    {
-        tile = in.as<rules::Terrain>();
-    }
-    const auto plants = in.as<std::size_t>();
-    if (plants != 0 && plants != board.terrain.size())
-    {
-        invalid_checkpoint();
-    }
-    for (std::size_t n = 0; n < plants; ++n)
-    {
-        board.plants.push_back(in.as<bool>());
-    }
-    const auto heights = in.as<std::size_t>();
-    if (heights != 0 && heights != board.terrain.size())
-    {
-        invalid_checkpoint();
-    }
-    for (std::size_t n = 0; n < heights; ++n)
-    {
-        board.clearance.push_back(static_cast<std::uint8_t>(in.as<unsigned>()));
-        board.blocking.push_back(static_cast<std::uint8_t>(in.as<unsigned>()));
-    }
-    const auto costs = has_costs ? in.as<std::size_t>() : 0;
-    if (costs != 0 && costs != board.terrain.size())
-    {
-        invalid_checkpoint();
-    }
-    for (std::size_t n = 0; n < costs; ++n)
-    {
-        const auto cost = in.as<std::uint64_t>();
-        if (cost == 0 || cost > std::numeric_limits<std::uint8_t>::max())
+        rules::Battlefield board;
+        board.width = in.as<int>();
+        board.height = in.as<int>();
+        if (native_calendar)
+        {
+            session->starting_time_minutes_ = in.as<std::uint64_t>();
+        }
+        if (dark_queen)
+        {
+            session->underwater_ = in.as<bool>();
+        }
+        if (board.width < 2 || board.height < 2 || board.width > 64 || board.height > 64)
         {
             invalid_checkpoint();
         }
-        board.move_cost.push_back(static_cast<std::uint8_t>(cost));
-    }
+        board.terrain.resize(static_cast<std::size_t>(board.width * board.height));
+        for (auto &tile : board.terrain)
+        {
+            tile = in.as<rules::Terrain>();
+        }
+        const auto plants = in.as<std::size_t>();
+        if (plants != 0 && plants != board.terrain.size())
+        {
+            invalid_checkpoint();
+        }
+        for (std::size_t n = 0; n < plants; ++n)
+        {
+            board.plants.push_back(in.as<bool>());
+        }
+        const auto heights = in.as<std::size_t>();
+        if (heights != 0 && heights != board.terrain.size())
+        {
+            invalid_checkpoint();
+        }
+        for (std::size_t n = 0; n < heights; ++n)
+        {
+            board.clearance.push_back(static_cast<std::uint8_t>(in.as<unsigned>()));
+            board.blocking.push_back(static_cast<std::uint8_t>(in.as<unsigned>()));
+        }
+        const auto costs = has_costs ? in.as<std::size_t>() : 0;
+        if (costs != 0 && costs != board.terrain.size())
+        {
+            invalid_checkpoint();
+        }
+        for (std::size_t n = 0; n < costs; ++n)
+        {
+            const auto cost = in.as<std::uint64_t>();
+            if (cost == 0 || cost > std::numeric_limits<std::uint8_t>::max())
+            {
+                invalid_checkpoint();
+            }
+            board.move_cost.push_back(static_cast<std::uint8_t>(cost));
+        }
 
-    // Checks the board as it is made.
-    session->board_ = rules::SharedBattlefield{std::move(board)};
+        // Checks the board as it is made.
+        session->board_ = rules::SharedBattlefield{std::move(board)};
+    }
     session->random_.value = in.as<std::uint64_t>();
     session->round_ = in.as<unsigned>();
     session->revision_ = in.as<std::uint64_t>();

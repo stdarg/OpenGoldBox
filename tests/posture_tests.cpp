@@ -28,12 +28,6 @@ auto module()
                       "data/rules/srd-5.2.1/combat.rules");
 }
 
-// A board of this one's own, checked, as a grid takes it.
-[[nodiscard]] opengold::rules::SharedBattlefield on_board(const opengold::rules::Battlefield &board)
-{
-    return opengold::rules::SharedBattlefield{board};
-}
-
 Character hero()
 {
     CharacterDraft d;
@@ -281,7 +275,7 @@ void movement()
 {
     Battlefield board{5, 5, std::vector<Terrain>(25)};
     board.terrain[2 * 5 + 3] = Terrain::difficult;
-    fx::MovementGrid grid(on_board(board), {2, 2}, {}, true);
+    fx::MovementGrid grid(opengold::rules::SharedBattlefield{board}, {2, 2}, {}, true);
     check(grid.step_cost({2, 2}, {2, 3}) == 10 && grid.step_cost({2, 2}, {3, 2}) == 15,
           "Crawling and difficult terrain add independent movement costs");
     check(grid.reachable(14).cost_to({3, 2}) == std::nullopt &&

@@ -16,7 +16,7 @@ namespace
 using opengold::test::check;
 using opengold::test::rejects;
 
-// A board of this one's own, checked, as a grid takes it.
+// Makes a separately validated board, so each call gets its own board identity.
 [[nodiscard]] opengold::rules::SharedBattlefield on_board(const opengold::rules::Battlefield &board)
 {
     return opengold::rules::SharedBattlefield{board};

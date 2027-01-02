@@ -9093,7 +9093,7 @@ msgstr ""
 msgid "Invalid Buck Rogers battlefield terrain"
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:784 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:791 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:802
+#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:786 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:793 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:804
 msgid "Invalid Buck Rogers combat terrain"
 msgstr ""
 
@@ -9161,7 +9161,7 @@ msgstr ""
 msgid "Invalid summoning checkpoint title"
 msgstr ""
 
-#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:832
+#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:834
 msgid "Invalid summoning terrain in combat checkpoint"
 msgstr ""
 

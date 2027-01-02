@@ -9093,7 +9093,7 @@ msgstr "Intimidación"
 msgid "Invalid Buck Rogers battlefield terrain"
 msgstr "Terreno del campo de batalla de Buck Rogers no válido"
 
-#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:784 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:791 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:802
+#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:786 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:793 src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:804
 msgid "Invalid Buck Rogers combat terrain"
 msgstr "Terreno de combate de Buck Rogers no válido"
 
@@ -9161,7 +9161,7 @@ msgstr "Lote de pergaminos no válido"
 msgid "Invalid summoning checkpoint title"
 msgstr "El juego de la partida de invocación no es válido"
 
-#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:832
+#: src/OpenGold.Rules.Original/src/combat_checkpoint.cpp:834
 msgid "Invalid summoning terrain in combat checkpoint"
 msgstr "El terreno de invocación de la partida de combate no es válido"
 
